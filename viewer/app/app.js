@@ -9,7 +9,7 @@ import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from 
 import {createSelectionContext,describeSelection} from '../state/selection-context.mjs'
 import {createNavigationIntents} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
-import {waitForShared} from '../services/wait-for-shared.mjs'
+import {waitForShared,createSharedReads} from '../services/wait-for-shared.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
 import {createSourceActionSelection} from '../features/spec-rtl/source-window.mjs'
 import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
@@ -1215,7 +1215,12 @@ function appendObserved(item){
     for(const ref of item.anchors)append(approved,item.from.fieldId||'',ref.anchorId)
   }
 }
-async function fetchWindow(id,signal){
+const windowReads=createSharedReads(32)
+window.addEventListener('sael:permission-revoked',()=>windowReads.clear())
+function fetchWindow(id,signal){
+  return windowReads.run(id,sharedSignal=>loadWindow(id,sharedSignal),signal)
+}
+async function loadWindow(id,signal){
   const started=renderMetrics?performance.now():0
   let data=null
   if(startupWindow?.id===id){
