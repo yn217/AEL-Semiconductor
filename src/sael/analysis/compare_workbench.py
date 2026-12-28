@@ -1,5 +1,6 @@
 """SEC-017 bounded, source-bound comparison of independently accepted pass results."""
 import json
+from bisect import bisect_right
 from collections import defaultdict
 
 import ai_task_planner as planner
@@ -12,6 +13,47 @@ CREATE TABLE IF NOT EXISTS comparison_reviews (
  seq INTEGER PRIMARY KEY AUTOINCREMENT, comparison_id TEXT NOT NULL, group_id TEXT NOT NULL,
  decision TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL);
 """
+
+
+def common_gap_candidates(sections, links, draft_pass, pass_a, pass_b, common_occ):
+    """Find source ranges covered by neither pass, including partial sentence gaps."""
+    intervals = defaultdict(list)
+    for link in links:
+        loc = link.get('locator') or {}
+        start, end = loc.get('start'), loc.get('end')
+        if (draft_pass.get(link.get('requirementDraftId')) in (pass_a, pass_b) and
+                type(start) is int and type(end) is int and 0 <= start < end):
+            intervals[link['occurrenceId']].append((start, end))
+    merged, ends = {}, {}
+    for oid, ranges in intervals.items():
+        union = []
+        for start, end in sorted(ranges):
+            if union and start <= union[-1][1]:
+                union[-1] = (union[-1][0], max(end, union[-1][1]))
+            else:
+                union.append((start, end))
+        merged[oid], ends[oid] = union, [end for _, end in union]
+    gaps = []
+    for sec in sections:
+        oid = sec['occurrenceId']
+        if oid not in common_occ:
+            continue
+        start, end = sec['start'], sec['end']
+        cursor, uncovered = start, []
+        ranges = merged.get(oid, [])
+        i = bisect_right(ends.get(oid, []), start)
+        while i < len(ranges) and ranges[i][0] < end:
+            a, b = ranges[i]
+            if a > cursor:
+                uncovered.append([cursor, min(a, end)])
+            cursor = max(cursor, b)
+            i += 1
+        if cursor < end:
+            uncovered.append([cursor, end])
+        if uncovered:
+            gaps.append(dict(sectionId=sec['sectionId'], occurrenceId=oid, start=start, end=end,
+                             uncoveredRanges=uncovered, difference=cmp.DIF['common_gap'], reviewState='PENDING'))
+    return gaps
 
 
 def bool_expr(node, signals):
@@ -54,6 +96,7 @@ def normalize(record, draft, ident, model):
         statement=draft.get('statement'), condition=draft.get('condition'), effect=draft.get('effect'),
         timing=draft.get('timing'), exceptions=draft.get('exceptions'), numeric=draft.get('numeric'),
         evidence=draft.get('evidence'), unformalized=draft.get('unformalized'),
+        relations=draft.get('relatedObligations'), negated=draft.get('negated'),
         sourceRange=record['occurrenceId'])
 
 
@@ -67,7 +110,7 @@ def compare_structural(a, b, model):
     differences = []
     for field, code in (('condition', 'incomparable'), ('effect', 'incomparable'), ('timing', 'timing'),
                         ('exceptions', 'exception'), ('numeric', 'numeric'), ('evidence', 'evidence'),
-                        ('origin', 'origin')):
+        ('origin', 'origin'), ('relations', 'exception'), ('unformalized', 'incomparable')):
         if a.get(field) != b.get(field):
             differences.append(cmp.DIF[code])
     same = all(a.get(k) == b.get(k) for k in ('condition', 'effect', 'statement', 'unformalized'))
@@ -118,6 +161,7 @@ def evaluate(shard, ledger, pass_a, pass_b, model=None, limit=10000, source_cont
         p = task_pass.get(row['task_id'])
         if p is None:
             continue
+        result_digests.append([row['task_id'], row['key'], row['digest'], row['attempt_id']])
         if row['attempt_id'] not in clean:
             states[p][row['key']] = 'QUARANTINED_OR_UNVERIFIED'
             continue
@@ -125,9 +169,11 @@ def evaluate(shard, ledger, pass_a, pass_b, model=None, limit=10000, source_cont
         if record.get('disposition') == 'PARTIAL' or not record:
             states[p][row['key']] = 'PARTIAL'
             continue
+        if record.get('disposition') in ('UNCERTAIN', 'CONFLICT'):
+            states[p][row['key']] = 'UNRESOLVED'
+            continue
         states[p][row['key']] = 'RETURNED'
         records[p][row['key']] = record
-        result_digests.append([row['task_id'], row['key'], row['digest'], row['attempt_id']])
     union = expected[pass_a] | expected[pass_b]
     for p in expected:
         for key in union - expected[p]:
@@ -204,30 +250,27 @@ def evaluate(shard, ledger, pass_a, pass_b, model=None, limit=10000, source_cont
         if not incomplete and not group['leftOnly'] and not group['rightOnly'] and relation == 'ONE_TO_N' and model and la[0]['formal'] and all(r['formal'] for r in ra):
             group['groupFormalCheck'] = cmp.compare_one_to_many(la[0], ra, model.get('assumptions', []))
         if not incomplete and not group['leftOnly'] and not group['rightOnly'] and relation == 'N_TO_ONE' and model and ra[0]['formal'] and all(r['formal'] for r in la):
-            group['groupFormalCheck'] = cmp.compare_one_to_many(ra[0], la, model.get('assumptions', []))
+            group['groupFormalCheck'] = cmp.compare_many_to_one(la, ra[0], model.get('assumptions', []))
+        check = group.get('groupFormalCheck')
+        if check:
+            # Pairwise guards differ naturally in a partition. Report the
+            # group-level guard finding while retaining pair details below.
+            if check['status'] == 'DECOMPOSITION_CANDIDATE':
+                group['differences'] = [d for d in group['differences'] if d not in
+                    (cmp.DIF['missing_condition'], cmp.DIF['extra_condition'])]
+            group['differences'] = sorted(set(group['differences']) | set(check['differences']))
         groups.append(group)
         if incomplete:
             break
     gaps = []
     if source_context:
         sections, links, draft_pass = source_context
-        covered = defaultdict(list)
-        for link in links:
-            loc = link.get('locator') or {}
-            p = draft_pass.get(link['requirementDraftId'])
-            if p in (pass_a, pass_b) and loc.get('start', -1) >= 0:
-                covered[(link['occurrenceId'], p)].append((loc['start'], loc['end']))
         common_occ = {json.loads(k)[0] for k in comparable}
-        for sec in sections:
-            oid = sec['occurrenceId']
-            if oid not in common_occ:
-                continue
-            if not any(a < sec['end'] and b > sec['start'] for p in (pass_a, pass_b) for a, b in covered[(oid, p)]):
-                gaps.append(dict(sectionId=sec['sectionId'], occurrenceId=oid, start=sec['start'], end=sec['end'],
-                                 difference=cmp.DIF['common_gap'], reviewState='PENDING'))
+        gaps = common_gap_candidates(sections, links, draft_pass, pass_a, pass_b, common_occ)
     return dict(scope=scope, groups=groups, commonGapCandidates=gaps,
                 searchStatus='SEARCH_INCOMPLETE' if incomplete else 'COMPLETE',
                 examinedPairs=examined, comparableCount=len(comparable), comparedCount=len(groups),
+                uncomparedCount=len(comparable)-len(groups), commonGapCount=len(gaps),
                 comparisonId='CMP-' + scope['scopeDigest'].split('-')[-1][:24])
 
 

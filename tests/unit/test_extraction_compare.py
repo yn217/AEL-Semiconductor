@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from extraction_compare import (build_scope, check_guards, common_guard_conflict, compare_one_to_many,
+from extraction_compare import (build_scope, check_guards, common_guard_conflict, compare_one_to_many, compare_many_to_one,
                                 compare_pair, comparison_state, find_candidates, metrics)
 
 
@@ -83,6 +83,30 @@ class ExtractionCompareTest(unittest.TestCase):
         bad = compare_one_to_many(a, [b1, dict(b2, action=dict(ptr='HOLD'))])
         self.assertIn('DIF-008', bad['differences'])
         self.assertEqual(bad['actionMismatch'], ['B2'])
+
+    def test_group_check_preserves_timing_and_rejects_vacuous_parts(self):
+        a = item('A', 'wr', timing={'min': 2, 'max': 4})
+        b1 = item('B1', 'wr && last', timing={'min': 2, 'max': 4})
+        b2 = item('B2', 'wr && !last', timing={'max': 4})
+        r = compare_one_to_many(a, [b1, b2])
+        self.assertEqual(r['status'], 'DIFFERENT')
+        self.assertIn('DIF-009', r['differences'])
+        self.assertEqual(compare_many_to_one([b1, b2], a)['relation'], 'N_TO_ONE')
+        self.assertEqual(compare_one_to_many(a, [b1], ['x', '!x'])['status'], 'VACUOUS')
+        self.assertEqual(compare_one_to_many(a, [dict(b1, guard='x && !x')])['status'], 'UNRESOLVED')
+        self.assertEqual(compare_one_to_many(a, [dict(b1, guard='x == 1')])['status'], 'UNSUPPORTED')
+
+    def test_typed_values_and_unformalized_text_are_preserved(self):
+        r = compare_pair(item('A', 'x', {'a': True}, unformalized='unless reset'),
+                         item('B', 'x', {'a': 1}, unformalized=''))
+        self.assertIn('DIF-008', r['differences'])
+        self.assertIn('DIF-015', r['differences'])
+        self.assertEqual(common_guard_conflict(item('A', 'x'), item('B', 'x'), ['a', '!a'])['status'], 'VACUOUS')
+
+    def test_candidates_do_not_cross_obligations(self):
+        a = item('A', 'x', sourceRange='s', obligations=['O1'])
+        b = item('B', 'x', sourceRange='s', obligations=['O2'])
+        self.assertEqual(find_candidates([a], [b], ['O1', 'O2'])['pairs'], [])
 
     def test_scope_excludes_unreturned_partial_unassigned_and_stale(self):
         meta = dict(snapshot='S1', sourceRevision='r1', viewRevision='v1', contract='c1')

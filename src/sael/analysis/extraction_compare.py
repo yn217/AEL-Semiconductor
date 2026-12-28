@@ -80,6 +80,11 @@ def _canonical(node):
     return [kind, _canonical(node['left']), _canonical(node['right'])]
 
 
+def _same(left, right):
+    # Python considers True == 1; typed JSON values must remain distinct.
+    return json.dumps(left, sort_keys=True, ensure_ascii=False) == json.dumps(right, sort_keys=True, ensure_ascii=False)
+
+
 def _models(trees, assumptions):
     names = set()
     for tree in trees + assumptions:
@@ -128,11 +133,15 @@ def common_guard_conflict(left, right, assumptions=()):
         a, b = _guard_tree(left['guard']), _guard_tree(right['guard'])
         cs = [_guard_tree(c) for c in assumptions]
         shared = set(left.get('action', {})) & set(right.get('action', {}))
+        reachable = False
         for model, env in _models([a, b], cs):
+            reachable = True
             if _eval(a, env) and _eval(b, env):
                 for sig in sorted(shared):
-                    if left['action'][sig] != right['action'][sig]:
+                    if not _same(left['action'][sig], right['action'][sig]):
                         return dict(status='SAT', signal=sig, counterexample=model)
+        if not reachable:
+            return dict(status='VACUOUS', reason='assumptions are unsatisfiable')
         return dict(status='UNSAT')
     except Unsupported as exc:
         return dict(status='UNSUPPORTED', reason=str(exc))
@@ -161,14 +170,17 @@ def compare_pair(left, right, assumptions=()):
         diffs.append(DIF['incomparable'])
         notes.append('action signals differ; unspecified is not treated as zero or hold')
     for key, dif in (('timing', 'timing'), ('exceptions', 'exception'), ('numeric', 'numeric'),
-                     ('evidence', 'evidence'), ('origin', 'origin')):
-        if left.get(key) != right.get(key):
+                     ('relations', 'exception'), ('evidence', 'evidence'), ('origin', 'origin')):
+        if not _same(left.get(key), right.get(key)):
             diffs.append(DIF[dif])
-    if bool(left.get('negated')) != bool(right.get('negated')):
+    if not _same(left.get('unformalized'), right.get('unformalized')):
+        diffs.append(DIF['incomparable'])
+        notes.append('unformalized text differs; semantic review required')
+    if left.get('negated') != right.get('negated'):
         diffs.append(DIF['negation'])
     diffs = sorted(set(diffs))
     if not diffs:
-        if guard['structural'] and left.get('action') == right.get('action'):
+        if guard['structural'] and _same(left.get('action'), right.get('action')):
             diffs = [DIF['structural']]
         else:
             diffs = [DIF['equivalent']]
@@ -185,8 +197,18 @@ def compare_one_to_many(left, rights, assumptions=()):
         parts = [_guard_tree(r['guard']) for r in rights]
         cs = [_guard_tree(c) for c in assumptions]
         models = list(_models([a] + parts, cs))
+        # Validate all operators even when a later short-circuit would skip a part.
+        if models:
+            for tree in [a] + parts:
+                _eval(tree, models[0][1])
     except Unsupported as exc:
         return dict(status='UNSUPPORTED', reason=str(exc), differences=[DIF['incomparable']])
+    if not rights or not models or not any(_eval(a, env) for _, env in models):
+        return dict(status='VACUOUS', reason='no reachable left guard or no parts',
+                    differences=[DIF['incomparable']], reviewState='PENDING')
+    if any(not any(_eval(part, env) for _, env in models) for part in parts):
+        return dict(status='UNRESOLVED', reason='a part guard is unreachable',
+                    differences=[DIF['granularity'], DIF['incomparable']], reviewState='PENDING')
     outside = covered_gap = None
     for model, env in models:
         inside = [_eval(p, env) for p in parts]
@@ -194,13 +216,32 @@ def compare_one_to_many(left, rights, assumptions=()):
             outside = model
         if _eval(a, env) and not any(inside) and covered_gap is None:
             covered_gap = model
-    mismatched = [r['id'] for r in rights if r.get('action') != left.get('action')]
-    ok = outside is None and covered_gap is None and not mismatched
+    mismatched = [r['id'] for r in rights if not _same(r.get('action'), left.get('action'))]
+    facet_diffs = set()
+    for r in rights:
+        for field, code in (('timing', 'timing'), ('exceptions', 'exception'), ('relations', 'exception'),
+                            ('numeric', 'numeric'), ('evidence', 'evidence'), ('origin', 'origin'),
+                            ('negated', 'negation')):
+            if not _same(left.get(field), r.get(field)):
+                facet_diffs.add(DIF[code])
+    semantic_facets = {DIF[k] for k in ('timing', 'exception', 'numeric', 'negation')}
+    ok = outside is None and covered_gap is None and not mismatched and not facet_diffs & semantic_facets
     return dict(status='DECOMPOSITION_CANDIDATE' if ok else 'DIFFERENT', relation='ONE_TO_N',
-                differences=[DIF['granularity']] + ([] if ok else
-                             [DIF['action']] * bool(mismatched) + [DIF['missing_condition']] * (covered_gap is not None)),
+                differences=sorted({DIF['granularity'], *facet_diffs,
+                    *([DIF['action']] if mismatched else []),
+                    *([DIF['missing_condition']] if covered_gap is not None else []),
+                    *([DIF['extra_condition']] if outside is not None else [])}),
                 uncoveredCounterexample=covered_gap, outsideLeftGuard=outside,
                 actionMismatch=mismatched, reviewState='PENDING')
+
+
+def compare_many_to_one(lefts, right, assumptions=()):
+    """Run the partition check in reverse while preserving the A/B direction."""
+    result = compare_one_to_many(right, lefts, assumptions)
+    swap = {DIF['missing_condition']: DIF['extra_condition'], DIF['extra_condition']: DIF['missing_condition']}
+    result['relation'] = 'N_TO_ONE'
+    result['differences'] = sorted({swap.get(d, d) for d in result['differences']})
+    return result
 
 
 def build_scope(meta, obligations, pass_a, pass_b):
@@ -220,22 +261,31 @@ def build_scope(meta, obligations, pass_a, pass_b):
 
 def find_candidates(lefts, rights, comparable, limit=10000):
     """Index by obligation, then source range; no cross product. Truncation is SEARCH_INCOMPLETE."""
+    if type(limit) is not int or limit < 1:
+        raise ValueError('positive candidate limit required')
+    comparable = set(comparable)
     def key(item):
         return (item.get('sourceRange'), tuple(sorted(item.get('action', {}))))
+    def obligations(item):
+        return set(item.get('obligations', [])) & comparable
     index = {}
     for r in rights:
-        index.setdefault(key(r), []).append(r)
+        if r.get('sourceRange') and obligations(r):
+            index.setdefault(key(r), []).append(r)
     pairs, count, incomplete = [], 0, False
     seen_right = set()
     for l in lefts:
+        if not l.get('sourceRange') or not obligations(l):
+            continue
         for r in index.get(key(l), []):
+            if not obligations(l) & obligations(r):
+                continue
             if count >= limit:
                 incomplete = True
                 break
             pairs.append((l['id'], r['id']))
             seen_right.add(r['id'])
             count += 1
-    comparable = set(comparable)
     matched_left = {p[0] for p in pairs}
     def only(items, matched, side):
         out = []

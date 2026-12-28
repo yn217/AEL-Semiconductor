@@ -11,6 +11,15 @@ from run_ledger import RunLedger
 
 
 class CompareWorkbenchTest(unittest.TestCase):
+    def test_partial_source_gap_is_visible_even_with_overlapping_evidence(self):
+        sections = [dict(sectionId='S', occurrenceId='O', start=0, end=30)]
+        links = [dict(requirementDraftId='A1', occurrenceId='O', locator=dict(start=0, end=10)),
+                 dict(requirementDraftId='B1', occurrenceId='O', locator=dict(start=10, end=20))]
+        gaps = cw.common_gap_candidates(sections, links, {'A1':'A','B1':'B'}, 'A', 'B', {'O'})
+        self.assertEqual(gaps[0]['uncoveredRanges'], [[20,30]])
+        self.assertEqual(gaps[0]['difference'], 'DIF-016')
+        self.assertEqual(cw.common_gap_candidates(sections, links, {'A1':'A','B1':'B'}, 'A', 'B', set()), [])
+
     def test_bound_comparison_review_and_quarantine(self):
         entry = dict(occurrenceId='O', perspectiveId='P', perspectiveRevision=1)
         tasks = [dict(taskId=t, passId=p, status='PLANNED', primary=[entry]) for t, p in [('T1','A'), ('T2','B')]]
