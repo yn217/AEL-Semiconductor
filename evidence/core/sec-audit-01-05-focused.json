@@ -1,0 +1,881 @@
+{
+  "inventory": {
+    "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+    "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+    "sourceUnchanged": true,
+    "environment": {
+      "python": "3.10.9",
+      "platform": "Windows-10-10.0.19045-SP0"
+    },
+    "command": null,
+    "executionError": null,
+    "requirements": {
+      "SEC-001": {
+        "checks": [
+          {
+            "requirement": "\u539f\u672c\u5909\u66f4\u3068\u7248\u56fa\u5b9a",
+            "selector": "test_spec_inventory_preservation:InventoryPreservationTests.test_changed_original_is_stale_and_pinned_revision_survives",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7834\u640d\u30a2\u30fc\u30ab\u30a4\u30d6\u62d2\u5426",
+            "selector": "test_spec_inventory_preservation:InventoryPreservationTests.test_corrupted_archive_cannot_be_reused",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u62bd\u51fa\u4e2d\u306e\u5909\u66f4\u691c\u51fa",
+            "selector": "test_document_source:DocumentTests.test_extract_streams_original_and_rejects_changes",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u6697\u53f7 PDF\u3001\u5b9f\u30d7\u30ed\u30bb\u30b9\u5f37\u5236\u7d42\u4e86\u3068\u518d\u958b\u3001\u5168\u5f62\u5f0f\u306e\u4e0a\u9650\u5b9f\u6e2c"
+      },
+      "SEC-002": {
+        "checks": [
+          {
+            "requirement": "\u8868\u3068\u811a\u6ce8\u306e\u4f4d\u7f6e\u4fdd\u6301",
+            "selector": "test_document_structure:MarkdownTests.test_table_rows_keep_headers_footnote_and_empty_cells",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u77e5\u9818\u57df\u4fdd\u6301",
+            "selector": "test_document_structure:MarkdownTests.test_unparsed_html_is_kept_and_summary_never_claims_semantic_completion",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7a7a\u306e PDF \u30c6\u30ad\u30b9\u30c8\u5c64",
+            "selector": "test_document_source:DocumentTests.test_pdf_page_without_text_is_marked_without_claiming_ocr",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f PDF/DOCX \u306e\u56f3\u8868\u30fb\u5ea7\u6a19\u30fb\u7d50\u5408\u30bb\u30eb\u30fb\u811a\u6ce8\u306e\u5168\u9762\u7167\u5408"
+      },
+      "SEC-003": {
+        "checks": [
+          {
+            "requirement": "\u79fb\u52d5\u6642\u306e\u8b58\u5225",
+            "selector": "test_source_identity:MatchTest.test_page_shift_and_moved_keeps_sources",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u66d6\u6627\u306a\u91cd\u8907",
+            "selector": "test_source_identity:MatchTest.test_indistinguishable_duplicates_are_ambiguous",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u5206\u5272\u3068\u7d71\u5408\u306e\u5019\u88dc",
+            "selector": "test_source_identity:MatchTest.test_split_and_merge_detected_as_proposals",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u539f\u672c\u518d\u78ba\u8a8d",
+            "selector": "test_source_identity_integrity:SourceIdentityIntegrityTests.test_reused_revision_cannot_change_hash_or_skip_source_recheck",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u6587\u66f8\u306e\u7248\u79fb\u52d5\u3068\u627f\u8a8d\u7d99\u627f\u306e\u72ec\u7acb\u30ec\u30d3\u30e5\u30fc"
+      },
+      "SEC-004": {
+        "checks": [
+          {
+            "requirement": "\u672a\u77e5\u306e\u5206\u6bcd",
+            "selector": "test_source_coverage_ledger:AggregateTests.test_unknown_or_missing_elements_never_fix_denominator",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u51e6\u7406\u30da\u30fc\u30b8",
+            "selector": "test_source_coverage_ledger:AggregateTests.test_one_unprocessed_page_in_500_is_not_complete",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u6839\u62e0\u306e\u6240\u6709\u6a29",
+            "selector": "test_source_coverage_integrity:SourceCoverageIntegrityTest.test_source_ownership_and_containment_are_validated",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u672a\u89e3\u6790\u9818\u57df\u3092\u542b\u3080\u5927\u898f\u6a21\u5b9f\u6e2c\u3068\u65e2\u5b58\u691c\u8a3c coverage \u306e\u5168\u7d4c\u8def\u4e92\u63db"
+      },
+      "SEC-005": {
+        "checks": [
+          {
+            "requirement": "\u89b3\u70b9\u306e\u7248\u7ba1\u7406",
+            "selector": "test_extraction_perspectives:LibraryTests.test_versioning_history_and_digest",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7fa9\u52d9\u5206\u6bcd",
+            "selector": "test_extraction_perspectives:ObligationTests.test_8420_by_30_is_252600_and_paging_is_lazy",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u51e6\u7406\u89b3\u70b9",
+            "selector": "test_perspective_contract_integrity:PerspectiveContractIntegrityTests.test_invalid_latest_attempt_never_counts_an_older_success",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u4ed5\u69d8\u5168\u4f53\u306e\u89b3\u70b9\u59a5\u5f53\u6027\u3068\u4eba\u9593\u306b\u3088\u308b\u5206\u6bcd\u78ba\u8a8d"
+      },
+      "SEC-006": {
+        "checks": [
+          {
+            "requirement": "10 pack \u3068 8 \u89b3\u70b9",
+            "selector": "test_ip_perspective_packs:PackRegistry.test_ten_packs_eight_perspectives_unique",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u9069\u7528\u4e0d\u660e\u306e\u4fdd\u6301",
+            "selector": "test_ip_perspective_packs:Applicability.test_unknown_profile_stays_undetermined_not_excluded",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u8907\u5408 IP",
+            "selector": "test_ip_perspective_packs:Applicability.test_dma_axi_cdc_keeps_common_and_all_packs",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5404 IP \u5b9f\u4ed5\u69d8\u306e\u9069\u7528\u6761\u4ef6\u3068\u9664\u5916\u6839\u62e0\u306e\u72ec\u7acb\u78ba\u8a8d"
+      },
+      "SEC-007": {
+        "checks": [
+          {
+            "requirement": "\u672a\u89e3\u6c7a\u5024\u4fdd\u6301",
+            "selector": "test_requirement_atoms:DraftTest.test_null_must_be_declared_and_zero_is_a_value",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u610f\u5473\u53cd\u8ee2\u306e\u691c\u51fa",
+            "selector": "test_requirement_atoms:EquivalenceTest.test_or_to_and_is_not_equivalent_with_counterexample",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u77db\u76fe\u3059\u308b\u524d\u63d0",
+            "selector": "test_requirement_atoms:EquivalenceTest.test_contradictory_assumptions_are_vacuous_not_proved",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u81ea\u7136\u8a00\u8a9e\u306e\u5206\u89e3\u7d50\u679c\u3068\u539f\u6587\u306e\u610f\u5473\u4e00\u81f4\u306e\u72ec\u7acb\u78ba\u8a8d"
+      },
+      "SEC-008": {
+        "checks": [
+          {
+            "requirement": "\u660e\u793a\u6839\u62e0",
+            "selector": "test_requirement_origin:OriginTest.test_explicit_requires_quote_revision_location",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u9006\u547d\u984c\u3092\u660e\u793a\u3068\u3057\u306a\u3044",
+            "selector": "test_requirement_origin:OriginTest.test_converse_is_not_explicit",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u4eee\u5b9a\u306e\u5229\u7528\u5236\u9650",
+            "selector": "test_requirement_origin:OriginTest.test_assumption_not_formal_pass",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u8981\u6c42\u306e\u51fa\u5178\u30fb\u6d3e\u751f\u6839\u62e0\u306e\u72ec\u7acb\u78ba\u8a8d"
+      },
+      "SEC-009": {
+        "checks": [
+          {
+            "requirement": "\u4e3b\u539f\u6587\u3068\u88dc\u52a9\u6587\u8108",
+            "selector": "test_ai_task_planner:PlannerTest.test_assignment_matches_expected_and_supplementary_not_counted",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u4e0d\u8db3\u30b3\u30f3\u30c6\u30ad\u30b9\u30c8",
+            "selector": "test_ai_task_planner:PlannerTest.test_missing_required_context_blocks_not_drops",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u5272\u5f53\u3068\u91cd\u8907",
+            "selector": "test_ai_task_planner:PlannerTest.test_detects_unassigned_duplicate_unknown_version_scope",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u898f\u6a21\u539f\u6587\u306e\u5168\u7fa9\u52d9\u3068\u5272\u5f53\u7d50\u679c\u306e\u7167\u5408"
+      },
+      "SEC-010": {
+        "checks": [
+          {
+            "requirement": "\u63a8\u8ad6\u4e88\u7b97",
+            "selector": "test_token_budget:Budget.test_reasoning_not_double_counted",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u8a08\u6e2c\u5024",
+            "selector": "test_token_budget:Budget.test_unknown_never_zero",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u54c1\u8cea\u4e0a\u9650",
+            "selector": "test_token_budget:Budget.test_capacity_residual_and_quality_cap",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u627f\u8a8d\u3068\u5fa9\u5143",
+            "selector": "test_planner_budget:PlannerBudgetTest.test_policy_approval_and_rollback",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u30e2\u30c7\u30eb\u306e\u5229\u7528\u91cf\u3068\u54c1\u8cea\u6bd4\u8f03\u3001\u627f\u8a8d\u6e08\u307f\u4e0a\u9650\u306e\u78ba\u8a8d"
+      },
+      "SEC-011": {
+        "checks": [
+          {
+            "requirement": "staging \u3068\u78ba\u5b9a\u306e\u5206\u96e2",
+            "selector": "test_run_ledger:StateTests.test_staging_alone_is_not_done",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u671f\u9650\u5207\u308c fencing",
+            "selector": "test_run_ledger_recovery_receipts:RecoveryReceiptTests.test_expired_worker_cannot_commit_before_sweep",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7834\u640d\u3057\u305f\u5fa9\u65e7\u8a3c\u8de1",
+            "selector": "test_run_ledger_recovery_receipts:RecoveryReceiptTests.test_recovery_excludes_corrupt_result_and_blocks_dispatch",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u30d7\u30ed\u30bb\u30b9\u969c\u5bb3\u3068\u8907\u6570 OS \u3067\u306e\u5fa9\u65e7\u53d7\u5165"
+      },
+      "SEC-012": {
+        "checks": [
+          {
+            "requirement": "\u91cd\u8907\u3068\u6b20\u843d",
+            "selector": "test_output_completeness:OutputCompletenessTest.test_count_match_but_duplicates_and_missing",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7834\u640d\u3068\u6253\u5207\u308a",
+            "selector": "test_output_completeness:OutputCompletenessTest.test_truncation_and_broken_record",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u5426\u5b9a\u306e\u6839\u62e0",
+            "selector": "test_output_completeness:OutputCompletenessTest.test_negative_without_reason_and_empty",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u30e2\u30c7\u30eb\u5fdc\u7b54\u306e\u610f\u5473\u7684\u7701\u7565\u3068\u69cb\u9020\u53d7\u7406\u306e\u72ec\u7acb\u78ba\u8a8d"
+      },
+      "SEC-013": {
+        "checks": [
+          {
+            "requirement": "\u91cd\u8907\u30ad\u30fc\u62d2\u5426",
+            "selector": "test_ai_structured_output:StrictParseTests.test_duplicate_key",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u578b\u3068\u5217\u6319\u5024",
+            "selector": "test_ai_structured_output:SchemaTests.test_missing_field_type_enum_unknown",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u4e16\u4ee3\u518d\u691c\u67fb",
+            "selector": "test_ai_structured_output_store:VersionTests.test_lease_generation_rechecked_at_commit",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u30e2\u30c7\u30eb\u51fa\u529b\u3068\u5168\u767b\u9332\u7d4c\u8def\u306e\u5951\u7d04\u9069\u5408"
+      },
+      "SEC-014": {
+        "checks": [
+          {
+            "requirement": "\u539f\u6587\u6240\u6709\u6a29",
+            "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_occurrence_and_view_must_be_proven",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u90e8\u5206\u6839\u62e0",
+            "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_nested_sections_use_interval_union_and_partial_clauses_remain",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u610f\u5473\u652f\u6301\u306e\u5206\u96e2",
+            "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_human_support_and_inference_premises_are_separate",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u4ed5\u69d8\u306e\u56f3\u8868\u3092\u542b\u3080\u610f\u5473\u652f\u6301\u3068\u4eba\u9593\u306e\u6839\u62e0\u5be9\u67fb"
+      },
+      "SEC-015": {
+        "checks": [
+          {
+            "requirement": "\u5426\u5b9a\u6839\u62e0",
+            "selector": "test_negative_decision:DecisionIssueTest.test_rejects_missing_reason_evidence_scope",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u89e3\u6c7a\u53c2\u7167",
+            "selector": "test_negative_decision:DecisionIssueTest.test_ip_wide_needs_resolved_references",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u72ec\u7acb\u78ba\u8a8d",
+            "selector": "test_negative_workbench:NegativeWorkbenchTest.test_independent_review_and_human_approval",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u4ed5\u69d8\u306e\u6a2a\u65ad\u63a2\u7d22\u3068\u72ec\u7acb\u3057\u305f\u5426\u5b9a\u5224\u65ad"
+      },
+      "SEC-016": {
+        "checks": [
+          {
+            "requirement": "\u540c\u4e00\u7fa9\u52d9\u96c6\u5408",
+            "selector": "test_analysis_pass:T.test_ab_same_expected_set_and_unrun_visible",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u7d50\u679c\u9694\u96e2",
+            "selector": "test_analysis_pass:T.test_package_rejects_prior_results",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u30bb\u30c3\u30b7\u30e7\u30f3\u518d\u5229\u7528\u62d2\u5426",
+            "selector": "test_pass_workbench:PassWorkbenchTest.test_preparation_rejects_reused_session",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u72ec\u7acb\u5b9f\u884c\u74b0\u5883\u3067\u306e\u9694\u96e2\u3068\u30e2\u30c7\u30eb\u9593\u306e\u72ec\u7acb\u6027"
+      },
+      "SEC-017": {
+        "checks": [
+          {
+            "requirement": "\u6761\u4ef6\u675f\u7e1b\u306e\u5dee\u5206",
+            "selector": "test_interpretation_compare:CompareTest.test_swapped_condition_bindings_are_not_agreement",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u672a\u51e6\u7406\u306e\u4fdd\u6301",
+            "selector": "test_interpretation_compare:CompareTest.test_agreement_is_candidate_only_and_unprocessed_kept",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u53cd\u4f8b\u3068\u672a\u5b9a\u7fa9",
+            "selector": "test_extraction_compare:ExtractionCompareTest.test_unspecified_is_not_zero",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u8981\u6c42\u306e\u610f\u5473\u7b49\u4fa1\u6027\u306e\u72ec\u7acb\u5be9\u67fb"
+      },
+      "SEC-018": {
+        "checks": [
+          {
+            "requirement": "\u72ec\u7acb\u518d\u691c\u67fb",
+            "selector": "test_review_workbench:ReviewWorkbenchTest.test_fresh_recheck_after_blind_finding",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u539f\u6587\u62d8\u675f",
+            "selector": "test_review_workbench:ReviewWorkbenchTest.test_real_source_is_bound_to_review_input",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u89e3\u6c7a\u6642\u70b9\u306e\u518d\u691c\u67fb",
+            "selector": "test_gap_workbench:GapWorkbenchTest.test_resolve_from_superseded_snapshot_or_recheck_is_refused",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u4ed5\u69d8\u306e\u72ec\u7acb\u30ec\u30d3\u30e5\u30fc\u3068\u5f8c\u7d9a\u518d\u691c\u67fb"
+      },
+      "SEC-019": {
+        "checks": [
+          {
+            "requirement": "\u53c2\u7167\u5faa\u74b0",
+            "selector": "test_reference_resolution:ReferenceResolutionTest.test_cycle_terminates_without_contradiction_claim",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u63a2\u7d22\u4e0a\u9650\u306e frontier",
+            "selector": "test_reference_resolution:ReferenceResolutionTest.test_depth_limit_keeps_frontier",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u91cd\u8907\u30e9\u30d9\u30eb",
+            "selector": "test_reference_resolution:ReferenceResolutionTest.test_duplicate_label_is_ambiguous",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u5916\u90e8\u539f\u6587",
+            "selector": "test_reference_workbench:ReferenceWorkbenchTest.test_external_standard_requires_provided_source",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "\u5b9f\u6587\u66f8\u9593\u306e\u5168\u53c2\u7167\u3068\u53d6\u5f97\u30fb\u627f\u8a8d\u306e\u72ec\u7acb\u78ba\u8a8d"
+      },
+      "SEC-020": {
+        "checks": [
+          {
+            "requirement": "\u540c\u540d\u4fe1\u53f7\u306e\u5206\u96e2",
+            "selector": "test_semantic_graph:BuildTest.test_same_name_different_path_stays_separate",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u512a\u5148\u9806\u4f4d\u3068\u9818\u57df",
+            "selector": "test_semantic_graph:PatternTest.test_priority_and_domain_candidates_are_scoped",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u5171\u6709\u66f4\u65b0\u5019\u88dc",
+            "selector": "test_semantic_graph:PatternTest.test_fifo_multiple_updaters",
+            "evidenceState": "not_run",
+            "result": null
+          },
+          {
+            "requirement": "\u539f\u6587\u62d8\u675f",
+            "selector": "test_semantic_graph_workbench:SemanticGraphWorkbenchTest.test_source_bound_review_and_exploration",
+            "evidenceState": "not_run",
+            "result": null
+          }
+        ],
+        "acceptance": "unverified",
+        "outstanding": "100000 node / 500000 edge \u8ca0\u8377\u3068\u6b63\u5f0f\u306a\u578b\u30fb\u63a2\u7d22\u5951\u7d04\u306e\u5168\u9762\u7167\u5408"
+      }
+    }
+  },
+  "focused": [
+    {
+      "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "sourceUnchanged": true,
+      "environment": {
+        "python": "3.10.9",
+        "platform": "Windows-10-10.0.19045-SP0"
+      },
+      "command": [
+        "python",
+        "-m",
+        "sael.analysis.sec_acceptance_audit",
+        "--worker",
+        "test_spec_inventory_preservation:InventoryPreservationTests.test_changed_original_is_stale_and_pinned_revision_survives",
+        "test_spec_inventory_preservation:InventoryPreservationTests.test_corrupted_archive_cannot_be_reused",
+        "test_document_source:DocumentTests.test_extract_streams_original_and_rejects_changes"
+      ],
+      "executionError": null,
+      "requirements": {
+        "SEC-001": {
+          "checks": [
+            {
+              "requirement": "\u539f\u672c\u5909\u66f4\u3068\u7248\u56fa\u5b9a",
+              "selector": "test_spec_inventory_preservation:InventoryPreservationTests.test_changed_original_is_stale_and_pinned_revision_survives",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u7834\u640d\u30a2\u30fc\u30ab\u30a4\u30d6\u62d2\u5426",
+              "selector": "test_spec_inventory_preservation:InventoryPreservationTests.test_corrupted_archive_cannot_be_reused",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u62bd\u51fa\u4e2d\u306e\u5909\u66f4\u691c\u51fa",
+              "selector": "test_document_source:DocumentTests.test_extract_streams_original_and_rejects_changes",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            }
+          ],
+          "acceptance": "unverified",
+          "outstanding": "\u6697\u53f7 PDF\u3001\u5b9f\u30d7\u30ed\u30bb\u30b9\u5f37\u5236\u7d42\u4e86\u3068\u518d\u958b\u3001\u5168\u5f62\u5f0f\u306e\u4e0a\u9650\u5b9f\u6e2c"
+        }
+      }
+    },
+    {
+      "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "sourceUnchanged": true,
+      "environment": {
+        "python": "3.10.9",
+        "platform": "Windows-10-10.0.19045-SP0"
+      },
+      "command": [
+        "python",
+        "-m",
+        "sael.analysis.sec_acceptance_audit",
+        "--worker",
+        "test_extraction_perspectives:LibraryTests.test_versioning_history_and_digest",
+        "test_extraction_perspectives:ObligationTests.test_8420_by_30_is_252600_and_paging_is_lazy",
+        "test_perspective_contract_integrity:PerspectiveContractIntegrityTests.test_invalid_latest_attempt_never_counts_an_older_success"
+      ],
+      "executionError": null,
+      "requirements": {
+        "SEC-005": {
+          "checks": [
+            {
+              "requirement": "\u89b3\u70b9\u306e\u7248\u7ba1\u7406",
+              "selector": "test_extraction_perspectives:LibraryTests.test_versioning_history_and_digest",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u7fa9\u52d9\u5206\u6bcd",
+              "selector": "test_extraction_perspectives:ObligationTests.test_8420_by_30_is_252600_and_paging_is_lazy",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u672a\u51e6\u7406\u89b3\u70b9",
+              "selector": "test_perspective_contract_integrity:PerspectiveContractIntegrityTests.test_invalid_latest_attempt_never_counts_an_older_success",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            }
+          ],
+          "acceptance": "unverified",
+          "outstanding": "\u5b9f\u4ed5\u69d8\u5168\u4f53\u306e\u89b3\u70b9\u59a5\u5f53\u6027\u3068\u4eba\u9593\u306b\u3088\u308b\u5206\u6bcd\u78ba\u8a8d"
+        }
+      }
+    },
+    {
+      "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "sourceUnchanged": true,
+      "environment": {
+        "python": "3.10.9",
+        "platform": "Windows-10-10.0.19045-SP0"
+      },
+      "command": [
+        "python",
+        "-m",
+        "sael.analysis.sec_acceptance_audit",
+        "--worker",
+        "test_output_completeness:OutputCompletenessTest.test_count_match_but_duplicates_and_missing",
+        "test_output_completeness:OutputCompletenessTest.test_truncation_and_broken_record",
+        "test_output_completeness:OutputCompletenessTest.test_negative_without_reason_and_empty"
+      ],
+      "executionError": null,
+      "requirements": {
+        "SEC-012": {
+          "checks": [
+            {
+              "requirement": "\u91cd\u8907\u3068\u6b20\u843d",
+              "selector": "test_output_completeness:OutputCompletenessTest.test_count_match_but_duplicates_and_missing",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u7834\u640d\u3068\u6253\u5207\u308a",
+              "selector": "test_output_completeness:OutputCompletenessTest.test_truncation_and_broken_record",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u5426\u5b9a\u306e\u6839\u62e0",
+              "selector": "test_output_completeness:OutputCompletenessTest.test_negative_without_reason_and_empty",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            }
+          ],
+          "acceptance": "unverified",
+          "outstanding": "\u5b9f\u30e2\u30c7\u30eb\u5fdc\u7b54\u306e\u610f\u5473\u7684\u7701\u7565\u3068\u69cb\u9020\u53d7\u7406\u306e\u72ec\u7acb\u78ba\u8a8d"
+        }
+      }
+    },
+    {
+      "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "sourceUnchanged": true,
+      "environment": {
+        "python": "3.10.9",
+        "platform": "Windows-10-10.0.19045-SP0"
+      },
+      "command": [
+        "python",
+        "-m",
+        "sael.analysis.sec_acceptance_audit",
+        "--worker",
+        "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_occurrence_and_view_must_be_proven",
+        "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_nested_sections_use_interval_union_and_partial_clauses_remain",
+        "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_human_support_and_inference_premises_are_separate"
+      ],
+      "executionError": null,
+      "requirements": {
+        "SEC-014": {
+          "checks": [
+            {
+              "requirement": "\u539f\u6587\u6240\u6709\u6a29",
+              "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_occurrence_and_view_must_be_proven",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u90e8\u5206\u6839\u62e0",
+              "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_nested_sections_use_interval_union_and_partial_clauses_remain",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u610f\u5473\u652f\u6301\u306e\u5206\u96e2",
+              "selector": "test_source_evidence_integrity:SourceEvidenceIntegrityTests.test_human_support_and_inference_premises_are_separate",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            }
+          ],
+          "acceptance": "unverified",
+          "outstanding": "\u5b9f\u4ed5\u69d8\u306e\u56f3\u8868\u3092\u542b\u3080\u610f\u5473\u652f\u6301\u3068\u4eba\u9593\u306e\u6839\u62e0\u5be9\u67fb"
+        }
+      }
+    },
+    {
+      "sourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "finalSourceFingerprint": "010561a7d65e90bd54716634062d85bd6235527e9ae0516c30b53b93cc0f374d",
+      "sourceUnchanged": true,
+      "environment": {
+        "python": "3.10.9",
+        "platform": "Windows-10-10.0.19045-SP0"
+      },
+      "command": [
+        "python",
+        "-m",
+        "sael.analysis.sec_acceptance_audit",
+        "--worker",
+        "test_reference_resolution:ReferenceResolutionTest.test_cycle_terminates_without_contradiction_claim",
+        "test_reference_resolution:ReferenceResolutionTest.test_depth_limit_keeps_frontier",
+        "test_reference_resolution:ReferenceResolutionTest.test_duplicate_label_is_ambiguous",
+        "test_reference_workbench:ReferenceWorkbenchTest.test_external_standard_requires_provided_source"
+      ],
+      "executionError": null,
+      "requirements": {
+        "SEC-019": {
+          "checks": [
+            {
+              "requirement": "\u53c2\u7167\u5faa\u74b0",
+              "selector": "test_reference_resolution:ReferenceResolutionTest.test_cycle_terminates_without_contradiction_claim",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u63a2\u7d22\u4e0a\u9650\u306e frontier",
+              "selector": "test_reference_resolution:ReferenceResolutionTest.test_depth_limit_keeps_frontier",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u91cd\u8907\u30e9\u30d9\u30eb",
+              "selector": "test_reference_resolution:ReferenceResolutionTest.test_duplicate_label_is_ambiguous",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            },
+            {
+              "requirement": "\u5916\u90e8\u539f\u6587",
+              "selector": "test_reference_workbench:ReferenceWorkbenchTest.test_external_standard_requires_provided_source",
+              "evidenceState": "passed",
+              "result": {
+                "state": "passed",
+                "run": 1,
+                "failures": 0,
+                "errors": 0,
+                "skipped": 0,
+                "expectedFailures": 0,
+                "unexpectedSuccesses": 0
+              }
+            }
+          ],
+          "acceptance": "unverified",
+          "outstanding": "\u5b9f\u6587\u66f8\u9593\u306e\u5168\u53c2\u7167\u3068\u53d6\u5f97\u30fb\u627f\u8a8d\u306e\u72ec\u7acb\u78ba\u8a8d"
+        }
+      }
+    }
+  ]
+}
