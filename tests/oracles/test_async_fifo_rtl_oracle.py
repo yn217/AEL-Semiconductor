@@ -47,6 +47,10 @@ FAULTS = {
                      "REQ-AF-005", "r"),
     "valid_stuck": ("rd_valid <= rd_accept;", "if (rd_accept) rd_valid <= 1'b1;", "REQ-AF-005", "r"),
     "reset_keeps_pointers": ("wbin <= '0;", "wbin <= wbin;", "REQ-AF-002", "w"),
+    "lifo": ("if (rd_accept) rd_data <= mem[rbin[ADDR_W-1:0]];",
+             "if (rd_accept) rd_data <= mem[wbin[ADDR_W-1:0] - 1'b1];", "REQ-AF-005", "r"),
+    "write_ignores_ready": ("assign wr_accept = w_ready && wr_en && !full;",
+                            "assign wr_accept = wr_en && !full;", "REQ-AF-001", "w"),
 }
 
 LINE = re.compile(r"^EV (\w) (.*)$")
@@ -114,6 +118,16 @@ class BaselineDigestTest(unittest.TestCase):
     def test_rtl_and_bench_match_recorded_digests(self):
         self.assertEqual(hashlib.sha256(RTL.read_bytes()).hexdigest(), RTL_SHA256)
         self.assertEqual(hashlib.sha256(TB.read_bytes()).hexdigest(), TB_SHA256)
+
+
+class FaultTableTest(unittest.TestCase):
+    def test_rtl_faults_match_reference_faults_and_apply_once(self):
+        text = RTL.read_text(encoding="utf8")
+        self.assertEqual(set(FAULTS), set(oracle.FAULTS))
+        for name, (old, _new, req, domain) in FAULTS.items():
+            with self.subTest(name):
+                self.assertEqual(text.count(old), 1)
+                self.assertEqual((req, domain), oracle.FAULTS[name])
 
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")

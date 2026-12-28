@@ -38,9 +38,11 @@ class TraceIntegrityTests(unittest.TestCase):
         result = fifo.evaluate(trace, case_id='case-1', source_digest='abc')
         self.assertEqual([r['status'] for r in result.results], ['pass', 'pass', 'pass', 'fail'])
         failed = result.results[3]
-        self.assertEqual(set(failed), {'sourceDigest', 'profileId', 'oracleVersion', 'caseId', 'checkpointId',
-                                       'requirementRefs', 'expected', 'actual', 'status', 'reason', 'eventRef'})
+        self.assertEqual(set(failed), {'fixtureId', 'sourceDigest', 'profileId', 'oracleVersion', 'caseId',
+                                       'checkpointId', 'initialState', 'assumptions', 'requirementRefs',
+                                       'expected', 'actual', 'status', 'environmentViolation', 'reason', 'eventRef'})
         self.assertEqual((failed['caseId'], failed['sourceDigest'], failed['checkpointId']), ('case-1', 'abc', 't=8'))
+        self.assertEqual(failed['initialState'], 'reset_prefix')
         self.assertEqual(failed['requirementRefs'], ['REQ-AF-001'])
         self.assertEqual(failed['eventRef'], {'index': 3, 'domain': None})
         finding = result.findings[0]
@@ -52,7 +54,8 @@ class TraceIntegrityTests(unittest.TestCase):
         for event in (write(5, peerReady=0), read(5, peerReady=0, empty=1, accept=0)):
             result = fifo.evaluate([reset(0, 0), reset(1, 1), event])
             self.assertEqual(result.verdict(), 'unknown')
-            self.assertTrue(any(f['status'] == 'environment_violation' for f in result.findings))
+            self.assertTrue(any(f['environmentViolation'] for f in result.findings))
+            self.assertFalse(any(f['status'] == 'pass' for f in result.findings))
 
     def test_simultaneous_read_write_uses_pre_queue_in_either_order(self):
         prefix = [reset(0, 0), reset(1, 1), write(5)]

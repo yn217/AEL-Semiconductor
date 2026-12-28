@@ -6,7 +6,8 @@ event is a dict sampled just before the clock edge it describes:
   {"t": t, "d": "w", "en", "data", "ready", "full", "accept", "gray"}
   {"t": t, "d": "r", "en", "ready", "empty", "accept", "valid", "rdata", "gray"}
 Events at the same t are judged against one shared pre-state (REQ-AF-005).
-Status per finding: fail / environment_violation / unknown (never PASS by omission).
+Status per finding: pass / fail / unknown / not_run. Environment violations are unknown
+with environmentViolation set (never PASS by omission).
 
 REFERENCE_DUT below is a spec-derived behavioural model used only to produce
 traces for the normal control and the fault controls. It is NOT the RTL; the
@@ -21,7 +22,7 @@ DEPTH = 8
 MOD = 2 * DEPTH
 ORACLE_VERSION = "async-fifo-oracle/1"
 PROFILE_ID = "async_fifo_depth8"
-STATUS_RANK = {"pass": 0, "unknown": 1, "environment_violation": 2, "fail": 3}
+STATUS_RANK = {"pass": 0, "not_run": 1, "unknown": 2, "fail": 3}
 CONTRACT_OBSERVATION = "docs/ip-independent-oracle-contract.md#2"
 SPEC_PATH = Path(__file__).resolve().parents[2] / "examples/async_fifo/specs/async_fifo.md"
 SPEC_DIGEST = hashlib.sha256(SPEC_PATH.read_bytes()).hexdigest()
@@ -32,14 +33,15 @@ def gray(b):
 
 
 class Oracle:
-    def __init__(self, case_id="", source_digest=""):
+    def __init__(self, case_id="", source_digest="", fixture_id="", assumptions=()):
         self.queue = deque()
         self.nw = self.nr = 0           # accepted counts since last reset
         self.in_reset = False
         self.resp = None                # expected (valid, data) for next read edge
         self.last_rdata = None
-        self.header = {"sourceDigest": source_digest, "profileId": PROFILE_ID,
-                       "oracleVersion": ORACLE_VERSION, "caseId": case_id}
+        self.header = {"fixtureId": fixture_id, "sourceDigest": source_digest, "profileId": PROFILE_ID,
+                       "oracleVersion": ORACLE_VERSION, "caseId": case_id,
+                       "initialState": "unobserved", "assumptions": list(assumptions)}
         self.findings = []              # OracleResult dicts that are not pass
         self.results = []               # one OracleResult per checkpoint (event tick)
         self.index = None               # trace index of the sample being judged
@@ -48,10 +50,14 @@ class Oracle:
                         "empty_read_attempts": 0, "wraps": 0, "reset_with_data": 0,
                         "full_write_attempts": 0}
 
-    def _add(self, status, req, reason, t, expected=None, actual=None):
+    def _add(self, status, req, reason, t, expected=None, actual=None, environment=False):
         self.findings.append({**self.header, "checkpointId": f"t={t}", "requirementRefs": [req],
                               "expected": expected, "actual": actual, "status": status,
+                              "environmentViolation": environment,
                               "reason": reason, "eventRef": {"index": self.index, "domain": self.domain}})
+
+    def _env(self, req, reason, t):
+        self._add("unknown", req, reason, t, environment=True)
 
     def _checkpoint(self, index, t, start):
         found = self.findings[start:]
@@ -59,6 +65,7 @@ class Oracle:
         self.results.append({**self.header, "checkpointId": f"t={t}",
                              "requirementRefs": sorted({r for f in found for r in f["requirementRefs"]}),
                              "expected": None, "actual": None, "status": status,
+                             "environmentViolation": any(f["environmentViolation"] for f in found),
                              "reason": "; ".join(f["reason"] for f in found) or "all checks passed",
                              "eventRef": {"index": index, "domain": None}})
 
@@ -84,7 +91,9 @@ class Oracle:
         self.index, self.domain = 0, None
         if not events:
             self._add("unknown", CONTRACT_OBSERVATION, "no events observed", None)
-        elif not (events[0]["d"] == "x" and events[0]["level"] == 0):
+        elif events[0]["d"] == "x" and events[0]["level"] == 0:
+            self.header["initialState"] = "reset_prefix"
+        else:
             self._add("unknown", "REQ-AF-006", "initial reset not observed", events[0]["t"])
         i = 0
         while i < len(events):
@@ -95,12 +104,11 @@ class Oracle:
             start = len(self.findings)
             self.index, self.domain = i, None
             if any(sum(e["d"] == d for e in group) > 1 for d in ("w", "r", "x")):
-                self._add("environment_violation", "REQ-AF-005", "duplicate domain edge at the same tick", group[0]["t"])
+                self._env("REQ-AF-005", "duplicate domain edge at the same tick", group[0]["t"])
             else:
                 resets = [e for e in group if e["d"] == "x"]
                 if resets and len(group) > 1:
-                    self._add("environment_violation", "REQ-AF-006",
-                              "reset and edge at the same tick is not defined", group[0]["t"])
+                    self._env("REQ-AF-006", "reset and edge at the same tick is not defined", group[0]["t"])
                 for e in resets:
                     self._reset(e)
                 if not resets:
@@ -133,13 +141,14 @@ class Oracle:
             self.checked["FW"] += 1
             self.domain = "w"
             self._write(w, t, pre_len, pre_nw, both_ready)
-            if w["accept"]:
+            if w["ready"] and w["en"] and not w["full"]:
                 pushes.append(w["data"])
         if r:
             self.checked["FR"] += 1
             self.domain = "r"
-            self._read(r, t, pre_len, pre_head, pre_nr)
-            if r["accept"]:
+            expected_accept = bool(r["ready"] and r["en"] and not r["empty"])
+            self._read(r, t, pre_len, pre_head, pre_nr, expected_accept)
+            if expected_accept:
                 pops = 1
         # shared-pre update: pop the pre head, push to the tail
         if pops and pre_len:
@@ -160,12 +169,11 @@ class Oracle:
 
     def _write(self, e, t, pre_len, pre_nw, both_ready):
         if e["en"] and e.get("peerReady") == 0 and not e.get("probe"):
-            self._add("environment_violation", "REQ-AF-006", "wr_en before read domain ready", t)
+            self._env("REQ-AF-006", "wr_en before read domain ready", t)
         if self.in_reset and (e["ready"] or e["accept"]):
             self._add("fail", "REQ-AF-006", "write ready/accept during reset", t)
         if e["en"] and not e["ready"] and not e.get("probe"):
-            self._add("environment_violation", "REQ-AF-006",
-                      "wr_en before w_ready", t)
+            self._env("REQ-AF-006", "wr_en before w_ready", t)
         local = e["ready"] and e["en"] and not e["full"]
         if e["accept"] != int(local):
             self._add("fail", "REQ-AF-001",
@@ -181,13 +189,13 @@ class Oracle:
                       f"write gray {e['gray']} != gray({pre_nw % MOD})", t,
                       expected=gray(pre_nw % MOD), actual=e["gray"])
 
-    def _read(self, e, t, pre_len, pre_head, pre_nr):
+    def _read(self, e, t, pre_len, pre_head, pre_nr, expected_accept):
         if e["en"] and e.get("peerReady") == 0 and not e.get("probe"):
-            self._add("environment_violation", "REQ-AF-006", "rd_en before write domain ready", t)
+            self._env("REQ-AF-006", "rd_en before write domain ready", t)
         if self.in_reset and (e["ready"] or e["accept"]):
             self._add("fail", "REQ-AF-006", "read ready/accept during reset", t)
         if e["en"] and not e["ready"] and not e.get("probe"):
-            self._add("environment_violation", "REQ-AF-006", "rd_en before r_ready", t)
+            self._env("REQ-AF-006", "rd_en before r_ready", t)
         local = e["ready"] and e["en"] and not e["empty"]
         if e["accept"] != int(local):
             self._add("fail", "REQ-AF-001",
@@ -219,7 +227,7 @@ class Oracle:
         elif self.resp is None and e["ready"]:
             self._add("unknown", "REQ-AF-005", "response before any observed state", t)
         if e["ready"]:
-            self.resp = (1, pre_head) if (e["accept"] and pre_len) else (0, None)
+            self.resp = (1, pre_head) if (expected_accept and pre_len) else (0, None)
         else:
             self.resp = (0, None)
 
@@ -409,8 +417,8 @@ FAULTS = {  # fault -> (requirement, domain) the fault must be detected as
 }
 
 
-def evaluate(events, case_id="", source_digest=""):
-    o = Oracle(case_id, source_digest)
+def evaluate(events, case_id="", source_digest="", fixture_id="", assumptions=()):
+    o = Oracle(case_id, source_digest, fixture_id, assumptions)
     o.run(events)
     return o
 
