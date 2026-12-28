@@ -70,6 +70,36 @@ class Targets(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.split_targets([ob("OB1"), ob("OB1")], [], "P1")
 
+    def test_other_profile_or_deprecated_case_is_not_joined(self):
+        cases = [dict(id="CP2", profileId="P2", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL)]),
+                 dict(id="CD", lifecycle="deprecated", expectations=[dict(id="E2", obligationRefs=["OB1"], expectation=LITERAL)])]
+        r = m.split_targets([ob("OB1")], cases, "P1")
+        self.assertEqual([t["key"] for t in r["targets"]], [("OB1", "P1", None, None, 1)])
+        self.assertEqual(r["proposals"], [])
+
+    def test_expectation_without_obligation_ref_becomes_proposal(self):
+        cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=[], expectation=LITERAL),
+                                             dict(id="E2", obligationRefs=["OB1"], expectation=LITERAL)])]
+        r = m.split_targets([ob("OB1")], cases, "P1")
+        self.assertEqual(r["proposals"], [dict(caseId="C1", expectationId="E1", task="obligation_proposal")])
+        self.assertEqual([t["key"] for t in r["targets"]], [("OB1", "P1", None, None, 1), ("OB1", "P1", "C1", "E2", 1)])
+
+    def test_expectation_kinds_and_evidence(self):
+        for kind in ("hold", "dont_care"):
+            exp = dict(kind=kind, sourceAnchorRefs=["ANC-1"])
+            self.assertEqual(m.classify(ob("A"), dict(expectation=exp)), ("generatable", ""))
+        no_anchor = dict(kind="hold", sourceAnchorRefs=[])
+        self.assertEqual(m.classify(ob("A"), dict(expectation=no_anchor))[0], "insufficient_material")
+        self.assertEqual(m.classify(ob("A"), dict(expectation=dict(kind="guess", sourceAnchorRefs=["ANC-1"])))[0],
+                         "spec_undecided")
+
+    def test_missing_viewpoint_version_is_unresolved(self):
+        bad = dict(ob("OB1"))
+        del bad["viewpointVersion"]
+        r = m.split_targets([bad], [], "P1")
+        self.assertEqual(r["targets"], [])
+        self.assertEqual(r["unresolved"], [dict(obligationId="OB1", code="viewpoint_version_missing")])
+
     def test_seventeen_viewpoints(self):
         scope = m.condition_viewpoints({"FUNC", "RDC"})
         self.assertEqual(len(scope), 17)

@@ -19,6 +19,9 @@ def target_key(obligation_id, profile_id, case_id=None, expectation_id=None, vie
     return (obligation_id, profile_id, case_id, expectation_id, viewpoint_version)
 
 
+EXPECTATION_KINDS = ("literal", "expression", "hold", "dont_care")
+
+
 def classify(obligation, expectation=None):
     """Return (state, reason). Missing evidence is never promoted to generatable."""
     if obligation.get("viewpoint") not in VIEWPOINT_ORDER:
@@ -32,14 +35,20 @@ def classify(obligation, expectation=None):
         return "spec_undecided", "applicability undecided"
     if not obligation.get("sourceAnchorRefs"):
         return "insufficient_material", "no source anchor"
-    if expectation is not None and not _decided(expectation):
-        return "spec_undecided", "expectation undecided"
+    if expectation is not None:
+        state, reason = _expectation_state(expectation)
+        if state:
+            return state, reason
     return "generatable", ""
 
 
-def _decided(expectation):
+def _expectation_state(expectation):
     value = expectation.get("expectation")
-    return isinstance(value, dict) and value.get("kind") in ("literal", "expression")
+    if not isinstance(value, dict) or value.get("kind") not in EXPECTATION_KINDS:
+        return "spec_undecided", "expectation undecided"
+    if not value.get("sourceAnchorRefs"):
+        return "insufficient_material", "expectation has no source anchor"
+    return None, ""
 
 
 def split_targets(obligations, cases, profile_id, excluded=()):
@@ -49,10 +58,14 @@ def split_targets(obligations, cases, profile_id, excluded=()):
         if ob["id"] in by_id:
             raise ValueError("Duplicate obligation id: " + ob["id"])
         by_id[ob["id"]] = ob
-    targets, proposals, seen = [], [], set()
+    targets, proposals, unresolved, seen = [], [], [], set()
 
     def add(ob, case_id=None, exp_id=None, expectation=None):
-        key = target_key(ob["id"], profile_id, case_id, exp_id, ob.get("viewpointVersion", VIEWPOINT_VERSION))
+        version = ob.get("viewpointVersion")
+        if type(version) is not int or version < 1:
+            unresolved.append(dict(obligationId=ob["id"], code="viewpoint_version_missing"))
+            return
+        key = target_key(ob["id"], profile_id, case_id, exp_id, version)
         if key in seen:
             return
         seen.add(key)
@@ -63,25 +76,31 @@ def split_targets(obligations, cases, profile_id, excluded=()):
         if ob.get("profileId") == profile_id:
             add(ob)
     for case in cases:
-        links = [(exp, ref) for exp in case.get("expectations") or [] for ref in exp.get("obligationRefs") or []]
-        if not links:
+        if case.get("lifecycle") == "deprecated" or case.get("profileId", profile_id) != profile_id:
+            continue
+        expectations = case.get("expectations") or []
+        if not expectations:
             proposals.append(dict(caseId=case["id"], task="obligation_proposal"))
             continue
-        for exp, ref in links:
-            if ref in excluded:
-                continue
-            ob = by_id.get(ref)
-            if ob is None:
-                proposals.append(dict(caseId=case["id"], expectationId=exp["id"], obligationRef=ref, task="obligation_proposal"))
-            elif ob.get("profileId") == profile_id:
-                add(ob, case["id"], exp["id"], exp)
+        for exp in expectations:
+            refs = exp.get("obligationRefs") or []
+            if not refs:
+                proposals.append(dict(caseId=case["id"], expectationId=exp["id"], task="obligation_proposal"))
+            for ref in refs:
+                if ref in excluded:
+                    continue
+                ob = by_id.get(ref)
+                if ob is None:
+                    proposals.append(dict(caseId=case["id"], expectationId=exp["id"], obligationRef=ref, task="obligation_proposal"))
+                elif ob.get("profileId") == profile_id:
+                    add(ob, case["id"], exp["id"], exp)
 
     groups = {}
     for ob in obligations:
         if ob.get("profileId") == profile_id and ob.get("condition"):
             groups.setdefault((ob["requirementId"], ob["acceptanceId"], ob["viewpoint"], ob["condition"]), []).append(ob["id"])
     merges = [sorted(ids) for ids in groups.values() if len(ids) > 1]
-    return dict(targets=targets, proposals=proposals, mergeCandidates=sorted(merges))
+    return dict(targets=targets, proposals=proposals, mergeCandidates=sorted(merges), unresolved=unresolved)
 
 
 def split_leaf_targets(requirements, obligations, cases, profile_id):
@@ -108,7 +127,7 @@ def split_leaf_targets(requirements, obligations, cases, profile_id):
     result = split_targets(chained, cases, profile_id, excluded=broken)
     for target in result["targets"]:
         target["conditionScope"] = condition_viewpoints({target["viewpoint"]} & set(VIEWPOINT_ORDER))
-    result["unresolved"] = unresolved
+    result["unresolved"] = unresolved + result["unresolved"]
     return result
 
 
@@ -120,14 +139,14 @@ def condition_viewpoints(applicable_viewpoints):
     return {v: ("applicable" if v in applicable_viewpoints else "not_assessed") for v in VIEWPOINT_ORDER}
 
 
-def generation_request_for(target, *, viewpoint_version, requirement_refs, approved_anchors,
+def generation_request_for(target, *, requirement_refs, approved_anchors,
                            context_manifest_ref, existing_pattern_refs=(), method_candidates=()):
     """Bind a generatable target to an explicit request. Missing inputs never become expectations."""
     from ai_verification_generation import validate_request
     if target.get("state") != "generatable":
         return {"status": "needs_input", "problems": [target.get("reason") or "target not generatable"]}
-    obligation, profile, case, expectation, _ = target["key"]
-    key = {"obligationId": obligation, "profileId": profile, "viewpointVersion": viewpoint_version}
+    obligation, profile, case, expectation, version = target["key"]
+    key = {"obligationId": obligation, "profileId": profile, "viewpointVersion": str(version)}
     if case is not None:
         key["caseId"] = case
     if expectation is not None:

@@ -82,7 +82,7 @@ class GenerationIntegrationTest(unittest.TestCase):
 
     def test_scope_and_reference_gates(self):
         target = dict(key=('OB-1', 'P1', None, None, 1), state='generatable')
-        kw = dict(viewpoint_version='v1', requirement_refs=['REQ-1'], approved_anchors=['A1'],
+        kw = dict(requirement_refs=['REQ-1'], approved_anchors=['A1'],
                   context_manifest_ref='CTX-1', method_candidates=['simulation'])
         self.assertEqual(generation_request_for(target, **kw)['status'], 'ready')
         self.assertEqual(generation_request_for(target, **(kw | {'approved_anchors': []}))['status'], 'needs_input')
