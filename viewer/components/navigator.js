@@ -1,5 +1,5 @@
 import {setStatus} from './accessibility.mjs'
-import {navigatorDefault} from '../state/workspace-layout.mjs'
+import {navigatorDefault,navigatorWidth} from '../state/workspace-layout.mjs'
 import {navigatorKeyAction} from './navigator-keyboard.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
@@ -17,12 +17,24 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     return states.get(tab)
   }
   panel.innerHTML='<header><strong>ナビゲータ</strong><button data-close aria-label="ナビを閉じる">×</button></header>'+
+    '<details class="navigator-size"><summary>幅</summary><label>ナビの幅 <input type="range" min="180" max="360" step="1" value="240" aria-label="ナビの幅"></label></details>'+
     '<div class="navigator-tabs" role="group" aria-label="ナビの種類"></div>'+
     '<input type="search" aria-label="ナビを絞り込む" placeholder="ID・名前・パスで検索">'+
     '<small>↑↓ 移動 · ←→ 展開 · Enter 開く · B ブックマーク</small>'+
     '<p role="status"></p><div class="navigator-list"></div>'+
     '<footer><button data-prev>‹</button><span></span><button data-next>›</button></footer>'
-  const tabs=panel.querySelector('.navigator-tabs'), input=panel.querySelector('input')
+  const tabs=panel.querySelector('.navigator-tabs'), input=panel.querySelector('input[type=search]')
+  const size=panel.querySelector('input[type=range]')
+  let width=240
+  function setWidth(value,persist=false){
+    width=navigatorWidth(value,false)
+    size.value=String(width)
+    panel.style.setProperty('--navigator-width',width+'px')
+    if(persist)window.dispatchEvent(new Event('sael:workspace-navigation-changed'))
+  }
+  size.oninput=()=>setWidth(Number(size.value))
+  size.onchange=()=>setWidth(Number(size.value),true)
+  setWidth(width)
   const list=panel.querySelector('.navigator-list'), status=panel.querySelector('[role=status]')
   const prev=panel.querySelector('[data-prev]'), next=panel.querySelector('[data-next]')
   const labels={spec:'仕様',hierarchy:'階層',files:'ファイル',verification:'検証',bookmarks:'★'}
@@ -160,5 +172,6 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   next.onclick=()=>{if(result){state().start+=60;refresh()}}
   setOpen(open,false)
   return {select:id=>{selected=id;if(open&&tab==='spec')refresh(id)},
+    getWidth:()=>width,restoreWidth:value=>setWidth(value),
     restoreOpen:value=>{if(typeof value==='boolean'){setOpen(value,false);desktopOpen=open}}}
 }

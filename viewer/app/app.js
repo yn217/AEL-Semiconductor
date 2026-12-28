@@ -1839,6 +1839,7 @@ const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</but
 const short = r=>r.id.replace(/^REQ-/,'')
 let persistWorkspace=()=>{}
 let restoredNavigatorOpen=null
+let restoredNavigatorWidth=null
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
 window.addEventListener('sael:permission-revoked',()=>{
@@ -6731,7 +6732,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     const candidate={formatVersion:1,projectId:context.projectId,context,
       paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
       filters:{rightKind,selectionId:current?.id,follow,pinned:!!pinned},
-      navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:240},
+      navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:workNav?.getWidth()??240},
       drawerState:{open:!$('trace-dock-body').hidden},history:savedHistory,updatedAt:new Date().toISOString()}
     const safe=restoreWorkspaceState(candidate,context,[context.snapshotId]).state
     saver.schedule(key,JSON.stringify(safe))
@@ -6748,6 +6749,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     splitLayout.setOrientation(state.layoutMode==='stacked')
     splitLayout.setRatio(state.paneRatios[0]);stackedView=splitLayout.isStacked()
     restoredNavigatorOpen=state.navigatorState.open
+    restoredNavigatorWidth=state.navigatorState.width
     const missing=[]
     const managers=[specTabs,artifactTabs]
     for(const [i,pane] of state.panes.entries()){
@@ -6801,12 +6803,14 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           const restoreScroll=()=>{
             if(current?.id!==item.id)return
             let pending=false
-            for(const [i,id] of ['spec',rightKind==='rtl'?'rtl':'verification'].entries()){
+            for(const [i,ids] of [['spec'],['rtl','verification']].entries()){
               const pane=state.panes[i]
               const tab=pane?.tabs.find(t=>t.id===pane.activeTab)
               if(!tab||tab.status!=='ready')continue
-              if(mounted.get(id)?.art!==tab.id){pending=true;continue}
+              const id=ids.find(id=>mounted.get(id)?.art===tab.id)
+              if(!id){pending=true;continue}
               $(id).scrollTop=tab.viewState.scroll?.top||0
+              $(id).scrollLeft=tab.viewState.scroll?.left||0
             }
             if(pending&&++attempts<20)setTimeout(restoreScroll,100)
           }
@@ -7539,6 +7543,7 @@ if(snapshot.session){
 }
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+if(restoredNavigatorWidth!==null)workNav.restoreWidth(restoredNavigatorWidth)
 if(restoredNavigatorOpen!==null)workNav.restoreOpen(restoredNavigatorOpen)
 let specEditorViewer=null
 let sessionSpecDrafts=null

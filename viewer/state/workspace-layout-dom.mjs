@@ -23,11 +23,13 @@ export function layoutVariables(layout,viewportHeight,drawerRequest){
 export function installWorkspaceLayout(win=window,doc=document){
   const root=doc.documentElement
   const toggle=doc.getElementById('navigator-toggle')
+  const navigator=doc.getElementById('work-navigator')
   const dockToggle=doc.querySelector('[data-trace-toggle]')
   function apply(){
     const width=win.innerWidth,height=win.innerHeight
     const collapsed=toggle?toggle.getAttribute('aria-expanded')!=='true':undefined
-    const layout=computeWorkspaceLayout({width,height,navigatorCollapsed:collapsed})
+    const navWidth=navigator?parseFloat(navigator.style.getPropertyValue('--navigator-width')):undefined
+    const layout=computeWorkspaceLayout({width,height,navigatorCollapsed:collapsed,navigatorPx:navWidth})
     if(layout.status!=='ok'){root.dataset.layoutStatus='unknown';return layout}
     const request=Math.min(210,Math.max(104,height*0.2))+DOCK_TAB_ROW
     const {vars,drawer}=layoutVariables(layout,height,request)
@@ -47,6 +49,7 @@ export function installWorkspaceLayout(win=window,doc=document){
   }
   win.addEventListener('resize',apply)
   if(toggle)new MutationObserver(apply).observe(toggle,{attributes:true,attributeFilter:['aria-expanded']})
+  if(navigator)new MutationObserver(apply).observe(navigator,{attributes:true,attributeFilter:['style']})
   apply()
   return apply
 }

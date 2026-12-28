@@ -146,7 +146,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px 
 #trace-dock .trace-pages{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;
   border-top:1px solid var(--line);padding:2px}
 #workspace{min-width:0}
-#work-navigator{display:flex;flex-direction:column;flex:0 0 240px;min-height:0;
+#work-navigator{display:flex;flex-direction:column;flex:0 0 var(--navigator-width,240px);min-height:0;
   margin:0 0 12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 #work-navigator[hidden]{display:none}
 #work-navigator>header,#work-navigator>footer{display:flex;align-items:center;justify-content:space-between;
@@ -156,12 +156,14 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px 
 #work-navigator [aria-pressed="true"],#work-navigator [aria-current="true"]{color:var(--a);border-color:var(--a)}
 #work-navigator input{writing-mode:horizontal-tb;appearance:auto;cursor:text;touch-action:auto;
   width:calc(100% - 14px);height:auto;margin:0 7px;padding:5px;color:var(--text);background:var(--bg);border:1px solid var(--line)}
+#work-navigator .navigator-size{padding:3px 8px;color:var(--dim)}
+#work-navigator .navigator-size input{cursor:pointer;padding:0;border:0;background:transparent}
 #work-navigator p{margin:3px 8px;color:var(--dim);font-size:11px}
 .navigator-list{overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
 .navigator-row{display:flex;align-items:center;gap:2px;padding:2px 4px 2px calc(4px + var(--depth,0)*9px)}
 .navigator-row button{padding:3px 5px;flex-shrink:0}
 .navigator-row .navigator-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-@media(max-width:1279px){#work-navigator{position:fixed;z-index:8;top:110px;bottom:38px;left:8px;width:240px;margin:0;
+@media(max-width:1279px){#work-navigator{position:fixed;z-index:8;top:110px;bottom:38px;left:8px;width:var(--navigator-width,240px);margin:0;
   box-shadow:0 12px 40px #0006}}
 #workspace > input[type=range]{writing-mode:vertical-lr;appearance:none;width:8px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
 #workspace > input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--line);width:4px;height:30px;border-radius:4px}
