@@ -86,6 +86,13 @@ class GapJournal:
                    'VALUES (?,?,?,?,?,?,?,?)',
                    (action_id, gap_id, kind, payload, int(applied), at, _encode(previous), _encode(after)))
 
+    def _check_request_kind(self, db, request_id, kind):
+        """Action and reassessment IDs share one namespace, including pending requests."""
+        other = 'gap_reassessment' if kind == 'action' else 'gap_action'
+        if _has_table(db, other) and db.execute(
+                f'SELECT 1 FROM {other} WHERE action_id=?', (request_id,)).fetchone():
+            raise GapConflict('Request ID reused for a different operation')
+
     def _initialize(self, db, state):
         if (state.review, state.disposition, state.head, state.history) != ('candidate', 'open', None, ()):
             raise ValueError('Initial candidate required')
@@ -158,6 +165,7 @@ class GapJournal:
             db.execute('BEGIN IMMEDIATE')
             self._ensure_log(db)
             if review_event is not None:
+                self._check_request_kind(db, review_event['id'], 'reassess')
                 db.execute('''CREATE TABLE IF NOT EXISTS gap_reassessment (
                     action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL, payload TEXT NOT NULL)''')
                 prior = db.execute('SELECT payload FROM gap_reassessment WHERE action_id=?',
@@ -232,6 +240,7 @@ class GapJournal:
                 self._ensure_tables(db)
             db.execute('BEGIN IMMEDIATE')
             self._ensure_log(db)
+            self._check_request_kind(db, action['id'], 'action')
             if initial is not None:
                 if initial.gap_id != action['gapRef']:
                     raise GapConflict('Initial gap identity differs')
