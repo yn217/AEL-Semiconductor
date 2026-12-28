@@ -23,6 +23,7 @@ export function renderAdapterOverview(view){
     item.dataset.edaRun=run.runId
     item.append(element('strong',shown(run.tool?.name)+' · '+shown(run.tool?.version)),
       element('p',shown(run.runId)+' · '+shown(run.state)),
+      element('p','対応状態 '+shown(run.capability?.status)),
       element('p','対象範囲 '+list(run.scopes)),
       element('p','取得 metric '+list(run.acquiredMetrics)))
     details.append(item)

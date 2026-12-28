@@ -1,5 +1,5 @@
 """Read-only projection for the existing EDA comparison endpoint."""
-from sael.core import eda_report
+from sael.core import eda_report, eda_capability
 
 
 def workbench_page(model, requirement=None, offset=0):
@@ -23,6 +23,8 @@ def workbench_page(model, requirement=None, offset=0):
         if requirement and not measurements:
             continue
         state = getattr(model, "runs", {}).get(run["id"], "unknown")
+        tool = run.get("tool") or {}
+        capability = eda_capability.classify(tool.get("name"), tool.get("version"), "ael-eda-csv", "1")
         metrics = set()
         for measurement in measurements:
             req_id = measurement.get("requirementId")
@@ -31,7 +33,8 @@ def workbench_page(model, requirement=None, offset=0):
                     comparison = eda_report.compare(constraint, measurement)
                 except (ValueError, KeyError):
                     comparison = dict(status="unknown", reasons=["invalid measurement or constraint"])
-                current = state == "current" and measurement.get("method") == "measured"
+                current = (state == "current" and measurement.get("method") == "measured"
+                           and capability["status"] != "unsupported")
                 if current and comparison["status"] in ("pass", "fail"):
                     satisfied.add(i)
                     metrics.add(measurement["metric"])
@@ -41,11 +44,11 @@ def workbench_page(model, requirement=None, offset=0):
                                         original=dict(value=measurement.get("value"), unit=measurement.get("unit")),
                                         normalizedValue=comparison.get("value"), normalizedUnit=comparison.get("unit"),
                                         comparisonStatus=comparison["status"] if current else "informational",
+                                        capability=capability["status"],
                                         artifactId=measurement.get("artifactId"), sourceLine=measurement.get("sourceLine")))
-        tool = run.get("tool") or {}
         runs.append(dict(runId=run["runId"], tool={k: tool.get(k) for k in ("name", "version")},
                          state=state, scopes=sorted({m["scope"] for m in measurements if m.get("scope")}),
-                         acquiredMetrics=sorted(metrics)))
+                         acquiredMetrics=sorted(metrics), capability=capability))
     missing = {c["metric"] for i, (_, c) in enumerate(constraints) if i not in satisfied}
     page["adapterView"] = dict(readOnly=True, externalExecution="separate_approval",
                                requirementStatus="unknown", requestedMetrics=sorted(requested),

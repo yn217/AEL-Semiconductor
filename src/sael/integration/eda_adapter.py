@@ -129,9 +129,10 @@ def validate_manifest(manifest, cap, snapshot_id=None, profile_id=None):
             errs, _ = validate_raw_artifact(raw)
             errors += [f"inputArtifacts[{i}]: {e}" for e in errs]
             ref = raw.get("artifactRef") if isinstance(raw, dict) else None
-            if ref in refs:
+            if isinstance(ref, str) and ref in refs:
                 errors.append(f"duplicate artifactRef {ref}")
-            refs.add(ref)
+            if isinstance(ref, str):
+                refs.add(ref)
     return errors
 
 
@@ -183,23 +184,33 @@ def convert(value, unit, target, units):
     a, b = units.get(unit), units.get(target)
     if not a or not b or a[0] != b[0]:
         return dict(status="unknown", original=dict(value=str(value), unit=unit))
-    converted = Decimal(str(value)) * Decimal(a[1]) / Decimal(b[1])
+    try:
+        converted = eda_report.number(value) * Decimal(a[1]) / Decimal(b[1])
+    except (ValueError, InvalidOperation):
+        return dict(status="unknown", original=dict(value=str(value), unit=unit))
     return dict(status="converted", value=str(converted), unit=target, original=dict(value=str(value), unit=unit))
 
 
 STATES = ("received", "validated", "parsed", "normalized", "checked", "committed")
+MAX_REPORT_BYTES = 16 * 1024 * 1024
 CSV_COLUMNS = ("metric", "value", "unit", "instance", "requirementId")
 
 
 def parse_csv(data):
-    reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+    reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
     if reader.fieldnames != list(CSV_COLUMNS):
         raise ValueError("Expected CSV columns: " + ",".join(CSV_COLUMNS))
     rows = []
+    previous = reader.line_num
     for row in reader:
+        if len(rows) >= 100000:
+            raise ValueError("CSV record limit exceeded")
         if None in row or any(value is None for value in row.values()):
             raise ValueError("CSV record has an unexpected number of fields")
+        if reader.line_num != previous + 1:
+            raise ValueError("Multiline or blank CSV records are unsupported")
         rows.append(dict(row, rawLocator=dict(line=reader.line_num)))
+        previous = reader.line_num
     return rows
 
 
@@ -228,7 +239,7 @@ class Run:
 
     def result(self, dry_run, **extra):
         state = "failed" if self.failed else "partial" if self.out_of_scope else self.path[-1]
-        return dict(state=state, status=200, complete=state == "committed", dryRun=dry_run,
+        return dict(state=state, status=422 if self.failed else 200, complete=state == "committed", dryRun=dry_run,
                     stages=list(self.path), failedStage=self.failed, diagnostics=self.diagnostics,
                     outOfScope=self.out_of_scope, rawArtifacts=self.raw_refs, records=self.records, **extra)
 
@@ -248,11 +259,18 @@ def _validate_files(run, manifest, files, capability, max_bytes, complete):
     declared = manifest["inputArtifacts"]
     for art in declared:
         rel = art.get("relativePath", "")
+        if not isinstance(rel, str) or "\0" in rel:
+            return run.fail("validated", "path", "Invalid artifact path")
         parts = rel.replace("\\", "/").split("/")
         if not rel or rel.startswith(("/", "\\")) or ":" in parts[0] or ".." in parts or rel not in files:
             return run.fail("validated", "path", "Unsafe or missing artifact path", relativePath=rel)
+    if sum(len(files[art["relativePath"]]) for art in declared
+           if isinstance(files[art["relativePath"]], bytes)) > max_bytes:
+        return run.fail("validated", "capacity", "Import exceeds size limit")
     for art in declared:
         rel, data = art["relativePath"], files[art["relativePath"]]
+        if not isinstance(data, bytes):
+            return run.fail("validated", "artifact", "Artifact must be bytes", relativePath=rel)
         if max_bytes is not None and len(data) > max_bytes:
             return run.fail("validated", "capacity", "Artifact exceeds size limit", relativePath=rel)
         if len(data) < art.get("byteLength", len(data)):
@@ -290,15 +308,16 @@ def _normalize(run):
     for rec in run.records:
         unit = UNITS.get(rec["unit"])
         try:
-            value = Decimal(rec["value"])
-            if not value.is_finite():
-                raise InvalidOperation
-        except InvalidOperation:
+            value = eda_report.number(rec["value"])
+        except ValueError:
             value = None
         if unit is None or value is None:
-            out.append(dict(rec, unitKnown=False))
+            out.append(dict(rec, unitKnown=False, normalizationError="unknown unit" if unit is None else "invalid value"))
             continue
-        out.append(dict(rec, unitKnown=True, quantity=unit[0], normalizedValue=str(value * Decimal(unit[1])),
+        base_unit = next(name for name, (quantity, scale) in UNITS.items()
+                         if quantity == unit[0] and Decimal(scale) == 1)
+        out.append(dict(rec, unitKnown=True, quantity=unit[0], normalizedUnit=base_unit,
+                        normalizedValue=str(value * Decimal(unit[1])),
                         originalValue=rec["value"], originalUnit=rec["unit"]))
     run.records = out
     run.enter("normalized")
@@ -314,6 +333,7 @@ def _check(run, manifest, context, capability):
     for rec in run.records:
         if not rec["unitKnown"]:
             run.skip(rec, "unit")
+            run.diagnostics[-1]["detail"] = rec["normalizationError"]
         elif rec["instance"] not in context["instances"]:
             run.skip(rec, "instance")
         elif not _text(rec["metric"]):
@@ -339,7 +359,9 @@ def _shape(run, manifest):
     for rec in run.records:
         scope = json.dumps([manifest["snapshotId"], manifest["profileId"], manifest["compileDigest"],
                             rec["instance"], rec["requirementId"]], separators=(",", ":"), ensure_ascii=True)
-        item = dict(rec, kind=rec["metric"], recordRef="%s:line%d" % (rec["rawArtifactRef"], rec["rawLocator"]["line"]),
+        identity = json.dumps([manifest_digest(manifest), rec["rawArtifactRef"], rec["rawLocator"]["line"]],
+                              separators=(",", ":")).encode("ascii")
+        item = dict(rec, kind=rec["metric"], recordRef="NE-" + hashlib.sha256(identity).hexdigest(),
                     unit=rec["originalUnit"], quality="normalized", diagnostics=[],
                     scopeDigest=hashlib.sha256(scope.encode("ascii")).hexdigest())
         if validate_evidence(item, {r["artifactRef"] for r in run.raw_refs}):
@@ -352,6 +374,13 @@ def _shape(run, manifest):
 def import_report(manifest, files, capability, context, store, dry_run=False, max_bytes=None, complete=True,
                   tool_error=None):
     """Run one import. Only a non-dry-run reaching committed/partial changes `store`."""
+    if not isinstance(manifest, dict) or not isinstance(files, dict):
+        run = Run()
+        run.fail("validated", "manifest", "ImportManifest and artifact mapping are required")
+        return run.result(dry_run)
+    if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
+        raise ValueError("max_bytes must be a nonnegative integer")
+    max_bytes = min(MAX_REPORT_BYTES, max_bytes) if max_bytes is not None else MAX_REPORT_BYTES
     if tool_error is not None:
         run = Run()
         run.fail("validated", "tool_error", "Tool reported failure")
