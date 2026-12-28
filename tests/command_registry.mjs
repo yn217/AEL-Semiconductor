@@ -124,4 +124,14 @@ const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagNam
   assert.equal((await r.handleKey(handled)).reason,'already-handled')
   assert.equal(r.setBinding('related.next','Tab').reason,'reserved')
 }
+{ // Rejected commands are reported to the host for both menu and keyboard.
+  const errors=[],r=createCommandRegistry({onError:e=>errors.push(e.id)})
+  r.register({id:'broken',label:'Broken',scope:'s',ariaLabel:'Broken',defaultBinding:'F4',
+    enabledPredicate:()=>true,execute:async()=>{throw Error('unavailable')}})
+  assert.equal((await r.run('broken')).status,'error')
+  const event=key('F4')
+  assert.deepEqual(await r.handleKey(event),{handled:true,id:'broken',reason:'execution-error'})
+  assert.ok(event.prevented)
+  assert.deepEqual(errors,['broken','broken'])
+}
 console.log('command registry ok')

@@ -33,7 +33,7 @@ function editable(target){
 
 // storage: {getItem,setItem} for personal (non-project) settings.
 // reserved: bindings the host marks as unavailable; the spec gives no list, so default is empty.
-export function createCommandRegistry({storage=null,reserved=[]}={}){
+export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}={}){
   const commands=new Map(), reservedSet=new Set([...BROWSER_KEYS,...reserved])
   let overrides={}
   try{
@@ -79,7 +79,11 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
       palette:command.palette===true,target:command.target||null}
   }
   async function execute(id,context){
-    return {status:'executed',id,result:await commands.get(id).execute(context)}
+    try{return {status:'executed',id,result:await commands.get(id).execute(context)}}
+    catch(error){
+      try{onError({id,error})}catch{}
+      return {status:'error',id,error}
+    }
   }
   // Menu, toolbar and keyboard share the same availability and execution rules.
   async function run(id,context={}){
@@ -112,7 +116,8 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     if(status!=='enabled')return {handled:false,reason:status,id:hit}
     // Browser default actions run before an asynchronous command settles.
     event.preventDefault?.()
-    await execute(hit,context)
+    const result=await execute(hit,context)
+    if(result.status==='error')return {handled:true,id:hit,reason:'execution-error'}
     return {handled:true,id:hit}
   }
   function setBinding(id,candidate){
