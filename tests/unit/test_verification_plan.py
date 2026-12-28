@@ -11,6 +11,36 @@ from api_read import View
 
 
 class PlanTests(unittest.TestCase):
+    def test_coverage_uses_obligation_unions_and_preserves_approved_exclusions(self):
+        req = dict(id='REQ-A', verificationScope='leaf', lifecycle='approved',
+                   applicability=dict(profiles=['p']), acceptance=[dict(id='AC-A')])
+        def obligation(id, state):
+            return dict(id=id, requirementId='REQ-A', acceptanceId='AC-A', viewpoint='FUNC', viewpointVersion=1,
+                        profileId='p', lifecycle='approved', applicability=state, reason='reviewed reason')
+        obligations = [obligation('O1', 'applicable'), obligation('O2', 'applicable'),
+                       obligation('O3', 'NA'), obligation('O4', 'undecided')]
+        def pattern(id, lifecycle, refs, expected='value'):
+            return dict(id=id, profiles=['p'], requirements=['REQ-A'], viewpoints=['FUNC'], lifecycle=lifecycle, stimulus=[dict(id='ST1')],
+                        expected=[dict(stimulusRef='ST1', timing='next', observables=['sig'], expected=expected,
+                                       obligationRefs=refs)])
+        patterns = [pattern('P1', 'approved', ['O1']), pattern('P2', 'draft', ['O1', 'O2']),
+                    pattern('P3', 'approved', ['O4'], 'TBD')]
+        model = SimpleNamespace(profile='p', by_kind=dict(Requirement=[req], VerificationObligation=obligations,
+            VerificationPattern=patterns), reviews={i: dict(decision='approved') for i in ('O1', 'O3', 'P1', 'P3')})
+        plan = verification_plan.build(model)
+        total = plan['coverage']['total']
+        self.assertEqual((total['denominatorState'], total['denominator'], total['planned'], total['approved'],
+                          total['excluded'], total['remainingCount']), ('PROVISIONAL', 4, 2, 1, 1, 2))
+        self.assertEqual(total['unplanned'], ['O3', 'O4'])
+        self.assertEqual(total['remaining'], ['O2', 'O4'])
+        self.assertEqual(plan['coverage']['byViewpoint']['FUNC']['plannedRatio'], .5)
+        row = verification_plan.page(plan, 0, 1)[0]
+        self.assertEqual(row['coverage']['denominator'], 4)
+        cell = next(c for c in row['cells'] if c['viewpoint'] == 'FUNC')
+        self.assertEqual(cell['coverage']['approved'], 1)
+        self.assertEqual({o['id']: o['planState'] for o in cell['obligations']},
+                         dict(O1='approved', O2='planned', O3='excluded', O4='unplanned'))
+
     def test_pattern_links_are_explicit_profile_scoped_and_bounded(self):
         patterns = [dict(id="P%02d" % i, profiles=["p"], lifecycle="draft",
                          expected=[dict(obligationRefs=["O", "O"]), dict(obligationRefs=["O"])])

@@ -725,7 +725,7 @@ class View:
                 for cell in row["cells"]:
                     cell["assessmentState"] = assessments.get(
                         (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
-            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows", "acceptance")},
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows", "acceptance", "coverageSets", "coverageMembers")},
                         rows=rows, assessmentCounts=counts,
                         viewpointGate=plan_assessments.viewpoint_gate(counts, len(plan["keys"]) * len(plan["viewpoints"])),
                         filteredTotal=len(selected_rows), filter=scope)

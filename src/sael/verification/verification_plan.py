@@ -31,6 +31,7 @@ def pattern_links(model):
 
 def build(model):
     from sael.verification.pattern_detection_evidence import registered_plan_quality
+    from sael.verification import plan_coverage
     linked = pattern_links(model)
     obligations = defaultdict(list)
     for ob in model.by_kind["VerificationObligation"]:
@@ -44,6 +45,16 @@ def build(model):
         and model.profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
     requirement_sources = {r["id"]: r.get("sourceAnchorRefs", []) for r in requirements}
     keys = {(req["id"], ac["id"]) for req in requirements for ac in req["acceptance"]}
+    scoped = [ob for key, items in obligations.items() if key[:2] in keys for ob in items]
+    coverage_sets = plan_coverage.registered_sets(model, scoped)
+    e, p, a, x = coverage_sets
+    coverage_members = {key: {ob['id'] for ob in items} for key, items in obligations.items() if key[:2] in keys}
+    by_viewpoint = defaultdict(set)
+    for key, members in coverage_members.items():
+        by_viewpoint[key[2]].update(members)
+    coverage = dict(total=plan_coverage.compact(coverage_sets),
+                    byViewpoint={vp: plan_coverage.compact(coverage_sets, by_viewpoint[vp]) for vp in VIEWPOINT_ORDER},
+                    basis='registered obligations only; discovery completeness unconfirmed')
     counts["not_assessed"] = len(keys) * len(VIEWPOINT_ORDER)
     cells = {}
     for key, items in obligations.items():
@@ -60,7 +71,8 @@ def build(model):
             evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
                                  condition=ob.get("condition"), lifecycle=ob.get("lifecycle"),
                                  requirementSourceAnchors=requirement_sources.get(ob["requirementId"], []),
-                                 reviewed=bool(confirmed),
+                                 reviewed=bool(confirmed), planState=('approved' if ob['id'] in a else
+                                     'excluded' if ob['id'] in x else 'planned' if ob['id'] in p else 'unplanned'),
                                  patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
         states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
         if not states:
@@ -85,6 +97,7 @@ def build(model):
                    ("condition", "expected", "timing", "observables", "exceptions")}
                   for req in requirements for ac in req["acceptance"]}
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
+                coverage=coverage, coverageSets=coverage_sets, coverageMembers=coverage_members,
                 quality=registered_plan_quality(model),
                 acceptance=acceptance,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,
@@ -95,6 +108,20 @@ def page(plan, offset, limit, rows=None):
     """Expand the 17 columns only for the requested acceptance window."""
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 500:
         raise ValueError("invalid verification plan page")
-    return [dict(requirementId=req, acceptanceId=ac, acceptance=plan["acceptance"].get((req, ac), {}), cells=[
-        dict(plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[])))
-        for vp in VIEWPOINT_ORDER]) for req, ac in (plan["rows"] if rows is None else rows)[offset:offset + limit]]
+    from sael.verification import plan_coverage
+    result = []
+    for req, ac in (plan["rows"] if rows is None else rows)[offset:offset + limit]:
+        cells, members = [], set()
+        for vp in VIEWPOINT_ORDER:
+            key = (req, ac, vp)
+            selected = plan.get('coverageMembers', {}).get(key, set())
+            members.update(selected)
+            cell = dict(plan["cells"].get(key, dict(viewpoint=vp, state="not_assessed", obligations=[])))
+            if 'coverageSets' in plan:
+                cell['coverage'] = plan_coverage.compact(plan['coverageSets'], selected)
+            cells.append(cell)
+        row = dict(requirementId=req, acceptanceId=ac, acceptance=plan["acceptance"].get((req, ac), {}), cells=cells)
+        if 'coverageSets' in plan:
+            row['coverage'] = plan_coverage.compact(plan['coverageSets'], members)
+        result.append(row)
+    return result

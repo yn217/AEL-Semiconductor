@@ -12,6 +12,14 @@ export function validPartitionOrdinal(value,total){
     /^(0|[1-9][0-9]*)$/.test(total)&&BigInt(value)<BigInt(total)
 }
 
+export function planCoverageText(c){
+  if(!c||c.denominator==null)return '分母未確認'
+  const rate=n=>typeof n==='number'?(n*100).toFixed(1)+'%':'未判定'
+  return '分母 '+c.denominator+' · 計画 '+c.planned+' ('+rate(c.plannedRatio)+') · 承認 '+
+    c.approved+' ('+rate(c.approvedRatio)+') · 承認除外 '+c.excluded+' · 未計画 '+c.unplannedCount+
+    ' · 完了残 '+c.remainingCount+' · '+c.denominatorState
+}
+
 export function setupVerificationPlan(button,{request,snapshot,openRequirement,openPattern}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview verification-plan'
@@ -19,6 +27,9 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   dialog.innerHTML='<header><strong>検証計画 · 観点適用一覧</strong><button data-close>閉じる</button></header>'+
     '<p>leaf 要求の受入条件と17観点の独立判定台帳を表示します。セルを選ぶと根拠と判定を確認できます。検証実行の合格は示しません。</p>'+
     '<label>表示範囲 <select data-filter><option value="all">全受入条件</option><option value="unplanned">パタン未参照の適用義務</option></select></label>'+
+    '<section data-plan-coverage><strong>計画網羅性</strong><p data-plan-total></p>'+
+    '<p>登録義務を分母とした暫定値です。未探索義務を含む完全性、実装、実行、PASS は未確認です。</p>'+
+    '<details><summary>観点別の集合集計</summary><div data-plan-axes></div></details></section>'+
     '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
     '<button data-next-unplanned type="button" disabled>ページ内の次のパタン未参照義務</button>'+
@@ -32,6 +43,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     const active=new AbortController()
     controller=active;cursor=token;following=null
     $('tbody').replaceChildren();$('thead').replaceChildren();$('[data-detail]').replaceChildren()
+    $('[data-plan-total]').textContent='取得中…';$('[data-plan-axes]').replaceChildren()
     $('[data-next-unplanned]').disabled=true
     $('[data-prev]').disabled=!history.length;$('[data-next]').disabled=true
     $('[data-page]').textContent=(history.length+1)+' ページ'
@@ -47,6 +59,11 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       if(active.signal.aborted)return
       if(result.snapshotId!==snapshot.snapshotId)throw Error('版が変わりました。再読み込みしてください。')
       const data=result.data
+      $('[data-plan-total]').textContent=planCoverageText(data.coverage?.total)
+      for(const [vp,c] of Object.entries(data.coverage?.byViewpoint||{})){
+        const line=document.createElement('p');line.textContent=vp+' · '+planCoverageText(c)
+        $('[data-plan-axes]').append(line)
+      }
       $('[role=status]').textContent='受入条件 '+data.filteredTotal+' / '+data.total+' · パタン未参照適用義務 '+data.unplannedCount+' · 分母 '+data.denominator+' 観点セル · '+
         Object.entries(data.assessmentCounts).map(([key,n])=>(labels[key]||key)+' '+n).join(' / ')
       if(data.viewpointGate)$('[role=status]').textContent+=' · 観点判定 '+(
@@ -65,10 +82,16 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
         const tr=document.createElement('tr'), first=document.createElement('td'), link=document.createElement('button')
         link.textContent=row.requirementId+' / '+row.acceptanceId
         link.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
-        first.append(link);tr.append(first)
+        first.append(link)
+        if(row.coverage?.denominator){const info=document.createElement('small');info.textContent=planCoverageText(row.coverage);first.append(info)}
+        tr.append(first)
         for(const cell of row.cells){
           const td=document.createElement('td'), control=document.createElement('button')
           control.textContent=labels[cell.assessmentState]||cell.assessmentState
+          if(cell.coverage?.denominator){
+            control.textContent+=' · 計画 '+cell.coverage.planned+'/'+cell.coverage.denominator+' · 承認 '+cell.coverage.approved
+            control.title=planCoverageText(cell.coverage)
+          }
           const missing=cell.obligations.filter(ob=>ob.applicability==='applicable'&&!ob.patternLinks?.count)
           if(missing.length){
             control.textContent+=' · 未参照 '+missing.length
@@ -82,6 +105,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
             const detail=$('[data-detail]');detail.replaceChildren()
             const title=document.createElement('strong');title.textContent=row.requirementId+' / '+row.acceptanceId+' · '+cell.viewpoint
             detail.append(title)
+            const coverage=document.createElement('p');coverage.textContent=planCoverageText(cell.coverage);detail.append(coverage)
             const acceptance=row.acceptance||{}
             for(const [key,label] of Object.entries({condition:'仕様条件',expected:'仕様期待値',timing:'観測時点',observables:'観測対象',exceptions:'例外'})){
               const line=document.createElement('p'), value=acceptance[key]
@@ -91,7 +115,8 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
             if(!cell.obligations.length){const p=document.createElement('p');p.textContent='登録義務なし';detail.append(p)}
             for(const ob of cell.obligations){
               const p=document.createElement('p')
-              p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+' · '+ob.reason
+              p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+
+                ' · 計画状態 '+ob.planState+' · '+ob.reason
               detail.append(p)
               const condition=document.createElement('p')
               condition.textContent='義務の条件 · '+(ob.condition||'未記録')+' · '+(ob.lifecycle||'版状態不明')

@@ -63,3 +63,47 @@ def aggregate(expected_by_row, patterns, rows):
     union = set().union(*(set(expected_by_row[r]) for r in rows)) if rows else set()
     planned, approved = obligations_by_status(patterns)
     return compute(union, planned, approved, ())
+
+
+def registered_sets(model, obligations):
+    """Project explicit current links. Inventory completeness remains provisional."""
+    from model_loader import approved_na
+    expected = {ob['id'] for ob in obligations}
+    applicable = {ob['id']: ob for ob in obligations if ob.get('applicability') == 'applicable'}
+    reviewed_applicable = {oid for oid, ob in applicable.items()
+        if model.reviews.get(oid, {}).get('decision') == 'approved'
+        and ob.get('reviewId') in (None, model.reviews[oid].get('id'))}
+    excluded = {ob['id'] for ob in obligations if ob.get('applicability') == 'NA'
+                and ob.get('reason', '').strip() and approved_na(model, ob)}
+    planned, approved = set(), set()
+    for pattern in model.by_kind.get('VerificationPattern', []):
+        if (model.profile not in pattern.get('profiles', [])
+                or pattern.get('lifecycle') not in ('draft', 'reviewed', 'approved')):
+            continue
+        stimuli = {s['id'] for s in pattern.get('stimulus', [])}
+        refs = set()
+        for cp in pattern.get('expected', []):
+            value = cp.get('expected')
+            if (cp.get('stimulusRef') in stimuli and cp.get('timing') and cp.get('observables')
+                    and isinstance(value, str) and value.strip().casefold() not in ('', 'tbd', 'todo', '未定', '未確定')):
+                refs.update(cp.get('obligationRefs', []))
+        refs = {oid for oid in refs if oid in applicable
+                and applicable[oid]['requirementId'] in pattern.get('requirements', [])
+                and applicable[oid]['viewpoint'] in pattern.get('viewpoints', [])}
+        planned.update(refs)
+        review = model.reviews.get(pattern['id'], {})
+        if pattern['lifecycle'] == 'approved' and review.get('decision') == 'approved':
+            approved.update(refs & reviewed_applicable)
+    return expected, planned, approved, excluded
+
+
+def compact(sets, selected=None):
+    """Union-based counts with bounded residual lists for the workbench."""
+    e, p, a, x = sets
+    if selected is not None:
+        e = e & set(selected)
+    result = compute(e, p & e, a & e, x & e, 'PROVISIONAL' if e else 'UNKNOWN')
+    for field in ('unplanned', 'remaining', 'exclusionOverlap'):
+        result[field + 'Count'] = len(result[field])
+        result[field] = result[field][:50]
+    return result
