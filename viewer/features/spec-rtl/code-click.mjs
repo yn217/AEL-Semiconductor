@@ -2,11 +2,12 @@
 // they never invent values that the supplied records do not contain.
 const LEVELS=['L1','L2','L3']
 const levelRank=level=>LEVELS.indexOf(level)
-const pos=(line,column)=>line*1e7+column
+const compare=(a,b)=>a[0]-b[0]||a[1]-b[1]
+const start=s=>[s.startLine,s.startColumn],end=s=>[s.endLine,s.endColumn]
 const validSpan=s=>s&&Number.isInteger(s.startLine)&&Number.isInteger(s.startColumn)&&
   Number.isInteger(s.endLine)&&Number.isInteger(s.endColumn)&&s.startLine>=1&&s.startColumn>=1&&
-  pos(s.endLine,s.endColumn)>pos(s.startLine,s.startColumn)
-const byStart=(a,b)=>pos(a.span.startLine,a.span.startColumn)-pos(b.span.startLine,b.span.startColumn)||
+  s.endColumn>=1&&compare(end(s),start(s))>0
+const byStart=(a,b)=>compare(start(a.span),start(b.span))||
   String(a.id).localeCompare(String(b.id))
 
 // Anchors from another revision are not decorated or offered as current.
@@ -26,9 +27,8 @@ export function gutterCandidates(anchors,line){
 // Explicit range selection: every anchor overlapping [start,end), end exclusive.
 export function overlappingAnchors(anchors,sel){
   if(!validSpan(sel))return {ok:false,reason:'選択範囲が不正です。',anchors:[]}
-  const s=pos(sel.startLine,sel.startColumn), e=pos(sel.endLine,sel.endColumn)
   const hits=anchors.filter(a=>validSpan(a.span)&&
-    pos(a.span.startLine,a.span.startColumn)<e&&pos(a.span.endLine,a.span.endColumn)>s).sort(byStart)
+    compare(start(a.span),end(sel))<0&&compare(end(a.span),start(sel))>0).sort(byStart)
   return {ok:true,anchors:hits}
 }
 

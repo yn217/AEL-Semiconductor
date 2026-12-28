@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan,utf16Index,lineSegments} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
+import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan,utf16Index,utf16Columns,lineSegments} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
 
 const enc=s=>new TextEncoder().encode(s)
 const bom=new Uint8Array([0xef,0xbb,0xbf])
@@ -88,6 +88,13 @@ assert.equal(utf16Index('a\tb😀c',6),6) // line end
 assert.equal(utf16Index('a\tb😀c',7),null)
 assert.equal(utf16Index('x',0),null)
 assert.equal(utf16Index(null,1),null)
+assert.deepEqual([...utf16Columns('a😀日b',[1,2,3,4,5,6])],[[1,0],[2,1],[3,3],[4,4],[5,5]])
+const longLine='😀'.repeat(20000)
+const dense=lineSegments(longLine,1,Array.from({length:2000},(_,i)=>({id:String(i),layer:'search',
+  span:{startLine:1,endLine:1,startColumn:i*5+1,endColumn:i*5+2}})))
+assert.equal(dense.diagnostics.length,0)
+assert.equal(dense.segments.map(s=>s.text).join(''),longLine)
+assert.equal(dense.segments.filter(s=>s.ids.length).length,2000)
 
 // lineSegments: layers per segment, primary wins, secondary/search stay unranked
 const ls=lineSegments('a😀bcd',1,[

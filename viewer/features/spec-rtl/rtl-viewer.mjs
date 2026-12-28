@@ -106,7 +106,11 @@ export function createSourceMap(bytes){
       byteAt.push(b);u16At.push(u)
     }
     const entry={text,byteAt,u16At}
-    cache.set(n,entry)
+    // Keep coordinate tables bounded even when navigating very large files.
+    if(text.length<=4096){
+      cache.set(n,entry)
+      if(cache.size>256)cache.delete(cache.keys().next().value)
+    }
     return entry
   }
   function lineOfByte(offset){
@@ -142,7 +146,7 @@ export function createSourceMap(bytes){
     return entry.u16At[column-1]+1
   }
   return {byteLength:bytes.length,lineCount:starts.length,bomLength,positionOfByte,byteOfPosition,utf16Column,
-    lineText:n=>line(n)?.text??null}
+    lineText:n=>Number.isSafeInteger(n)&&n>=1&&n<=starts.length?line(n)?.text??null:null}
 }
 
 // Resolve a span given as bytes ({startByte,endByte}) or as code point
@@ -212,27 +216,51 @@ export function utf16Index(text,column){
   return column===1?u:null
 }
 
+// Resolve all requested code-point columns in a single pass through a line.
+export function utf16Columns(text,columns){
+  const wanted=[...new Set(columns.filter(c=>Number.isSafeInteger(c)&&c>=1))].sort((a,b)=>a-b)
+  const out=new Map();let column=1,index=0,next=0
+  for(const ch of text){
+    if(next<wanted.length&&wanted[next]===column)out.set(wanted[next++],index)
+    if(next===wanted.length)return out
+    index+=ch.length;column++
+  }
+  if(next<wanted.length&&wanted[next]===column)out.set(wanted[next],index)
+  return out
+}
+
 // Split one line into segments carrying the layers that cover them. Ranges
 // whose columns do not exist in the line are returned as diagnostics, never
 // clamped. Segment `top` is 'primary' when present; otherwise it stays null
 // because secondary/search have no specified order.
 export function lineSegments(text,line,ranges){
+  const relevant=ranges.filter(r=>decorationLayers.includes(r.layer)&&r.span&&r.span.startLine<=line&&line<=r.span.endLine)
+  const columns=utf16Columns(text,relevant.flatMap(r=>[
+    ...(r.span.startLine===line?[r.span.startColumn]:[]),...(r.span.endLine===line?[r.span.endColumn]:[])]))
   const cuts=new Set([0,text.length]), spans=[], diagnostics=[]
-  for(const r of ranges){
+  for(const r of relevant){
     if(!decorationLayers.includes(r.layer)||!r.span||!(r.span.endLine>=r.span.startLine))continue
     const s=r.span
     if(line<s.startLine||line>s.endLine)continue
     if(line===s.endLine&&s.endColumn===1&&s.endLine>s.startLine)continue
-    const a=line===s.startLine?utf16Index(text,s.startColumn):0
-    const b=line===s.endLine?utf16Index(text,s.endColumn):text.length
+    const a=line===s.startLine?columns.get(s.startColumn)??null:0
+    const b=line===s.endLine?columns.get(s.endColumn)??null:text.length
     if(a==null||b==null||b<a){diagnostics.push({id:r.id,code:'range-invalid'});continue}
     if(b===a)continue
-    spans.push({id:r.id,layer:r.layer,a,b});cuts.add(a);cuts.add(b)
+    spans.push({id:r.id,layer:r.layer,a,b,order:spans.length});cuts.add(a);cuts.add(b)
   }
   const points=[...cuts].sort((x,y)=>x-y), segments=[]
+  const starts=new Map(),ends=new Map(),active=new Set()
+  for(const span of spans){
+    if(!starts.has(span.a))starts.set(span.a,[])
+    if(!ends.has(span.b))ends.set(span.b,[])
+    starts.get(span.a).push(span);ends.get(span.b).push(span)
+  }
   for(let i=0;i<points.length-1;i++){
     const [start,end]=[points[i],points[i+1]]
-    const covering=spans.filter(s=>s.a<=start&&end<=s.b)
+    for(const span of ends.get(start)||[])active.delete(span)
+    for(const span of starts.get(start)||[])active.add(span)
+    const covering=[...active].sort((a,b)=>a.order-b.order)
     const layers=decorationLayers.filter(l=>covering.some(s=>s.layer===l))
     segments.push({text:text.slice(start,end),layers,ids:covering.map(s=>s.id),top:layers.includes('primary')?'primary':null})
   }

@@ -1,7 +1,10 @@
 // Shared read-only code viewer UI for RTL/UVM/SVA (docs/69 6.1). Renders the pure models of rtl-viewer.mjs.
 // Unknown values (scope, level, anchors, definitions) are shown as 未判定, never as confirmed values.
-import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index,indexDecorations} from './rtl-viewer.mjs'
+import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index,indexDecorations,revealLine} from './rtl-viewer.mjs'
 import {currentCoverageGutter,GUTTER_MARK,METRICS} from '../coverage/code-coverage.mjs'
+import {prepareSvAnalysis} from '../../rendering/sv-lex-jobs.mjs'
+import {tokenKinds} from '../../rendering/sv-lex.mjs'
+import {overlappingAnchors} from './code-click.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -81,6 +84,31 @@ export function renderDecoratedLine(doc,row,code,text,line,ranges,gutter=null){
   if(gutter&&info)gutter.dataset.decoCount=String(info.gutter)
 }
 
+// Split existing decoration text nodes at lexical boundaries without changing
+// source text or the decoration hierarchy. Dense lines remain plain text.
+export function applyCodeSyntax(doc,code,tokens){
+  if(!Array.isArray(tokens)||tokens.length>256)return false
+  const children=[...code.childNodes];let offset=0,index=0
+  for(const child of children){
+    const text=child.textContent||'',end=offset+text.length
+    const host=child.nodeType===3?doc.createDocumentFragment():child
+    if(child.nodeType!==3)host.replaceChildren()
+    let at=offset
+    while(index<tokens.length&&tokens[index].end<=at)index++
+    while(index<tokens.length&&tokens[index].start<end){
+      const token=tokens[index],start=Math.max(at,token.start),stop=Math.min(end,token.end)
+      if(start>at)host.append(doc.createTextNode(text.slice(at-offset,start-offset)))
+      const span=doc.createElement('span');span.className='sv-'+token.kind
+      span.textContent=text.slice(start-offset,stop-offset);host.append(span);at=stop
+      if(token.end<=end)index++;else break
+    }
+    if(at<end)host.append(doc.createTextNode(text.slice(at-offset)))
+    if(child.nodeType===3)code.replaceChild(host,child)
+    offset=end
+  }
+  return true
+}
+
 export function renderSymbolPopup(doc,host,popup){
   host.replaceChildren()
   host.hidden=false
@@ -117,9 +145,12 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   dialog.id='code-viewer';dialog.className='decision-preview';dialog.setAttribute('aria-label','Code Viewer')
   dialog.innerHTML='<header><strong>Code Viewer</strong><select data-cv-file aria-label="ファイル"></select>'+
     '<button data-cv-mode="full">全文</button><button data-cv-mode="focus">集中</button>'+
+    '<button data-cv-back>戻る</button><button data-cv-forward>進む</button>'+
+    '<button data-cv-fold aria-pressed="false">折り畳み</button><label><input type="checkbox" data-cv-follow>追従</label>'+
     '<span data-cv-focus hidden><input data-cv-start type="number" min="1" aria-label="開始行"><input data-cv-end type="number" min="1" aria-label="終了行"><button data-cv-apply>範囲</button></span>'+
     '<button data-cv-prev-page>前の頁</button><button data-cv-next-page>次の頁</button><button data-close>閉じる</button></header>'+
-    '<div data-cv-toolbar></div><p role="status" data-cv-status></p>'+
+    '<div data-cv-toolbar></div><p role="status" data-cv-status></p><button data-cv-retry hidden>再試行</button>'+
+    '<form data-cv-search><input type="search" maxlength="128" aria-label="原文検索"><button>検索</button><button type="button" data-cv-search-next>次の結果</button></form><div data-cv-results></div>'+
     '<div data-cv-location></div><div data-cv-anchors><button data-cv-prev-anchor>前のアンカー</button><button data-cv-next-anchor>次のアンカー</button></div>'+
     '<div data-cv-body class="cv-body"></div><div data-cv-popup hidden></div>'
   document.body.append(dialog)
@@ -128,31 +159,96 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const body=q('[data-cv-body]'),popupHost=q('[data-cv-popup]'),focusBox=q('[data-cv-focus]')
   for(const f of list){const o=document.createElement('option');o.value=f.id;o.textContent=`[${f.kind}] ${f.path}`;select.append(o)}
   const log=[]
-  const record=entry=>{log.push(entry);dialog.dataset.cvLog=JSON.stringify(log)}
+  const record=entry=>{log.push(entry);if(log.length>200)log.shift();dialog.dataset.cvLog=JSON.stringify(log)}
   dialog.dataset.cvLog='[]'
   const st={mode:'full',first:1,focus:null,data:null,cursor:null,selectedAnchor:null,pinned:new Map()}
+  const syntax=new WeakMap()
+  const foldWindows=new WeakMap(),folded=new Map(),history=[]
+  let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
   let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null
   const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
     kind:data?.kind,file:data?.file,version:data?.version,profile:data?.profileId??profileId,scope:data?.scope,level:data?.level,state}))
+  const remember=target=>{
+    const last=history[historyIndex]
+    if(last?.artifactRef===target.artifactRef&&last?.line===target.line)return
+    history.splice(historyIndex+1);history.push({...target});historyIndex=history.length-1
+    if(history.length>100){history.shift();historyIndex--}
+    updateHistory()
+  }
+  const updateHistory=()=>{
+    q('[data-cv-back]').disabled=historyIndex<=0
+    q('[data-cv-forward]').disabled=historyIndex>=history.length-1
+  }
+  const foldKey=data=>data.artifact+'/'+data.version
+  const unfold=target=>{
+    const ranges=folded.get(foldKey(st.data))
+    if(!ranges)return false
+    const expand=revealLine([...ranges].map(([start,end])=>({start,end})),target.line,null).expand
+    for(const f of expand)ranges.delete(f.start)
+    return expand.length>0
+  }
+  const goTo=(target,recordHistory=true)=>{
+    if(!list.some(f=>f.id===target?.artifactRef)||!Number.isSafeInteger(target.line)||target.line<1)return false
+    const data=st.data, same=data?.artifact===target.artifactRef&&currentSnapshot()===data.snapshotId
+    if(same&&target.line>data.totalLines)return false
+    if(!same){searchRequest?.abort();searchCursor=null;results.replaceChildren();nextSearch.disabled=true}
+    if(recordHistory)remember(target)
+    select.value=target.artifactRef;st.mode='full';focusBox.hidden=true
+    st.cursor={line:target.line,column:target.column||1};st.selectedAnchor=null
+    if(same&&target.line>=data.window.first&&target.line<=data.window.last){
+      if(unfold(target))paint()
+      showLocation()
+      const row=body.querySelector(`[data-line="${target.line}"]`)
+      if(row){const box=row.getBoundingClientRect(),viewport=body.getBoundingClientRect()
+        if(box.top<viewport.top||box.bottom>viewport.bottom)row.scrollIntoView({block:'nearest'})}
+    }else{
+      st.first=Math.floor((target.line-1)/PAGE)*PAGE+1;pendingReveal=true
+      if(!same)st.data=null
+      load()
+    }
+    return true
+  }
   const selectAnchor=id=>{
     const a=anchors().find(x=>x.id===id)
     if(!a)return
     st.selectedAnchor=id;st.cursor={line:a.span.startLine,column:a.span.startColumn}
+    unfold(st.cursor)
     paint();showLocation()
     const row=body.querySelector(`[data-line="${a.span.startLine}"]`)
     if(row){const box=row.getBoundingClientRect(),viewport=body.getBoundingClientRect()
       if(box.top<viewport.top||box.bottom>viewport.bottom)row.scrollIntoView({block:'nearest'})}
     record({op:'anchor',id})
   }
-  const showCandidates=line=>{
-    const hits=anchors().filter(a=>a.startLine<=line&&a.endLine>=line)
+  const showCandidates=(line,column=null,selection=null)=>{
+    const hits=selection?overlappingAnchors(anchors(),selection).anchors:anchors().filter(a=>a.startLine<=line&&a.endLine>=line)
     popupHost.replaceChildren();popupHost.hidden=false
+    if(column&&st.data?.kind==='RTL'){
+      const data=st.data,trace=add(document,popupHost,'button','比較画面で追跡')
+      trace.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-trace',
+        {detail:{artifact:data.artifact,hash:data.version,line,column,endColumn:column+1}}))}
+    }
     if(!hits.length){add(document,popupHost,'p',`${UNKNOWN}: 関連アンカーなし`);return}
     for(const a of hits){const b=add(document,popupHost,'button',`${a.id} / ${a.state} / ${a.role??UNKNOWN}`)
+      b.title=(a.traceIds||[]).join(', ')||UNKNOWN
       b.onclick=()=>{popupHost.hidden=true;selectAnchor(a.id)}}
   }
+  body.addEventListener('pointerup',()=>queueMicrotask(()=>{
+    const selection=window.getSelection()
+    if(!selection||selection.isCollapsed||!selection.rangeCount)return
+    const range=selection.getRangeAt(0)
+    const position=(node,offset)=>{
+      const element=node.nodeType===1?node:node.parentElement
+      const code=element?.closest('[data-code]'),row=code?.closest('[data-line]')
+      if(!row||!body.contains(row))return null
+      const prefix=document.createRange();prefix.selectNodeContents(code);prefix.setEnd(node,offset)
+      let column=1;for(const _ of prefix.toString())column++
+      return {line:Number(row.dataset.line),column}
+    }
+    const start=position(range.startContainer,range.startOffset),end=position(range.endContainer,range.endOffset)
+    if(start&&end)showCandidates(start.line,null,{startLine:start.line,startColumn:start.column,endLine:end.line,endColumn:end.column})
+  }))
   const lookupDefinition=async(line,column,jump)=>{
     definitionRequest?.abort()
     const controller=definitionRequest=new AbortController(),data=st.data
@@ -187,10 +283,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       const go=t=>{
         const target=t.artifactId||data.artifact
         if(!list.some(f=>f.id===target)){popupHost.textContent=`${UNKNOWN}: 定義ファイルが表示対象にありません。`;return}
-        select.value=target;st.mode='full';focusBox.hidden=true;st.first=Math.floor((t.span.startLine-1)/PAGE)*PAGE+1
-        st.cursor={line:t.span.startLine,column:t.span.startColumn};st.selectedAnchor=null
-        pendingReveal=true
-        popupHost.hidden=true;load()
+        popupHost.hidden=true;goTo({artifactRef:target,line:t.span.startLine,column:t.span.startColumn})
       }
       for(const t of model.targets)add(document,popupHost,'button',`${model.name||'定義'} / ${t.label} / ${t.artifactId||data.artifact} L${t.span.startLine}`).onclick=()=>go(t)
       if(jump)go(model.targets[0])
@@ -198,7 +291,12 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const paint=()=>{
     const data=st.data
+    const scrollTop=body.scrollTop,scrollLeft=body.scrollLeft
     body.replaceChildren()
+    const closed=folded.get(foldKey(data))||new Map()
+    const foldItems=new Map((foldEnabled?foldWindows.get(data)||[]:[]).map(f=>[f.line,f]))
+    const intervals=foldEnabled?[...closed].sort((a,b)=>a[0]-b[0]):[]
+    let foldIndex=0,hiddenThrough=0
     const fileCoverage=data.kind==='RTL'?currentCoverageGutter(currentSnapshot(),profileId??snapshot.profileId)[data.artifact]:null
     const suppliedByLine=indexDecorations(currentDecorations(data),data.window.first,data.window.last)
     const byLine=new Map()
@@ -209,35 +307,59 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     data.lines.forEach((text,i)=>{
       const line=data.window.first+i
       const row=add(document,body,'div','',{line:String(line)})
+      while(foldIndex<intervals.length&&intervals[foldIndex][0]<line){
+        hiddenThrough=Math.max(hiddenThrough,intervals[foldIndex++][1])
+      }
+      if(line<=hiddenThrough){row.hidden=true;return}
       const gutter=add(document,row,'button','',{gutter:''})
       gutter.setAttribute('aria-label',`L${line} 関連アンカー`)
       renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
       gutter.onclick=()=>showCandidates(line)
-      add(document,row,'span',String(line),{lineNo:''})
+      const lineNo=add(document,row,'span',String(line),{lineNo:''})
+      const fold=foldItems.get(line)
+      if(fold){
+        const toggle=add(document,lineNo,'button',closed.has(line)?'▸':'▾',{foldLine:String(line)})
+        toggle.setAttribute('aria-label',`${fold.name} L${line} 折り畳み`)
+        toggle.setAttribute('aria-expanded',String(!closed.has(line)))
+        toggle.onclick=()=>{
+          let ranges=folded.get(foldKey(data))
+          if(!ranges){ranges=new Map();folded.set(foldKey(data),ranges)
+            if(folded.size>32)folded.delete(folded.keys().next().value)}
+          if(ranges.has(line))ranges.delete(line);else ranges.set(line,fold.endLine)
+          paint()
+        }
+      }
       if(fileCoverage){
         row.dataset.coverage='true'
         const labels=METRICS.filter(k=>fileCoverage[line]?.[k]).map(k=>`${k} ${GUTTER_MARK[fileCoverage[line][k]]}`)
         add(document,row,'span',labels.join(' / '),{coverageLabel:''})
       }
       const code=add(document,row,'span',text,{code:''})
-      const decorations=[...(suppliedByLine.get(line)||[]),...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
+      const searchDecoration=searchTarget?.artifactRef===data.artifact&&searchTarget.version===data.version&&searchTarget.line===line
+        ?[{id:'search',layer:'search',span:{startLine:line,endLine:line,startColumn:searchTarget.column,
+          endColumn:searchTarget.column+searchTarget.length}}]:[]
+      const decorations=[...(suppliedByLine.get(line)||[]),...searchDecoration,...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
         layer:a.id===st.selectedAnchor?'primary':'secondary'}))]
       if(decorations.length)renderDecoratedLine(document,row,code,text,line,decorations,gutter)
+      const tokens=syntax.get(data)?.[i]
+      if(tokens)applyCodeSyntax(document,code,tokens)
       const columnOf=event=>{
         const caret=event&&document.caretRangeFromPoint?.(event.clientX,event.clientY)
         if(caret&&code.contains(caret.startContainer)){
           const range=document.createRange();range.selectNodeContents(code);range.setEnd(caret.startContainer,caret.startOffset)
-          return [...range.toString()].length+1
+          let count=1;for(const _ of range.toString())count++;return count
         }
         const sel=window.getSelection?.()
         if(!sel||!sel.anchorNode||!code.contains(sel.anchorNode))return 1
         const range=document.createRange();range.selectNodeContents(code);range.setEnd(sel.anchorNode,sel.anchorOffset)
-        return [...text.slice(0,range.toString().length)].length+1
+        let count=1;for(const _ of text.slice(0,range.toString().length))count++;return count
       }
       code.onclick=event=>{
+        if(!window.getSelection()?.isCollapsed)return
         const column=columnOf(event)
         st.cursor={line,column};showLocation();record({op:'cursor',line,column})
         if(event.ctrlKey||event.metaKey)lookupDefinition(line,column,true)
+        else if((byLine.get(line)||[]).length||data.kind==='RTL'&&(utf16Index(text,column)??text.length)<text.length)showCandidates(line,column)
       }
       code.ondblclick=event=>{
         const column=columnOf(event)
@@ -246,6 +368,46 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         lookupDefinition(line,column,false);record({op:'symbol',word})
       }
     })
+    body.scrollTop=scrollTop;body.scrollLeft=scrollLeft
+  }
+  const colorWindow=async(data,controller)=>{
+    // Bound lexical work and DOM size for generated, very long source lines.
+    if(data.lines.some(line=>line.length>16384)||data.lines.reduce((n,line)=>n+line.length,0)>131072){
+      dialog.dataset.cvSyntax='partial';return
+    }
+    try{
+      const query=new URLSearchParams({artifact:data.artifact,hash:data.version,first:String(data.window.first)})
+      const response=await request('/api/v1/sv-context?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('Syntax context unavailable')
+      const context=await response.json()
+      const analysis=await prepareSvAnalysis(data.lines,context,controller.signal)
+      if(controller.signal.aborted||st.data!==data||currentSnapshot()!==data.snapshotId)return
+      let budget=4096,partial=false
+      const rows=analysis.tokens.map(tokens=>{
+        const count=ArrayBuffer.isView(tokens)?tokens.length/3:tokens.length
+        if(count>256||count>budget){partial=true;return null}
+        budget-=count
+        return ArrayBuffer.isView(tokens)?Array.from({length:count},(_,i)=>({start:tokens[i*3],end:tokens[i*3+1],kind:tokenKinds[tokens[i*3+2]]})):tokens
+      })
+      syntax.set(data,rows);dialog.dataset.cvSyntax=partial?'partial':'ready';paint()
+    }catch(error){if(!controller.signal.aborted&&st.data===data)dialog.dataset.cvSyntax='unknown'}
+  }
+  const loadFolds=async data=>{
+    foldRequest?.abort()
+    if(!foldEnabled||data.kind!=='RTL'||foldWindows.has(data))return
+    const controller=foldRequest=new AbortController()
+    try{
+      const query=new URLSearchParams({artifact:data.artifact,hash:data.version,
+        first:String(data.window.first),last:String(data.window.last)})
+      const response=await request('/api/v1/sv-fold-window?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('折り畳み境界を取得できません。再試行できます。')
+      const result=await response.json()
+      if(controller.signal.aborted||st.data!==data||!foldEnabled)return
+      foldWindows.set(data,(result.items||[]).filter(f=>Number.isSafeInteger(f.line)&&Number.isSafeInteger(f.endLine)&&f.endLine>f.line))
+      dialog.dataset.cvFold=result.overflow?'partial':'ready';paint()
+    }catch(error){if(!controller.signal.aborted&&st.data===data){dialog.dataset.cvFold='unknown';status.textContent=error.message}}
   }
   const load=async()=>{
     definitionRequest?.abort();popupHost.hidden=true
@@ -255,10 +417,11 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     let first=st.first,size=PAGE
     if(st.mode==='focus'){
       const f=st.focus
-      if(!f||f.diagnostic){status.textContent=`${UNKNOWN}: 範囲が不正です`;body.replaceChildren();return}
+      if(!f||f.diagnostic){status.textContent=`${UNKNOWN}: 範囲が不正です`;return}
       first=Math.max(f.startLine,st.first);size=Math.min(PAGE,f.endLine-first+1)
     }
     status.textContent='取得中…';showToolbar('loading',st.data);dialog.dataset.cvStale='true'
+    q('[data-cv-retry]').hidden=true;body.inert=true
     try{
       const response=await request(`/api/code-viewer/${asked}/${artifact}?first=${first}&size=${size}`,{signal:controller.signal})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':response.status===400?'範囲が不正です':'取得できません')
@@ -266,7 +429,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(controller.signal.aborted||asked!==currentSnapshot())return
       if(!acceptViewerResponse(data,asked,artifact,profileId??snapshot.profileId).ok)throw new Error('版が一致しない応答を破棄しました')
       const pinned=st.pinned.get(artifact)
-      if(pinned&&pinned!==data.version){showToolbar('stale',data);status.textContent='ファイルの版が変わりました。再読込してください';st.pinned.delete(artifact);return}
+      if(pinned&&pinned!==data.version){showToolbar('stale',data);status.textContent='ファイルの版が変わりました。再読込してください';st.pinned.delete(artifact);q('[data-cv-retry]').hidden=false;return}
       st.pinned.set(artifact,data.version)
       st.data=data;dialog.dataset.cvStale='false';dialog.dataset.cvVersion=data.version;dialog.dataset.cvKind=data.kind;dialog.dataset.cvMode=st.mode
       dialog.dataset.cvFirst=String(data.window.first);dialog.dataset.cvLast=String(data.window.last);dialog.dataset.cvTotal=String(data.totalLines)
@@ -274,7 +437,12 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         st.selectedAnchor=pendingAnchor.id;st.cursor={line:pendingAnchor.line,column:pendingAnchor.column}
         pendingAnchor=null
       }
+      if(pendingReveal&&st.cursor)unfold(st.cursor)
+      if(historyIndex<0)remember({artifactRef:artifact,line:st.cursor?.line||first})
+      body.inert=false
       showToolbar('ready',data);paint();showLocation()
+      dialog.dataset.cvSyntax='loading';colorWindow(data,controller)
+      if(foldEnabled)loadFolds(data)
       if(pendingReveal&&st.cursor){
         body.querySelector(`[data-line="${st.cursor.line}"]`)?.scrollIntoView({block:'nearest'})
         pendingReveal=false
@@ -285,10 +453,59 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(data.anchors==null)status.textContent+=` / アンカー・scope・level: ${UNKNOWN}`
       record({op:'load',artifact,mode:st.mode,first:data.window.first,last:data.window.last})
     }catch(error){
-      if(error.name!=='AbortError'){status.textContent=error.message;showToolbar('error',st.data);body.replaceChildren()}
+      if(error.name!=='AbortError'){status.textContent=error.message;showToolbar('error',st.data);q('[data-cv-retry]').hidden=false}
     }
   }
-  select.onchange=()=>{pendingAnchor=null;pendingReveal=false;st.first=1;st.data=null;st.cursor=null;st.selectedAnchor=null;popupHost.hidden=true;load()}
+  q('[data-cv-retry]').onclick=load
+  const results=q('[data-cv-results]'),nextSearch=q('[data-cv-search-next]')
+  const search=async cursor=>{
+    const data=st.data,term=searchTerm
+    searchRequest?.abort();searchCursor=null;nextSearch.disabled=true
+    if(!data||!term)return
+    const controller=searchRequest=new AbortController()
+    results.textContent='検索中…'
+    try{
+      const query=new URLSearchParams({artifact:data.artifact,hash:data.version,term,
+        line:String(cursor?.line||1),column:String(cursor?.column||1)})
+      const response=await request('/api/v1/source-search?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('検索できません。再試行できます。')
+      const page=await response.json()
+      if(controller.signal.aborted||currentSnapshot()!==data.snapshotId)return
+      results.replaceChildren();searchCursor=page.next;nextSearch.disabled=!searchCursor
+      if(!page.items.length)results.textContent='一致なし'
+      for(const item of page.items){
+        const b=add(document,results,'button',`L${item.line}:${item.column} ${item.preview}`)
+        b.onclick=()=>{
+          searchTarget={artifactRef:data.artifact,version:data.version,line:item.line,column:item.column,length:[...term].length}
+          goTo({artifactRef:data.artifact,line:item.line,column:item.column})
+          if(st.data?.artifact===data.artifact)paint()
+        }
+      }
+    }catch(error){if(!controller.signal.aborted)results.textContent=error.message}
+  }
+  q('[data-cv-search]').onsubmit=event=>{
+    event.preventDefault();searchTerm=q('[data-cv-search] input').value
+    searchTarget=null;if(st.data)paint();search(null)
+  }
+  nextSearch.onclick=()=>{if(searchCursor)search(searchCursor)}
+  nextSearch.disabled=true
+  q('[data-cv-fold]').onclick=()=>{
+    foldEnabled=!foldEnabled;foldRequest?.abort()
+    q('[data-cv-fold]').setAttribute('aria-pressed',String(foldEnabled))
+    if(st.data){paint();if(foldEnabled)loadFolds(st.data)}
+  }
+  for(const [selector,delta] of [['[data-cv-back]',-1],['[data-cv-forward]',1]])q(selector).onclick=()=>{
+    const next=historyIndex+delta
+    if(next<0||next>=history.length)return
+    if(goTo(history[next],false)){historyIndex=next;updateHistory()}
+  }
+  updateHistory()
+  select.onchange=()=>{
+    searchRequest?.abort();results.replaceChildren();searchCursor=null;searchTarget=null;nextSearch.disabled=true
+    remember({artifactRef:select.value,line:1});pendingAnchor=null;pendingReveal=false;st.first=1;st.data=null
+    st.cursor=null;st.selectedAnchor=null;popupHost.hidden=true;load()
+  }
   for(const b of dialog.querySelectorAll('[data-cv-mode]'))b.onclick=()=>{
     st.mode=b.dataset.cvMode;focusBox.hidden=st.mode!=='focus'
     if(st.mode==='full'){st.focus=null;st.first=1;load()}else status.textContent='集中する行範囲を指定してください'
@@ -332,13 +549,18 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   q('[data-close]').onclick=()=>dialog.close()
   window.addEventListener('sael:coverage-gutter',()=>{if(st.data&&dialog.open)paint()})
-  button.onclick=()=>{dialog.showModal();load()}
-  return target=>{
-    if(!list.some(f=>f.id===target?.artifactRef&&f.kind==='RTL')||!Number.isSafeInteger(target.line)||target.line<1)return false
-    select.value=target.artifactRef;st.mode='full';focusBox.hidden=true
-    st.first=Math.floor((target.line-1)/PAGE)*PAGE+1
-    st.cursor={line:target.line,column:1};st.selectedAnchor=null;st.data=null;pendingReveal=true
+  const reveal=target=>{
+    if(!list.some(f=>f.id===target?.artifactRef&&f.kind==='RTL'))return false
     if(!dialog.open)dialog.showModal()
-    load();return true
+    return goTo(target)
   }
+  window.addEventListener('sael:source-jump',event=>{
+    if(!q('[data-cv-follow]').checked)return
+    const d=event.detail
+    if(d?.snapshotId&&d.snapshotId!==currentSnapshot())return
+    if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
+  })
+  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort()})
+  button.onclick=()=>{dialog.showModal();load()}
+  return reveal
 }

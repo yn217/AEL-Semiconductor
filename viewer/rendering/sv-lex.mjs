@@ -91,7 +91,7 @@ export function svWindowAnalysis(rows,initial={}){
   return {states,tokens,finalState:{...state}}
 }
 
-const tokenKinds=['keyword','number','system','comment','string','type','macro']
+export const tokenKinds=['keyword','number','system','comment','string','type','macro']
 
 // Transfer one buffer per column group instead of cloning an object per token.
 export function packSvAnalysis({states,tokens,finalState}){
