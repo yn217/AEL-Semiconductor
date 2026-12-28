@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from exploration_queue import (QueueError, acquire, add_dependency, approve, commit_item, create_run, finalize, mark_stale,
-                               open_queue, progress, retry, save_page, stale_items, submit_request)
+                               open_queue, pause, progress, resume, retry, save_page, stale_items, submit_request)
 from exploration_status import reevaluation_diff
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
@@ -421,6 +421,58 @@ class DependencyAndFinalizeTests(unittest.TestCase):
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_pause_freezes_enumeration_until_explicit_resume(self):
+        conn = fresh()
+        save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+        self.assertEqual(pause(conn, 'R', T1), 'paused')
+        with self.assertRaises(QueueError):
+            save_page(conn, 'R', '2', page(2, 2), '4', False, T2)
+        self.assertEqual(progress(conn, 'R')['enumerated'], '2')
+        self.assertEqual(resume(conn, 'R', T2), 'running')
+        self.assertEqual(save_page(conn, 'R', '2', page(2, 2), '4', False, T3), 2)
+
+    def test_request_failure_rolls_back_page_and_receipt_together(self):
+        conn = fresh()
+
+        def fail():
+            save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+            raise RuntimeError('lost before receipt')
+
+        with self.assertRaisesRegex(RuntimeError, 'lost before receipt'):
+            submit_request(conn, 'P', 'req', 'd', 'R', fail)
+        self.assertEqual(progress(conn, 'R')['enumerated'], '0')
+        self.assertEqual(rows(conn), [])
+        self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 0)
+        result = submit_request(conn, 'P', 'req', 'd', 'R',
+                                lambda: save_page(conn, 'R', '0', page(0, 2), '2', False, T1))
+        self.assertEqual(result, 2)
+        self.assertEqual(progress(conn, 'R')['enumerated'], '2')
+
+    def test_concurrent_retries_run_the_callback_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'queue.db'
+            with closing(fresh(open_queue(path))):
+                pass
+            barrier, calls = Barrier(2), []
+
+            def request():
+                with closing(open_queue(path)) as conn:
+                    barrier.wait(timeout=5)
+
+                    def make():
+                        calls.append(1)
+                        save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+                        return {'cursor': '2'}
+
+                    return submit_request(conn, 'P', 'req', 'd', 'R', make)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: request(), range(2)))
+            self.assertEqual(results, [{'cursor': '2'}, {'cursor': '2'}])
+            self.assertEqual(len(calls), 1)
+
     def test_a_repeated_request_returns_the_stored_response_without_running_again(self):
         conn = fresh()
         calls = []
