@@ -45,3 +45,8 @@ ELAB-D01 同じmodule WIDTH=8/16の2instance。ELAB-D02 generate for 0..2と非�
 `POST /api/v1/elaboration/jobs` に `snapshotId` を渡すと固定版の展開を開始する。同一版の実行中ジョブを再利用し、同時実行は1件に制限する。`GET /api/v1/elaboration/jobs/{jobId}?snapshot={snapshotId}` で状態を取得する。キャンセルは同じ `snapshotId` を指定して `POST /api/v1/elaboration/jobs/{jobId}/cancel` を呼ぶ。書き込みには既存のセッションと確認ヘッダーが必要となる。
 
 完了時のみ結果を版に紐づけて公開する。キャンセル時は途中結果を公開しない。既存の `GET /api/elaboration/{snapshotId}` は引き続き利用できる。展開上限とワーカーの20秒制限は維持する。
+
+階層画面では同じ `definitionRef` を持つ展開済みインスタンスのパラメータとポート幅を比較できる。
+既存 GET に `definition` と `offset` を指定すると、該当定義の比較結果を8件ずつ返す。
+幅が未解決の場合は不明として表示し、展開やポートの上限に達した結果は部分表示とする。
+画面の強調は表示中の比較ページ内の差分を示す。
