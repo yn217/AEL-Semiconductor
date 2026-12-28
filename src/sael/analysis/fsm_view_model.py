@@ -123,6 +123,35 @@ def _defined(value, key):
     return value[key] if isinstance(value, dict) and value.get('status') == 'defined' else None
 
 
+
+def diagnostic_summary(model):
+    """Expose each established diagnostic without inferring guard satisfiability or reachability."""
+    rows = diagnostics(model)
+    mapping = {"initial-undefined": "initial-undefined", "initial-ambiguous": "initial-ambiguous",
+               "guard-duplicate": "guard-duplicate", "guard-unknown": "guard-unknown",
+               "priority-missing": "priority-missing", "dangling-state": "dangling-state"}
+    summary = {}
+    for row in rows:
+        kind = mapping.get(row["kind"])
+        if kind:
+            item = summary.setdefault(kind, dict(state="issue", refs=[]))
+            item["refs"] = sorted(set(item["refs"] + row["refs"]))
+    if "initial-undefined" not in summary and "initial-ambiguous" not in summary:
+        summary["initial-undefined"] = dict(state="ok", refs=[])
+    if "priority-missing" not in summary:
+        branching = any(sum(t["from"] == s["id"] for t in model["transitions"]) > 1 for s in model["states"])
+        summary["priority-missing"] = dict(state="unknown" if branching else "ok", refs=[])
+    return summary
+
+
+def preview_draft(fsm):
+    """Validate an isolated editor draft and return Core diagnostics without changing records."""
+    if not isinstance(fsm, dict):
+        raise ValueError("FSM draft must be an object")
+    model = normalize_fsm(fsm)
+    return dict(semanticDigest=semantic_digest(model), diagnostics=diagnostics(model),
+                coreDiagnostics=diagnostic_summary(model))
+
 def _fsm_entry(fsm, by_id):
     """Editor-shaped FSM from candidate records. Anything not stated stays None; nothing is inferred."""
     reset = _defined(fsm.get('resetRule'), 'stateRef')
@@ -154,19 +183,7 @@ def _fsm_entry(fsm, by_id):
                           'priority': priority, 'evidenceRefs': t.get('sourceAnchors')})
     model = normalize_fsm(dict(id=fsm['id'], states=states, transitions=moves))
     diags = diagnostics(model)
-    missing = next((d for d in diags if d['kind'] == 'priority-missing'), None)
-    branching = any(sum(t['from'] == s['id'] for t in model['transitions']) > 1 for s in model['states'])
-    if missing:
-        core = {'priority-missing': dict(state='issue', refs=missing['refs'])}
-    elif branching:
-        core = {'priority-missing': dict(state='unknown', refs=[])}
-    else:
-        core = {'priority-missing': dict(state='ok', refs=[])}
-    for d in diags:
-        if d['kind'] == 'initial-undefined':
-            core['initial-undefined'] = dict(state='issue', refs=[])
-    if reset:
-        core['initial-undefined'] = dict(state='ok', refs=[])
+    core = diagnostic_summary(model)
     editor = dict(id=model['id'],
                   states=[dict(s, anchors=s['evidenceRefs'], encoding=s['code']) for s in model['states']],
                   transitions=[dict(t, anchors=t['evidenceRefs']) for t in model['transitions']])
