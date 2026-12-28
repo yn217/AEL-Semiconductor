@@ -153,6 +153,12 @@ def upstream_paths(graph, start, limit=100):
     return paths
 
 
+def _held_value(changes, time):
+    """Value held at time in a change-point map {time: value}: the latest change at or before time."""
+    held = [t for t in changes if isinstance(t, int) and t <= time]
+    return changes[max(held)] if held else None
+
+
 def verify_values(failure, wave, log):
     """Step 5: compare reported actual with waveform/log at the event time. Missing data -> missingEvidence."""
     missing, checks = [], []
@@ -167,7 +173,7 @@ def verify_values(failure, wave, log):
             elif failure.get("eventTime") is None or _known(failure["actual"]) is None:
                 checks.append(dict(ref=ref, result=UNKNOWN))
             else:
-                value = source[ref].get(failure["eventTime"], None)
+                value = _held_value(source[ref], failure["eventTime"])
                 checks.append(dict(ref=ref, observed=value, result=UNKNOWN if value is None else
                                    "match" if value == _known(failure["actual"]) else "differs"))
     for c in checks:

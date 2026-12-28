@@ -103,6 +103,16 @@ class FailureAnalysisTest(unittest.TestCase):
 
 
 class ProcedureGapTest(unittest.TestCase):
+    def test_change_point_held_value_matches_at_event_time(self):
+        v = fa.verify_values(fa.restore_failure(ROW, "R1"), {"W1": {50: 3, 90: 4}}, {"L1": {100: 4}})
+        self.assertEqual([c["result"] for c in v["checks"]], ["match", "match"])
+        self.assertEqual(v["missingEvidence"], [])
+
+    def test_change_point_without_prior_change_is_unknown(self):
+        v = fa.verify_values(fa.restore_failure(ROW, "R1"), {"W1": {150: 4}}, {"L1": {100: 4}})
+        self.assertEqual(v["checks"][0]["result"], "unknown")
+        self.assertIn("W1", v["missingEvidence"])
+
     def test_demo_and_incomplete_manifest_blocked(self):
         for prov in ("demo", "DEMO", "synthetic"):
             self.assertFalse(fa.check_freshness(SESSION, dict(RUN, provenance=prov))[0])
