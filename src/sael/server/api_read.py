@@ -360,6 +360,15 @@ class View:
                 if offset+len(blocks) < source.lines:
                     following = cursor(offset+len(blocks))
                 data["blocks"] = blocks
+        elif route == "reference-scoreboard" and rid == "registered":
+            from sael.verification.reference_scoreboard_project import project_view
+            require(not (set(p) - {"snapshot", "profile"}), 400, "Invalid registered scoreboard query")
+            if getattr(m, "root", None) is None:
+                from sael.verification import reference_scoreboard
+                data = dict(reference_scoreboard.view({}, [], [], None, self.snapshot, m.profile),
+                            registration=dict(status="unknown", reason="not_registered"))
+            else:
+                data = project_view(m.root, self.snapshot, m.profile)
         elif rid:
             raise RequestError(404, "Unknown resource")
         elif route == "trace":

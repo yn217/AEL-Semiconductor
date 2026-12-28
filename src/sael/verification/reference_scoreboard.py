@@ -37,6 +37,8 @@ def _compare_field(rule, expected, actual):
     """Return (status, detail); status in ok / mismatch / unknown."""
     if rule is None:
         return "unknown", "no comparison rule stated for field"
+    if not isinstance(rule, dict):
+        return "unknown", "invalid comparison rule"
     metric = rule.get("metric")
     special = [isinstance(v, float) and (math.isnan(v) or math.isinf(v)) for v in (expected, actual)]
     if any(special):
@@ -50,11 +52,17 @@ def _compare_field(rule, expected, actual):
             return "mismatch", "specialValuePolicy=mismatch"
         return "unknown", "unrecognized specialValuePolicy"
     domain = rule.get("domain")
+    if domain is not None and (not isinstance(domain, dict)
+                               or any(type(v) not in (int, float) or not math.isfinite(v)
+                                      for v in domain.values() if v is not None)):
+        return "unknown", "invalid ErrorBudget domain"
     if domain is not None and isinstance(expected, (int, float)):
         lo, hi = domain.get("min"), domain.get("max")
         if (lo is not None and expected < lo) or (hi is not None and expected > hi):
             return "unknown", "expected value outside ErrorBudget domain"
     if metric == "exact":
+        if isinstance(expected, bool) != isinstance(actual, bool):
+            return "mismatch", "exact: boolean vs non-boolean"
         return ("ok" if expected == actual else "mismatch"), "exact"
     if metric == "bit_exact":
         if isinstance(expected, float) or isinstance(actual, float):
@@ -66,16 +74,18 @@ def _compare_field(rule, expected, actual):
         return ("ok" if same else "mismatch"), "bit_exact"
     if metric == "ulp":
         limit = rule.get("limit")
-        if limit is None:
-            return "unknown", "ulp metric without limit"
+        if type(limit) not in (int, float) or not math.isfinite(limit) or limit < 0:
+            return "unknown", "ulp metric without a valid limit"
         if rule.get("format") != "float64" or not isinstance(expected, float) or not isinstance(actual, float):
             return "unknown", "ulp metric needs format=float64 and float values"
         dist = abs(_ordered(expected) - _ordered(actual))
         return ("ok" if dist <= limit else "mismatch"), "ulp err=%r limit=%r" % (dist, limit)
     if metric in ("abs", "rel"):
         limit = rule.get("limit")
-        if limit is None:
-            return "unknown", metric + " metric without limit"
+        if type(limit) not in (int, float) or not math.isfinite(limit) or limit < 0:
+            return "unknown", metric + " metric without a valid limit"
+        if type(expected) not in (int, float) or type(actual) not in (int, float):
+            return "unknown", metric + " metric requires numeric values"
         err = abs(actual - expected)
         if metric == "abs":
             return ("ok" if err <= limit else "mismatch"), "abs err=%r limit=%r" % (err, limit)
@@ -229,7 +239,7 @@ class Scoreboard:
         for order, exp in self._pending.items():
             if order >= chosen["acceptOrder"]:
                 break
-            if exp["key"] != chosen["key"]:
+            if exp["epoch"] == chosen["epoch"] and exp["key"] != chosen["key"]:
                 earlier = True
                 break
         if not earlier:
@@ -296,7 +306,8 @@ def assess_independence(model, rtl_digests):
 
 def classify_evidence(evidence, model, snapshot_id, profile_id):
     """Decide whether run evidence counts for the current model version, snapshot and profile."""
-    if evidence.get("demo") or evidence.get("status") in (None, "not_run"):
+    if (evidence.get("demo") or str(evidence.get("provenance") or "").lower() in ("demo", "synthetic", "not_run")
+            or evidence.get("status") in (None, "not_run")):
         return dict(state="excluded", reason="not-run or demo evidence is not a result")
     if evidence.get("snapshotId") != snapshot_id or evidence.get("profileId") != profile_id:
         return dict(state="excluded", reason="different snapshot or profile")
@@ -418,6 +429,8 @@ def evaluate_events(model, snapshot_id, profile_id):
     policy = model.get("policy")
     if not isinstance(policy, dict):
         return dict(status="unknown", reason="policy_not_registered", results=[], pending=[])
+    if isinstance(policy.get("fieldRules"), list):
+        policy = to_runtime_policy(policy)
     run_id = model.get("runId")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("registered events require a runId")
