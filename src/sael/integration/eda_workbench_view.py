@@ -7,9 +7,14 @@ def workbench_page(model, requirement=None, offset=0):
     requirements = ([model.records[requirement]] if requirement in model.records
                     and model.records[requirement].get("kind") == "Requirement"
                     else [] if requirement else model.by_kind["Requirement"])
-    requested = {c["metric"] for req in requirements for c in req.get("edaConstraints", [])
-                 if model.profile in c["profiles"]}
-    acquired, runs = set(), []
+    constraints = [(req["id"], c) for req in requirements for c in req.get("edaConstraints", [])
+                   if model.profile in c["profiles"]]
+    by_metric = {}
+    for i, (req_id, constraint) in enumerate(constraints):
+        by_metric.setdefault((req_id, constraint["metric"]), []).append((i, constraint))
+    requested = {c["metric"] for _, c in constraints}
+    satisfied, runs = set(), []
+    details = []
     for run in model.by_kind["EvidenceRun"]:
         if run["profileId"] != model.profile:
             continue
@@ -18,15 +23,33 @@ def workbench_page(model, requirement=None, offset=0):
         if requirement and not measurements:
             continue
         state = getattr(model, "runs", {}).get(run["id"], "unknown")
-        metrics = sorted({m["metric"] for m in measurements if m["method"] == "measured" and state == "current"})
-        acquired.update(metrics)
+        metrics = set()
+        for measurement in measurements:
+            req_id = measurement.get("requirementId")
+            for i, constraint in by_metric.get((req_id, measurement.get("metric")), ()):
+                try:
+                    comparison = eda_report.compare(constraint, measurement)
+                except (ValueError, KeyError):
+                    comparison = dict(status="unknown", reasons=["invalid measurement or constraint"])
+                current = state == "current" and measurement.get("method") == "measured"
+                if current and comparison["status"] in ("pass", "fail"):
+                    satisfied.add(i)
+                    metrics.add(measurement["metric"])
+                if len(details) < 100:
+                    details.append(dict(runId=run["runId"], requirementId=req_id, metric=measurement["metric"],
+                                        scope=measurement.get("scope"), corner=measurement.get("corner"),
+                                        original=dict(value=measurement.get("value"), unit=measurement.get("unit")),
+                                        normalizedValue=comparison.get("value"), normalizedUnit=comparison.get("unit"),
+                                        comparisonStatus=comparison["status"] if current else "informational",
+                                        artifactId=measurement.get("artifactId"), sourceLine=measurement.get("sourceLine")))
         tool = run.get("tool") or {}
         runs.append(dict(runId=run["runId"], tool={k: tool.get(k) for k in ("name", "version")},
                          state=state, scopes=sorted({m["scope"] for m in measurements if m.get("scope")}),
-                         acquiredMetrics=metrics))
+                         acquiredMetrics=sorted(metrics)))
+    missing = {c["metric"] for i, (_, c) in enumerate(constraints) if i not in satisfied}
     page["adapterView"] = dict(readOnly=True, externalExecution="separate_approval",
                                requirementStatus="unknown", requestedMetrics=sorted(requested),
-                               acquiredMetrics=sorted(requested & acquired),
-                               missingMetrics=sorted(requested - acquired), runs=runs[:100],
+                               acquiredMetrics=sorted(requested - missing),
+                               missingMetrics=sorted(missing), evidence=details, runs=runs[:100],
                                omittedRuns=max(0, len(runs) - 100))
     return page

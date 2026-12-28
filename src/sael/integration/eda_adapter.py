@@ -228,7 +228,7 @@ class Run:
 
     def result(self, dry_run, **extra):
         state = "failed" if self.failed else "partial" if self.out_of_scope else self.path[-1]
-        return dict(state=state, status=200, complete=state in ("committed", "partial"), dryRun=dry_run,
+        return dict(state=state, status=200, complete=state == "committed", dryRun=dry_run,
                     stages=list(self.path), failedStage=self.failed, diagnostics=self.diagnostics,
                     outOfScope=self.out_of_scope, rawArtifacts=self.raw_refs, records=self.records, **extra)
 
@@ -280,6 +280,8 @@ def _parse(run, manifest, files):
         except (ValueError, UnicodeDecodeError, csv.Error) as error:
             return run.fail("parsed", "parse", str(error), relativePath=art["relativePath"])
         run.records += [dict(row, rawArtifactRef=art["artifactRef"]) for row in rows]
+    if not run.records:
+        return run.fail("parsed", "empty", "Report contains no records")
     run.enter("parsed")
 
 
@@ -304,19 +306,27 @@ def _normalize(run):
 
 def _check(run, manifest, context, capability):
     """Order: unit, instance, snapshot/profile, reference."""
+    if (not isinstance(context, dict) or not _text(context.get("snapshotId"))
+            or not _text(context.get("profileId")) or not isinstance(context.get("instances"), (list, set, tuple))
+            or not isinstance(context.get("references"), (list, set, tuple))):
+        return run.fail("checked", "context", "Current scope, instances and references are required")
     kept = []
     for rec in run.records:
         if not rec["unitKnown"]:
             run.skip(rec, "unit")
         elif rec["instance"] not in context["instances"]:
             run.skip(rec, "instance")
-        elif rec["metric"] and rec["metric"] not in capability["metrics"]:
+        elif not _text(rec["metric"]):
+            run.skip(rec, "evidence")
+        elif rec["metric"] not in capability["metrics"]:
             run.skip(rec, "metric")
         else:
             kept.append(rec)
     run.records = kept
     if manifest.get("snapshotId") != context["snapshotId"] or manifest.get("profileId") != context["profileId"]:
         return run.fail("checked", "snapshot-profile", "Snapshot or profile differs from current context")
+    if "compileDigest" in context and manifest.get("compileDigest") != context["compileDigest"]:
+        return run.fail("checked", "compile-digest", "Compile digest differs from current context")
     for rec in kept:
         if rec["requirementId"] not in context["references"]:
             return run.fail("checked", "reference", "Dangling reference", requirementId=rec["requirementId"])
@@ -344,7 +354,7 @@ def import_report(manifest, files, capability, context, store, dry_run=False, ma
     """Run one import. Only a non-dry-run reaching committed/partial changes `store`."""
     if tool_error is not None:
         run = Run()
-        run.fail("validated", "tool_error", "Tool reported failure", detail=str(tool_error))
+        run.fail("validated", "tool_error", "Tool reported failure")
         return dict(run.result(dry_run, snapshotId=manifest.get("snapshotId"), profileId=manifest.get("profileId")), status=422)
     key = manifest.get("runId") or manifest.get("importId")
     digest = manifest_digest(manifest)
@@ -434,8 +444,12 @@ def authorize_execution(request, approvals=()):
     if isinstance(request, dict) and any(str(key).casefold() in {k.casefold() for k in FORBIDDEN_KEYS} for key in request):
         raise PermissionError("Forbidden execution fields")
     if isinstance(request, dict) and "id" in request and "runnerId" not in request:
+        if set(request) != {"id"}:
+            raise PermissionError("Unexpected execution fields")
         ok = request["id"] in approvals
         return dict(allowed=ok, reason=None if ok else "external execution not approved")
+    if isinstance(request, dict) and set(request) != {"runnerId"}:
+        raise PermissionError("Unexpected execution fields")
     if not isinstance(request, dict) or not request.get("runnerId") or request["runnerId"] not in approvals:
         raise PermissionError("External execution requires an explicitly approved runner")
     return request["runnerId"]
@@ -458,7 +472,7 @@ def classify(cap, toolVersion, formatVersion):
 
 def run_external(command, approved=False):
     """This adapter never launches tools (EDA-D07); an approved runner is a separate feature."""
-    if not approved:
+    if approved is not True:
         raise PermissionError("External tool execution requires explicit approval")
     raise NotImplementedError("Approved external runner is not implemented")
 
@@ -474,10 +488,13 @@ def summary(model, requirement):
     declared = [c for c in req.get("edaConstraints", []) if model.profile in c["profiles"]]
     rows = list(eda_report.rows(model, requirement))
     metrics, acquired = [], set()
+    def constraint_key(constraint):
+        return json.dumps(constraint, sort_keys=True, separators=(",", ":"))
     for row in rows:
         if row["status"] == "missing":
             continue
-        acquired.add(row["constraint"]["metric"])
+        if row["status"] in ("pass", "fail") and row.get("runState") == "current":
+            acquired.add(constraint_key(row["constraint"]))
         run = next((r for r in model.by_kind["EvidenceRun"] if r["runId"] == row["runId"]
                     and r["profileId"] == model.profile), {})
         m = row["measurement"]
@@ -485,9 +502,10 @@ def summary(model, requirement):
                             original=dict(value=m["value"], unit=m["unit"]), normalized=row.get("value"),
                             normalizedUnit=row.get("unit"), toolStatus=row["status"], runState=row["runState"],
                             sourceLine=m.get("sourceLine"), artifactId=m.get("artifactId")))
-    names = [c["metric"] for c in declared]
+    names = {c["metric"] for c in declared}
+    missing = {c["metric"] for c in declared if constraint_key(c) not in acquired}
     return dict(requirementId=requirement, capability=CAPABILITY, metrics=metrics,
-                acquiredMetrics=sorted(set(names) & acquired),
-                missingMetrics=sorted(set(names) - acquired),
+                acquiredMetrics=sorted(names - missing),
+                missingMetrics=sorted(missing),
                 diagnostics=eda_report.diagnostic_page(model)["items"],
                 requirementStatus="unknown")
