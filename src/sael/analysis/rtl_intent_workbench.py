@@ -32,6 +32,8 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
     if budget is not None and (type(budget) is not int or budget < 0):
         raise ValueError("budget must be a nonnegative integer")
     identity = _digest([snapshot_id, profile_id, sources, spec])
+    source_digests = {path: _digest(text) for path, text in sources.items()}
+    source_bytes = {path: text.encode("utf-8") for path, text in sources.items()}
     if resume is not None and resume.get("digest") != identity:
         raise ValueError("cursor belongs to a different snapshot, profile, source or specification")
     parsed = {}
@@ -113,7 +115,8 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
             width = ports.get(writes[0]) if len(writes) == 1 and instance else None
             c["width"] = width if type(width) is int and width > 0 else None
             c["sourceSpans"] = [dict(s, path=path, start=s["startByte"], end=s["endByte"],
-                                     snapshotId=snapshot_id, sourceDigest=_digest(sources[path]))
+                                     snapshotId=snapshot_id, sourceDigest=source_digests[path],
+                                     contentDigest=hashlib.sha256(source_bytes[path][s["startByte"]:s["endByte"]]).hexdigest())
                                 for s in original["sourceSpans"]]
             from .rtl_intent_comparison import compare_candidate
             c["comparisonEvidence"] = compare_candidate(c, spec, snapshot_id, profile_id)
@@ -138,6 +141,7 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
 
 def validate_evidence(candidate, sources, snapshot_id):
     errors = []
+    source_cache = {}
     spans = candidate.get("sourceSpans", [])
     if not spans:
         errors.append("missing source spans")
@@ -147,8 +151,13 @@ def validate_evidence(candidate, sources, snapshot_id):
             errors.append("missing source or snapshot mismatch")
             continue
         text = sources[path]
+        if path not in source_cache:
+            source_cache[path] = (_digest(text), text.encode("utf-8"))
+        digest, raw = source_cache[path]
         start, end = span.get("start"), span.get("end")
-        if (span.get("sourceDigest") != _digest(text) or type(start) is not int or type(end) is not int
-                or not 0 <= start < end <= len(text.encode("utf8"))):
+        if (span.get("sourceDigest") != digest or type(start) is not int or type(end) is not int
+                or not 0 <= start < end <= len(raw)):
             errors.append("source changed or invalid span")
+        elif span.get("contentDigest") != hashlib.sha256(raw[start:end]).hexdigest():
+            errors.append("source span content changed")
     return dict(accepted=not errors, errors=errors)

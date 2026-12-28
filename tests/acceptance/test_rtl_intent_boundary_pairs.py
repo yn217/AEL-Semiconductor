@@ -46,3 +46,6 @@ class RtlIntentBoundaryPairs(unittest.TestCase):
         changed = copy.deepcopy(candidate)
         changed["sourceSpans"][0]["end"] = -1
         self.assertFalse(validate_evidence(changed, sources, "S")["accepted"])
+        changed = copy.deepcopy(candidate)
+        changed["sourceSpans"][0]["start"] += 1
+        self.assertFalse(validate_evidence(changed, sources, "S")["accepted"])
