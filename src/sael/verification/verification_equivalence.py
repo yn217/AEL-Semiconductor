@@ -196,10 +196,12 @@ def _usable(result, snapshot_id, profile_id):
     if not isinstance(result, dict):
         return None, 'solver result missing'
     for key, expected in (('snapshotId', snapshot_id), ('profileId', profile_id)):
-        if result.get(key) is not None and expected is not None and result[key] != expected:
+        if not expected or not result.get(key):
+            return None, 'solver result %s missing' % key
+        if result[key] != expected:
             return None, 'solver result %s differs' % key
-    if result.get('assumptionStatus') in ('inconsistent', 'unknown'):
-        return None, 'assumptions %s' % result['assumptionStatus']
+    if result.get('assumptionStatus') != 'consistent':
+        return None, 'assumptions %s' % result.get('assumptionStatus')
     if result.get('status') not in ('sat', 'unsat'):
         return None, 'solver status %s' % result.get('status')
     return result['status'], None

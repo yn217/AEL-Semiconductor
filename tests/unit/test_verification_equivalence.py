@@ -130,7 +130,7 @@ def sig(i, **kw):
 
 
 def res(status, task='T', **kw):
-    return dict(taskId=task, status=status, assumptionStatus='consistent', **kw)
+    return dict(taskId=task, status=status, assumptionStatus='consistent', snapshotId='s1', profileId='p') | kw
 
 
 class EquivalenceTests(unittest.TestCase):
@@ -164,14 +164,14 @@ class EquivalenceTests(unittest.TestCase):
 
     def test_d03_inclusion_direction(self):
         l, rr = sig('L', preconditionRefs=['A']), sig('R', preconditionRefs=['B'])
-        r = classify(l, rr, dict(leftInRight=res('unsat', 'T1'), rightInLeft=res('sat', 'T2')))
+        r = classify(l, rr, dict(leftInRight=res('unsat', 'T1'), rightInLeft=res('sat', 'T2')), snapshot_id='s1')
         self.assertEqual((r['classification'], r['direction']), ('left_included', 'left_in_right'))
         self.assertEqual(r['solverResultRefs'], ['T1', 'T2'])
-        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('unsat')))
+        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'right_included')
-        r = classify(l, rr, dict(leftInRight=res('unsat'), rightInLeft=res('unsat')))
+        r = classify(l, rr, dict(leftInRight=res('unsat'), rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'equivalence_candidate')
-        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('sat')))
+        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('sat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'unknown')
 
     def test_unsat_alone_is_not_inclusion_when_checks_differ(self):
@@ -196,6 +196,16 @@ class EquivalenceTests(unittest.TestCase):
         other = dict(res('unsat'), snapshotId='s2')
         r = classify(l, rr, dict(leftInRight=other, rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'unknown')
+
+    def test_solver_evidence_requires_explicit_binding_and_consistency(self):
+        l, rr = sig('L'), sig('R', preconditionRefs=['B'])
+        good = res('unsat')
+        for key in ('snapshotId', 'profileId', 'assumptionStatus'):
+            incomplete = dict(good)
+            del incomplete[key]
+            result = classify(l, rr, dict(leftInRight=incomplete, rightInLeft=good), snapshot_id='s1')
+            self.assertEqual(result['classification'], 'unknown', key)
+        self.assertEqual(classify(l, rr, dict(leftInRight=good, rightInLeft=good))['classification'], 'unknown')
 
     def test_classify_does_not_sort_order_dependent_arrays(self):
         two = dict(preconditionRefs=['A', 'B'])
