@@ -76,6 +76,22 @@ function drawLaneTable(link){
   return t
 }
 
+function drawStateTable(link){
+  const s=link.state
+  const t=table(['link','active','trainingState','acceptAllowed','recovery'],[{attrs:{ccLinkState:shownValue(link.id)},
+    cells:[link.id,s.active,s.trainingState,s.acceptAllowed,s.recovery]}])
+  t.dataset.ccLinkStateTable=link.id
+  return t
+}
+
+function drawFindings(link){
+  const findings=link.judgement?.findings||[]
+  const t=table(['finding','severity','state','values'],findings.map(f=>({attrs:{ccFinding:shownValue(f.code)},
+    cells:[f.code,f.severity,f.state,f.values]})))
+  t.dataset.ccFindingsTable=link.id
+  return t
+}
+
 export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='chiplet-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Chiplet契約')
@@ -118,7 +134,7 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
       const box=document.createElement('section');box.dataset.ccLinkBox=l.id
-      box.append(b,drawContractTable(l),drawLaneTable(l))
+      box.append(b,drawStateTable(l),drawContractTable(l),drawLaneTable(l),drawFindings(l))
       q('[data-cc-links]').append(box)
     }
     const plan=view.exploration

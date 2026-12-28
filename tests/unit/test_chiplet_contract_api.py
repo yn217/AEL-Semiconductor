@@ -72,6 +72,12 @@ class Judgement(unittest.TestCase):
         nodecl = cv.lane_table(dict(endpoints=[{}, {}], lanes=[dict(width=16, status="ok")]))
         self.assertEqual(nodecl["degraded"], U)
 
+    def test_disagreeing_or_invalid_endpoint_widths_leave_degraded_unknown(self):
+        lanes = [dict(width=8, status="ok"), dict(width=8, status="ok")]
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width=16), dict(width=8)], lanes=lanes))["degraded"], U)
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width=0), dict(width=0)], lanes=lanes))["degraded"], U)
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width="16"), dict(width="16")], lanes=lanes))["degraded"], U)
+
     def test_log_pairing(self):
         out = cv.compare_logs([dict(id=1, value="a"), dict(id=2, value="b"), dict(id=4, value="x")],
                               [dict(id=1, value="a"), dict(id=3, value="c"), dict(id=4, value="y")])

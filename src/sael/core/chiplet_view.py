@@ -51,7 +51,11 @@ def lane_table(link):
     widths_known = bool(rows) and all(_is_num(r["width"]) and r["width"] > 0 for r in rows)
     total = sum(r["width"] for r in rows) if widths_known else UNKNOWN
     ends = link.get("endpoints") or []
-    declared = ends[0].get("width") if ends and isinstance(ends[0], dict) else None
+    declared = None
+    if len(ends) == 2 and all(isinstance(e, dict) for e in ends):
+        w0, w1 = ends[0].get("width"), ends[1].get("width")
+        if _is_num(w0) and w0 > 0 and _is_num(w1) and w1 == w0:
+            declared = w0
     if declared is None or total == UNKNOWN or any(r["status"] == UNKNOWN for r in rows):
         degraded = UNKNOWN
     else:
