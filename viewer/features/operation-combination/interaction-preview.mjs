@@ -792,7 +792,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           ' · 期待: '+((evidence.expectationRefs||[]).join(', ')||'未登録')))
         panel.append(section)
       }
-      if(data.recheck)panel.append(node('p',data.recheck.diagnosticPresent?
+      if(data.recheck)panel.append(node('p',data.recheck.available===false?
+        '現行版の再確認を実行できません。元のケースまたは期待を確認してください。':data.recheck.diagnosticPresent?
         '現行版にも対象診断があります。':'現行版では対象診断を検出しませんでした。'))
       for(const e of gap.expectations||[]){
         const row=node('p',e.id+' · '+e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value))
@@ -836,7 +837,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         section.append(node('p','仕様の診断解消と RTL・検証の対応は独立しています。実行結果は未評価です。'))
         panel.append(section)
       }
-      if(stale)panel.append(node('p','根拠版が変わりました。旧履歴を保持して現行版の候補を作成します。'))
+      if(stale&&!data.recheck)panel.append(node('p','根拠版が変わりました。旧履歴を保持して現行版の候補を作成します。'))
       if(!data.actions.length){panel.append(node('p','利用できる操作はありません。'));return}
       actor.required=true;actor.maxLength=100;reason.required=true;reason.maxLength=2000
       const submit=node('button','レビューを記録');submit.type='submit'

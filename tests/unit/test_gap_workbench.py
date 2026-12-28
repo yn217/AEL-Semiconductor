@@ -33,6 +33,19 @@ class GapWorkbenchTest(unittest.TestCase):
             snapshotId='S', profileId='P', action='confirm', reason='Inspected source',
             relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True, confirmedByUser=True)
 
+    def test_archived_gap_with_missing_case_remains_visible_without_recheck_or_resolution(self):
+        gap_workbench.submit(self.model, self.body(gap_workbench.view(self.model, self.gap['id'])))
+        with patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+                gap_workbench, 'load_interaction', return_value=({}, {}, {}, 'new-preview')):
+            archived = gap_workbench.archived_gaps(self.model, [])
+            view = gap_workbench.view(self.model, self.gap['id'])
+            self.assertEqual(view['state']['review'], 'stale')
+            self.assertFalse(view['recheck']['available'])
+            self.assertIsNone(view['recheck']['diagnosticPresent'])
+            self.assertEqual(view['actions'], [])
+            self.assertEqual(gap_workbench.review_states(self.model, archived)[self.gap['id']]['review'], 'stale')
+            self.assertEqual(gap_workbench.review_counts(self.model, archived)['confirmed'], 0)
+
     def test_indexed_downstream_matches_scan_for_shared_and_filtered_links(self):
         rows = [dict(id='R1', kind='Requirement', sourceAnchors=['A', 'B']),
                 dict(id='R2', kind='Requirement', sourceAnchors=['A'], profiles=['other']),
