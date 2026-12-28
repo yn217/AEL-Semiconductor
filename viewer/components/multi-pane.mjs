@@ -2,6 +2,10 @@
 const clone=value=>structuredClone(value)
 
 export function tabKey(tab){
+  if(!tab||['artifactId','viewKind','snapshotId','profileId'].some(field=>
+    typeof tab[field]!=='string'||!tab[field])||
+    (tab.instanceRef!=null&&(typeof tab.instanceRef!=='string'||!tab.instanceRef)))
+    throw new TypeError('invalid-tab-key')
   const base=[tab.artifactId,tab.viewKind,tab.snapshotId,tab.profileId]
   if(tab.instanceRef)base.push(tab.instanceRef)
   return base.map(value=>encodeURIComponent(value)).join('|')
@@ -29,7 +33,9 @@ export function replaceActiveTab(ws,paneId,tab){
   const next=clone(ws), target=pane(next,paneId)
   if(!target)return {ws,error:'unknown-pane'}
   if(target.activeTab!==null&&target.pinned.includes(target.activeTab))return {ws,error:'pinned'}
-  const key=tabKey(tab), index=target.tabs.findIndex(item=>tabKey(item)===target.activeTab)
+  let key
+  try{key=tabKey(tab)}catch{return {ws,error:'invalid-tab-key'}}
+  const index=target.tabs.findIndex(item=>tabKey(item)===target.activeTab)
   if(index>=0&&!target.tabs.some(item=>tabKey(item)===key))target.tabs[index]=tab
   else if(!target.tabs.some(item=>tabKey(item)===key))target.tabs.push(tab)
   target.activeTab=key
@@ -49,7 +55,8 @@ export function setFollow(ws,paneId,on){
 export function applyReveal(ws,paneId,tab,viewState,{explicit=false}={}){
   const target=pane(ws,paneId)
   if(!target||(!explicit&&target.followMode==='off'))return {ws,applied:false}
-  const key=tabKey(tab)
+  let key
+  try{key=tabKey(tab)}catch{return {ws,applied:false,reason:'invalid-tab-key'}}
   if(!explicit&&target.pinned.includes(target.activeTab)&&target.activeTab!==key)return {ws,applied:false}
   if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
   const next=clone(ws), copy=pane(next,paneId)
@@ -131,11 +138,13 @@ export function stepHistory(ws,delta,available=()=>true){
 }
 
 export function issueToken(ws,paneId,token){
+  if(typeof token!=='string'||!token||Object.hasOwn(ws.pending,token))return ws
   const next=clone(ws)
   const target=pane(ws,paneId)
   if(!target)return ws
   for(const [key,request] of Object.entries(next.pending))if(request.paneId===paneId)delete next.pending[key]
-  next.pending[token]={paneId,tabKey:target.activeTab,epoch:ws.contextEpoch,context:clone(ws.context)}
+  Object.defineProperty(next.pending,token,{value:{paneId,tabKey:target.activeTab,epoch:ws.contextEpoch,context:clone(ws.context)},
+    enumerable:true,configurable:true,writable:true})
   return next
 }
 
@@ -151,6 +160,7 @@ export function changeContext(ws,context){
 }
 
 export function acceptResponse(ws,response){
+  if(!response||!Object.hasOwn(ws.pending,response.token))return {accepted:false,reason:'unknown-or-cancelled-token'}
   const request=ws.pending[response.token]
   if(!request)return {accepted:false,reason:'unknown-or-cancelled-token'}
   if(request.epoch!==ws.contextEpoch||response.epoch!==ws.contextEpoch)return {accepted:false,reason:'epoch-mismatch'}

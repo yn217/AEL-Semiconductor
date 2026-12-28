@@ -90,6 +90,18 @@ const prof=m.changeContext(base(),{snapshotId:'s1',profileId:'p2'})
 assert.ok(prof.panes[0].tabs.every(tab=>tab.stale))
 // instanceRef distinguishes tabs
 assert.notEqual(m.tabKey({...t('a'),instanceRef:'i1'}),m.tabKey(t('a')))
+// Invalid identities must never become a key containing the string "undefined".
+for(const invalid of [null,{}, {...t('a'),snapshotId:''},{...t('a'),instanceRef:42}]){
+  assert.throws(()=>m.tabKey(invalid),/invalid-tab-key/)
+  assert.equal(m.replaceActiveTab(base(),'R',invalid).error,'invalid-tab-key')
+  assert.equal(m.applyReveal(base(),'R',invalid,{}).reason,'invalid-tab-key')
+}
+// A token cannot be reassigned to another pane or inherited from Object.prototype.
+const tokenWs=m.issueToken(base(),'R','__proto__')
+assert.equal(m.issueToken(tokenWs,'L','__proto__'),tokenWs)
+assert.equal(m.acceptResponse(base(),{token:'constructor'}).reason,'unknown-or-cancelled-token')
+assert.equal(m.acceptResponse(tokenWs,{token:'__proto__',epoch:0,snapshotId:'s1',profileId:'p1',
+  tabKey:m.tabKey(t('tb'))}).accepted,true)
 // out-of-order responses: only the latest token is accepted
 ws=base()
 for(let i=0;i<100;i++)ws=m.issueToken(ws,'R','t'+i)
