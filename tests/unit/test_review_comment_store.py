@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,6 +10,41 @@ from reviews import Conflict
 
 
 class CommentStoreTest(unittest.TestCase):
+    def test_filter_is_applied_before_result_limit(self):
+        model = SimpleNamespace(profile='P')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'cache_dir', return_value=Path(tmp)):
+            db = store._connect(tmp)
+            try:
+                records = [dict(id='old', anchorRefs=['A'], targetRefs=['R'])]
+                records += [dict(id=str(i), anchorRefs=['B'], targetRefs=['X']) for i in range(1001)]
+                db.executemany('INSERT INTO threads VALUES (?,?,?,?)',
+                               [(r['id'], 'P', 1, json.dumps(r)) for r in records])
+                db.commit()
+            finally:
+                db.close()
+            self.assertEqual([t['id'] for t in store.list_threads(tmp, model, anchor='A')], ['old'])
+
+    def test_reanchor_swap_is_simultaneous(self):
+        model = SimpleNamespace(snapshot_id='S1', profile='P', resolved={'A', 'B'},
+            records={'A': {'kind': 'Anchor', 'snapshot': {}}, 'B': {'kind': 'Anchor', 'snapshot': {}},
+                     'R': {'kind': 'Requirement'}})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'cache_dir', return_value=Path(tmp)):
+            base = dict(snapshotId='S1', profileId='P', actorId='alice')
+            thread = store.update(tmp, model, dict(base, operation='create', anchorRefs=['A', 'B'],
+                                                  targetRefs=['R'], body='note'))
+            model.snapshot_id = 'S2'
+            updated = store.update(tmp, model, dict(base, snapshotId='S2', operation='reanchor',
+                threadId=thread['id'], expectedRevision=1, anchors={'A': 'B', 'B': 'A'}))
+            self.assertEqual(updated['anchorRefs'], ['B', 'A'])
+            self.assertEqual([h['event'] for h in updated['historyRefs']], ['create', 'reanchor', 'reanchor'])
+
+    def test_preview_diff_is_plain_text_and_bounded(self):
+        self.assertEqual(store.preview_diff('same', 'same')['diff'], '')
+        result = store.preview_diff('old', '<script>new</script>')
+        self.assertIn('-old\n+<script>new</script>', result['diff'])
+        self.assertFalse(result['truncated'])
+        self.assertTrue(store.preview_diff('x\n' * 2001, 'y')['truncated'])
+
     def test_anchor_binding_keeps_original_revision_until_explicit_reanchor(self):
         model = SimpleNamespace(snapshot_id='S1', profile='P', resolved={'A', 'B'},
             records={

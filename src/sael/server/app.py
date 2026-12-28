@@ -3365,11 +3365,14 @@ class Handler(BaseHTTPRequestHandler):
         if static_path == "/api/v1/review-thread-reanchor":
             import sael.review.review_comment_store as comment_store
             from sael.core.resolver import relocate_from_baseline
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            try:
+                pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
+            except ValueError:
+                return self.error(400, "Invalid reanchor query")
             params = dict(pairs)
             current = self.state.versions[0] if self.state.versions else None
-            if (not current or len(params) != len(pairs) or set(params) != {"snapshot", "thread", "anchor"}
-                    or params["snapshot"] != current.snapshot_id):
+            if (not current or len(params) != len(pairs) or set(params) - {"candidate"} != {"snapshot", "thread", "anchor"}
+                    or params["snapshot"] != current.snapshot_id or ("candidate" in params and not params["candidate"])):
                 return self.error(409, "Reload the snapshot")
             try:
                 anchor = comment_store.thread_anchor_binding(self.state.project, current, params["thread"], params["anchor"])
@@ -3381,15 +3384,32 @@ class Handler(BaseHTTPRequestHandler):
                 baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)
                 if baseline is None and source and source.lf_hash == digest:
                     baseline = source
-                if not baseline or not source:
+                if not baseline:
                     return self.send(encode(dict(status="unknown", candidates=[], reason="Baseline unavailable")))
                 if not self.state.relocation_slots.acquire(blocking=False):
                     return self.error(503, "Relocation busy")
                 try:
-                    result = relocate_from_baseline(source, anchor, baseline)
                     old_span = anchor["snapshot"]["span"]
                     text = baseline.range_text(old_span["startLine"], old_span["startColumn"],
                                                old_span["endLine"], old_span["endColumn"], max_bytes=65536)
+                    if (digest not in (baseline.hash, baseline.lf_hash)
+                            or hashlib.sha256(text.encode()).hexdigest() != anchor["locator"]["textHash"]):
+                        raise ValueError("Baseline does not match the pinned anchor")
+                    if params.get("candidate"):
+                        candidate = comment_store.current_anchor_binding(current, params["candidate"])
+                        candidate_source = current.sources.get(candidate.get("artifact"))
+                        if not candidate_source:
+                            return self.send(encode(dict(status="unknown", candidates=[], reason="Candidate source unavailable")))
+                        span = candidate["snapshot"]["span"]
+                        candidate_text = candidate_source.range_text(
+                            span["startLine"], span["startColumn"], span["endLine"], span["endColumn"], max_bytes=65536)
+                        return self.send(encode(dict(status="candidate", candidateOnly=True, candidates=[],
+                            oldSpan=old_span, originalText=text, candidateText=candidate_text,
+                            candidateRef=params["candidate"], **comment_store.preview_diff(text, candidate_text))))
+                    if not source:
+                        return self.send(encode(dict(status="unknown", candidates=[], oldSpan=old_span,
+                                                     originalText=text, reason="Current source unavailable")))
+                    result = relocate_from_baseline(source, anchor, baseline)
                     for span in result["candidates"]:
                         span["registeredAnchors"] = [aid for aid, candidate in current.anchor_spans.items()
                             if candidate == {k: v for k, v in span.items() if k != "registeredAnchors"}

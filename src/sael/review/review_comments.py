@@ -18,7 +18,7 @@ def _text(value, what):
 
 
 def _check(thread, expected):
-    if thread["revision"] != expected:
+    if type(expected) is not int or thread["revision"] != expected:
         raise Conflict("Thread revision changed; reload before posting")
 
 

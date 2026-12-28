@@ -102,7 +102,7 @@ export function editComment(thread,commentId,body,{expectedRevision,now}){
 
 // A thread from another snapshot is shown stale with its original anchors; never relocated, never counted as passing.
 export function threadView(thread,{snapshotId,profileId}){
-  const stale=thread.status==='stale'||thread.baseSnapshotId!==snapshotId
+  const stale=thread.status==='stale'||thread.baseSnapshotId!==snapshotId||thread.profileId!==profileId
   return {status:stale?'stale':thread.status,stale,profileMismatch:thread.profileId!==profileId,
     anchorRefs:thread.anchorRefs,relocated:false,passes:false}
 }
@@ -217,8 +217,12 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     if(selected){
       const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
       body.append(view)
-      if(openAnchor)for(const anchor of selected.anchorRefs)
-        body.append(action('原文へ · '+anchor,()=>openAnchor(anchor,selected.baseSnapshotId)))
+      for(const anchor of selected.anchorRefs){
+        if(selected.baseSnapshotId!==snapshot.snapshotId){
+          const preview=el('section')
+          body.append(action('旧版原文を確認 · '+anchor,()=>previewAnchor(anchor,preview)),preview)
+        }else if(openAnchor)body.append(action('原文へ · '+anchor,()=>openAnchor(anchor,selected.baseSnapshotId)))
+      }
       if(openTarget)for(const target of selected.targetRefs)
         body.append(action('関連成果物へ · '+target,()=>openTarget(target)))
     }else body.append(el('p','この原文のコメントはありません。'))
@@ -226,19 +230,33 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const text=el('textarea');text.placeholder='コメントまたは解決理由';text.value=draft;text.oninput=()=>draft=text.value
     controls.append(who,text)
     const stale=selected&&selected.baseSnapshotId!==snapshot.snapshotId
+    if(selected&&selected.profileId!==snapshot.profileId){
+      controls.replaceChildren(el('p','profileが異なるため操作できません。'));return
+    }
     if(stale){
       controls.append(el('p','旧版のアンカーは保持されています。現行アンカーを確認して明示的に再関連付けしてください。'))
-      const inputs=new Map(), threadId=selected.id, ticket=sequence
+      const inputs=new Map(), previewed=new Map(), threadId=selected.id, ticket=sequence
       const submit=action('対応を確認して再関連付け',()=>{
         const anchors=Object.fromEntries([...inputs].map(([old,input])=>[old,input.value.trim()]))
         if(Object.values(anchors).some(v=>!v)){status.textContent='すべての対応先を明示的に選択してください。';return}
+        if(Object.entries(anchors).some(([old,id])=>previewed.get(old)!==id)){
+          status.textContent='各対応先の原文と差分を確認してください。';return
+        }
         void post('reanchor',{anchors})
       })
       for(const old of selected.anchorRefs){
         const label=el('label',old+' → '), input=el('input')
         input.value='';input.placeholder='現行アンカー ID'
+        input.oninput=()=>previewed.delete(old)
         label.append(input);controls.append(label);inputs.set(old,input)
         const preview=el('section');controls.append(preview)
+        controls.append(action('入力した対応先と差分を確認 · '+old,()=>{
+          if(!input.value.trim()){status.textContent='現行アンカー ID を入力してください。';return}
+          const candidate=input.value.trim()
+          void previewAnchor(old,preview,candidate).then(ok=>{
+            if(ok&&input.value.trim()===candidate)previewed.set(old,candidate)
+          })
+        }))
         preview.append(action('再アンカー候補と差分を取得 · '+old,async()=>{
           preview.replaceChildren(el('p','候補を取得中…'))
           try{
@@ -313,6 +331,31 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     }
     controls.append(action('再取得',load))
   }
+  async function previewAnchor(anchor,host,candidate){
+    const ticket=sequence, threadId=selected?.id
+    if(!threadId)return
+    host.replaceChildren(el('p','原文を取得中…'))
+    try{
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId,thread:threadId,anchor})
+      if(candidate)q.set('candidate',candidate)
+      const r=await request('/api/v1/review-thread-reanchor?'+q,{headers})
+      if(!r.ok)throw Error('原文または差分を取得できません。')
+      const data=await r.json()
+      if(ticket!==sequence||selected?.id!==threadId||drawer.hidden)return
+      host.replaceChildren()
+      if(typeof data.originalText!=='string'){host.append(el('p','旧版原文は未判定です。'));return false}
+      host.append(el('p','旧版原文 · '+anchor),el('pre',data.originalText))
+      if(candidate){
+        if(data.candidateRef!==candidate||typeof data.candidateText!=='string'){
+          host.append(el('p','候補原文は未判定です。'));return false
+        }
+        host.append(el('p','候補原文 · '+candidate),el('pre',data.candidateText??'未判定'),
+          el('p',data.diff?'差分'+(data.truncated?' (一部)':''):'本文差分なし'))
+        if(data.diff)host.append(el('pre',data.diff))
+      }
+      return true
+    }catch(error){if(ticket===sequence&&!drawer.hidden)host.replaceChildren(el('p',error.message))}
+  }
   async function post(operation,extra,isFinding=false){
     if(selectionKey(selection)!==selectionKey(getSelection?.())){
       await load();status.textContent='対象が変わりました。内容を確認して再操作してください。';return
@@ -327,7 +370,9 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       if(ticket!==sequence)return
       if(r.status===409){await load();status.textContent='競合しました。未送信文を保持しています。';return}
       if(!r.ok)throw Error('投稿できません。入力を保持しています。')
-      const data=await r.json();selected=data.thread
+      const data=await r.json()
+      if(ticket!==sequence||selectionKey(selection)!==selectionKey(getSelection?.()))return
+      selected=data.thread
       if(isFinding)finding={kind:'',evidence:'',reason:''}
       else if(operation==='edit')editDrafts.delete(selected.id+' / '+extra.commentId)
       else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}

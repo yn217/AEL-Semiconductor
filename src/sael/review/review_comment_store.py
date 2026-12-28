@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import uuid
+from difflib import unified_diff
 from copy import deepcopy
 from contextlib import closing
 
@@ -22,10 +23,25 @@ def _public(thread):
 
 def list_threads(project, model, anchor=None, target=None):
     with closing(_connect(project)) as db:
-        rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC LIMIT 1000', (model.profile,))
-        threads = [json.loads(row[0]) for row in rows]
-    return [_public(t) for t in threads if (anchor is None and target is None) or
-            (anchor is not None and anchor in t['anchorRefs']) or (target is not None and target in t['targetRefs'])]
+        rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC', (model.profile,))
+        result = []
+        for row in rows:
+            thread = json.loads(row[0])
+            if ((anchor is None and target is None) or (anchor is not None and anchor in thread['anchorRefs'])
+                    or (target is not None and target in thread['targetRefs'])):
+                result.append(_public(thread))
+                if len(result) == 1000:
+                    break
+    return result
+
+
+def preview_diff(original, candidate):
+    """Bound the displayed diff; source content remains plain text."""
+    old, new = original.splitlines(), candidate.splitlines()
+    limited = len(old) > 2000 or len(new) > 2000
+    lines = unified_diff(old[:2000], new[:2000], fromfile='旧原文', tofile='候補原文', lineterm='')
+    text = '\n'.join(lines)
+    return dict(diff=text[:65536], truncated=limited or len(text) > 65536)
 
 
 def _anchor(model, anchor):
@@ -43,6 +59,11 @@ def _binding(model, anchor):
         record['snapshot']['contentHash'] = source.hash
     # The original digest and locator remain pinned even if the ID is reused.
     return record
+
+
+def current_anchor_binding(model, anchor):
+    _anchor(model, anchor)
+    return _binding(model, anchor)
 
 
 def thread_anchor_binding(project, model, thread_id, anchor_id):
@@ -100,9 +121,14 @@ def update(project, model, request):
                         raise ValueError('Explicit replacement required for every anchor')
                     for replacement in mapping.values():
                         _anchor(model, replacement)
+                    if len(set(mapping.values())) != len(mapping):
+                        raise ValueError('Each anchor requires a distinct replacement')
+                    original_anchors = list(thread['anchorRefs'])
                     for old, replacement in mapping.items():
                         thread = comments.accept_reanchor(thread, revision, actor, old, replacement)
                         revision = thread['revision']
+                    # Apply the mapping simultaneously, including swaps such as A→B, B→A.
+                    thread['anchorRefs'] = [mapping[a] for a in original_anchors]
                     thread['baseSnapshotId'] = model.snapshot_id
                     thread['anchorBindings'] = {a: _binding(model, a) for a in thread['anchorRefs']}
                     if thread['status'] == 'stale':
