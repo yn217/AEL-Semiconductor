@@ -4,6 +4,7 @@ from __future__ import annotations
 from sael.project.resources import RESOURCE_ROOT
 
 import json
+from collections import Counter
 from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -82,8 +83,8 @@ def _strings(value):
     return isinstance(value, list) and all(isinstance(x, str) for x in value)
 
 
-def _check_item(item, allowed_targets, allowed_artifacts):
-    schema = load_output_schema()["properties"]["results"]["items"]
+def _check_item(item, allowed_targets, allowed_artifacts, item_schema):
+    schema = item_schema
     if not isinstance(item, dict):
         return "result is not an object"
     extra = set(item) - set(schema["properties"])
@@ -175,16 +176,19 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, 
                 return dict(base, status="invalid_output", diagnostics=["output does not match schema"])
     except (ValueError, Unresolvable):
         return dict(base, status="invalid_output", diagnostics=["output schema is unavailable or invalid"])
-    committed, rejected, seen = [], [], set()
+    # Conflicting responses for one target have no authoritative winner.
+    counts = Counter(item["targetKey"] for item in data["results"]
+                     if isinstance(item, dict) and isinstance(item.get("targetKey"), str))
+    item_schema = load_output_schema()["properties"]["results"]["items"]
+    committed, rejected = [], []
     for index, item in enumerate(data["results"]):
         key = item.get("targetKey") if isinstance(item, dict) else None
-        problem = "result does not match output schema" if index in invalid_items else _check_item(item, targets, artifacts)
-        if problem is None and key in seen:
+        problem = "result does not match output schema" if index in invalid_items else _check_item(item, targets, artifacts, item_schema)
+        if problem is None and counts[key] > 1:
             problem = "duplicate target key"
         if problem:
             rejected.append({"targetKey": key if isinstance(key, str) else None, "reason": problem})
         else:
-            seen.add(key)
             committed.append(item)
     if material_texts is not None:
         quoted = check_quotes(committed, material_texts)

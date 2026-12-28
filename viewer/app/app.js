@@ -658,11 +658,24 @@ bindLazyButton(datapathNumericButton,async()=>{
 const fsmContractButton=document.createElement('button')
 fsmContractButton.textContent='FSM'
 diagnosticsButton.before(fsmContractButton)
-bindLazyButton(fsmContractButton,async()=>{
+let fsmReady=false, fsmInitialization
+function initializeFsm(){
+  if(!fsmInitialization)fsmInitialization=(async()=>{
   const {setupFsmContract}=await import('../features/contracts/fsm-contract.mjs')
   setupFsmContract(fsmContractButton,{request:fetch,snapshot,
     currentSnapshot:()=>snapshot.snapshotId,currentProfile:()=>snapshot.profileId})
-},error=>{$('notice').textContent=error.message})
+  fsmReady=true
+  })().catch(error=>{fsmInitialization=null;throw error})
+  return fsmInitialization
+}
+bindLazyButton(fsmContractButton,initializeFsm,error=>{$('notice').textContent=error.message})
+window.addEventListener('sael:fsm-reveal',async event=>{
+  if(fsmReady)return
+  try{
+    await initializeFsm()
+    window.dispatchEvent(new CustomEvent('sael:fsm-reveal',{detail:event.detail}))
+  }catch(error){$('notice').textContent=error.message}
+})
 const rasContractButton=document.createElement('button')
 rasContractButton.textContent='RAS'
 diagnosticsButton.before(rasContractButton)

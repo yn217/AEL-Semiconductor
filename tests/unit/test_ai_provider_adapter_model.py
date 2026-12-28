@@ -96,8 +96,9 @@ class ResponseTests(unittest.TestCase):
     def test_unrequested_target_duplicate_and_evidence(self):
         self.assertEqual(check([item("ZZ")])["committed"], [])
         r = check([item(), item()])
-        self.assertEqual(len(r["committed"]), 1)
-        self.assertEqual(len(r["rejected"]), 1)
+        self.assertEqual(r["committed"], [])
+        self.assertEqual(len(r["rejected"]), 2)
+        self.assertEqual(r["unprocessed"], ["T1"])
         self.assertEqual(check([item(evidenceRefs=[{"artifactId": "OTHER", "quote": "q"}])])["committed"], [])
         self.assertEqual(check([item(evidenceRefs=[])])["committed"], [])
 
