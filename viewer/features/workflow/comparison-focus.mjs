@@ -1,5 +1,5 @@
 import {sourcePage,contextKey} from './engineering-context.mjs'
-import {axisCells} from '../judgment/judgment-workbench.mjs'
+import {axisCells,renderJudgmentWorkbench} from '../judgment/judgment-workbench.mjs'
 
 const AXIS_NAMES={specDefinition:'仕様定義',rtlCorrespondence:'RTL対応',semanticMatch:'意味一致',
   verificationPattern:'検証パタン',checker:'Checker',executionState:'実行',result:'結果',
@@ -85,7 +85,7 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
       <section><strong>比較先</strong><p data-rtl-label></p><pre data-rtl></pre><button type="button" data-rtl-jump>比較先へ</button></section>
     </div>
     <section aria-label="主要な判断状態"><strong>主要な判断状態</strong><dl data-status-summary></dl></section>
-    <details><summary>すべての判断軸と確認状態</summary><dl data-axes></dl></details>
+    <details><summary>すべての判断軸と確認状態</summary><div data-judgment></div></details>
     <small>対応範囲の表示は意味一致や実行合格を示しません。Ctrl+Alt+↑/↓ で対応範囲を移動します。</small>`
   host.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
@@ -115,10 +115,11 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     }
   }
   function drawAxes(){
-    const area=$('axes'),summary=$('status-summary');area.replaceChildren();summary.replaceChildren()
+    const area=$('judgment'),summary=$('status-summary');area.replaceChildren();summary.replaceChildren()
+    area.append(renderJudgmentWorkbench(doc,{axes:context?.axes||{},aiJudgment:context?.aiJudgment,
+      truthTable:context?.truthTable,sequence:context?.sequence,matrix:context?.matrix,
+      onNavigate:target=>{const anchor=target?.ref||target;if(anchor?.span)jumpEvidence(anchor,context)}}))
     for(const axis of model.axes){
-      const dt=make('dt',axis.label),dd=make('dd',axis.icon+' '+axis.text)
-      dd.dataset.color=axis.color;area.append(dt,dd)
       if(['specDefinition','semanticMatch','result'].includes(axis.axis)){
         const label=make('dt',axis.label),value=make('dd',axis.icon+' '+axis.text)
         value.dataset.color=axis.color;summary.append(label,value)

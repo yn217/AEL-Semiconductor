@@ -3,7 +3,7 @@ import {axisCells,structuredJudgment,truthTableView,sequenceCompare,verification
   from '../viewer/features/judgment/judgment-workbench.mjs'
 
 class El{constructor(t){this.tag=t;this.children=[];this.textContent='';this.attrs={};this.dataset={}}
-  append(...c){this.children.push(...c)}setAttribute(k,v){this.attrs[k]=v}}
+  append(...c){this.children.push(...c)}replaceChildren(...c){this.children=c}setAttribute(k,v){this.attrs[k]=v}}
 const doc={createElement:t=>new El(t)}
 const walk=(e,f)=>{f(e);e.children.forEach(c=>walk(c,f))}
 const texts=e=>{const a=[];walk(e,x=>x.textContent&&a.push(x.textContent));return a.join('\n')}
@@ -57,6 +57,18 @@ assert.equal(truthTableView(null).total,0)
 assert.equal(truthTableView([{id:'unknown',spec:'保持',rtl:'保持'}]).rows[0].status,'review')
 assert.equal(axisCells({executionState:'not_run'}).find(c=>c.axis==='executionState').text,'未実行')
 assert.equal(axisCells({specDefinition:'contradictory'}).find(c=>c.axis==='specDefinition').text,'矛盾')
+assert.notEqual(axisCells({result:'pass'}).find(c=>c.axis==='result').color,'green')
+assert.equal(axisCells({executionState:'run',evidenceFreshness:'current',result:'pass'}).find(c=>c.axis==='result').color,'green')
+
+// Select and filter actual rows, then navigate only to the selected row's references.
+let target=null
+const truth=renderJudgmentWorkbench(doc,{truthTable:{rows},onNavigate:x=>{target=x}})
+const find=(el,p)=>{if(p(el))return el;for(const c of el.children){const r=find(c,p);if(r)return r}return null}
+find(truth,e=>e.textContent==='問題のみ').onclick()
+assert.equal(find(truth,e=>e.dataset.row==='R0'),null)
+find(truth,e=>e.dataset.row==='R7').onclick()
+find(truth,e=>e.tag==='button'&&e.textContent.startsWith('spec:')).onclick()
+assert.deepEqual(target,{kind:'spec',ref:{a:1}})
 
 // sequence
 const seq=sequenceCompare([{name:'Full',expected:[0,0,1,1,1],actual:[0,0,0,1,1],specRef:{s:'4.2'},sampleAt:'posedge'},
@@ -64,6 +76,8 @@ const seq=sequenceCompare([{name:'Full',expected:[0,0,1,1,1],actual:[0,0,0,1,1],
 assert.deepEqual(seq[0].cycles.filter(c=>c.state==='mismatch').map(c=>c.cycle),['C2'])
 assert.ok(seq[0].hasMismatch);assert.equal(seq[1].cycles[0].state,'no_expectation')
 assert.equal(sequenceCompare([{name:'s',expected:[1,1],actual:[1]}])[0].cycles[1].state,'not_measured')
+assert.equal(sequenceCompare([{expected:[1],actual:[1],expectedDomain:'A',actualDomain:'B'}])[0].cycles[0].state,'incompatible_domain')
+assert.equal(sequenceCompare([{expected:[1],actual:['1']}])[0].cycles[0].state,'mismatch')
 const seqText=texts(renderJudgmentWorkbench(doc,{sequence:[{name:'Full',expected:[0,1],actual:[0,0]}]}))
 assert.ok(seqText.includes('C1 期待 1 実測 0 ✖不一致'));assert.ok(seqText.includes('根拠仕様リンクなし'))
 

@@ -23,6 +23,9 @@ const AXIS_LABELS={
   pass:'PASS',fail:'FAIL',current:'現行版',stale:'旧版',unreviewed:'未確認',approved:'承認',
   rejected:'却下',on_hold:'保留'
 }
+export const AXIS_NAMES={specDefinition:'仕様定義',rtlCorrespondence:'RTL対応',semanticMatch:'意味一致',
+  verificationPattern:'検証パタン',checker:'Checker',executionState:'実行',result:'結果',
+  evidenceFreshness:'証跡鮮度',humanApproval:'人間承認'}
 
 export function axisCells(axes){
   const src=axes&&typeof axes==='object'?axes:{}
@@ -39,6 +42,9 @@ export function axisCells(axes){
     Object.assign(by.result,{value:null,text:'未実行のため判定不可',color:'gray',icon:ICON.gray,invalid:true})
   if(by.result.value==='pass'&&by.evidenceFreshness.value==='stale')
     Object.assign(by.result,{text:'PASS（旧版証跡・無効）',color:'orange',icon:ICON.orange,invalid:true})
+  else if((by.result.value==='pass'||by.result.value==='fail')&&
+    (by.executionState.value!=='run'||by.evidenceFreshness.value!=='current'))
+    Object.assign(by.result,{text:'実行または証跡の現行性を確認してください',color:'gray',icon:ICON.gray,invalid:true})
   return cells
 }
 
@@ -84,13 +90,15 @@ export function sequenceCompare(signals){
   return (Array.isArray(signals)?signals:[]).filter(s=>s&&typeof s==='object').map(s=>{
     const exp=Array.isArray(s.expected)?s.expected:null,act=Array.isArray(s.actual)?s.actual:[]
     const n=Math.max(exp?exp.length:0,act.length)
+    const incompatible=(s.expectedDomain!==undefined||s.actualDomain!==undefined)&&
+      (!s.expectedDomain||!s.actualDomain||s.expectedDomain!==s.actualDomain)
     const cycles=[]
     for(let i=0;i<n;i++){
       const e=exp&&i<exp.length?exp[i]:null,a=i<act.length?act[i]:null
       cycles.push({cycle:'C'+i,expected:e,actual:a,
-        state:e===null?'no_expectation':(a===null?'not_measured':(String(e)===String(a)?'match':'mismatch'))})
+        state:incompatible?'incompatible_domain':e===null?'no_expectation':(a===null?'not_measured':(e===a?'match':'mismatch'))})
     }
-    return {name:String(s.name??''),specRef:s.specRef||null,sampleAt:s.sampleAt??null,cycles,
+    return {name:String(s.name??''),specRef:s.specRef||null,sampleAt:s.sampleAt??null,incompatible,cycles,
       hasMismatch:cycles.some(c=>c.state==='mismatch')}
   })
 }
@@ -118,7 +126,7 @@ export function renderJudgmentWorkbench(doc,{axes,aiJudgment,truthTable,sequence
   if(axes!==undefined){
     const box=make('section',undefined,'hux-axes');box.setAttribute('aria-label','判断軸（総合ステータスなし）')
     for(const c of axisCells(axes)){
-      const item=make('p',c.icon+' '+c.axis+': '+c.text,'hux-axis hux-'+c.color);item.dataset={axis:c.axis,color:c.color}
+      const item=make('p',c.icon+' '+AXIS_NAMES[c.axis]+': '+c.text,'hux-axis hux-'+c.color);Object.assign(item.dataset,{axis:c.axis,color:c.color})
       box.append(item)
     }
     root.append(box)
@@ -139,27 +147,41 @@ export function renderJudgmentWorkbench(doc,{axes,aiJudgment,truthTable,sequence
     root.append(box)
   }
   if(truthTable!==undefined){
-    const v=truthTableView(truthTable.rows,truthTable),box=make('section',undefined,'hux-truth')
+    const box=make('section',undefined,'hux-truth')
     box.setAttribute('aria-label','真理値表')
-    box.append(make('strong','真理値表 · 問題 '+v.problemCount+'/'+v.total))
-    for(const r of v.rows){
-      const line=make('p',(r.problem?'▲ ':'✔ ')+r.id+' '+Object.entries(r.inputs).map(([k,x])=>k+'='+x).join(' ')+
-        ' | 仕様 '+r.spec+' | RTL '+r.rtl+' | '+r.status,'hux-row')
-      line.dataset={row:r.id,status:r.status};box.append(line)
-    }
-    if(v.detail){
-      box.append(make('p','選択条件 '+v.detail.condition+' · 仕様 '+v.detail.specExpectation+' · RTL '+v.detail.rtlBehavior))
-      if(v.detail.note)box.append(make('p',v.detail.note))
+    const controls=make('div'),body=make('div'),detail=make('section')
+    const filter=make('button','問題のみ');filter.type='button'
+    let problemOnly=!!truthTable.problemOnly,selectedId=truthTable.selectedId
+    controls.append(filter);box.append(controls,body,detail)
+    function draw(){
+      const v=truthTableView(truthTable.rows,{problemOnly,selectedId})
+      filter.setAttribute('aria-pressed',String(problemOnly))
+      body.replaceChildren(make('strong','真理値表 · 問題 '+v.problemCount+'/'+v.total))
+      detail.replaceChildren()
+      for(const r of v.rows){
+        const line=make('button',(r.problem?'▲ ':'✔ ')+r.id+' '+Object.entries(r.inputs).map(([k,x])=>k+'='+x).join(' ')+
+          ' | 仕様 '+r.spec+' | RTL '+r.rtl+' | '+r.status,'hux-row')
+        line.type='button';Object.assign(line.dataset,{row:r.id,status:r.status})
+        line.setAttribute('aria-pressed',String(r.id===selectedId))
+        line.onclick=()=>{selectedId=r.id;draw()};body.append(line)
+      }
+      if(!v.detail)return
+      detail.append(make('p','選択条件 '+v.detail.condition+' · 仕様 '+v.detail.specExpectation+' · RTL '+v.detail.rtlBehavior))
+      if(v.detail.note)detail.append(make('p',v.detail.note))
       for(const [k,ref] of Object.entries(v.detail.links)){
-        const l=make('small',k+': '+(ref?JSON.stringify(ref):'リンクなし'));box.append(l)
+        const l=make(ref&&onNavigate?'button':'small',k+': '+(ref?JSON.stringify(ref):'リンクなし'))
+        if(ref&&onNavigate){l.type='button';l.onclick=()=>onNavigate({kind:k,ref})}
+        detail.append(l)
       }
     }
+    filter.onclick=()=>{problemOnly=!problemOnly;draw()};draw()
     root.append(box)
   }
   if(sequence!==undefined){
     const box=make('section',undefined,'hux-seq');box.setAttribute('aria-label','動作順序')
     for(const s of sequenceCompare(sequence)){
       box.append(make('strong',s.name+(s.hasMismatch?' ✖ 不一致あり':'')))
+      if(s.incompatible)box.append(make('p','クロック領域が異なるため比較できません。','hux-orange'))
       for(const c of s.cycles)box.append(make('small',c.cycle+' 期待 '+c.expected+' 実測 '+c.actual+(c.state==='mismatch'?' ✖不一致':''),
         'hux-cycle hux-'+c.state))
       box.append(make('small',s.specRef?'根拠仕様 '+JSON.stringify(s.specRef)+' · サンプリング '+(s.sampleAt??'未記録'):'根拠仕様リンクなし'))
@@ -172,7 +194,7 @@ export function renderJudgmentWorkbench(doc,{axes,aiJudgment,truthTable,sequence
       box.append(make('strong',r.requirement))
       for(const c of r.cells){
         const cell=make(c.compare?'button':'span',c.mark+' '+c.column+' '+c.label,'hux-cell hux-'+c.color)
-        cell.dataset={state:c.state}
+        cell.dataset.state=c.state
         if(c.compare)cell.onclick=()=>onNavigate&&onNavigate(c.compare)
         box.append(cell)
       }

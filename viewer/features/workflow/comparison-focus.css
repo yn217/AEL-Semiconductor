@@ -48,6 +48,15 @@
 .comparison-focus [data-status-summary] { padding: .45rem; border: 1px solid #64768a; border-radius: .3rem; }
 .comparison-focus [data-color="orange"] { font-weight: 600; }
 .comparison-focus [data-color="red"] { font-weight: 700; text-decoration: underline; }
+.comparison-focus .hux-axis { margin: .25rem 0; padding: .2rem .45rem; border-inline-start: 3px solid #8796a8; }
+.comparison-focus .hux-green { border-color: #399568; }
+.comparison-focus .hux-red, .comparison-focus .hux-mismatch { border-color: #d75c55; }
+.comparison-focus .hux-orange { border-color: #c58b29; }
+.comparison-focus .hux-purple { border: 1px solid #946ac9; padding: .5rem; }
+.comparison-focus .hux-row { display: block; text-align: start; margin-block: .2rem; }
+.comparison-focus .hux-row[aria-pressed="true"] { outline: 2px solid #44aaf5; }
+.comparison-focus .hux-cycle { display: inline-block; padding: .25rem; }
+.comparison-focus .hux-seq, .comparison-focus .hux-truth, .comparison-focus .hux-matrix { margin-block: .5rem; }
 .comparison-focus button:focus-visible { outline: 2px solid #44aaf5; outline-offset: 2px; }
 @media (max-width: 700px) {
   .comparison-focus-sources { grid-template-columns: 1fr; }
