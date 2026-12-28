@@ -120,6 +120,22 @@ test('a dump gap prevents a no-response conclusion and profile mismatch is rejec
   assert.equal(T.acceptTimelineResponse(response,'s','time','other').reason,'profile-mismatch')
 })
 
+test('unsorted overlapping gaps are merged before splitting spans', () => {
+  const model = T.buildTimeline([ev('a','accept',0),ev('b','complete',100)], {
+    gaps:[{start:60,end:80},{start:20,end:45},{start:35,end:65},{start:90,end:95}]
+  })
+  assert.deepEqual(model.lanes.find(l=>l.kind==='transaction').items
+    .filter(i=>i.pattern==='active').map(i=>[i.start,i.end]), [[0,20],[80,90],[95,100]])
+})
+
+test('large transaction histories avoid argument limits and skip unrelated gaps', () => {
+  const events = Array.from({length:150000}, (_,i)=>ev(String(i), i===0?'accept':'request', i))
+  const gaps = Array.from({length:20000}, (_,i)=>({start:-50000+i*2,end:-49999+i*2}))
+  const lane = T.buildTimeline(events,{gaps}).lanes.find(l=>l.kind==='transaction')
+  assert.equal(lane.items.at(-1).end,149999)
+  assert.equal(lane.status,'open_end')
+})
+
 test('response from another snapshot or axis is rejected; malformed is invalid', () => {
   const ok = {snapshotId: 's', axis: 'time', events: [], gaps: [], coverage: [], unplaced: [], excluded: []}
   assert.deepEqual(T.acceptTimelineResponse(ok, 's', 'time'), {ok: true})

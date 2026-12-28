@@ -36,6 +36,29 @@ export function adjacentEvent(events, selected, direction, axis='time') {
   return ordered[index+direction]?.id??null
 }
 
+// Normalize once per viewport and skip irrelevant gaps with binary search.
+function indexGaps(gaps) {
+  const sorted = gaps.filter(g => Number.isFinite(g.start) && Number.isFinite(g.end) && g.end > g.start)
+    .map(g => ({start:g.start, end:g.end})).sort((a,b) => a.start-b.start)
+  const merged = []
+  for (const gap of sorted) {
+    const last = merged.at(-1)
+    if (last && gap.start <= last.end) last.end = Math.max(last.end, gap.end)
+    else merged.push(gap)
+  }
+  return merged
+}
+
+function firstGapAfter(gaps, at) {
+  let lo = 0, hi = gaps.length
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi-lo)/2)
+    if (gaps[mid].end <= at) lo = mid+1
+    else hi = mid
+  }
+  return lo
+}
+
 function classify(list, coverage, mode, gaps) {
   // A reset after a completed transaction does not interrupt that transaction.
   let active = false, status = null
@@ -48,29 +71,30 @@ function classify(list, coverage, mode, gaps) {
     else if (kind === 'abort' && active) { active = false; status = 'aborted' }
   }
   if (status) return status
-  const last = Math.max(...list.map(e => position(e, mode)))
+  const last = position(list.at(-1), mode)
+  const nextGap = gaps[firstGapAfter(gaps, last)]
   const covered = active && coverage && coverage.some(c => c.start <= last && c.end > last &&
-    !gaps.some(g => g.start < c.end && g.end > last))
+    (!nextGap || nextGap.start >= c.end))
   return covered ? 'no_response' : 'open_end'
 }
 
 // A dump gap is never drawn as a continuous line.
 function splitAtGaps(start, end, gaps) {
-  let parts = [[start, end]]
-  for (const g of gaps) {
-    parts = parts.flatMap(([s, e]) => {
-      if (g.end <= s || g.start >= e) return [[s, e]]
-      const out = []
-      if (g.start > s) out.push([s, g.start])
-      if (g.end < e) out.push([g.end, e])
-      return out
-    })
+  const parts = []
+  let cursor = start
+  for (let i = firstGapAfter(gaps, start); i < gaps.length && gaps[i].start < end; i++) {
+    const gap = gaps[i]
+    if (gap.start > cursor) parts.push([cursor, gap.start])
+    cursor = Math.max(cursor, gap.end)
+    if (cursor >= end) return parts
   }
+  if (cursor < end || (cursor === end && start === end)) parts.push([cursor, end])
   return parts
 }
 
 export function buildTimeline(events, {axis = 'time', gaps = [], coverage = null, collapsed = new Set(), verdicts = new Map()} = {}) {
   const {mode, reason} = chooseAxis(events, axis)
+  const gapIndex = indexGaps(gaps)
   const unplaced = []
   const tree = new Map()
   for (const e of events) {
@@ -112,14 +136,14 @@ export function buildTimeline(events, {axis = 'time', gaps = [], coverage = null
             const at = position(e, mode)
             if (e.eventKind === 'stall') {
               const end = Number.isInteger(e.endAt) ? e.endAt : at
-              for (const [s, t] of splitAtGaps(at, end, gaps)) items.push({type: 'span', pattern: 'stall', start: s, end: t, eventId: e.id})
+              for (const [s, t] of splitAtGaps(at, end, gapIndex)) items.push({type: 'span', pattern: 'stall', start: s, end: t, eventId: e.id})
             } else if (MARKER_KINDS.has(e.eventKind)) {
               items.push({type: 'marker', kind: e.eventKind, at, eventId: e.id})
             }
           }
           let accept = null
           const span = (end, openEnd, endRef=null) => {
-            const parts = splitAtGaps(position(accept, mode), end, gaps)
+            const parts = splitAtGaps(position(accept, mode), end, gapIndex)
             parts.forEach(([a, b], i) => items.push({type: 'span', pattern: 'active', start: a, end: b,
               openEnd: openEnd && i === parts.length - 1, eventId: accept.id, startRef:accept.id, endRef}))
           }
@@ -129,10 +153,10 @@ export function buildTimeline(events, {axis = 'time', gaps = [], coverage = null
               span(position(event, mode), false, event.id); accept = null
             }
           }
-          if (accept) span(Math.max(...list.map(e => position(e, mode))), true)
+          if (accept) span(position(list.at(-1), mode), true)
           const lane = {kind: 'transaction', id: chanId + '/' + tx + '/' + origin + (domains.size>1?'/'+domain:''), depth: 2,
             origin, domainRef:domain, originLabel: laneOriginLabel(origin),
-            transactionRef: tx, status: classify(list, origin === 'observed' ? coverage : null, mode, gaps), items,
+            transactionRef: tx, status: classify(list, origin === 'observed' ? coverage : null, mode, gapIndex), items,
             firstEventId: list[0].id, verdict: verdicts.get(tx) ?? {result: 'unknown', source: null}}
           lanes.push(lane)
           if (origin === 'expected') expectedLanes.push({tx, key: chanId + '/' + tx})
