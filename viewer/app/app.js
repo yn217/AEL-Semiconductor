@@ -419,7 +419,9 @@ const migrationStorage={getItem:key=>localStorage.getItem(key),setItem:(key,valu
 const migrationProject=snapshot.projectId,migrationProfile=snapshot.profileId||'default'
 let migrationMode=readMigrationMode(migrationStorage,migrationProject,migrationProfile)
 function applyMigrationMode(){
-  $('workflow-navigator-open').hidden=false
+  const guided=migrationMode==='guided'
+  $('workflow-navigator-open').hidden=!guided
+  $('engineering-categories').hidden=!guided
 }
 applyMigrationMode()
 setupProjectSettings(snapshot,{

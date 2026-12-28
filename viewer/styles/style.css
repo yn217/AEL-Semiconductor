@@ -82,6 +82,7 @@ body>header{flex-wrap:wrap;flex-shrink:0;min-width:0}
 body>header #jump{width:clamp(150px,18vw,280px)}
 body>header>strong{min-width:0;overflow-wrap:anywhere}
 #engineering-categories{padding:4px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-shrink:0;flex-wrap:wrap;gap:6px}
+#engineering-categories[hidden],#workflow-navigator-open[hidden]{display:none}
 #engineering-categories span{font-size:12px;color:var(--muted);margin-right:4px}
 #engineering-categories button{min-width:64px}
 b{font:700 18px system-ui;letter-spacing:2px;border-right:1px solid var(--line);padding-right:18px;margin-right:8px}
