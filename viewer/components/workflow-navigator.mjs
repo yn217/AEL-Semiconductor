@@ -73,6 +73,10 @@ export const scenarios=[
 ].map(([name,goal,actions],i)=>({id:'SC-'+String(i+1).padStart(2,'0'),number:i+1,name,goal,actions}))
 
 // A task without a required comparison pane keeps the user's current view.
+export function nextWorkflowIds(workflowId){
+  return [...(workflows.find(w=>w.id===workflowId)?.next||[])]
+}
+
 export function scenarioPane(number){
   return ({2:'rtl',6:'rtl',7:'rtl',8:'rtl',9:'pattern',10:'pattern',11:'pattern',
     12:'sva',13:'evidence',14:'evidence'})[number]||null
@@ -164,7 +168,18 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     const s=scenarios.find(x=>x.number===Number(sc.value))
     if(s){lastScenario=s.number
       try{sessionStorage.setItem(storageKey,String(lastScenario))}catch{}
-      d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()},progress,drafts)}
+      const workflow=workflows.find(w=>w.id===wf.value&&w.scenarios.includes(s.number))
+        ||workflows.find(w=>w.scenarios.includes(s.number))
+      d.close();activate?.(s.number)
+      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow)}
+  }
+  function openWorkflow(id){
+    const workflow=workflows.find(w=>w.id===id)
+    if(!workflow)return false
+    workflowOptions();wf.value=id
+    selectScenario(workflow.scenarios[0])
+    if(!d.open)d.showModal()
+    return true
   }
   $('[data-close]').onclick=()=>d.close()
   button.onclick=()=>{workflowOptions();wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
@@ -180,7 +195,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   }}
 }
 
-function showTaskContext(number,choose,progress,drafts){
+function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow){
   const scenario=scenarios.find(s=>s.number===number)
   let host=document.getElementById('active-task-context')
   if(!host){
@@ -199,6 +214,13 @@ function showTaskContext(number,choose,progress,drafts){
   }
   const switcher=document.createElement('button');switcher.textContent='作業を変更';switcher.onclick=choose
   const close=document.createElement('button');close.textContent='案内を閉じる';close.onclick=()=>{host.hidden=true}
+  const next=document.createElement('nav');next.setAttribute('aria-label','次の工程')
+  for(const id of nextWorkflowIds(workflow?.id)){
+    const button=document.createElement('button')
+    button.textContent=workflows.find(w=>w.id===id).name
+    button.onclick=()=>openWorkflow(id)
+    next.append(button)
+  }
   const panel=document.createElement('section')
   panel.innerHTML='<strong>作業終了記録</strong> <span data-status role="status"></span>'+
     '<label>状態 <select data-state><option value="IN_PROGRESS">作業中</option>'+
@@ -255,7 +277,7 @@ function showTaskContext(number,choose,progress,drafts){
     version=latest.version;drafts.set(scenario.id,draft());latest=null
     q('[data-conflict]').hidden=true;save.disabled=false;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
-  host.append(title,switcher,close,controls,detail,panel)
+  host.append(title,switcher,close,controls,next,detail,panel)
   status.textContent='取得中…'
   progress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
