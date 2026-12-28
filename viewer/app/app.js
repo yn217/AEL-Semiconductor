@@ -6872,10 +6872,20 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       }
     }
     ;(async()=>{
+      const access=new AbortController(), intent=navigation
+      let released=false
+      restoreAccessController=access
+      for(const event of ['pointerdown','keydown','wheel','touchstart'])
+        document.addEventListener(event,()=>access.abort(),{capture:true,passive:true,signal:access.signal})
       try{
         const sameSnapshot=state.context?.snapshotId===context.snapshotId
         const selectionId=sameSnapshot?state.filters?.selectionId:null
-        if(selectionId&&!known.has(selectionId)&&snapshot.windowed)await fetchWindow(selectionId)
+        if(selectionId&&!known.has(selectionId)&&snapshot.windowed)await fetchWindow(selectionId,access.signal)
+        if(access.signal.aborted||navigation!==intent)return
+        // Choosing the restored item cancels navigation. Release this guard first.
+        if(restoreAccessController===access)restoreAccessController=null
+        released=true
+        access.abort()
         const item=known.get(selectionId)||db.get(selectionId)
         if(item?.kind==='Requirement'){
           choose(item)
@@ -6883,9 +6893,13 @@ window.addEventListener('pagehide',splitLayout.flushSave)
             rightKind=state.filters.rightKind
           follow=state.filters?.follow===true;pinned=state.filters?.pinned?item:null
           render()
+          const scrollIntent=navigation, scrollGuard=new AbortController()
+          for(const event of ['pointerdown','keydown','wheel','touchstart'])
+            $('workspace').addEventListener(event,()=>scrollGuard.abort(),
+              {capture:true,passive:true,signal:scrollGuard.signal})
           let attempts=0
           const restoreScroll=()=>{
-            if(current?.id!==item.id)return
+            if(scrollGuard.signal.aborted||navigation!==scrollIntent||current?.id!==item.id){scrollGuard.abort();return}
             let pending=false
             for(const [i,ids] of [['spec'],['rtl','verification']].entries()){
               const pane=state.panes[i]
@@ -6897,6 +6911,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
               $(id).scrollLeft=tab.viewState.scroll?.left||0
             }
             if(pending&&++attempts<20)setTimeout(restoreScroll,100)
+            else scrollGuard.abort()
           }
           setTimeout(restoreScroll,100)
         }
@@ -6904,8 +6919,12 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           const toggle=document.querySelector('[data-trace-toggle]')
           if(toggle&&!toggle.disabled&&toggle.getAttribute('aria-expanded')!=='true')toggle.click()
         }
-      }catch{$('notice').textContent='保存したワークスペースを復元できませんでした。'}
-      finally{restoringWorkspace=false}
+      }catch{if(released||!access.signal.aborted)$('notice').textContent='保存したワークスペースを復元できませんでした。'}
+      finally{
+        access.abort()
+        if(restoreAccessController===access)restoreAccessController=null
+        restoringWorkspace=false
+      }
     })()
   }else if(stored.status==='invalid'||stored.status==='unavailable'||stored.status==='foreign'){
     restoringWorkspace=false
