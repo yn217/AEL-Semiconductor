@@ -745,9 +745,12 @@ class Source:
                         _line_blocks.move_to_end(key)
                     elif key in _line_block_seen:
                         _line_block_seen.move_to_end(key)
-                        repeated = True
+                        # Repeated jumps to the same single line do not justify
+                        # decoding an entire block. Promote when another line
+                        # in the block is requested or a viewport needs it.
+                        repeated = size != 1 or _line_block_seen[key] != first
                     else:
-                        _line_block_seen[key] = None
+                        _line_block_seen[key] = first if size == 1 else None
                         if len(_line_block_seen) > 2048:
                             _line_block_seen.popitem(last=False)
                         repeated = False
