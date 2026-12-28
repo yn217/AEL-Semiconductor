@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEventPreview} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
@@ -37,9 +37,19 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<div class="wave-controls"><label>期待信号 <select data-expected-signal></select></label>'+
     '<label>期待値（0/1/X/Z） <input data-expected-value maxlength="1024"></label>'+
     '<button data-add-expected disabled>カーソルに期待値を追加</button></div><div data-expected-list></div>'+
-    '<p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
+    '<div class="wave-controls"><button data-edge-evaluate>選択信号をクロックとして時点評価</button><output data-edge-result></output></div><p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
+  $('edge-evaluate').onclick=()=>{
+    const out=$('edge-result')
+    if(!wave||cursor===null||activeSignal===null){
+      out.textContent='クロック信号と tick を選択してください。';return
+    }
+    const result=evaluateWaveEdge(wave.signals,activeSignal,cursor,wave.start,wave.end)
+    out.textContent=result.status==='known'
+      ? result.edge+' · pre/post · SV region 未確定 · '+result.values.map(v=>v.name+' '+(v.pre??'unknown')+' → '+(v.post??'unknown')).join(' · ')
+      : '未判定 · '+result.reason
+  }
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
   let cursorGeometry=null, paintedViewport=null, scrollFrame=null, linksWave=null
   const renderSignal=createWaveRenderCache()

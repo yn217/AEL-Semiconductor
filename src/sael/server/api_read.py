@@ -792,9 +792,17 @@ class View:
             # docs/62 9.3: Core builds the three-column view; the viewer only draws it.
             import failure_analysis
             from pathlib import Path
-            data = failure_analysis.view_for(RESOURCE_ROOT / "examples" / "failure_analysis",
-                                             p.get("targetProfile"), p.get("targetSnapshot"))
-            require(data is not None, 404, "Failure analysis fixture unavailable")
+            from sael.source.model_loader import safe_path
+            project = getattr(m, "root", None)
+            registered = project is not None and safe_path(project, "analysis/failure-analysis.json").is_file()
+            if registered:
+                data = failure_analysis.project_view(project, self.snapshot, m.profile)
+                if p.get("targetProfile", m.profile) != m.profile or p.get("targetSnapshot", self.snapshot) != self.snapshot:
+                    data = dict(status="rejected", reason="requested_scope_mismatch")
+            else:
+                data = failure_analysis.view_for(RESOURCE_ROOT / "examples" / "failure_analysis",
+                                                 p.get("targetProfile"), p.get("targetSnapshot"))
+                require(data is not None, 404, "Failure analysis fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":
