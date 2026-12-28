@@ -353,6 +353,53 @@ def runner_decision(runner):
     return dict(allowed=True, reason="")
 
 
+
+def evaluate_events(model, snapshot_id, profile_id):
+    """Evaluate explicitly registered transactions in recorded order, without running a model."""
+    events = model.get("events")
+    if events is None:
+        return dict(status="unknown", reason="events_not_registered", results=[], pending=[])
+    if not isinstance(events, list) or len(events) > 2000:
+        raise ValueError("events must be an array of at most 2000 entries")
+    policy = model.get("policy")
+    if not isinstance(policy, dict):
+        return dict(status="unknown", reason="policy_not_registered", results=[], pending=[])
+    run_id = model.get("runId")
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("registered events require a runId")
+    board, last, ended = Scoreboard(policy), -1, False
+    for event in events:
+        if (not isinstance(event, dict) or event.get("snapshotId") != snapshot_id
+                or event.get("profileId") != profile_id or event.get("runId") != run_id):
+            raise ValueError("event snapshot or profile mismatch")
+        time = event.get("time")
+        if type(time) is not int or time < last or time < 0 or ended:
+            raise ValueError("invalid event order or time")
+        last = time
+        kind = event.get("kind")
+        if kind in ("accept", "response"):
+            key, fields = event.get("key"), event.get("fields")
+            if not isinstance(key, str) or not key or not isinstance(fields, dict):
+                raise ValueError("transaction requires a key and fields")
+            if kind == "accept":
+                refs = event.get("sourceRefs")
+                if not isinstance(refs, list) or not refs or not all(isinstance(r, str) and r for r in refs):
+                    raise ValueError("expected transaction requires source references")
+                board.accept(key, fields, event.get("origin"), time, refs, profile_id)
+            else:
+                epoch = event.get("epoch")
+                if epoch is not None and (type(epoch) is not int or epoch < 0 or epoch > board.epoch):
+                    raise ValueError("invalid response epoch")
+                board.respond(key, fields, epoch, time, event.get("ref"), profile_id)
+        elif kind == "reset":
+            board.reset(time)
+        elif kind == "end":
+            ended = True
+        else:
+            raise ValueError("unknown event kind")
+    return dict(status="evaluated", results=board.results,
+                pending=board.finish(max(last, 0), terminated=ended))
+
 def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
     """Read-only judgement for the API/Viewer, pinned to snapshot and profile. Nothing is run."""
     if not isinstance(model, dict):
@@ -369,4 +416,4 @@ def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
     return dict(snapshotId=snapshot_id, profileId=profile_id,
                 independence=assess_independence(model, rtl_digests),
                 evidence=items,
-                runner=runner_decision(runner))
+                runner=runner_decision(runner), matching=evaluate_events(model, snapshot_id, profile_id))

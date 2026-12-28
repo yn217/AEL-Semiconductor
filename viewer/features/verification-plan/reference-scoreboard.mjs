@@ -37,6 +37,14 @@ export function renderReferenceScoreboard(host,payload,context){
     }
   }
   host.append(el)
+  const matching=payload.matching
+  const heading=document.createElement('h4');heading.textContent='Transaction 照合';host.append(heading)
+  const details=document.createElement('pre')
+  details.dataset.role='matching'
+  details.textContent=matching?.status==='evaluated'
+    ? JSON.stringify({results:matching.results,pending:matching.pending},null,2)
+    : '未判定 · '+(matching?.reason||'証跡なし')
+  host.append(details)
 }
 
 export function setupReferenceScoreboard(button,{request,snapshot}){
