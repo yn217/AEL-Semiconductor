@@ -1,4 +1,5 @@
 import {anchorPreviewWindow} from './source-window.mjs'
+import {setupAnchorScrollSync} from '../../rendering/anchor-scroll-sync.mjs'
 
 // Source previews are immutable for a content hash. Keep only resolved pages
 // for this comparison dialog, so switching candidates reuses the spec pane.
@@ -39,7 +40,9 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
   const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
   const panel=make('section');panel.className='candidate-compare';panel.hidden=true
   const header=make('header'), title=make('strong','仕様・RTL 原文比較'), close=make('button','比較を閉じる')
-  header.append(title,close);panel.append(header)
+  const syncButton=make('button','アンカー同期スクロール')
+  syncButton.type=close.type='button'
+  header.append(title,syncButton,close);panel.append(header)
   const bundleNav=make('nav');bundleNav.hidden=true
   const previous=make('button','前の候補'), position=make('small'), nextButton=make('button','次の候補')
   previous.type=nextButton.type='button'
@@ -51,8 +54,11 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
   const columns=make('div');columns.className='candidate-compare-columns';panel.append(columns)
   results.before(panel)
   const previews=createComparisonPreviewCache()
-  let controller=null, candidate=null, bundle=null, bundleIndex=0
-  const stop=()=>{controller?.abort();panel.hidden=true;dialog.classList.remove('comparing')}
+  let controller=null, candidate=null, bundle=null, bundleIndex=0, scrollSync=null
+  const stop=()=>{
+    controller?.abort();scrollSync?.dispose();scrollSync=null
+    panel.hidden=true;dialog.classList.remove('comparing')
+  }
   close.onclick=stop
   signal.addEventListener('abort',()=>{stop();panel.remove()},{once:true})
   function show(next, keepBundle=false){
@@ -63,6 +69,8 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
       nextButton.disabled=bundleIndex===bundle.length-1
       position.textContent='候補 '+(bundleIndex+1)+' / '+bundle.length+' · '+next.symbol+' · L'+next.span.startLine
     }
+    const syncEnabled=scrollSync?.enabled||false
+    scrollSync?.dispose();scrollSync=null
     candidate=next;controller?.abort();controller=new AbortController()
     panel.hidden=false;dialog.classList.add('comparing');columns.replaceChildren()
     const owner=controller
@@ -105,6 +113,7 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
           longLines.replaceChildren()
           data.rows.slice(0,12).forEach((text,i)=>{
             const line=first+i, row=make('span'), parts=previewSegments(text,line,span)
+            row.dataset.sourceLine=String(line);row.dataset.sourceArtifact=artifact
             row.append(document.createTextNode(String(line).padStart(5,' ')+'  '+parts[0]))
             if(parts[1])row.append(make('mark',parts[1]))
             row.append(document.createTextNode(parts[2]+(truncated.has(line)?' …（長行省略）':'')+'\n'))
@@ -150,10 +159,19 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
         }catch(error){if(!owner.signal.aborted&&code.dataset.window===ticket)code.textContent=error.message}
       }
       load()
+      return code
     }
     const source=sources.find(s=>s.anchorId===sourcePicker.value)||sources[0]
-    pane('仕様',source?.artifact,source?.span)
-    pane('RTL · 未承認候補',candidate.artifact,candidate.span)
+    const left=pane('仕様',source?.artifact,source?.span)
+    const right=pane('RTL · 未承認候補',candidate.artifact,candidate.span)
+    if(left&&right){
+      scrollSync=setupAnchorScrollSync(syncButton,[left,right])
+      const anchor=(artifact,span)=>({valid:true,artifact,snapshot:{span}})
+      scrollSync.setPair(anchor(source.artifact,source.span),anchor(candidate.artifact,candidate.span))
+      if(syncEnabled)scrollSync.setEnabled(true)
+    }else{
+      syncButton.disabled=true;syncButton.setAttribute('aria-pressed','false')
+    }
     panel.scrollIntoView({block:'nearest'})
   }
   function showBundle(candidates,index=0){

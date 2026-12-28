@@ -151,22 +151,37 @@ export function setupAnchorScrollSync(button,panes){
     if(!enabled||!pair)return
     schedule(index)
   }
-  panes.forEach((pane,index)=>pane.addEventListener('scroll',()=>scroll(index),{passive:true}))
+  const listeners=panes.map((pane,index)=>{
+    const listener=()=>scroll(index)
+    pane.addEventListener('scroll',listener,{passive:true})
+    return listener
+  })
   function update(){
     button.disabled=!pair
     button.setAttribute('aria-pressed',String(enabled))
     button.textContent='アンカー同期スクロール'
     button.title=!pair?'選択要求の仕様・RTLアンカーが必要です':'選択アンカーを基準に両ペインを同期します'
   }
-  button.onclick=()=>{
-    if(!pair)return
-    enabled=!enabled
+  function setEnabled(value){
+    if(!pair||enabled===!!value)return
+    enabled=!!value
     update()
     if(enabled){driver=0;align(0)}
     else{stopWaiting();expected.clear()}
   }
+  button.onclick=()=>setEnabled(!enabled)
   update()
   return {
+    get enabled(){return enabled},
+    setEnabled,
+    dispose(){
+      enabled=false;pair=null
+      stopWaiting();expected.clear()
+      if(frame)cancelAnimationFrame(frame)
+      frame=0
+      panes.forEach((pane,index)=>pane.removeEventListener('scroll',listeners[index]))
+      button.onclick=null
+    },
     setPair(left,right){
       const next=left?.valid&&right?.valid?[left,right]:null
       if(pair?.[0]===next?.[0]&&pair?.[1]===next?.[1])return

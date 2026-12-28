@@ -47,10 +47,17 @@ def main():
             bundle.get_by_role('button').first.click()
             compare = dialog.locator('.candidate-compare')
             expect(compare.get_by_text('候補 1 /', exact=False)).to_be_visible()
+            sync = compare.get_by_role('button', name='アンカー同期スクロール', exact=True)
+            expect(sync).to_have_attribute('aria-pressed', 'false')
+            sync.click()
+            expect(sync).to_have_attribute('aria-pressed', 'true')
             compare.get_by_role('button', name='次の候補').click()
             expect(compare.get_by_text('候補 2 /', exact=False)).to_be_visible()
+            expect(sync).to_have_attribute('aria-pressed', 'true')
             compare.get_by_role('button', name='前の候補').click()
             expect(compare.get_by_text('候補 1 /', exact=False)).to_be_visible()
+            sync.click()
+            expect(sync).to_have_attribute('aria-pressed', 'false')
             compare.get_by_role('button', name='比較を閉じる').click()
             dialog.get_by_role('button', name='条件を読むRTLを探す · AC-01').click()
             expect(dialog.get_by_text('条件識別子 · empty, rd_en, rst_n')).to_be_visible()
@@ -68,6 +75,7 @@ def main():
             expect(compare.locator('pre mark').nth(1)).to_be_visible()
             if os.environ.get('SAEL_UI_EVIDENCE'):
                 out = Path(os.environ['SAEL_UI_EVIDENCE']); out.mkdir(parents=True, exist_ok=True)
+                compare.get_by_role('button', name='アンカー同期スクロール', exact=True).click()
                 page.screenshot(path=str(out / 'dark.png'))
                 dialog.locator('[data-close]').click()
                 page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
@@ -80,6 +88,7 @@ def main():
                 expect(dialog.get_by_text('仮の対応 · wr_accept ↔ wr_accept（未承認）').first).to_be_attached()
                 dialog.get_by_role('button', name='並べて確認').first.click()
                 expect(dialog.locator('.candidate-compare pre mark').nth(1)).to_be_visible()
+                compare.get_by_role('button', name='アンカー同期スクロール', exact=True).click()
                 page.screenshot(path=str(out / 'light.png'))
             # Opening a candidate must navigate to the actual source without approving it.
             compare.locator('.candidate-compare-columns section').nth(1).get_by_role(
@@ -94,7 +103,7 @@ def main():
               const span={startLine:1,startColumn:5001,endLine:1,endColumn:5003};
               window.previewCounts={};
               const widget=createCandidateCompare({dialog,results,sources:[{anchorId:'a',artifact:'s',span}],
-                files:[{id:'s',hash:'h'},{id:'r',hash:'h'}],session:'test',signal:new AbortController().signal,
+                getArtifact:id=>({id,hash:'h'}),session:'test',signal:new AbortController().signal,
                 request:async url=>{
                   const key=new URL(url,location.href).searchParams.get('artifact');
                   if(url.includes('source-preview'))window.previewCounts[key]=(window.previewCounts[key]||0)+1;

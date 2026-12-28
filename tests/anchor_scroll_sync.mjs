@@ -10,9 +10,10 @@ function pane(top,anchorTop){
   const events={}
   const result={scrollTop:0,scrollHeight:1000,clientHeight:200,firstElementChild:null,
     addEventListener:(name,callback)=>events[name]=callback,
+    removeEventListener:(name,callback)=>{if(events[name]===callback)delete events[name]},
     getBoundingClientRect:()=>({top}),
     querySelector:()=>({getClientRects:()=>[{}],getBoundingClientRect:()=>({top:top+anchorTop-result.scrollTop})}),
-    scroll:()=>events.scroll()}
+    scroll:()=>events.scroll?.()}
   return result
 }
 const left=pane(0,50),right=pane(0,90)
@@ -121,4 +122,17 @@ frame()
 assert.equal(deferredRight.scrollTop,40,'changing the selected pair realigns the panes')
 deferredButton.onclick()
 delete globalThis.MutationObserver
+// Closing a comparison releases listeners and any scheduled alignment.
+let canceled=0
+globalThis.cancelAnimationFrame=()=>canceled++
+const disposableLeft=pane(0,50),disposableRight=pane(0,90),disposableButton={setAttribute(){}}
+const disposable=setupAnchorScrollSync(disposableButton,[disposableLeft,disposableRight])
+disposable.setPair(first,second)
+disposable.setEnabled(true)
+disposableLeft.scroll()
+disposable.dispose()
+assert.equal(disposable.enabled,false)
+assert.equal(disposableButton.onclick,null)
+assert.equal(canceled,1)
+disposableLeft.scroll() // No listener remains on the detached pane.
 console.log('Anchor scroll synchronization passed')
