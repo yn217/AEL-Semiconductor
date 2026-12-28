@@ -150,17 +150,22 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None,
 # recorded solely from an explicit, identified human action. History is append-only.
 
 DECISIONS = ("not_ready", "ready_for_review", "unknown", "approved", "rejected")
+_UNSET = object()
 
 
 def gate_digest(gate_result):
     """Digest of the gate outcome so a changed result invalidates old decisions."""
+    if (not isinstance(gate_result, dict) or not isinstance(gate_result.get("blockers"), list)
+            or any(not isinstance(b, dict) or not _text(b.get("code")) or not _text(b.get("target"))
+                   for b in gate_result["blockers"])):
+        raise ValueError("Invalid gate blockers")
     payload = {"decision": gate_result.get("decision"), "evidenceDigest": gate_result.get("evidenceDigest"),
                "blockers": sorted((str(b.get("code")), str(b.get("target"))) for b in gate_result.get("blockers", []))}
     return hashlib.sha256(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
 
 def _refs(values, name):
-    if not isinstance(values, list) or any(not isinstance(v, str) or not v for v in values) or len(set(values)) != len(values):
+    if not isinstance(values, list) or any(not _text(v) or v != v.strip() for v in values) or len(set(values)) != len(values):
         raise ValueError(f"{name} must be a list of unique non-empty strings")
     return sorted(values)
 
@@ -179,31 +184,59 @@ def _time(value):
     return value
 
 
-def compute_decision(scope, gate_result, decided_at, risk_refs=[]):
+def compute_decision(scope, gate_result, decided_at, risk_refs=_UNSET):
     """Core-derived decision: never approved or rejected."""
     if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review", "unknown")
             or not isinstance(gate_result.get("blockers"), list)):
         raise ValueError("Unrecognized gate result")
+    if not isinstance(scope, dict):
+        raise ValueError("Invalid release scope")
     blockers = gate_result["blockers"]
+    gate_digest(gate_result)  # Validate blocker records before using them.
     if gate_result["decision"] == "ready_for_review" and blockers:
         raise ValueError("Inconsistent gate result")
     unresolved = sorted({f"{b.get('code')}:{b.get('target')}" for b in blockers})
     return {"scopeDigest": scope_digest(scope), "gateDigest": gate_digest(gate_result),
             "decision": gate_result["decision"], "reviewerRefs": [],
-            "unresolvedRefs": unresolved, "riskRefs": _refs(risk_refs, "riskRefs"),
+            "unresolvedRefs": unresolved, "riskRefs": _refs([] if risk_refs is _UNSET else risk_refs, "riskRefs"),
             "decidedAt": _time(decided_at)}
 
 
 def current(history):
+    if not isinstance(history, list):
+        raise ValueError("Invalid decision history")
+    previous = None
+    for row in history:
+        if (not isinstance(row, dict) or row.get("decision") not in DECISIONS
+                or any(not isinstance(row.get(k), str) or not re.fullmatch(r"[a-f0-9]{64}", row[k])
+                       for k in ("scopeDigest", "gateDigest"))):
+            raise ValueError("Invalid decision history entry")
+        _time(row.get("decidedAt"))
+        reviewers = _refs(row.get("reviewerRefs"), "reviewerRefs")
+        risks = _refs(row.get("riskRefs"), "riskRefs")
+        _refs(row.get("unresolvedRefs"), "unresolvedRefs")
+        final = row["decision"] in ("approved", "rejected")
+        if bool(reviewers) != final:
+            raise ValueError("Invalid decision reviewers")
+        if final and (previous is None or any(previous[k] != row[k] for k in ("scopeDigest", "gateDigest"))
+                      or _refs(previous["riskRefs"], "riskRefs") != risks
+                      or _refs(previous["unresolvedRefs"], "unresolvedRefs") != _refs(row["unresolvedRefs"], "unresolvedRefs")
+                      or previous["decision"] in ("approved", "rejected")
+                      or row["decision"] == "approved" and previous["decision"] != "ready_for_review"):
+            raise ValueError("Invalid final decision transition")
+        previous = row
     return history[-1] if history else None
 
 
-def recompute(history, scope, gate_result, decided_at, risk_refs=[]):
+def recompute(history, scope, gate_result, decided_at, risk_refs=_UNSET):
     """Return a new history. A version change appends a fresh Core decision;
     earlier entries (including an approval) are kept unchanged but no longer current."""
-    new = compute_decision(scope, gate_result, decided_at, risk_refs)
     last = current(history)
+    if risk_refs is _UNSET and last:
+        risk_refs = last["riskRefs"]
+    new = compute_decision(scope, gate_result, decided_at, risk_refs)
     if (last and last["scopeDigest"] == new["scopeDigest"] and last["gateDigest"] == new["gateDigest"]
+            and last["riskRefs"] == new["riskRefs"]
             and last["decision"] in ("approved", "rejected")):
         return list(history)
     if last and all(last[k] == new[k] for k in ("scopeDigest", "gateDigest", "decision", "unresolvedRefs", "riskRefs")):
@@ -211,20 +244,23 @@ def recompute(history, scope, gate_result, decided_at, risk_refs=[]):
     return list(history) + [new]
 
 
-def record_human_decision(history, scope, gate_result, outcome, reviewer_record, decided_at):
+def record_human_decision(history, scope, gate_result, outcome, reviewer_record, decided_at, risk_refs=_UNSET):
     """Append approved/rejected from an explicit human action bound to the current digests."""
     if outcome not in ("approved", "rejected"):
         raise ValueError("outcome must be approved or rejected")
-    history = recompute(history, scope, gate_result, decided_at)
+    history = recompute(history, scope, gate_result, decided_at, risk_refs)
     last = current(history)
     identified = (isinstance(reviewer_record, dict) and reviewer_record.get("provenance") == "human_approval"
                   and reviewer_record.get("reviewerType") == "human"
                   and reviewer_record.get("result") == outcome
-                  and isinstance(reviewer_record.get("reviewerId"), str) and bool(reviewer_record["reviewerId"].strip()))
+                  and _text(reviewer_record.get("reviewerId"))
+                  and reviewer_record["reviewerId"] == reviewer_record["reviewerId"].strip())
     if not identified:
         raise ValueError("An identified human reviewer action is required")
     if reviewer_record.get("scopeDigest") != last["scopeDigest"] or reviewer_record.get("gateDigest") != last["gateDigest"]:
         raise ValueError("Reviewer action is bound to a different scope or gate result")
+    if _refs(reviewer_record.get("riskRefs", []), "reviewer riskRefs") != last["riskRefs"]:
+        raise ValueError("Reviewer action is bound to different risks")
     if outcome == "approved" and last["decision"] != "ready_for_review":
         raise ValueError("Only a ready_for_review decision can be approved")
     if last["decision"] in ("approved", "rejected"):
