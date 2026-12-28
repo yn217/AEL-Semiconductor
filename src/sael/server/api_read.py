@@ -373,6 +373,16 @@ class View:
             raise RequestError(404, "Unknown resource")
         elif route == "trace":
             data = dict(selectedEntityId=p.get("entity"), links=[self._link(*v) for v in page(self._trace(p))])
+        elif route == "trace-neighbors":
+            from sael.traceability.trace_neighbors import neighbors
+            try:
+                data, next_offset = neighbors(self, p, offset, limit)
+            except KeyError:
+                raise RequestError(404, "Unknown trace entity")
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+            if next_offset is not None:
+                following = cursor(next_offset)
         elif route == "search":
             data = page(self._search(p, offset, limit), skip=0)
         elif route == "source-inventory":
