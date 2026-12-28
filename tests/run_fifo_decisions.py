@@ -437,22 +437,49 @@ ANALYSIS_TESTS = (
     ('MUT-12', 'EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success'),
 )
 
+ANALYSIS_EXPECTATIONS = {
+    'test_unmodified_fixture_control_is_not_stale_and_anchors_resolve': 'current artifacts and resolved anchors',
+    'test_mut01_accept_condition_change_is_stale_not_functional_fail': 'stale RTL and unresolved acceptance anchor',
+    'test_mut09_sva_antecedent_change_is_stale_not_functional_fail': 'stale SVA and ANC-001 diagnostic',
+    'test_mut10_leading_comments_move_the_range_only': 'resolved spans move by ten lines',
+    'test_mut11_duplicate_is_ambiguous_and_deleted_is_missing': 'two ambiguous anchor candidates',
+    'test_mut11_deleted_range_is_not_relocated': 'no candidate for deleted anchor',
+    'test_mut12_changed_version_is_stale_and_not_counted': 'version mismatch is stale',
+    'test_mut12_deleted_log_file_is_missing_not_current_success': 'missing log cannot count as current success',
+    'test_mut12_removed_evidence_is_not_current_success': 'removed evidence leaves no current result',
+}
+
 
 def run_analysis():
     """Run MUT-09..12 static-analysis checks (no simulator) and record each outcome."""
-    import platform
+    import importlib
     import unittest
     sys.path.insert(0, str(ROOT / 'tests'))
+    def fingerprints():
+        fixture = ROOT / 'examples/sync_fifo'
+        paths = [Path(__file__).resolve(), ROOT / 'tests/unit/test_fifo_analysis_mutations.py',
+                 ROOT / 'src/sael/core/resolver.py', ROOT / 'src/sael/source/model_loader.py',
+                 ROOT / 'src/sael/source/source_index.py', ROOT / 'src/sael/verification/evidence.py']
+        paths.extend(p for p in fixture.rglob('*') if p.is_file()
+                     and not any(part in ('__pycache__', '.sael-cache') for part in p.parts))
+        return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
+
+    inputs = fingerprints()
+    module = importlib.import_module(ANALYSIS_MODULE)
     results = []
     for mode, name in ANALYSIS_TESTS:
-        outcome = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(
-            unittest.defaultTestLoader.loadTestsFromName(f'{ANALYSIS_MODULE}.{name}'))
+        class_name, method = name.split('.')
+        test = getattr(module, class_name)(method)
+        outcome = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(test)
+        evidence = getattr(test, 'evidence', None)
         results.append(dict(mode=mode, test=name, kind='control' if mode == 'baseline' else 'fault',
-                            passed=outcome.wasSuccessful() and outcome.testsRun == 1,
+                            scope='static_analysis', expected=ANALYSIS_EXPECTATIONS[method], observed=evidence,
+                            passed=outcome.wasSuccessful() and outcome.testsRun == 1 and evidence is not None,
                             failures=[text for _, text in outcome.failures + outcome.errors][-3:]))
+    if inputs != fingerprints():
+        raise ValueError('FIFO analysis inputs changed during execution')
     return dict(platform=platform.platform(), python=platform.python_version(),
-                inputSha256={p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
-                             for p in (Path(__file__).resolve(), ROOT / 'tests/unit/test_fifo_analysis_mutations.py')},
+                inputSha256=inputs,
                 results=results, passed=all(r['passed'] for r in results))
 
 

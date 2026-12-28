@@ -1,0 +1,144 @@
+{
+  "runId": "Windows-10-10.0.19045-SP0",
+  "entries": [
+    {
+      "mode": "MUT-01",
+      "test": "AnalysisMutationTest.test_mut01_accept_condition_change_is_stale_not_functional_fail",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "stale RTL and unresolved acceptance anchor",
+      "observed": {
+        "artifactStale": true,
+        "anchorStatus": "changed",
+        "functionalFailure": false
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-09",
+      "test": "AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "stale SVA and ANC-001 diagnostic",
+      "observed": {
+        "artifactStale": true,
+        "anchorStatus": "resolved",
+        "diagnosticRules": [
+          "ANC-001"
+        ],
+        "functionalFailure": false
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-10",
+      "test": "AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "resolved spans move by ten lines",
+      "observed": {
+        "spans": [
+          {
+            "anchorId": "ANC-RTL-WR-ACCEPT",
+            "originalLine": 26,
+            "resolvedLine": 36,
+            "status": "resolved"
+          },
+          {
+            "anchorId": "ANC-RTL-RD-ACCEPT",
+            "originalLine": 27,
+            "resolvedLine": 37,
+            "status": "resolved"
+          },
+          {
+            "anchorId": "ANC-RTL-WRAP",
+            "originalLine": 30,
+            "resolvedLine": 40,
+            "status": "resolved"
+          }
+        ],
+        "artifactStale": true
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-11",
+      "test": "AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "two ambiguous anchor candidates",
+      "observed": {
+        "anchorStatus": "ambiguous",
+        "candidateCount": 2
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-11",
+      "test": "AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "no candidate for deleted anchor",
+      "observed": {
+        "anchorStatus": "missing",
+        "candidateCount": 0
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-12",
+      "test": "EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "version mismatch is stale",
+      "observed": {
+        "requirementStatus": "stale",
+        "runStatus": "stale"
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-12",
+      "test": "EvidenceMutationTest.test_mut12_deleted_log_file_is_missing_not_current_success",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "missing log cannot count as current success",
+      "observed": {
+        "requirementStatus": "not_run",
+        "runStatus": "blocked",
+        "logPresent": false
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-12",
+      "test": "EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success",
+      "kind": "fault",
+      "scope": "static_analysis",
+      "expected": "removed evidence leaves no current result",
+      "observed": {
+        "requirementStatus": "not_run",
+        "runStatus": "current",
+        "artifactRefs": [],
+        "resultCount": 0
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    }
+  ]
+}

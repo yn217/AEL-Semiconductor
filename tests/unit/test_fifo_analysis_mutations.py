@@ -41,6 +41,8 @@ class AnalysisMutationTest(unittest.TestCase):
         source = open_source(self.root / 'rtl/sync_fifo.sv')
         for name in ('ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'):
             self.assertEqual(resolver.resolve(source, anchor(name))['status'], 'resolved', name)
+        self.evidence = dict(artifactStale=sorted(model.stale), svaAnchorResolved='ANC-SVA-A-FULL-REJECT' in model.resolved,
+                             rtlAnchorsResolved=['ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'])
 
     def test_mut01_accept_condition_change_is_stale_not_functional_fail(self):
         self.assertNotIn('ART-RTL', model_loader.load(self.root).stale)
@@ -49,18 +51,26 @@ class AnalysisMutationTest(unittest.TestCase):
         self.assertIn('ART-RTL', model.stale)
         self.assertNotEqual(resolver.resolve(source, anchor('ANC-RTL-WR-ACCEPT'))['status'], 'resolved')
         self.assertFalse(any(model.execution.get(r) == 'fail' for r in model.execution))
+        self.evidence = dict(artifactStale='ART-RTL' in model.stale,
+                             anchorStatus=resolver.resolve(source, anchor('ANC-RTL-WR-ACCEPT'))['status'],
+                             functionalFailure=any(model.execution.get(r) == 'fail' for r in model.execution))
 
     def test_mut09_sva_antecedent_change_is_stale_not_functional_fail(self):
-        self.mutate('verif/fifo_sva.sv', lambda s: s.replace(GUARD, 'rst_n && !full && wr_en |->', 1))
+        source = self.mutate('verif/fifo_sva.sv', lambda s: s.replace(GUARD, 'rst_n && !full && wr_en |->', 1))
         model = model_loader.load(self.root)
         self.assertIn('ART-SVA', model.stale)
         self.assertNotIn('ANC-SVA-A-FULL-REJECT', model.resolved)
         diagnostics = [d for d in model.diagnostics if d['entityId'] == 'ANC-SVA-A-FULL-REJECT']
         self.assertTrue(diagnostics and all(d['ruleId'] == 'ANC-001' for d in diagnostics))
         self.assertFalse(any(model.execution.get(r) == 'fail' for r in model.execution))
+        self.evidence = dict(artifactStale='ART-SVA' in model.stale,
+                             anchorStatus=resolver.resolve(source, anchor('ANC-SVA-A-FULL-REJECT'))['status'],
+                             diagnosticRules=sorted({d['ruleId'] for d in diagnostics}),
+                             functionalFailure=any(model.execution.get(r) == 'fail' for r in model.execution))
 
     def test_mut10_leading_comments_move_the_range_only(self):
         source = self.mutate('rtl/sync_fifo.sv', lambda s: '// c\n' * 10 + s)
+        spans = []
         for name in ('ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'):
             record = anchor(name)
             span = record['snapshot']['span']
@@ -70,7 +80,11 @@ class AnalysisMutationTest(unittest.TestCase):
             self.assertEqual(moved['startLine'], span['startLine'] + 10)
             self.assertEqual(moved['endLine'], span['endLine'] + 10)
             self.assertEqual((moved['startColumn'], moved['endColumn']), (span['startColumn'], span['endColumn']))
-        self.assertIn('ART-RTL', model_loader.load(self.root).stale)
+            spans.append(dict(anchorId=name, originalLine=span['startLine'], resolvedLine=moved['startLine'],
+                              status=found['status']))
+        model = model_loader.load(self.root)
+        self.assertIn('ART-RTL', model.stale)
+        self.evidence = dict(spans=spans, artifactStale='ART-RTL' in model.stale)
 
     def test_mut11_duplicate_is_ambiguous_and_deleted_is_missing(self):
         record = anchor('ANC-RTL-WR-ACCEPT')
@@ -84,6 +98,7 @@ class AnalysisMutationTest(unittest.TestCase):
         found = resolver.resolve(self.mutate('rtl/sync_fifo.sv', duplicate), record)
         self.assertEqual(found['status'], 'ambiguous')
         self.assertEqual(len(found['candidates']), 2)
+        self.evidence = dict(anchorStatus=found['status'], candidateCount=len(found['candidates']))
 
     def test_mut11_deleted_range_is_not_relocated(self):
         record = anchor('ANC-RTL-WR-ACCEPT')
@@ -93,6 +108,7 @@ class AnalysisMutationTest(unittest.TestCase):
         found = resolver.resolve(source, record)
         self.assertIn(found['status'], ('missing', 'changed'))
         self.assertFalse(found.get('candidates'))
+        self.evidence = dict(anchorStatus=found['status'], candidateCount=len(found.get('candidates', [])))
 
 
 class EvidenceMutationTest(unittest.TestCase):
@@ -128,6 +144,7 @@ class EvidenceMutationTest(unittest.TestCase):
         requirement, run = self.state()
         self.assertEqual(requirement, 'stale')
         self.assertNotEqual(run, 'current')
+        self.evidence = dict(requirementStatus=requirement, runStatus=run)
 
     def test_mut12_deleted_log_file_is_missing_not_current_success(self):
         self.assertEqual(self.state()[1], 'current')
@@ -137,6 +154,7 @@ class EvidenceMutationTest(unittest.TestCase):
         requirement, run = self.state()
         self.assertNotEqual(run, 'current')
         self.assertNotEqual(requirement, 'pass')
+        self.evidence = dict(requirementStatus=requirement, runStatus=run, logPresent=self.log.exists())
 
     def test_mut12_removed_evidence_is_not_current_success(self):
         self.run['artifacts'] = []
@@ -145,6 +163,9 @@ class EvidenceMutationTest(unittest.TestCase):
         self.assertNotEqual(requirement, 'pass')
         self.run['results'] = []
         self.assertEqual(self.state()[0], 'not_run')
+        requirement, run = self.state()
+        self.evidence = dict(requirementStatus=requirement, runStatus=run, artifactRefs=self.run['artifacts'],
+                             resultCount=len(self.run['results']))
 
 
 if __name__ == '__main__':

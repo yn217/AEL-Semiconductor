@@ -1,0 +1,24 @@
+{
+  "runId": "Windows-10-10.0.19045-SP0",
+  "entries": [
+    {
+      "mode": "baseline",
+      "test": "AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve",
+      "kind": "control",
+      "scope": "static_analysis",
+      "expected": "current artifacts and resolved anchors",
+      "observed": {
+        "artifactStale": [],
+        "svaAnchorResolved": true,
+        "rtlAnchorsResolved": [
+          "ANC-RTL-WR-ACCEPT",
+          "ANC-RTL-RD-ACCEPT",
+          "ANC-RTL-WRAP"
+        ]
+      },
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    }
+  ]
+}
