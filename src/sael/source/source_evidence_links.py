@@ -374,7 +374,8 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
     for l in links:
         r = results[l['linkId']]
         if r['counted'] and r['quoteStatus'] == 'NOT_TEXT' and r['locationStatus'] == 'VERIFIED' \
-                and l.get('role') in SUPPORT_ROLES:
+                and l.get('role') in SUPPORT_ROLES \
+                and not any(d.startswith(('L1_', 'L5_')) for d in r['diagnostics']):
             non_text[(l['requirementDraftId'], l['fieldPath'])].append(l['linkId'])
     index, non_text_index = defaultdict(list), defaultdict(list)
     for l in valid + contradicts:

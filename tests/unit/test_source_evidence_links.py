@@ -132,6 +132,24 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(inspect_link(ext, MANIFEST, REQS)['locationStatus'], 'UNRESOLVED')
         self.assertEqual(self.ledger([l])['sections'][0]['status'], 'UNMAPPED')
 
+    def test_non_text_candidates_require_current_field_and_allowed_role(self):
+        manifest = {'documents': {'REV-A': dict(MANIFEST['documents']['REV-A'],
+            tables={'T1': dict(rows=2, cols=2)})}}
+        cell = dict(kind='TABLE_CELL', tableId='T1', row=0, col=1)
+        links = [
+            link('good', 'R1', '/effect', 0, 1, locator=cell),
+            link('old', 'R1', '/effect', 0, 1, locator=cell, requirementRevision=0),
+            link('missing', 'R1', '/absent', 0, 1, locator=cell),
+            link('role', 'R1', '/condition', 0, 1, locator=cell, role='EFFECT'),
+        ]
+        ledger = build_ledger(links, manifest, REQS, [],
+                              role_field_map={'/condition': ['CONDITION']})
+        fields = {(f['requirementDraftId'], f['fieldPath']): f for f in ledger['fields']}
+        self.assertEqual(fields['R1', '/effect']['nonTextCandidateLinkIds'], ['good'])
+        self.assertEqual(fields['R1', '/condition']['nonTextCandidateLinkIds'], [])
+        self.assertIn('L1_REQUIREMENT_REVISION_MISMATCH', ledger['linkResults']['old']['diagnostics'])
+        self.assertIn('L1_FIELD_MISSING', ledger['linkResults']['missing']['diagnostics'])
+
     def test_contradicting_links_both_kept(self):
         L = [link('E1', 'R1', '/effect', 0, 7), link('E2', 'R1', '/effect', 7, A[1], 'CONTRADICTS')]
         led = self.ledger(L)
