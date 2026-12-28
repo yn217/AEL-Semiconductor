@@ -14,18 +14,39 @@ export async function mapConcurrent(items, limit, fn) {
   return result
 }
 
-export function createRangeReader(signal) {
+export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,maxPending=128}={}) {
+  if(!Number.isSafeInteger(maxEntries)||maxEntries<0||!Number.isSafeInteger(maxBytes)||maxBytes<0||
+     !Number.isSafeInteger(maxPending)||maxPending<1)
+    throw new RangeError('Invalid range cache limits')
   const pending=new Map()
+  const cache=new Map()
+  let bytes=0
+  function remember(key,text){
+    // Account for UTF-16 payload and keys. Oversized entries remain readable
+    // without displacing the working set.
+    if(typeof text!=='string')return
+    const size=2*(key.length+text.length)
+    if(!maxEntries||size>maxBytes)return
+    while(cache.size&&(cache.size>=maxEntries||bytes+size>maxBytes)){
+      const oldest=cache.keys().next().value
+      bytes-=cache.get(oldest).size
+      cache.delete(oldest)
+    }
+    cache.set(key,{text,size});bytes+=size
+  }
   return function read(file,span,page){
     if(signal?.aborted)return Promise.reject(signal.reason)
     const {startLine:lo,startColumn:a,endLine:hi,endColumn:b}=span
     if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
       return Promise.reject(Error('行・列の範囲を確認してください。'))
     const key=[file.id,file.hash,lo,a,hi,b].join('/')
-    if(pending.has(key)){
-      const cached=pending.get(key)
-      pending.delete(key);pending.set(key,cached)
-    }else{
+    if(cache.has(key)){
+      const cached=cache.get(key)
+      cache.delete(key);cache.set(key,cached)
+      return Promise.resolve(cached.text)
+    }
+    if(!pending.has(key)){
+      if(pending.size>=maxPending)return Promise.reject(Error('原文取得の待機上限に達しました。'))
       const request=(async()=>{
         const response=await fetch('/api/range/'+key,{signal})
         if(!response.ok){
@@ -36,11 +57,12 @@ export function createRangeReader(signal) {
         }
         const data=await response.json()
         signal?.throwIfAborted()
+        remember(key,data.text)
         return data.text
       })()
       pending.set(key,request)
-      if(pending.size>128)pending.delete(pending.keys().next().value)
-      request.catch(()=>{if(pending.get(key)===request)pending.delete(key)})
+      const release=()=>{if(pending.get(key)===request)pending.delete(key)}
+      request.then(release,release)
     }
     return pending.get(key)
   }
