@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {tabKeyTarget, applyTablist, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
 
 test('tab focus roves after pointer focus and skips newly disabled tabs',()=>{
@@ -76,6 +77,16 @@ test('contrast math matches known values',()=>{
   assert.ok(Math.abs(contrastRatio('#000000','#FFFFFF')-21)<1e-9)
   assert.equal(contrastRatio('#FFFFFF','#FFFFFF'),1)
   assert.equal(contrastRatio('red','#FFFFFF'),null)
+})
+
+test('actual workspace divider boundaries contrast with both themes',()=>{
+  const css=readFileSync(new URL('../viewer/styles/style.css',import.meta.url),'utf8')
+  for(const rule of [css.match(/^:root\{[^}]+\}/)?.[0],css.match(/^\.light\{[^}]*--border-strong:[^}]+\}/m)?.[0]]){
+    assert.ok(rule)
+    const token=name=>new RegExp('--'+name+':(#[0-9a-fA-F]{6})').exec(rule)?.[1]
+    for(const bg of ['surface-canvas','surface-panel','surface-subtle'])
+      assert.ok(contrastRatio(token('border-strong'),token(bg))>=3,bg)
+  }
 })
 test('text tokens meet 4.5:1 on all surfaces (measured)',()=>{
   const bad=measureTokens().filter(r=>r.kind==='text'&&!r.pass)
