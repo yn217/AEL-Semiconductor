@@ -54,10 +54,15 @@ def metric_members(model, metric, run_id=None, requirement_ids=None, *, expected
             obligationId=row["obligationId"], inDenominator=in_denominator, met=bool(met),
             unknown=row["applicability"] == "undecided", reasons=row["reasons"],
             checkpoints=[cp for cp in checkpoints.get(row["obligationId"], [])
-                         if not row["patternIds"] or cp["patternId"] in row["patternIds"]],
+                         if cp["patternId"] in row["patternIds"]],
             compare=dict(requirementId=row["requirementId"], obligationId=row["obligationId"])))
+    breakdown = _breakdown(result["rows"])
+    rate = result["summary"]["rates"].get(metric)
+    if metric != "applicability" and breakdown["undecided"]:
+        # The aggregate dashboard has no denominator until applicability is resolved.
+        rate = dict(numerator=None, denominator=None, percent=None)
     return dict(scopeDigest=digest, metricKind=metric, profileId=model.profile, runId=run_id,
-                rate=result["summary"]["rates"].get(metric), denominatorBreakdown=_breakdown(result["rows"]),
+                rate=rate, denominatorBreakdown=breakdown,
                 unknownCount=sum(m["unknown"] for m in members), members=members)
 
 

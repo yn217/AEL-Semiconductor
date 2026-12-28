@@ -21,6 +21,13 @@ def fixture():
 
 
 class CoverageDrilldownTest(unittest.TestCase):
+    def test_unapproved_pattern_is_not_presented_as_evidence(self):
+        model = fixture()
+        model.reviews.pop("TR-V")
+        member = next(m for m in metric_members(model, "plan")["members"] if m["obligationId"] == "OB-0")
+        self.assertFalse(member["met"])
+        self.assertEqual(member["checkpoints"], [])
+
     def test_members_link_to_checkpoint_and_compare(self):
         data = metric_members(fixture(), "passed")
         by_ob = {m["obligationId"]: m for m in data["members"]}
@@ -31,6 +38,8 @@ class CoverageDrilldownTest(unittest.TestCase):
         self.assertTrue(by_ob["None"]["unknown"] if "None" in by_ob else by_ob[None]["unknown"])
         self.assertEqual(data["unknownCount"], 1)
         self.assertEqual(data["denominatorBreakdown"], dict(applicable=1, na=1, undecided=1))
+        self.assertIsNone(data["rate"]["denominator"])
+        self.assertIsNone(data["rate"]["percent"])
 
     def test_digest_tracks_filters_and_rejects_stale(self):
         model = fixture()
@@ -61,7 +70,7 @@ class CoverageDrilldownTest(unittest.TestCase):
         model = fixture()
         text = export_csv(model, "passed")
         self.assertIn(f"# scopeDigest,{scope_digest(model)}", text)
-        for line in ("# denominator,3" if False else "# denominator,1", "# denominator.applicable,1",
+        for line in ("# denominator,\n", "# denominator.applicable,1",
                      "# denominator.na,1", "# denominator.undecided,1", "# unknownCount,1"):
             self.assertIn(line, text)
 
