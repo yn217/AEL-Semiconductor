@@ -27,7 +27,8 @@ def gate(stage, **kw):
 class SignoffTest(unittest.TestCase):
     def make(self):
         return {"baseline": copy.deepcopy(BASE), "gates": [gate(x) for x in STAGES[:-1]],
-                "scopeApproval": {"baselineDigest": baseline_digest(BASE)}}
+                "scopeApproval": {"baselineDigest": baseline_digest(BASE), "actorRef": "owner",
+                                  "actorType": "human", "decision": "approve"}}
 
     def approve(self, s):
         r = evaluate(s)
@@ -70,6 +71,9 @@ class SignoffTest(unittest.TestCase):
         s = self.make(); g = self.gate(s, "waiver"); g["status"] = "NA"
         self.assertEqual(self.approve(s)["verdict"], "incomplete")
         g["naApprovalRef"] = "appr-1"
+        self.assertEqual(self.approve(s)["verdict"], "incomplete")
+        g["naApproval"] = dict(id="appr-1", gateRef=g["id"], baselineDigest=baseline_digest(s["baseline"]),
+                               actorRef="owner", actorType="human", decision="approved", reason="not applicable")
         self.assertEqual(self.approve(s)["verdict"], "pass")
 
     def test_known_fail_acceptance_not_pass(self):
@@ -95,7 +99,8 @@ class SignoffTest(unittest.TestCase):
     def test_changing_runs_after_review_invalidates(self):
         s = self.make(); self.approve(s)
         s["baseline"]["selectedRunRefs"] = ["run2"]
-        s["scopeApproval"] = {"baselineDigest": baseline_digest(s["baseline"])}
+        s["scopeApproval"] = {"baselineDigest": baseline_digest(s["baseline"]), "actorRef": "owner",
+                              "actorType": "human", "decision": "approve"}
         self.assertEqual(evaluate(s)["verdict"], "incomplete")
 
     def test_dropping_or_unrequiring_gate_invalidates_review(self):
@@ -152,7 +157,7 @@ def complete_gates():
 
 
 def scope_approval():
-    return dict(baselineDigest=so.digest(TBASE), actorRef="owner", decision="approve")
+    return dict(baselineDigest=so.digest(TBASE), actorRef="owner", actorType="human", decision="approve")
 
 
 class GateTableTest(unittest.TestCase):
@@ -205,8 +210,14 @@ class GateTableTest(unittest.TestCase):
 
     def test_na_needs_approval(self):
         self.assertEqual(one(tgate([], na=dict(reason="x")))["status"], "incomplete")
-        r = one(tgate([], na=dict(reason="x", approvalRef="a1")))
+        approval = dict(id="a1", gateRef="G1", baselineDigest=so.digest(TBASE),
+                        actorRef="owner", actorType="human", decision="approved", reason="x")
+        self.assertEqual(one(tgate([], na=dict(reason="x", approvalRef="a1")))["status"], "incomplete")
+        r = one(tgate([], na=dict(reason="x", approvalRef="a1", approval=approval)))
         self.assertEqual((r["status"], r["numerator"]), ("NA", None))
+        failed = one(tgate([member(evidence=[ev("fail")])],
+                           na=dict(reason="x", approvalRef="a1", approval=approval)))
+        self.assertEqual(failed["status"], "fail")
 
     def test_table_and_drill_down(self):
         g = tgate([member(), member("O2", sourceAnchor=None)])

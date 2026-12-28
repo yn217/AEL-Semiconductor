@@ -142,6 +142,15 @@ def _nonblank(v):
     return isinstance(v, str) and bool(v.strip())
 
 
+def _na_approved(gate_id, ref, approval, baseline, *, typed=False):
+    """An NA reference alone cannot remove a required gate."""
+    return (isinstance(approval, dict) and _nonblank(ref)
+            and approval.get("id") == ref and approval.get("gateRef") == gate_id
+            and approval.get("baselineDigest") == (digest(baseline) if typed else baseline_digest(baseline))
+            and approval.get("actorType") == "human" and _nonblank(approval.get("actorRef"))
+            and approval.get("decision") == "approved" and _nonblank(approval.get("reason")))
+
+
 def gate_result(gate, baseline):
     """Return (status, reason). Unknown input is never promoted to pass."""
     raw = gate.get("status")
@@ -152,10 +161,12 @@ def gate_result(gate, baseline):
         if not _num(mv):
             return "incomplete", "measured value unavailable"
         raw = "pass" if mv >= th else "fail"
+    if gate.get("acceptedKnownFail"):
+        return "fail", "known FAIL acceptance is not a gate pass"
     if raw not in STATUSES:
         return "incomplete", f"status {raw!r} is unknown/stale/unevaluated"
     if raw == "NA":
-        if not _nonblank(gate.get("naApprovalRef")):
+        if not _na_approved(gate.get("id"), gate.get("naApprovalRef"), gate.get("naApproval"), baseline):
             return "incomplete", "NA without approval basis"
         return "NA", "approved NA"
     if raw == "pass":
@@ -189,7 +200,10 @@ def evaluate_stages(signoff):
     for stage in STAGES[:-1]:
         members = [r for r in results if r["stage"] == stage]
         why = ""
-        if stage == "scope" and (signoff.get("scopeApproval") or {}).get("baselineDigest") != bdigest:
+        approval = signoff.get("scopeApproval") or {}
+        if stage == "scope" and (approval.get("baselineDigest") != bdigest
+                or approval.get("actorType") != "human" or not _nonblank(approval.get("actorRef"))
+                or approval.get("decision") not in ("approve", "approved")):
             st, why = "incomplete", "required scope not approved for this baseline"
         elif not members:
             st, why = "incomplete", "no gate defined for stage"
@@ -291,9 +305,12 @@ def _evaluate_members_gate(gate, baseline):
             or len(set(member_ids)) != len(member_ids)):
         return dict(result, status="incomplete", numerator=None, denominator=None, unapprovedRefs=[],
                     memberStates={}, reason="profile scope or member identity invalid")
-    if gate.get("na"):
+    has_current_failure = any(_member_state(m, kinds, dict(baseline, profileRefs=[scope_profile]))[0] == "fail"
+                              for m in members if m.get("approved"))
+    if gate.get("na") and not has_current_failure:
         na = gate["na"]
-        ok = bool(na.get("approvalRef") and na.get("reason"))
+        ok = (_nonblank(na.get("reason")) and
+              _na_approved(gate["id"], na.get("approvalRef"), na.get("approval"), baseline, typed=True))
         result.update(status="NA" if ok else "incomplete", numerator=None, denominator=None,
                       unapprovedRefs=[], memberStates={},
                       reason="NA承認済み" if ok else "NAの承認根拠が不足")
@@ -463,6 +480,7 @@ def export(baseline, gates, decisions, evidence_records, scope_approval=None):
     scope_current = (isinstance(scope_approval, dict)
                      and scope_approval.get("baselineDigest") == ev["baselineDigest"]
                      and _nonblank(scope_approval.get("actorRef"))
+                     and scope_approval.get("actorType") == "human"
                      and scope_approval.get("decision") == "approve")
     conflicting = any(d.get("decision") != "approve" for d in current)
     return dict(baselineDigest=ev["baselineDigest"], baseline=baseline,
