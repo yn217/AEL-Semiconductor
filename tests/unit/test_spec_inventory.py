@@ -289,16 +289,17 @@ class InventoryTests(unittest.TestCase):
 
     def test_changed_during_read_is_stale(self):
         make_pdf(self.root / "specs" / "ch.pdf", ["text"])
-        real = inv.file_hash
-        def mutate(path, cancel_event=None):
-            h = real(path, cancel_event)
+        real = inv.checked_hash
+        def mutate(root, rel, limit, cancel_event=None, output=None):
+            h = real(root, rel, limit, cancel_event, output)
+            path = root / rel
             path.write_bytes(path.read_bytes() + b"\n%x")
             return h
-        inv.file_hash = mutate
+        inv.checked_hash = mutate
         try:
             d = self.doc(self.run_inv(), "ch.pdf")
         finally:
-            inv.file_hash = real
+            inv.checked_hash = real
         self.assertEqual((d["status"], d["diagnostics"][0]["code"]), ("STALE", "CHANGED_DURING_READ"))
 
     FIXTURE_HASHES = {
