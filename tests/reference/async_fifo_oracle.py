@@ -197,6 +197,8 @@ class Oracle:
             self._env("REQ-AF-006", "rd_en before write domain ready", t)
         if self.in_reset and (e["ready"] or e["accept"]):
             self._add("fail", "REQ-AF-006", "read ready/accept during reset", t)
+        if not e["ready"] and e["valid"]:
+            self._add("fail", "REQ-AF-006", "read valid before reset release", t)
         if e["en"] and not e["ready"] and not e.get("probe"):
             self._env("REQ-AF-006", "rd_en before r_ready", t)
         local = e["ready"] and e["en"] and not e["empty"]

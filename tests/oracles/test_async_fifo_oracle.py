@@ -32,6 +32,14 @@ def to_events(rows):
 
 
 class GoldVectorTest(unittest.TestCase):
+    def test_read_valid_is_clear_until_read_domain_is_ready(self):
+        events = [dict(t=0, d='x', level=0), dict(t=1, d='x', level=1),
+                  dict(t=2, d='r', en=0, ready=0, empty=1, accept=0, valid=1, rdata=0, gray=0)]
+        oracle = af.evaluate(events)
+        self.assertEqual(oracle.verdict(), 'fail')
+        self.assertTrue(any(f['requirementRefs'] == ['REQ-AF-006'] and 'valid' in f['reason']
+                            for f in oracle.findings))
+
     def test_out_of_width_samples_and_invalid_probe_are_unknown(self):
         valid = to_events(GOLD["cases"][0]["events"])
         edge = next(i for i, event in enumerate(valid) if event["d"] in ("w", "r"))
