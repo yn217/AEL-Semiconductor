@@ -1,5 +1,5 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
-import {workspaceMetadata,readWorkspaceMetadata,workspaceStorageKey,createLayoutSaver} from '../state/workspace-layout.mjs'
+import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -1844,6 +1844,7 @@ const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const short = r=>r.id.replace(/^REQ-/,'')
 let persistWorkspace=()=>{}
+let restoredNavigatorOpen=null
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
 window.addEventListener('sael:permission-revoked',()=>{
@@ -6393,7 +6394,8 @@ function goToSourcePane(side){
 }
 let shortcutStorage=null
 try{shortcutStorage=localStorage}catch{}
-const paneCommands=createCommandRegistry({storage:shortcutStorage})
+const paneCommands=createCommandRegistry({storage:shortcutStorage,
+  onError:()=>{$('notice').textContent='操作を完了できませんでした。再試行してください。'}})
 installDialogFocusRestoration(document)
 for(const [id,label,binding,enabled,execute] of [
   ['search.global','全体検索','Ctrl+Shift+F',()=>!quickOpen.open,()=>{quickOffset=0;openQuick()}],
@@ -6657,61 +6659,176 @@ const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#works
 window.addEventListener('pagehide',splitLayout.flushSave)
 {
   const context={projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId}
-  const stored=readWorkspaceMetadata(localStorage,context)
   const key=workspaceStorageKey(context.projectId,context.profileId)
+  let raw=null,stored
+  try{
+    raw=JSON.parse(localStorage.getItem(key)||'null')
+    if(!raw)stored={status:'missing'}
+    else if(raw.panes?.some(p=>Array.isArray(p?.tabs))||raw.updatedAt!==undefined){
+      const restored=restoreWorkspaceState(raw,context,[context.snapshotId])
+      stored={status:restored.diagnostics.some(d=>['corrupt','project-mismatch','profile-mismatch','format-version','context-unknown'].includes(d.code))?'invalid':'ok',
+        state:restored.state,diagnostics:restored.diagnostics}
+    }else{
+      const legacy=readWorkspaceMetadata(localStorage,context)
+      if(legacy.status==='ok'){
+        const s=legacy.state
+        stored={status:'ok',state:{...s,filters:{rightKind:s.rightKind,selectionId:s.selectionId,
+          follow:s.panes[1].follow,pinned:s.panes[1].pinned},
+          navigatorState:{open:!s.navigatorState.collapsed,width:240},drawerState:{open:false},
+          panes:s.panes.map((p,i)=>({id:i?'right':'left',activeTab:p.manual?p.artifactId:null,
+            tabs:p.manual&&p.artifactId?[{id:p.artifactId,snapshotId:context.snapshotId,
+              profileId:context.profileId,status:'ready',viewState:{scroll:{top:p.viewState.scrollTop}}}]:[]}))}}
+      }else stored=legacy
+    }
+  }catch{stored={status:'invalid'}}
   const saver=createLayoutSaver({setItem:(k,v)=>localStorage.setItem(k,v)},detail=>
     window.dispatchEvent(new CustomEvent('sael:layout-save-failed',{detail})))
+  let restoringWorkspace=stored.status==='ok'
+  const unavailable=new Map()
+  let savedHistory=stored.state?.context?.snapshotId===context.snapshotId?
+    stored.state?.history?.filter(id=>typeof id==='string')||[]:[]
+  const historyMenu=document.createElement('details'),historySummary=document.createElement('summary')
+  historyMenu.className='command-menu';historySummary.textContent='保存した履歴'
+  historyMenu.append(historySummary)
+  const historyList=document.createElement('div');historyList.className='command-popup';historyMenu.append(historyList)
+  $('work-extra').append(historyMenu)
+  function showSavedHistory(){
+    historyList.replaceChildren()
+    historyMenu.hidden=savedHistory.length<2
+    for(const id of [...savedHistory].reverse()){
+      const button=document.createElement('button');button.textContent=id
+      button.onclick=async()=>{
+        try{
+          if(!known.has(id)&&snapshot.windowed)await fetchWindow(id)
+          const item=known.get(id)||db.get(id)
+          if(item?.kind!=='Requirement')throw Error('履歴の仕様を取得できません。')
+          historyMenu.open=false;choose(item);render()
+        }catch(error){$('notice').textContent=error.message}
+      }
+      historyList.append(button)
+    }
+  }
+  showSavedHistory()
+  function tabRecord(tab){
+    let tabSnapshot=context.snapshotId,profile=context.profileId
+    try{const scope=JSON.parse(tab.id);tabSnapshot=scope[0];profile=scope[1]}catch{}
+    return {id:tab.file.id,snapshotId:tabSnapshot,profileId:profile,
+      viewState:{cursor:{line:tab.line||0},scroll:{left:Math.max(0,tab.scroll?.[0]||0),
+        top:Math.max(0,tab.scroll?.[1]||0)}}}
+  }
   document.documentElement.dataset.snapshotId=context.snapshotId
   document.documentElement.dataset.workspaceState=stored.status
+  if(stored.diagnostics?.some(d=>d.code==='field'))
+    $('notice').textContent='保存設定の一部が破損していたため、既定値を適用しました。'
   persistWorkspace=()=>{
+    if(restoringWorkspace)return
     const {ratio,stacked}=splitLayout.getState()
-    const panes=['spec','rtl'].map((id,i)=>({
-      artifactId:mounted.get(id)?.art||null,manual:i?!!artifactTabs.current:!!specTabs.current,
-      pinned:i?!!pinned:false,follow:i?follow:false,viewState:{scrollTop:Math.max(0,Math.round($(id).scrollTop))}
-    }))
+    const panes=[specTabs,artifactTabs].map((manager,i)=>{
+      const saved=manager.serialize(),tabs=saved.tabs.map(tabRecord)
+      for(const tab of unavailable.get(i)||[])if(!tabs.some(t=>t.id===tab.id))tabs.push(tab)
+      return {id:i?'right':'left',tabs,activeTab:manager.current?.file.id||null}
+    })
+    let historyChanged=false
+    for(const visit of visits){
+      const id=visit.current?.id
+      if(id&&!savedHistory.includes(id)){savedHistory.push(id);historyChanged=true}
+    }
+    if(historyChanged)showSavedHistory()
     const candidate={formatVersion:1,projectId:context.projectId,context,
       paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
-      rightKind,selectionId:current?.id,navigatorState:{collapsed:$('navigator-toggle').getAttribute('aria-expanded')!=='true'}}
-    const safe=workspaceMetadata(candidate,context)
-    if(safe.status==='ok')saver.schedule(key,JSON.stringify(safe.state))
+      filters:{rightKind,selectionId:current?.id,follow,pinned:!!pinned},
+      navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:240},
+      drawerState:{open:!$('trace-dock-body').hidden},history:savedHistory,updatedAt:new Date().toISOString()}
+    const safe=restoreWorkspaceState(candidate,context,[context.snapshotId]).state
+    saver.schedule(key,JSON.stringify(safe))
   }
   window.addEventListener('sael:split-settled',persistWorkspace)
-  for(const id of ['spec','rtl'])$(id).addEventListener('scroll',persistWorkspace,{passive:true})
+  window.addEventListener('sael:workspace-navigation-changed',persistWorkspace)
+  for(const id of ['spec','rtl','verification'])$(id).addEventListener('scroll',persistWorkspace,{passive:true})
+  new MutationObserver(persistWorkspace).observe($('trace-dock-body'),{attributes:true,attributeFilter:['hidden']})
+  for(const id of ['spec-tabs','artifact-tabs'])new MutationObserver(persistWorkspace)
+    .observe($(id),{childList:true,subtree:true})
   window.addEventListener('pagehide',saver.flush)
-  if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.selectionId)){
+  if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.filters?.selectionId)){
     const state=stored.state
     splitLayout.setOrientation(state.layoutMode==='stacked')
     splitLayout.setRatio(state.paneRatios[0]);stackedView=splitLayout.isStacked()
-    setNavCollapsed(state.navigatorState.collapsed,false)
+    restoredNavigatorOpen=state.navigatorState.open
+    const missing=[]
+    const managers=[specTabs,artifactTabs]
+    for(const [i,pane] of state.panes.entries()){
+      const ready=[]
+      for(const tab of pane.tabs||[]){
+        const file=files.find(f=>f.id===tab.id)
+        if(tab.status!=='ready'||!file){missing.push({i,tab,file});continue}
+        const v=tab.viewState||{},id=JSON.stringify([context.snapshotId,context.profileId,file.id])
+        ready.push({id,file:{id:file.id,path:file.path,hash:file.hash,artifactKind:file.artifactKind,lines:file.lines},
+          line:v.cursor?.line||null,scroll:[v.scroll?.left||0,v.scroll?.top||0]})
+      }
+      const active=ready.find(t=>t.file.id===pane.activeTab)?.id||null
+      managers[i].restore({active,tabs:ready,snapshot:context.snapshotId})
+    }
+    if(missing.length){
+      const banner=document.createElement('aside')
+      banner.setAttribute('aria-label','利用できないワークスペースのタブ')
+      $('workspace').before(banner)
+      for(const {i,tab,file} of missing){
+        if(!unavailable.has(i))unavailable.set(i,[])
+        unavailable.get(i).push(tab)
+        const row=document.createElement('p')
+        row.textContent=tab.id+' · 旧版または利用不可 '
+        const remove=()=>{unavailable.set(i,(unavailable.get(i)||[]).filter(t=>t!==tab));row.remove();persistWorkspace()}
+        if(file){
+          const open=document.createElement('button');open.textContent='現行版へ切替'
+          open.onclick=()=>{
+            const replacement=switchWorkspaceTabToCurrent({...tab,status:'unavailable'},context,true)
+            if(!replacement)return
+            managers[i].openFile(replacement.id);render();remove()
+          }
+          row.append(open)
+        }
+        const close=document.createElement('button');close.textContent='保存対象から外す';close.onclick=remove
+        row.append(close);banner.append(row)
+      }
+    }
     ;(async()=>{
       try{
-        if(state.selectionId&&!known.has(state.selectionId)&&snapshot.windowed)await fetchWindow(state.selectionId)
-        const item=known.get(state.selectionId)||db.get(state.selectionId)
+        const sameSnapshot=state.context?.snapshotId===context.snapshotId
+        const selectionId=sameSnapshot?state.filters?.selectionId:null
+        if(selectionId&&!known.has(selectionId)&&snapshot.windowed)await fetchWindow(selectionId)
+        const item=known.get(selectionId)||db.get(selectionId)
         if(item?.kind==='Requirement'){
           choose(item)
-          rightKind=state.rightKind;follow=state.panes[1].follow;pinned=state.panes[1].pinned?item:null
-          const [left,right]=state.panes
-          if(left.manual&&files.some(f=>f.id===left.artifactId))specTabs.openFile(left.artifactId)
-          if(right.manual&&files.some(f=>f.id===right.artifactId))artifactTabs.openFile(right.artifactId)
+          if(['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(state.filters?.rightKind))
+            rightKind=state.filters.rightKind
+          follow=state.filters?.follow===true;pinned=state.filters?.pinned?item:null
           render()
           let attempts=0
           const restoreScroll=()=>{
             if(current?.id!==item.id)return
             let pending=false
-            for(const [i,id] of ['spec','rtl'].entries()){
+            for(const [i,id] of ['spec',rightKind==='rtl'?'rtl':'verification'].entries()){
               const pane=state.panes[i]
-              if(pane.artifactId&&mounted.get(id)?.art!==pane.artifactId){pending=true;continue}
-              $(id).scrollTop=pane.viewState.scrollTop
+              const tab=pane?.tabs.find(t=>t.id===pane.activeTab)
+              if(!tab||tab.status!=='ready')continue
+              if(mounted.get(id)?.art!==tab.id){pending=true;continue}
+              $(id).scrollTop=tab.viewState.scroll?.top||0
             }
             if(pending&&++attempts<20)setTimeout(restoreScroll,100)
           }
           setTimeout(restoreScroll,100)
         }
+        if(state.drawerState?.open&&$('trace-dock-body').hidden){
+          const toggle=document.querySelector('[data-trace-toggle]')
+          if(toggle&&!toggle.disabled&&toggle.getAttribute('aria-expanded')!=='true')toggle.click()
+        }
       }catch{$('notice').textContent='保存したワークスペースを復元できませんでした。'}
+      finally{restoringWorkspace=false}
     })()
   }else if(stored.status==='invalid'||stored.status==='unavailable'||stored.status==='foreign'){
+    restoringWorkspace=false
     $('notice').textContent='保存したワークスペースを復元できません。現行版を表示します。'
-  }
+  }else restoringWorkspace=false
 }
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
   splitLayout.setOrientation(linkState.get('layout')==='stacked')
@@ -6726,6 +6843,25 @@ try{
 }catch{}
 setMobileSplit(compactCompare)
 if(compactCompare&&compactScroll&&!stackedView&&!linkState.has('layout'))setCompactScroll(true)
+// A narrow viewport can no longer hold two readable panes. Keep the saved
+// comparison preference and the hidden pane's state while showing one pane.
+let forcedSingle=false
+function fitCompactWorkspace(){
+  const workspace=$('workspace'),style=getComputedStyle(workspace)
+  const available=workspace.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0)
+  const tooNarrow=narrowViewport.matches&&!stackedView&&!splitPaneWidths(available)
+  if(tooNarrow&&!forcedSingle&&workspace.dataset.mobileSplit==='true'){
+    forcedSingle=true;setMobileSplit(false)
+  }else if(!tooNarrow&&forcedSingle){
+    forcedSingle=false
+    let preferred=true
+    try{preferred=localStorage.getItem(mobileSplitKey)!=='false'}catch{}
+    setMobileSplit(preferred)
+  }
+}
+new ResizeObserver(fitCompactWorkspace).observe($('workspace'))
+window.addEventListener('resize',fitCompactWorkspace)
+fitCompactWorkspace()
 $('split-orientation').addEventListener('click',()=>{
   stackedView=splitLayout.isStacked()
   if(stackedView&&$('workspace').dataset.mobileSplit==='true')setCompactScroll(false,true)
@@ -6776,7 +6912,7 @@ function updateThreePaneAvailability(){
   const layout=resolveLayout(bounds.width)
   threeButton.dataset.layoutStatus=layout.status
   threeButton.title=layout.status==='unknown'?'3ペインの配置は未判定です(幅を測定できません)。4ペインと比率の根拠は仕様上未決のため確定表示しません。':available?'仕様・RTL・検証パタンを横並びで表示します。':
-    '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
+    '仕様・RTL・検証パタンの表示にはワークスペースの幅1126px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
   syncMultiPanePanel()
 }
@@ -7409,6 +7545,7 @@ if(snapshot.session){
 }
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+if(restoredNavigatorOpen!==null)workNav.restoreOpen(restoredNavigatorOpen)
 let specEditorViewer=null
 let sessionSpecDrafts=null
 window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear())

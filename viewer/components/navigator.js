@@ -145,8 +145,13 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     if(floating.matches){desktopOpen=open;setOpen(false,false)}
     else setOpen(desktopOpen,false)
   })
-  toggle.onclick=()=>{setOpen(!open,!floating.matches);if(!floating.matches)desktopOpen=open}
-  panel.querySelector('[data-close]').onclick=()=>{setOpen(false,!floating.matches);if(!floating.matches)desktopOpen=open}
+  function userOpen(value){
+    setOpen(value,!floating.matches)
+    if(!floating.matches)desktopOpen=open
+    window.dispatchEvent(new Event('sael:workspace-navigation-changed'))
+  }
+  toggle.onclick=()=>userOpen(!open)
+  panel.querySelector('[data-close]').onclick=()=>userOpen(false)
   input.oninput=()=>{
     state().term=input.value;state().start=0;ticket++
     clearTimeout(timer);timer=setTimeout(refresh,80)
@@ -154,5 +159,6 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   prev.onclick=()=>{state().start=Math.max(0,state().start-60);refresh()}
   next.onclick=()=>{if(result){state().start+=60;refresh()}}
   setOpen(open,false)
-  return {select:id=>{selected=id;if(open&&tab==='spec')refresh(id)}}
+  return {select:id=>{selected=id;if(open&&tab==='spec')refresh(id)},
+    restoreOpen:value=>{if(typeof value==='boolean'){setOpen(value,false);desktopOpen=open}}}
 }

@@ -79,6 +79,100 @@ export const LAYOUT_SAVE_DEBOUNCE_MS=300
 
 const identifier=v=>typeof v==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/.test(v)
 const nonnegative=v=>Number.isSafeInteger(v)&&v>=0
+const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
+const metadata=(value,keys)=>!object(value)?{}:Object.fromEntries(Object.entries(value)
+  .filter(([key,v])=>keys.includes(key)&&(v===null||typeof v==='boolean'||identifier(v))))
+
+// Source text and arbitrary search queries never enter persisted navigation state.
+export function workspaceViewState(view){
+  if(!object(view))return {}
+  const result={}
+  if(identifier(view.anchor))result.anchor=view.anchor
+  for(const key of ['scroll','cursor']){
+    const v=view[key]
+    if(finite(v)&&v>=0)result[key]=v
+    else if(object(v))result[key]=Object.fromEntries(Object.entries(v)
+      .filter(([k,n])=>['top','left','line','column'].includes(k)&&finite(n)&&n>=0))
+  }
+  if(Array.isArray(view.fold))result.fold=view.fold.filter(identifier)
+  if(object(view.search))result.search=Object.fromEntries(Object.entries(view.search)
+    .filter(([k,v])=>(k==='active'&&typeof v==='boolean')||(k==='matchIndex'&&nonnegative(v))))
+  else if(typeof view.search==='string')
+    result.search=/^[A-Za-z0-9_]{1,16}$/.test(view.search)?view.search:{active:!!view.search}
+  return result
+}
+
+export function defaultWorkspaceState(projectId){
+  return {formatVersion:1,projectId,context:{},layoutMode:'split',paneRatios:[45,55],panes:[],
+    navigatorState:{open:true,width:240},drawerState:{open:false},filters:{},history:[],updatedAt:null}
+}
+
+// Restore a project-scoped candidate. Missing snapshots remain visible as
+// unavailable tabs until the user explicitly chooses the current version.
+export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
+  const defaults=defaultWorkspaceState(context?.projectId)
+  const diagnostics=[]
+  const fail=code=>({state:defaults,diagnostics:[{code}]})
+  if(!context||!identifier(context.projectId)||!identifier(context.profileId)||!identifier(context.snapshotId))
+    return fail('context-unknown')
+  if(!object(raw))return fail('corrupt')
+  if(raw.projectId!==context.projectId)return fail('project-mismatch')
+  if(raw.context?.projectId&&raw.context.projectId!==context.projectId)return fail('project-mismatch')
+  if(raw.formatVersion!==1)return fail('format-version')
+  if(raw.context?.profileId&&raw.context.profileId!==context.profileId)return fail('profile-mismatch')
+  if(!['context','layoutMode','paneRatios','panes','navigatorState','drawerState','filters','history','updatedAt']
+    .every(k=>Object.hasOwn(raw,k)))return fail('corrupt')
+  const state={...defaults,context:metadata(raw.context,['projectId','snapshotId','profileId','instanceId','instancePath'])}
+  const field=(name)=>diagnostics.push({code:'field',field:name})
+  if(['split','single','stacked'].includes(raw.layoutMode))state.layoutMode=raw.layoutMode
+  else field('layoutMode')
+  const ratios=raw.paneRatios
+  if(Array.isArray(ratios)&&ratios.length===2&&ratios.every(v=>finite(v)&&v>0)&&Math.abs(ratios[0]+ratios[1]-100)<1e-6)
+    state.paneRatios=[...ratios]
+  else field('paneRatios')
+  const nav=raw.navigatorState,drawer=raw.drawerState
+  if(object(nav)&&typeof nav.open==='boolean'&&finite(nav.width))
+    state.navigatorState={open:nav.open,width:navigatorWidth(nav.width,false)}
+  else field('navigatorState')
+  if(object(drawer)&&typeof drawer.open==='boolean'){
+    state.drawerState={open:drawer.open}
+    if(finite(drawer.height))state.drawerState.height=clamp(drawer.height,120,480)
+  }else field('drawerState')
+  state.filters=metadata(raw.filters,['kind','status','profileId','scopeId','includeUnresolved',
+    'rightKind','selectionId','follow','pinned'])
+  state.history=Array.isArray(raw.history)?raw.history.filter(v=>identifier(v)||object(v))
+    .map(v=>identifier(v)?v:metadata(v,['id','artifactId','anchorId','snapshotId','profileId','instanceId','selectionId'])):[]
+  state.updatedAt=typeof raw.updatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(raw.updatedAt)?raw.updatedAt:null
+  const snapshots=new Set(availableSnapshots)
+  if(!Array.isArray(raw.panes))field('panes')
+  else for(const pane of raw.panes){
+    if(!object(pane)||!identifier(pane.id)||!Array.isArray(pane.tabs)){field('panes');continue}
+    const restored={id:pane.id,tabs:[]}
+    for(const tab of pane.tabs){
+      if(!object(tab)||!identifier(tab.id)){field('tabs');continue}
+      const item={id:tab.id,snapshotId:identifier(tab.snapshotId)?tab.snapshotId:null,
+        viewState:workspaceViewState(tab.viewState)}
+      if(identifier(tab.profileId))item.profileId=tab.profileId
+      if(item.snapshotId&&snapshots.has(item.snapshotId)&&(!item.profileId||item.profileId===context.profileId))
+        item.status='ready'
+      else{
+        item.status='unavailable'
+        item.switchToCurrent={snapshotId:context.snapshotId,requiresExplicitAction:true}
+        diagnostics.push({code:'snapshot-unavailable',tab:item.id})
+      }
+      restored.tabs.push(item)
+    }
+    if(identifier(pane.activeTab)&&restored.tabs.some(t=>t.id===pane.activeTab))restored.activeTab=pane.activeTab
+    state.panes.push(restored)
+  }
+  return {state,diagnostics}
+}
+
+export function switchWorkspaceTabToCurrent(tab,context,confirmed=false){
+  if(!confirmed||tab?.status!=='unavailable'||!identifier(tab.id)||
+    !identifier(context?.snapshotId)||!identifier(context?.profileId))return null
+  return {id:tab.id,snapshotId:context.snapshotId,profileId:context.profileId,viewState:{},status:'ready'}
+}
 export const workspaceStorageKey=(project,profile)=>
   'sael:workspace:v1:'+encodeURIComponent(project)+':'+encodeURIComponent(profile)
 
