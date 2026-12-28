@@ -1185,7 +1185,7 @@ function indexPattern(item){
 }
 for(const item of records)indexPattern(item)
 let rightKind='rtl'
-let navigation=0, pendingWindow=null, hitRequest=0, hitController=null
+let navigation=0, pendingWindow=null, hitRequest=0, hitController=null, restoreAccessController=null
 const quickIntents=createNavigationIntents()
 const selectionLookup=createSelectionLookup()
 let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
@@ -1362,6 +1362,8 @@ function cancelNavigation(keepIntent=null){
   selectionLookup.cancel()
   sourcePrefetch.cancel()
   relatedNavigation?.abort()
+  restoreAccessController?.abort()
+  restoreAccessController=null
   navigation++
   pendingWindow?.abort()
   pendingWindow=null
@@ -2309,6 +2311,28 @@ async function restore(index){
   cancelNavigation()
   const view=visits[index]
   if(!view)return
+  // History can contain previously authorized source positions. Recheck the
+  // session and revision before restoring any cached layout or selection.
+  const access=restoreAccessController=new AbortController(), intent=navigation
+  try{
+    const params=new URLSearchParams({profile:snapshot.profileId})
+    const response=await fetch('/api/v1/snapshots/current?'+params,{
+      signal:access.signal,cache:'no-store',headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(intent!==navigation||access.signal.aborted)return
+    if(response.status===401||response.status===403){window.dispatchEvent(new Event('sael:permission-revoked'));return}
+    const body=await response.json()
+    if(intent!==navigation||access.signal.aborted)return
+    if(!response.ok||body.data?.snapshotId!==snapshot.snapshotId||body.data?.profileId!==snapshot.profileId){
+      $('notice').textContent='履歴の版またはプロファイルを確認できません。最新版を読み込んでください。'
+      $('fresh').hidden=false;bookmark(false,visits[pos]?.key);return
+    }
+  }catch(error){
+    if(!access.signal.aborted&&intent===navigation){
+      $('notice').textContent='履歴のアクセス権を確認できません。接続を確認してください。'
+      bookmark(false,visits[pos]?.key)
+    }
+    return
+  }finally{if(restoreAccessController===access)restoreAccessController=null}
   storeScroll()
   pos=index
   for(const [id,position] of Object.entries(view.sourcePositions||{}))historySourcePositions.set(id,position)
