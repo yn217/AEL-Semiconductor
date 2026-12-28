@@ -48,8 +48,10 @@ def test_mismatch_discarded():
                     ({"snapshotId": "s0"}, "snapshot/profile"), ({"profileId": "p0"}, "snapshot/profile")]:
         r = c.resolve(resp(c, ["direct"], **kw), PANES)
         assert r["status"] == "discarded" and why in r["reasons"] and not r["reveals"]
+    previous = resp(c, ["direct"], contextEpoch=0)
     c.change_context()
-    assert c.resolve(resp(c, ["direct"], contextEpoch=0), PANES)["status"] == "discarded"
+    assert c.selection is None and c.related == []
+    assert c.resolve(previous, PANES)["status"] == "discarded"
 
 
 def test_no_jump_cases():

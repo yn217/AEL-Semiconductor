@@ -26,6 +26,8 @@ class SelectionCoordinator:
         self.context_epoch += 1
         self.snapshot_id = snapshot_id or self.snapshot_id
         self.profile_id = profile_id or self.profile_id
+        self.selection = None
+        self.related = []
         return self.context_epoch
 
     def user_select(self, stable_id, source_pane):
