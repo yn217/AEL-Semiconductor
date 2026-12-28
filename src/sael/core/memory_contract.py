@@ -125,6 +125,53 @@ def read_timing(accept_cycle, latency, consume_cycle=None):
     return dict(acceptCycle=accept_cycle, presentCycle=present, consumeCycle=consume_cycle, status="ok")
 
 
+def compare_read_timing(memory, accesses, observations, snapshot=None, profile=None, arbitration=None):
+    """Compare each read's accept, present and consume points independently.
+
+    Observations carry `readTiming: {port: {acceptCycle, presentCycle,
+    consumeCycle}}`. A matching data value does not establish timing.
+    """
+    ports = {p['id']: p for p in memory['ports']}
+    decisions = {d['index']: d['status'] for d in arbitration['requests']} if arbitration else {}
+    expected = []
+    for index, access in enumerate(accesses):
+        if access['op'] != 'read' or decisions.get(index) == 'rejected':
+            continue
+        accept, consume = access.get('acceptCycle'), access.get('consumeCycle')
+        latency = ports[access['port']].get('readLatency')
+        valid = lambda v: _is_int(v) and v >= 0
+        if decisions.get(index) == 'unknown':
+            timing = dict(acceptCycle=None, presentCycle=None, consumeCycle=None, status='acceptance_unknown')
+        else:
+            timing = read_timing(accept, latency, consume)
+            if valid(accept):
+                timing['acceptCycle'] = accept
+            if not valid(accept) or not valid(latency):
+                timing['presentCycle'] = None
+                timing['consumeCycle'] = None
+            elif consume is not None and not valid(consume):
+                timing['consumeCycle'] = None
+                timing['status'] = 'unknown'
+        expected.append(dict(port=access['port'], **timing))
+    rows = []
+    for source, observation in sorted(observations.items()):
+        _need(isinstance(observation, dict), 'Each observation must be an object')
+        samples = observation.get('readTiming', {})
+        _need(isinstance(samples, dict) and all(isinstance(v, dict) for v in samples.values()),
+              'Read timing observations must map ports to timing objects')
+        stale = (snapshot is not None and observation.get('snapshot') != snapshot) or (
+            profile is not None and observation.get('profile') != profile)
+        for timing in expected:
+            sample = samples.get(timing['port'], {})
+            for point in ('acceptCycle', 'presentCycle', 'consumeCycle'):
+                target, actual = timing[point], sample.get(point)
+                status = ('stale' if stale else 'not_observed' if actual is None else 'unknown' if target is None
+                          else 'match' if _is_int(actual) and actual == target else 'mismatch')
+                rows.append(dict(source=source, port=timing['port'], point=point, expected=target,
+                                 observed=actual, status=status))
+    return dict(expected=expected, rows=rows)
+
+
 def read_response(read_result, old, new, previous_output):
     """Value the read port shows. no_change keeps the previous output; undefined/unknown yield no value."""
     if read_result not in READ_RESULTS:
@@ -569,15 +616,17 @@ def _expectation(pair):
 def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None, verification=None,
                        bank_policy=None):
     """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
+    accesses = list(accesses)
     arbitration = None
     if bank_policy is None:
         cycle = expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
     else:
         cycle, arbitration = expected_arbitrated_cycle(memory, pre, accesses, bank_policy, previous_output, snapshot, profile)
     compared = compare_views(memory, cycle, observations, snapshot, profile)
+    timing = compare_read_timing(memory, accesses, observations, snapshot, profile, arbitration)
     from sael.core.hardware_verification_trace import trace_payload
     return dict(
-        snapshot=snapshot, profile=profile, bankArbitration=arbitration,
+        snapshot=snapshot, profile=profile, bankArbitration=arbitration, readTiming=timing['expected'], timingRows=timing['rows'],
         verificationTrace=trace_payload(verification, snapshot, profile),
         portCombinations=port_combinations(memory),
         pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],

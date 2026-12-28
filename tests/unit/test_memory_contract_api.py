@@ -130,6 +130,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(item['post'][0]['value'], 0x12)
         self.assertIn('BANK-RULE', item['anchorRefs'])
 
+    def test_read_timing_reaches_comparison_api(self):
+        self.model.memory_contract_cases = [dict(memory=dict(MEM, ports=[dict(MEM['ports'][1], readLatency=2)]),
+            pre={3: 0x12}, accesses=[dict(port='r0', op='read', address=3, acceptCycle=4, consumeCycle=7)],
+            profile='P1', observations=dict(rtl=dict(snapshot=self.model.snapshot_id, profile='P1',
+                reads={'r0': 0x12}, readTiming={'r0': dict(acceptCycle=4, presentCycle=5, consumeCycle=7)})))]
+        status, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual(status, 200)
+        self.assertEqual([r['status'] for r in body['data']['items'][0]['timingRows']], ['match', 'mismatch', 'match'])
+
     def test_invalid_case_data_is_unknown_not_an_error_value(self):
         self.model.memory_contract_cases = [dict(memory=dict(MEM, depth=0), accesses=[])]
         status, body = self.get(snapshot=self.model.snapshot_id)

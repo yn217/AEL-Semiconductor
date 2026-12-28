@@ -50,6 +50,14 @@ assert.deepEqual(root.all().filter(n => n.attrs['data-port'] && n.attrs['data-st
 root = new Node('div')
 renderMemoryContract(root, {status: 'available', items: [bankItem]}, {...ctx, snapshot: 'OLD'}, () => {})
 assert.equal(root.all().filter(n => n.attrs['data-table'] === 'bank-arbitration').length, 0)
+root = new Node('div')
+const timingItem = {...item, readTiming: [{port: 'r0', acceptCycle: 4, presentCycle: 6, consumeCycle: 7, status: 'ok'}],
+  timingRows: [{source: 'rtl', port: 'r0', point: 'presentCycle', expected: 6, observed: 5, status: 'mismatch'}]}
+renderMemoryContract(root, {status: 'available', items: [timingItem]}, ctx, () => {})
+assert.equal(root.all().find(n => n.attrs['data-point'] === 'presentCycle').attrs['data-state'], 'mismatch')
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [timingItem]}, {...ctx, snapshot: 'OLD'}, () => {})
+assert.equal(root.all().find(n => n.attrs['data-point'] === 'presentCycle').attrs['data-state'], 'stale')
 const selected = []
 root = new Node('div')
 renderMemoryContract(root, {status: 'available', items: [item]}, ctx, s => selected.push(s), log)

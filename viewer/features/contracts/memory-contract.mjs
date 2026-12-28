@@ -2,6 +2,7 @@
 // Judgement stays in Core. Anything Core did not confirm is shown as 未判定, never as a value.
 const LABEL = {match: '一致', mismatch: '不一致', stale: '版違い', unknown: '未判定', undefined_by_spec: '仕様上未定義', not_observed: '未観測'}
 const BANK_STATUS = {accepted: '受付', rejected: '拒否', unknown: '未判定'}
+const TIMING_POINT = {acceptCycle: '受付', presentCycle: '提示', consumeCycle: '消費'}
 
 export function verdictState(status) {
   return Object.hasOwn(LABEL, status) ? status : 'unknown'
@@ -69,6 +70,20 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
       el(doc, 'tr', {'data-address': String(p.address), 'data-state': p.state}, `${p.address} | ${expectationText(p)}`))))
     box.append(table(doc, 'reads', ['read port', 'response'], item.reads.map(r =>
       el(doc, 'tr', {'data-port': String(r.port), 'data-state': r.state}, `${r.port} | ${expectationText(r)}`))))
+    if (item.readTiming?.length) {
+      const point = value => value == null ? '未判定' : String(value)
+      box.append(table(doc, 'read-timing', ['read port', '受付', '提示', '消費'], item.readTiming.map(r =>
+        el(doc, 'tr', {'data-port': String(r.port), 'data-timing-status': r.status},
+          `${r.port} | ${point(r.acceptCycle)} | ${point(r.presentCycle)} | ${point(r.consumeCycle)} · ${r.status}`))))
+    }
+    if (item.timingRows?.length) {
+      box.append(table(doc, 'timing-comparison', ['観測元', 'port', '時点', '照合'], item.timingRows.map(r => {
+        const st = stale ? 'stale' : verdictState(r.status)
+        const detail = st === 'match' || st === 'mismatch' ? ` (期待 ${r.expected} / 観測 ${r.observed})` : ''
+        return el(doc, 'tr', {'data-port': String(r.port), 'data-point': r.point, 'data-state': st},
+          `${r.source} | ${r.port} | ${TIMING_POINT[r.point] || '未判定'} | ${LABEL[st]}${detail}`)
+      })))
+    }
     for (const r of item.rows) {
       const st = stale ? 'stale' : verdictState(r.status)
       const row = el(doc, 'div', {'data-source': r.source, 'data-kind': r.kind, 'data-key': String(r.key), 'data-state': st},
