@@ -3210,13 +3210,23 @@ def _gold_secrets(gold):
 
 def gold_context_leaks(gold, context_items):
     """Return context items that equal or contain gold content; gold must not enter generation/refutation context."""
-    secrets = _gold_secrets(gold)
-    return [item for item in context_items
-            if item in secrets or (isinstance(item, str) and any(s in item for s in secrets))]
+    secrets = tuple(s for s in _gold_secrets(gold) if isinstance(s, str) and s)
+
+    def leaks(value):
+        if isinstance(value, str):
+            return any(secret in value for secret in secrets)
+        if isinstance(value, dict):
+            return any(leaks(key) or leaks(item) for key, item in value.items())
+        if isinstance(value, (list, tuple)):
+            return any(leaks(item) for item in value)
+        return False
+
+    return [item for item in context_items if leaks(item)]
 
 
 def build_model_context(gold, context_items):
     """Assemble a generation/refutation context, rejecting any item that leaks gold content."""
+    context_items = list(context_items)
     leaks = gold_context_leaks(gold, context_items)
     if leaks:
         raise ValueError(f"gold content in model context: {leaks[0]!r}")
@@ -3250,7 +3260,7 @@ def compare_experiments(experiments):
     if any(e["baselineKind"] not in BASELINE_DEFINITIONS for e in experiments):
         return "unknown"
     same = ("goldDigest", "modelVersion", "templateDigest", "retrievalDigest", "policyDigest",
-            "snapshotId", "profileId")
+            "snapshotId", "profileId", "repeatCount", "seed", "temperature")
     for field in same:
         if len({json.dumps(e.get(field)) for e in experiments}) != 1:
             return "unknown"
@@ -3262,6 +3272,9 @@ def compare_experiments(experiments):
 
 def trial_distribution(trials, repeat_count):
     """Outcome counts over all planned trials; missing/failed trials stay in the denominator."""
+    if type(repeat_count) is not int or repeat_count < 1:
+        raise ValueError("repeatCount must be a positive integer")
+    trials = list(trials)
     outcomes = ("completed", "failed", "no_response", "budget_stopped")
     counts = {name: 0 for name in outcomes}
     for trial in trials:
@@ -3277,6 +3290,7 @@ def trial_distribution(trials, repeat_count):
 
 def trial_report(experiment, trials):
     """Per-trial outcomes plus distribution; determinism is 'unknown' when temperature/seed do not settle it."""
+    trials = list(trials)
     repeat_count = experiment["repeatCount"]
     determinism = experiment_determinism(experiment)
     if determinism == "nondeterministic" and repeat_count < 2:

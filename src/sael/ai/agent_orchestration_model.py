@@ -31,7 +31,8 @@ def validate_context(task, manifest):
     refs = manifest.get("inputs")
     if not isinstance(refs, dict) or any(
             not isinstance(k, str) or not k or not isinstance(v, (list, tuple))
-            or any(not isinstance(ref, str) or not ref for ref in v) for k, v in refs.items()):
+            or any(not isinstance(ref, str) or not ref.strip() for ref in v)
+            or len(set(v)) != len(v) for k, v in refs.items()):
         return {"status": "rejected", "reasons": ["invalid-input-references"]}
     result = check_task({"role": task.role, "inputs": list(manifest.get("inputs", {})),
                          "outputs": manifest.get("outputs", []),
@@ -47,6 +48,12 @@ def validate_context(task, manifest):
         reasons.append("input-version-missing")
     if task.role == "counter_reviewer" and not refs.get("source"):
         reasons.append("source-evidence-missing")
+    if task.role == "counter_reviewer" and "target" in refs and list(refs["target"]) != [task.targetKey]:
+        reasons.append("target-reference-mismatch")
+    if task.role in ROLES and task.role != "counter_reviewer":
+        for name in sorted(ROLES[task.role]["inputs"]):
+            if not refs.get(name):
+                reasons.append("input-evidence-missing:" + name)
     if reasons and result["status"] != "unknown":
         return {"status": "rejected", "reasons": reasons}
     if any(r != "human-authority-defers-to-existing-permissions" for r in reasons):

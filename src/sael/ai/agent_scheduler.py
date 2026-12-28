@@ -21,11 +21,13 @@ class Scheduler:
         self._lock = RLock()
         self._not_before = {}
 
-    def materialize_context(self, task_id, manifest, *, capabilities=()):
+    def materialize_context(self, task_id, manifest, *, capabilities=(), resolve_ref=None, current_digest=None):
         """Validate the manifest before any caller sends references to a provider."""
         if capabilities:
             raise OrchestrationError("context_rejected", "model tool capabilities are not authorized")
         task = self.engine.get(task_id)
+        if task.state in ("stale", "canceled") or (current_digest is not None and current_digest != task.inputDigest):
+            raise OrchestrationError("context_rejected", "task input is no longer current")
         verdict = validate_context(task, manifest)
         if verdict["status"] != "ok":
             raise OrchestrationError("context_rejected", ",".join(verdict["reasons"]))
@@ -34,8 +36,21 @@ class Scheduler:
                 not isinstance(refs, (list, tuple)) or
                 any(not isinstance(ref, str) or not ref for ref in refs) for refs in inputs.values()):
             raise OrchestrationError("context_rejected", "inputs must contain reference lists")
+        # A resolver must return a version-bound record from the caller's source index.
+        # Without one, reference existence remains unknown.
+        if resolve_ref is not None:
+            for refs in inputs.values():
+                for ref in refs:
+                    try:
+                        record = resolve_ref(ref)
+                    except KeyError:
+                        record = None
+                    if (not isinstance(record, dict) or record.get("id") != ref
+                            or record.get("inputDigest") != task.inputDigest):
+                        raise OrchestrationError("context_rejected", "missing or stale reference: " + ref)
         return dict(taskId=task.id, role=task.role, targetKey=task.targetKey,
-                    inputDigest=task.inputDigest, inputs={k: list(v) for k, v in inputs.items()})
+                    inputDigest=task.inputDigest, inputs={k: list(v) for k, v in inputs.items()},
+                    referenceStatus="resolved" if resolve_ref is not None else "unknown")
 
     def dispatch(self, now):
         """Reserve before returning leases. An unknown priority direction stops dispatch."""

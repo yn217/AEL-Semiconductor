@@ -1,6 +1,8 @@
 """Agent task DAG/state contract (docs/85 7.2, state machine of docs/35) and scheduler rules (docs/85 7.3).
 In-memory and pure decisions; no I/O, no model calls."""
 from dataclasses import asdict, dataclass, replace
+from copy import deepcopy
+from math import isfinite
 from threading import RLock
 from typing import Optional
 
@@ -62,7 +64,7 @@ class AgentTask:
 
 
 def _text(value, name):
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not value.strip():
         raise OrchestrationError("invalid_field", f"{name} must be a non-empty string")
     return value
 
@@ -82,6 +84,9 @@ def _validated(task):
         _text(getattr(task, name), name)
     if task.role not in ROLES:
         raise OrchestrationError("invalid_role", f"unknown role {task.role!r}")
+    if (type(task.priority) is not int or type(task.cost) is not int or task.cost < 0
+            or type(task.registered_at) not in (int, float) or not isfinite(task.registered_at)):
+        raise OrchestrationError("invalid_field", "priority, cost or registration time is invalid")
     policy = task.attemptPolicy
     max_attempts = policy.get("maxAttempts") if isinstance(policy, dict) else None
     if type(max_attempts) is not int or max_attempts < 1:
@@ -91,7 +96,9 @@ def _validated(task):
         raise OrchestrationError("invalid_dependency", f"duplicate or self dependency in {task.id}")
     if task.state != "queued" or task.revision or task.attempts:
         raise OrchestrationError("invalid_field", "new tasks must start queued with revision 0 and no attempts")
-    return replace(task, dependencies=deps)
+    if task.leaseToken is not None or task.leaseUntil is not None or task.outputRefs or task.diagnostics:
+        raise OrchestrationError("invalid_field", "new tasks cannot contain leases or results")
+    return replace(task, dependencies=deps, attemptPolicy=deepcopy(policy))
 
 
 class Orchestrator:
@@ -166,11 +173,11 @@ class Orchestrator:
 
     def get(self, task_id):
         with self._lock:
-            return self._tasks[task_id]
+            return deepcopy(self._tasks[task_id])
 
     def attempt_log(self, task_id=None):
         with self._lock:
-            return tuple(dict(e) for e in self._log if task_id is None or e["taskId"] == task_id)
+            return tuple(deepcopy(e) for e in self._log if task_id is None or e["taskId"] == task_id)
 
     def _append(self, task, event, **extra):
         self._log.append({"seq": len(self._log), "taskId": task.id, "event": event, "revision": task.revision,
@@ -204,7 +211,7 @@ class Orchestrator:
         """Restore a trusted local checkpoint; invalidate outstanding worker leases."""
         obj = cls()
         for row in checkpoint["tasks"]:
-            data = dict(row)
+            data = deepcopy(row)
             data["dependencies"] = tuple(_dependency(d) for d in data["dependencies"])
             data["reviewed_dependencies"] = frozenset(data["reviewed_dependencies"])
             data["outputRefs"] = tuple(data["outputRefs"])
@@ -243,10 +250,10 @@ class Orchestrator:
         return task
 
     def _put(self, task, event, **extra):
-        task = replace(task, revision=task.revision + 1)
+        task = deepcopy(replace(task, revision=task.revision + 1))
         self._tasks[task.id] = task
         self._append(task, event, **extra)
-        return task
+        return deepcopy(task)
 
     def acquire(self, task_id, expected_revision, lease_token, now, lease_until):
         """queued -> running. The attempt count is incremented at acquisition."""

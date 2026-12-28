@@ -122,6 +122,9 @@ def guarded_context(gold, context, *, purpose):
     """Reject gold leakage in generation and independent-refutation contexts."""
     if purpose not in ("generation", "refutation"):
         raise ValueError("unknown context purpose")
+    validate_ai_quality(gold)
+    if gold.get("kind") != "GoldSet" or gold.get("digest") != gold_digest(gold):
+        raise ValueError("gold digest mismatch")
     def strings(value):
         if isinstance(value, str):
             yield value
