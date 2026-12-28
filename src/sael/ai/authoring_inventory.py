@@ -37,8 +37,25 @@ def inventory(artifacts, *, snapshot_id, profile_id):
 CATEGORIES = ("要求", "条件", "期待", "例外", "保持", "時間", "構成")
 
 
+def check_inventory(manifest):
+    """Check the pinned inventory before assigning or reviewing source units."""
+    body = {k: v for k, v in manifest.items() if k not in ("inventoryDigest", "complete")}
+    if manifest.get("inventoryDigest") != review.digest(body):
+        raise ValueError("inventory digest mismatch")
+    units = manifest["units"]
+    ids = [u["id"] for u in units]
+    if len(ids) != len(set(ids)) or any(
+            (u.get("snapshotId"), u.get("profileId")) != (manifest["snapshotId"], manifest["profileId"])
+            for u in units):
+        raise ValueError("inventory source identity mismatch")
+    complete = bool(units) and not manifest["unavailableArtifacts"] and all(u.get("fetched") is True for u in units)
+    if manifest.get("complete") is not complete:
+        raise ValueError("inventory completeness mismatch")
+
+
 def classify(manifest, classifications):
     """Apply supplied unit categories and re-pin the digest; unlisted units stay unclassified."""
+    check_inventory(manifest)
     known = {u["id"] for u in manifest["units"]}
     if set(classifications) - known or any(c not in CATEGORIES for c in classifications.values()):
         raise ValueError("unknown unit or category")
@@ -50,6 +67,7 @@ def classify(manifest, classifications):
 
 def chapter_work(manifest, assignments, *, terminology, shared_interface):
     """Issue chapter tasks from explicit unit assignments, retaining unassigned units."""
+    check_inventory(manifest)
     known = {u["id"]: u for u in manifest["units"]}
     if set(assignments) - set(authoring.CHAPTER_TEMPLATE):
         raise ValueError("unknown chapter")
@@ -70,15 +88,20 @@ def chapter_work(manifest, assignments, *, terminology, shared_interface):
 
 def review_handoff(manifest, task, draft):
     """Issue identical peer-blind inputs to two independent reviewers."""
+    check_inventory(manifest)
     if (task["inventoryDigest"] != manifest["inventoryDigest"] or
         task["snapshotId"] != manifest["snapshotId"] or task["profileId"] != manifest["profileId"]):
         raise ValueError("stale chapter task")
     if task["state"] == "blocked" or not manifest["complete"]:
         raise ValueError("incomplete source inventory")
+    refs = task.get("sourceUnitRefs")
+    index = {u["id"]: u for u in manifest["units"]}
+    if (not isinstance(refs, list) or len(set(refs)) != len(refs)
+            or any(ref not in index or index[ref].get("fetched") is not True for ref in refs)):
+        raise ValueError("invalid chapter source units")
     if draft.get("chapterKey") != task["chapterKey"]:
         raise ValueError("chapter mismatch")
     errors = authoring.validate_chapter_draft(draft)
-    index = {u["id"]: u for u in manifest["units"]}
     for candidate in draft.get("requirementCandidates", []):
         errors.extend(authoring.check_evidence(candidate, index, snapshot_id=manifest["snapshotId"],
                                                profile_id=manifest["profileId"]))
@@ -117,23 +140,61 @@ def integrate_reviews(handoff, submissions):
                 autoApproved=False)
 
 
-def run_chapters(work, runner, *, budget_runs):
-    """Run chapter tasks until the run budget is spent; unrun tasks stay pending and the result is partial."""
-    results, pending, blocked = {}, [], []
+def run_chapters(work, runner, *, budget_runs, previous=None):
+    """Run or resume pinned chapter tasks. Failed and blocked work remains visible.
+
+    The budget counts attempts in this invocation. Results are candidates only.
+    A resume must use exactly the same task definitions and inventory bindings.
+    """
+    if type(budget_runs) is not int or budget_runs < 0:
+        raise ValueError("non-negative integer run budget required")
     queue = list(work["tasks"])
+    ids = [task["id"] for task in queue]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate chapter task")
+    work_digest = review.digest(work)
+    if previous is not None:
+        if previous.get("workDigest") != work_digest:
+            raise ValueError("stale chapter work")
+        results = dict(previous.get("results") or {})
+        if set(results) - set(ids) or any(t["id"] in results and t["state"] == "blocked" for t in queue):
+            raise ValueError("invalid completed chapter tasks")
+        attempts = dict(previous.get("attempts") or {})
+        if set(attempts) - set(ids) or any(type(n) is not int or n < 0 for n in attempts.values()):
+            raise ValueError("invalid chapter attempts")
+    else:
+        results, attempts = {}, {}
+    pending, blocked, failed = [], [], {}
+    used = 0
+    retry_ids = set(previous.get("failed") or {}) if previous is not None else set()
+    if retry_ids - set(ids):
+        raise ValueError("invalid failed chapter tasks")
+    queue.sort(key=lambda task: task["id"] in retry_ids)
     for task in queue:
+        ident = task["id"]
+        if ident in results:
+            continue
         if task["state"] == "blocked":
-            blocked.append(task["id"])
-        elif len(results) >= budget_runs:
-            pending.append(task["id"])
+            blocked.append(ident)
+        elif used >= budget_runs:
+            pending.append(ident)
         else:
-            results[task["id"]] = runner(task)
-    state = "partial" if pending else "complete"
-    return dict(state=state, results=results, pending=pending, blocked=blocked, published=False)
+            used += 1
+            attempts[ident] = attempts.get(ident, 0) + 1
+            try:
+                results[ident] = runner(task)
+            except Exception as error:
+                failed[ident] = type(error).__name__
+    inventory_pending = (work.get("inventoryComplete") is False or bool(work.get("unassigned"))
+                         or bool(work.get("unavailableArtifacts")))
+    state = "partial" if pending or blocked or failed or inventory_pending else "complete"
+    return dict(state=state, results=results, pending=pending, blocked=blocked, failed=failed,
+                attempts=attempts, workDigest=work_digest, inventoryPending=inventory_pending, published=False)
 
 
 def progress(manifest, work, reviewed):
     """Report chapter and source coverage separately from reviewer completion."""
+    check_inventory(manifest)
     tasks = work["tasks"]
     if set(reviewed) - {t["id"] for t in tasks}:
         raise ValueError("unknown chapter task")
