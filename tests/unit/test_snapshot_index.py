@@ -37,6 +37,24 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_publication_cleanup_failure_does_not_undo_success(self):
+        si.build_index(self.p, snap("S1"), tables())
+        si.build_index(self.p, snap("S2"), tables())
+        unlink = Path.unlink
+
+        def fail_previous_temp(path, *args, **kwargs):
+            if path.name.endswith(".publish-prev") and path.exists():
+                raise PermissionError("temporary file busy")
+            return unlink(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", fail_previous_temp), self.assertLogs(level="WARNING"):
+            si.build_index(self.p, snap("S3"), tables())
+        self.assertEqual(sids(self.p), ["S3"])
+        self.assertEqual(sids(si._prev(self.p)), ["S2"])
+        self.assertTrue(si.status(self.p)["latestSucceeded"])
+        si.build_index(self.p, snap("S4"), tables())
+        self.assertFalse(self.p.with_name(self.p.name + ".publish-prev").exists())
+
     def test_cancel_repeated_snapshot_comparison_preserves_live(self):
         si.build_index(self.p, snap("S1"), tables())
         canceled = threading.Event()

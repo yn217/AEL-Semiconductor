@@ -98,8 +98,14 @@ def _publish(staging, live):
             raise
     finally:
         for path in (old_live, old_previous):
-            if path.exists():
-                path.unlink()
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                # Cleanup must not turn a committed replacement into a failed
+                # publication, or hide the original replacement error. A later
+                # publication retries removal before rotating any files.
+                logging.getLogger(__name__).warning("Could not remove publication temporary %s", path,
+                                                    exc_info=True)
 
 
 def _insert(db, table, rows, cancel=None):
