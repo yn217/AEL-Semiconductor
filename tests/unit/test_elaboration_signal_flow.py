@@ -1,6 +1,6 @@
 import unittest
 
-from sael.analysis.elaboration_signal_flow import project, query
+from sael.analysis.elaboration_signal_flow import endpoint_page, project, query
 from sael.analysis.signal_dataflow import ContractError
 
 
@@ -16,6 +16,19 @@ def fixture():
 
 
 class ElaborationSignalFlowTest(unittest.TestCase):
+    def test_endpoint_paging_and_search_reach_beyond_first_page(self):
+        p = dict(snapshotId="S", profileId="P", omitted=[],
+                 endpoints=[("u" + str(i), "sig" + str(i)) for i in range(120)],
+                 labels={"u119": "top.special"})
+        first = endpoint_page(p, limit=100)
+        self.assertEqual((len(first["endpoints"]), first["nextOffset"]), (100, 100))
+        self.assertEqual(endpoint_page(p, offset=100)["endpoints"][-1]["signalRef"], "sig119")
+        found = endpoint_page(p, search="SPECIAL")
+        self.assertEqual((found["total"], found["endpoints"][0]["instanceRef"]), (1, "u119"))
+        for kwargs in (dict(offset=-1), dict(limit=501), dict(search="x" * 129)):
+            with self.assertRaises(ValueError):
+                endpoint_page(p, **kwargs)
+
     def test_real_connection_and_process_projection_is_snapshot_pinned(self):
         p = project(fixture(), "S", "P")
         top = next(i for i, s in p["endpoints"] if s == "a")

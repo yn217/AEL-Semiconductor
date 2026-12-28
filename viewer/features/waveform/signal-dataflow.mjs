@@ -10,11 +10,13 @@ export function endpointKey(ep){
   return ep?.instanceRef&&signal ? ep.instanceRef+'.'+signal : null
 }
 
-// Reuse only the recorded endpoint identity and selection. Dynamic or unpacked
-// selections cannot be reconstructed as a packed slice.
+// Reuse the recorded endpoint selection without converting an unpacked index
+// to a packed slice. Dynamic selections cannot be reconstructed.
 export function endpointTraceSelection(ep){
   if(!ep?.instanceRef||!ep.signalRef||ep.dynamic)return null
   if(ep.range==null)return {kind:'whole'}
+  if(Array.isArray(ep.range)&&ep.range.length===2&&ep.range[0]==='index'&&Number.isSafeInteger(ep.range[1]))
+    return {kind:'unpacked_index',index:ep.range[1]}
   if(!Array.isArray(ep.range)||ep.range.length!==2||!ep.range.every(Number.isSafeInteger))return null
   const [low,high]=ep.range
   return {kind:'packed_slice',msb:ep.reversed?low:high,lsb:ep.reversed?high:low}
@@ -23,17 +25,23 @@ export function endpointTraceSelection(ep){
 export function overlayPath(diagram,path){
   const nodes=new Set((diagram?.nodes||[]).map(n=>endpointKey(n.endpoint)).filter(Boolean))
   const edgeIndex=new Map()
-  for(const e of diagram?.edges||[])edgeIndex.set(JSON.stringify([endpointKey(e.from),endpointKey(e.to)]),e.id)
+  for(const e of diagram?.edges||[]){
+    const key=JSON.stringify([endpointKey(e.from),endpointKey(e.to)])
+    if(!edgeIndex.has(key))edgeIndex.set(key,[])
+    edgeIndex.get(key).push(e)
+  }
   const highlightEdges=[], highlightNodes=new Set(), unsupported=[]
   for(const dep of path?.edges||[]){
     const kind=KINDS.has(dep.kind)?dep.kind:'unknown'
     const certainty=CERTAINTY.has(dep.certainty)?dep.certainty:'unknown'
     const from=endpointKey(dep.fromEndpoint), to=endpointKey(dep.toEndpoint)
     const missing=[from,to].filter(ep=>!ep||!nodes.has(ep))
-    const edgeId=edgeIndex.get(JSON.stringify([from,to]))
+    const candidates=edgeIndex.get(JSON.stringify([from,to]))||[]
+    const identified=candidates.filter(e=>e.dependencyRef===dep.dependencyRef)
+    const edgeId=identified.length===1?identified[0].id:candidates.length===1?candidates[0].id:undefined
     if(missing.length||edgeId===undefined){
       unsupported.push({dependencyRef:dep.dependencyRef,fromEndpoint:dep.fromEndpoint,toEndpoint:dep.toEndpoint,
-        kind,certainty,reason:missing.length?'endpoint-not-in-diagram':'no-diagram-edge',missing})
+        kind,certainty,reason:missing.length?'endpoint-not-in-diagram':candidates.length>1?'ambiguous-diagram-edge':'no-diagram-edge',missing})
       continue
     }
     highlightEdges.push({edgeId,dependencyRef:dep.dependencyRef,kind,certainty})

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {overlayPath,enterHierarchy,leaveHierarchy,assignPanes,editorConnection} from '../viewer/features/waveform/signal-dataflow.mjs'
+import {overlayPath,enterHierarchy,leaveHierarchy,assignPanes,editorConnection,endpointTraceSelection} from '../viewer/features/waveform/signal-dataflow.mjs'
 
 const diagram={nodes:[{endpoint:'a.x'},{endpoint:'b.y'},{endpoint:'c.z'}],
   edges:[{id:'E1',from:'a.x',to:'b.y'}]}
@@ -18,6 +18,13 @@ assert.equal(JSON.stringify(diagram),before)
 assert.equal(r.cssClass(r.highlightEdges[0]),'signal-path data exact')
 assert.deepEqual(overlayPath(null,{edges:[{dependencyRef:'D',fromEndpoint:'a',toEndpoint:'b'}]}).highlightEdges,[])
 assert.deepEqual(overlayPath(diagram,null).unsupported,[])
+assert.deepEqual(endpointTraceSelection({instanceRef:'u',signalRef:'arr',range:['index',3]}),
+  {kind:'unpacked_index',index:3})
+const parallel={nodes:diagram.nodes,edges:[...diagram.edges,{id:'E2',from:'a.x',to:'b.y',dependencyRef:'D2'}]}
+const ambiguous=overlayPath(parallel,{edges:[{dependencyRef:'D1',fromEndpoint:'a.x',toEndpoint:'b.y'},
+  {dependencyRef:'D2',fromEndpoint:'a.x',toEndpoint:'b.y'}]})
+assert.equal(ambiguous.unsupported[0].reason,'ambiguous-diagram-edge')
+assert.equal(ambiguous.highlightEdges[0].edgeId,'E2')
 
 let s={parentPath:[],current:'top',selection:'sel1'}
 s=enterHierarchy(s,'top.u1');s=enterHierarchy(s,'top.u1.u2')

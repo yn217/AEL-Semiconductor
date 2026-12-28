@@ -99,6 +99,28 @@ def project(result, snapshot_id, profile_id):
                 labels={iid: design.display_path(s) for iid, (s, _) in rows.items()}, guardLabels=guard_labels)
 
 
+def endpoint_page(projected, search="", offset=0, limit=100):
+    """Page the immutable endpoint inventory, including endpoints beyond the first view."""
+    if (not isinstance(search, str) or len(search) > 128 or type(offset) is not int or offset < 0
+            or type(limit) is not int or not 1 <= limit <= 500):
+        raise ValueError("invalid endpoint page")
+    needle = search.casefold().strip()
+    endpoints = projected["endpoints"]
+    labels = projected["labels"]
+    if needle:
+        matches = [(i, s) for i, s in endpoints
+                   if any(needle in value.casefold() for value in (i, s, labels.get(i, i)))]
+        total = len(matches)
+        page = matches[offset:offset + limit]
+    else:
+        total = len(endpoints)
+        page = endpoints[offset:offset + limit]
+    return dict(snapshotId=projected["snapshotId"], profileId=projected["profileId"],
+                endpoints=[dict(instanceRef=i, signalRef=s, label=labels.get(i, i)) for i, s in page],
+                total=total, offset=offset, nextOffset=offset + limit if offset + limit < total else None,
+                omittedCount=len(projected["omitted"]))
+
+
 def query(projected, request, expand=()):
     parsed = flow.parse_query(request)
     if (parsed.snapshotId, parsed.profileId) != (projected["snapshotId"], projected["profileId"]):

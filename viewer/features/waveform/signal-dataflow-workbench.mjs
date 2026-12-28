@@ -7,6 +7,10 @@ export function setupSignalDataflow({button,context,request,openSource}){
   const dialog=make('dialog'), heading=make('h2','信号・データフロー追跡'), close=make('button','閉じる')
   dialog.className='relation-dialog';dialog.setAttribute('aria-label','信号・データフロー追跡')
   const status=make('p'), form=make('form'), select=make('select'), direction=make('select')
+  const search=make('input'),prevPage=make('button','前の信号'),nextPage=make('button','次の信号'),pageInfo=make('span')
+  search.type='search';search.placeholder='instance・信号を検索';search.maxLength=128
+  search.setAttribute('aria-label','信号を検索')
+  prevPage.type=nextPage.type='button'
   status.setAttribute('role','status');select.setAttribute('aria-label','対象信号');direction.setAttribute('aria-label','追跡方向')
   for(const [v,t] of [['downstream','下流'],['upstream','上流']]){const o=make('option',t);o.value=v;direction.append(o)}
   const msb=make('input'),lsb=make('input'),control=make('input'),stop=make('input'),run=make('button','追跡')
@@ -14,13 +18,14 @@ export function setupSignalDataflow({button,context,request,openSource}){
   msb.setAttribute('aria-label','slice msb');lsb.setAttribute('aria-label','slice lsb')
   control.type=stop.type='checkbox';stop.checked=true
   const label=(text,input)=>{const n=make('label',text+' ');n.append(input);return n}
-  form.append(select,direction,msb,lsb,label('制御依存',control),label('FF/CDCで停止',stop),run)
+  form.append(search,select,prevPage,nextPage,pageInfo,direction,msb,lsb,label('制御依存',control),label('FF/CDCで停止',stop),run)
   const body=make('section'), expand=make('button','境界の次段を展開');expand.disabled=true
   const pathSelect=make('select');pathSelect.setAttribute('aria-label','強調する依存経路')
   const history=make('button','前の経路へ');history.disabled=true
   dialog.append(heading,close,status,form,expand,history,pathSelect,body);doc.body.append(dialog)
   const session=createPathSession(), previous=[]
   let query=null, expanded=new Set(), last=null, generation=0, selected='', log=[]
+  let inventorySeq=0, offset=0, nextOffset=null, searchTimer
   const fetchJson=async(url)=>{const r=await request(url);if(!r.ok)throw Error('信号フローを取得できません。再試行してください。');return r.json()}
   const base=id=>'/api/signal-dataflow/'+encodeURIComponent(id)
   const draw=path=>{
@@ -58,18 +63,36 @@ export function setupSignalDataflow({button,context,request,openSource}){
       status.textContent='構造依存の候補 · 未対応解析 '+path.omittedCount+' 件'+(path.status==='partial'?' · 部分表示 '+path.reason:'')
     }catch(error){if(seq===generation)status.textContent=error.message+(last?' · 前の経路を保持':'')}
   }
-  button.onclick=async()=>{
-    const c=context(), seq=++generation
-    dialog.showModal();status.textContent='エラボレーションを取得中…'
+  async function inventoryPage(start=0){
+    const seq=++inventorySeq,c=context(),params=new URLSearchParams({offset:String(start),limit:'100',search:search.value})
+    run.disabled=prevPage.disabled=nextPage.disabled=true
     try{
-      await fetchJson('/api/elaboration/'+encodeURIComponent(c.snapshotId))
-      const inventory=await fetchJson(base(c.snapshotId))
-      if(seq!==generation||context().snapshotId!==c.snapshotId||inventory.profileId!==c.profileId)return
+      const inventory=await fetchJson(base(c.snapshotId)+'?'+params)
+      const now=context()
+      if(seq!==inventorySeq||now.snapshotId!==c.snapshotId||now.profileId!==c.profileId||
+        inventory.snapshotId!==c.snapshotId||inventory.profileId!==c.profileId)return
+      offset=inventory.offset;nextOffset=inventory.nextOffset
       select.replaceChildren()
       for(const ep of inventory.endpoints){const o=make('option',ep.label+' · '+ep.signalRef);o.value=JSON.stringify(ep);select.append(o)}
-      status.textContent=inventory.endpoints.length?'対象を選択してください。表示候補 '+inventory.endpoints.length+' / '+inventory.total+
-        ' · 未対応解析 '+inventory.omittedCount+' 件':'解析可能な接続がありません。'
+      prevPage.disabled=offset===0;nextPage.disabled=nextOffset==null
       run.disabled=!inventory.endpoints.length
+      pageInfo.textContent=inventory.total?(offset+1)+'–'+(offset+inventory.endpoints.length)+' / '+inventory.total:'0 / 0'
+      status.textContent='信号候補 · 未対応解析 '+inventory.omittedCount+' 件'
+    }catch(error){if(seq===inventorySeq)status.textContent=error.message}
+  }
+  search.oninput=()=>{
+    ++inventorySeq;run.disabled=true;clearTimeout(searchTimer)
+    searchTimer=setTimeout(()=>void inventoryPage(0),200)
+  }
+  prevPage.onclick=()=>void inventoryPage(Math.max(0,offset-100))
+  nextPage.onclick=()=>{if(nextOffset!=null)void inventoryPage(nextOffset)}
+  button.onclick=async()=>{
+    const c=context(), seq=++generation
+    dialog.showModal();search.value='';run.disabled=true;status.textContent='エラボレーションを取得中…'
+    try{
+      await fetchJson('/api/elaboration/'+encodeURIComponent(c.snapshotId))
+      if(seq!==generation||context().snapshotId!==c.snapshotId||context().profileId!==c.profileId)return
+      await inventoryPage(0)
     }catch(error){if(seq===generation)status.textContent=error.message}
   }
   form.onsubmit=event=>{
@@ -95,6 +118,6 @@ export function setupSignalDataflow({button,context,request,openSource}){
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()
-  dialog.onclose=()=>{++generation;button.focus()}
+  dialog.onclose=()=>{++generation;++inventorySeq;clearTimeout(searchTimer);button.focus()}
   return dialog
 }
