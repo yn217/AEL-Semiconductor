@@ -49,13 +49,22 @@ def _check_condition(c):
     """None = unspecified. AND/OR/NOT keep multi-input relations in one AST (AND is never split into ORed edges)."""
     if c is None:
         return True
-    if not isinstance(c, dict) or c.get("op") not in CONDITION_OPS:
-        return False
-    if c["op"] == "ATOM":
-        return _text(c.get("ref"))
-    args = c.get("args")
-    return (isinstance(args, list) and bool(args) and (c["op"] != "NOT" or len(args) == 1)
-            and all(a is not None and _check_condition(a) for a in args))
+    pending, count = [(c, 0)], 0
+    while pending:
+        node, depth = pending.pop()
+        count += 1
+        if depth > 64 or count > 1024 or not isinstance(node, dict) or node.get("op") not in CONDITION_OPS:
+            return False
+        if node["op"] == "ATOM":
+            if not _text(node.get("ref")):
+                return False
+            continue
+        args = node.get("args")
+        if not isinstance(args, list) or not args or node["op"] == "NOT" and len(args) != 1 \
+                or count + len(pending) + len(args) > 1024:
+            return False
+        pending.extend((arg, depth + 1) for arg in args)
+    return True
 
 
 def build(nodes, edges):
