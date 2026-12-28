@@ -1358,17 +1358,22 @@ class BrowseIndex:
             for owner_index, owner in enumerate(queue):
                 for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
                     if query:
-                        selected_refs = array("Q")
-                        for ref_index, ref in enumerate(trace["anchors"]):
-                            anchor = self.anchors.get(ref["anchorId"], {})
-                            artifact = self.records.get(anchor.get("artifact"), {})
-                            fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"), ref.get("role"), ref["anchorId"],
-                                      artifact.get("id"), artifact.get("path"))
-                            if any(query in str(field).casefold() for field in fields if field is not None):
-                                selected_refs.append(ref_index)
-                        if selected_refs:
-                            matches[owner_index, trace_index] = selected_refs
-                        size = len(selected_refs)
+                        trace_fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"))
+                        if any(query in str(field).casefold() for field in trace_fields if field is not None):
+                            # A whole-trace match needs no per-anchor index array.
+                            matches[owner_index, trace_index] = None
+                            size = len(trace["anchors"])
+                        else:
+                            selected_refs = array("Q")
+                            for ref_index, ref in enumerate(trace["anchors"]):
+                                anchor = self.anchors.get(ref["anchorId"], {})
+                                artifact = self.records.get(anchor.get("artifact"), {})
+                                fields = (ref.get("role"), ref["anchorId"], artifact.get("id"), artifact.get("path"))
+                                if any(query in str(field).casefold() for field in fields if field is not None):
+                                    selected_refs.append(ref_index)
+                            if selected_refs:
+                                matches[owner_index, trace_index] = selected_refs
+                            size = len(selected_refs)
                     else:
                         size = len(trace["anchors"])
                     for selected in ("all", trace["reviewState"]):
@@ -1394,7 +1399,9 @@ class BrowseIndex:
                     if state != "all" and trace["reviewState"] != state:
                         continue
                     ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
-                    refs = index["matches"].get((owner_index, trace_index), ()) if query else range(len(trace["anchors"]))
+                    refs = index["matches"].get((owner_index, trace_index), ()) if query else None
+                    if refs is None:
+                        refs = range(len(trace["anchors"]))
                     for ref_position in range(ref_start, len(refs)):
                         yield owner, trace, trace["anchors"][refs[ref_position]]
 
