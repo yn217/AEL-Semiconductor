@@ -34,6 +34,14 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(mc.bank_row(dict(MEM, bankCount=3), 1)["status"], "unknown")
         self.assertIn("DEPTH_NOT_DIVISIBLE_BY_BANKS", [f["code"] for f in mc.check_memory(dict(MEM, bankCount=3))])
 
+    def test_unstated_bank_count_is_unknown_not_one(self):
+        unstated = dict(depth=16, width=32, addressMapping="low_interleave", ports=[dict(id="a", kind="rw")])
+        self.assertIn("BANK_COUNT_UNSTATED", [f["code"] for f in mc.check_memory(unstated)])
+        self.assertEqual(mc.bank_row(unstated, 6)["status"], "unknown")
+        self.assertEqual(mc.classify_pair(unstated, dict(address=1), dict(address=5))["addressRelation"], "unknown")
+        self.assertEqual({c["addressRelation"] for c in port_combinations(unstated)}, {"same_address", "unknown"})
+        self.assertEqual(mc.bank_row(dict(unstated, bankCount=1), 6)["bank"], 0)
+
     def test_pair_classification(self):
         c = lambda a, b: mc.classify_pair(MEM, a, b, BIT_PORT, BIT_PORT)
         self.assertEqual(c(dict(address=5, mask=3), dict(address=5, mask=6)),

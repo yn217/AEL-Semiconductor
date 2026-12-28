@@ -28,7 +28,10 @@ def check_memory(memory):
     for key in ("depth", "width"):
         if not _pos(memory.get(key)):
             out.append(dict(code="BAD_" + key.upper()))
-    banks = memory.get("bankCount", 1)
+    if "bankCount" not in memory:
+        out.append(dict(code="BANK_COUNT_UNSTATED"))
+        return out
+    banks = memory["bankCount"]
     if not _pos(banks):
         out.append(dict(code="BAD_BANK_COUNT"))
     elif _pos(memory.get("depth")) and memory["depth"] % banks:
@@ -77,9 +80,9 @@ def mask_bits(memory, port, mask):
 
 def bank_row(memory, address):
     """Explicit bank/row translation; unknown for an unspecified mapping or out-of-range address."""
-    banks = memory.get("bankCount", 1)
     if check_memory(memory) or check_address(memory, address)["status"] != "in_range":
         return dict(status=UNKNOWN)
+    banks = memory["bankCount"]
     if banks == 1:
         return dict(status="ok", bank=0, row=address)
     if MAPPING_ALIASES[memory["addressMapping"]] == "low_interleave":
@@ -215,14 +218,16 @@ def _check_memory(memory):
     _need(isinstance(ports, list) and ports and all(isinstance(p, dict) and isinstance(p.get('id'), str) and p.get('kind') in ('r', 'w', 'rw') for p in ports),
           'Each port needs a string id and kind r/w/rw')
     _need(len({p['id'] for p in ports}) == len(ports), 'Port ids must be unique')
-    banks = memory.get('bankCount', 1)
-    _need(_is_int(banks) and banks > 0 and memory['depth'] % banks == 0, 'bankCount must divide depth')
+    banks = memory.get('bankCount')
+    _need('bankCount' not in memory or (_is_int(banks) and banks > 0 and memory['depth'] % banks == 0), 'bankCount must divide depth')
     mapping = memory.get('addressMapping')
     _need(mapping is None or mapping in MAPPINGS, 'Unknown addressMapping')
 
 
 def _bank(memory, address):
-    banks = memory.get('bankCount', 1)
+    if 'bankCount' not in memory:
+        return None
+    banks = memory['bankCount']
     if banks == 1:
         return 0
     mapping = MAPPING_ALIASES.get(memory.get('addressMapping'))
@@ -251,11 +256,14 @@ def port_combinations(memory):
     _check_memory(memory)
     relations = [SAME]
     if memory['depth'] > 1:
-        if memory.get('bankCount', 1) == 1:
+        banks = memory.get('bankCount')
+        if banks is None:
+            relations.append(UNKNOWN)
+        elif banks == 1:
             relations.append(SAME_BANK)
         elif memory.get('addressMapping'):
             # A one-row bank cannot contain two distinct addresses.
-            if memory['depth'] // memory['bankCount'] > 1:
+            if memory['depth'] // banks > 1:
                 relations.append(SAME_BANK)
             relations.append(OTHER_BANK)
         else:
