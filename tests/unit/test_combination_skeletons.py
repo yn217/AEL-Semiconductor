@@ -10,7 +10,8 @@ from copy import deepcopy
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from combination_skeletons import compare_run, explore, inspect_run, register_page, work_run
+from combination_skeletons import _progress, compare_run, explore, inspect_run, register_page, work_run
+from exploration_status import completion
 import exploration_queue as queue
 import sys as _trace_sys
 from pathlib import Path as _TracePath
@@ -22,6 +23,37 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_progress_aggregates_statuses_without_loading_candidate_ids(self):
+        statuses = ['queued', 'running', 'proposed', 'needs_review', 'reviewed',
+                    'blocked', 'failed', 'canceled', 'stale', 'proposed']
+        now = '2026-01-01T00:00:00Z'
+        with closing(queue.open_queue()) as conn:
+            queue.create_run(conn, dict(runId='R', projectId='P', snapshotId='S', profileId='F',
+                planId='PL', planRevision=1, inputDigest='d', total=str(len(statuses))), now)
+            queue.save_page(conn, 'R', '0', [(str(i), 'T'+str(i)) for i in range(len(statuses))],
+                            str(len(statuses)), True, now)
+            for i, status in enumerate(statuses):
+                conn.execute('UPDATE exploration_item SET status=?,evaluation_status=?,attempts=?,lease_token=?,lease_until=? '
+                             'WHERE run_id=? AND ordinal=?', (status, 'unknown' if i == 9 else 'valid', int(i > 0),
+                             'lease' if status == 'running' else None, now if status == 'running' else None, 'R', str(i)))
+            queries = []
+            conn.set_trace_callback(queries.append)
+            result = _progress(conn, 'R')
+            conn.set_trace_callback(None)
+            effective = {str(i): ('unknown' if i == 9 else status) for i, status in enumerate(statuses)}
+            expected = completion(len(statuses), len(statuses), True, effective,
+                                  budget_stopped=result['budgetExhausted'])
+            self.assertEqual(result['completion'], dict(expected, cursor=str(len(statuses))))
+            self.assertEqual(result['started'], 9)
+            self.assertFalse(any('SELECT target_key' in sql for sql in queries))
+            self.assertEqual(sum('FROM exploration_item' in sql for sql in queries), 1)
+            # A second run uses the run index and must not affect this result.
+            queue.create_run(conn, dict(runId='R2', projectId='P', snapshotId='S', profileId='F',
+                planId='PL2', planRevision=1, inputDigest='e', total='1'), now)
+            queue.save_page(conn, 'R2', '0', [('0', 'OTHER')], '1', True, now)
+            self.assertEqual(_progress(conn, 'R'), result)
+            self.assertEqual(_progress(conn, 'R2')['completion']['evaluated'], 0)
+
     def test_compare_current_preserves_frozen_work_and_reports_stale(self):
         model, entries, _, _ = fixture()
         model.config = {'projectId': 'P'}

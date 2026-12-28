@@ -58,17 +58,28 @@ def reevaluation_diff(old_targets, new_targets, results, old_input_digest=None, 
 
 def completion(total, registered, exhausted, statuses, reviewed_required=None, budget_stopped=False):
     """statuses: {targetId: status}. total is None when unknown. Returns the three stages and counts."""
+    if not isinstance(statuses, dict):
+        raise ValueError('Statuses must be a mapping')
+    counts = {}
+    for status in statuses.values():
+        status = _status(status)
+        counts[status] = counts.get(status, 0) + 1
+    return completion_counts(total, registered, exhausted, counts, reviewed_required, budget_stopped)
+
+
+def completion_counts(total, registered, exhausted, counts, reviewed_required=None, budget_stopped=False):
+    """Compute completion from bounded status counts, without materializing target IDs."""
     if total is not None and (type(total) is not int or total < 0):
         raise ValueError('total must be a non-negative integer or None')
     if type(registered) is not int or registered < 0 or (total is not None and registered > total):
         raise ValueError('registered must be an integer within the total')
-    if not isinstance(statuses, dict) or len(statuses) > registered:
-        raise ValueError('More statuses than registered targets')
+    if (not isinstance(counts, dict) or any(type(n) is not int or n < 0 for n in counts.values())
+            or sum(counts.values()) > registered):
+        raise ValueError('Invalid status counts')
+    for status in counts:
+        _status(status)
     if reviewed_required is not None and (type(reviewed_required) is not int or reviewed_required < 1):
         raise ValueError('reviewed_required must be a positive integer or None')
-    counts = {}
-    for status in statuses.values():
-        counts[_status(status)] = counts.get(_status(status), 0) + 1
     evaluated = sum(counts.get(s, 0) for s in EVALUATED)
     unresolved = sum(counts.get(s, 0) for s in UNRESOLVED)
     enumerated = bool(exhausted) and total is not None and registered == total and not budget_stopped

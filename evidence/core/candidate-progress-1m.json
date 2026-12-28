@@ -1,0 +1,40 @@
+{
+  "total": 1000000,
+  "samples": 3,
+  "python": "3.10.9",
+  "os": "Windows-10-10.0.19045-SP0",
+  "current": {
+    "medianMs": 3859.128,
+    "rawMs": [
+      3986.448,
+      3732.606,
+      3859.128
+    ],
+    "peakPythonBytes": 3160
+  },
+  "formerMaterialization": null,
+  "completion": {
+    "state": "enumerated",
+    "enumerationComplete": true,
+    "evaluationComplete": false,
+    "reviewComplete": false,
+    "totalKnown": true,
+    "total": 1000000,
+    "enumerated": 1000000,
+    "evaluated": 400000,
+    "reviewed": 200000,
+    "blocked": 200000,
+    "failed": 0,
+    "unknown": 200000,
+    "stale": 0,
+    "remaining": 0,
+    "budgetStopped": false,
+    "cursor": "1000000"
+  },
+  "sourceSha256": {
+    "src/sael/combination/combination_skeletons.py": "fb5c7d5b483aefd9e742ff1e81908ed0bed880be437232665e96abd7db4b276b",
+    "src/sael/core/exploration_queue.py": "c2a928b28209f42e08a0f2408786aec37849aa52ba836f3d064cbbeb0eb20cb6",
+    "src/sael/analysis/exploration_status.py": "661b766cf30786f1c85ca5f511517ff320a52ed172e17d3464d29bc0d40fae9e"
+  },
+  "scope": "Synthetic local SQLite progress only. SQL still scans registered rows. No browser or HTTP."
+}

@@ -1,7 +1,7 @@
 """Paged manual operation skeletons from a snapshot-bound candidate catalog."""
 from combination_catalog import CombinationCatalog
 from exploration_plan import KINDS, new_cursor, page, progress as completion_rate, scope_statement, skeleton_at, skeleton_count
-from exploration_status import completion
+from exploration_status import completion_counts
 from integer_partitions import digest
 import exploration_queue as queue
 from datetime import datetime, timedelta, timezone
@@ -10,13 +10,11 @@ import re
 
 
 def _progress(conn, run_id):
-    state = queue.progress(conn, run_id)
-    rows = conn.execute("SELECT target_key, status, evaluation_status FROM exploration_item WHERE run_id=?", (run_id,)).fetchall()
-    statuses = {row["target_key"]: row["status"] if row["status"] not in queue.DONE or row["evaluation_status"] == "valid"
-                else "unknown" for row in rows}
+    state = queue.progress(conn, run_id, include_completion=True)
+    counts = state.pop("completionCounts")
     total = None if state["total"] is None else int(state["total"])
     enumerated = int(state["enumerated"])
-    stages = completion(total, enumerated, state["exhausted"], statuses, budget_stopped=state["budgetExhausted"])
+    stages = completion_counts(total, enumerated, state["exhausted"], counts, budget_stopped=state["budgetExhausted"])
     return dict(state, completion=dict(stages, cursor=state["enumerated"]),
                 rate=completion_rate(total, enumerated)["rate"])
 

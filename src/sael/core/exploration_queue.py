@@ -19,6 +19,11 @@ FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
 DONE = ('proposed', 'needs_review', 'reviewed')
 BAD = ('blocked', 'failed', 'canceled')
 UTC = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')  # one strict form, so string order is time order
+ITEM_STATES = ('queued', 'running', 'proposed', 'needs_review', 'blocked', 'failed', 'canceled', 'stale', 'reviewed')
+_PROGRESS_SQL = ('SELECT ' + ','.join(f"SUM(status='{s}') AS n_{s}" for s in ITEM_STATES) + ',' +
+                 ','.join(f"SUM(status='{s}' AND evaluation_status<>'valid') AS invalid_{s}" for s in DONE) +
+                 ",SUM(attempts>0) AS started,SUM(status='queued' AND attempts=0) AS waiting "
+                 'FROM exploration_item WHERE run_id=?')
 
 
 class QueueError(Exception):
@@ -546,16 +551,35 @@ def cancel(conn, run_id, target_key, now):
         raise
 
 
-def progress(conn, run_id):
-    run = conn.execute('SELECT total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+def progress(conn, run_id, *, include_completion=False):
+    run = conn.execute('SELECT total, next_ordinal, exhausted, budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
     if run is None:
         raise QueueError('Unknown run')
-    counts = {r['status']: r['n'] for r in conn.execute(
-        'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
+    # Conditional aggregation avoids sorting or materializing one row per
+    # candidate. The result is a single row regardless of run size.
+    # A single run can be scanned sequentially. The ready index otherwise
+    # visits the table in status order, which causes random reads for the
+    # non-indexed attempt and evaluation columns. With multiple runs retain
+    # the run_id index to avoid scanning unrelated candidates.
+    other_run = conn.execute('SELECT 1 FROM exploration_run WHERE run_id<>? LIMIT 1', (run_id,)).fetchone()
+    sql = _PROGRESS_SQL if other_run else _PROGRESS_SQL.replace('FROM exploration_item WHERE', 'FROM exploration_item NOT INDEXED WHERE')
+    row = conn.execute(sql, (run_id,)).fetchone()
+    counts = {s: row['n_' + s] for s in ITEM_STATES if row['n_' + s]}
+    completion_counts = dict(counts)
+    if include_completion:
+        for status in DONE:
+            invalid = row['invalid_' + status] or 0
+            if invalid:
+                completion_counts[status] -= invalid
+                if not completion_counts[status]:
+                    del completion_counts[status]
+                completion_counts['unknown'] = completion_counts.get('unknown', 0) + invalid
+    started, waiting = row['started'] or 0, row['waiting'] or 0
     total = run['total']
-    budget = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()['budget']
-    started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
-    waiting = conn.execute("SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND status='queued' AND attempts=0", (run_id,)).fetchone()[0]
-    return dict(total=total, enumerated=run['next_ordinal'], exhausted=bool(run['exhausted']), items=counts,
-                budget=budget, started=started, budgetExhausted=_decimal_key(str(started)) >= _decimal_key(budget) and waiting > 0,
-                remaining=None if total is None else _subtract_decimal(total, run['next_ordinal']))
+    budget = run['budget']
+    result = dict(total=total, enumerated=run['next_ordinal'], exhausted=bool(run['exhausted']), items=counts,
+                  budget=budget, started=started, budgetExhausted=_decimal_key(str(started)) >= _decimal_key(budget) and waiting > 0,
+                  remaining=None if total is None else _subtract_decimal(total, run['next_ordinal']))
+    if include_completion:
+        result['completionCounts'] = completion_counts
+    return result
