@@ -62,9 +62,6 @@ class WaitCycleTests(unittest.TestCase):
         self.assertEqual((r['classification'], len(r['premiseGaps'])), ('cycle_candidate', 1))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 class IncompleteCycleTest(unittest.TestCase):
     def test_cycle_with_missing_premise_does_not_claim_closed(self):
         result = analyze(dict(nodes=[res('A'), res('B')],
@@ -118,3 +115,7 @@ class WaitExtractionTests(unittest.TestCase):
         self.assertEqual(out['result']['classification'], 'insufficient_premise')
         self.assertEqual(out['result']['findings'], [])
         self.assertEqual(out['result']['premiseGaps'][0]['reason'], 'alternatives_not_obtained')
+
+
+if __name__ == '__main__':
+    unittest.main()

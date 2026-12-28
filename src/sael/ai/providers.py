@@ -350,8 +350,9 @@ class ResponsesAdapter:
                                           "diagnostics": list(diagnostics), "usage": extra.pop("usage", None),
                                           **{k: v for k, v in extra.items() if v is not None}})
 
+        policy_value = None if self.ai_policy is NO_GATE else self.ai_policy
         verdict = evaluate_policy(
-            None if self.ai_policy is NO_GATE else self.ai_policy,
+            policy_value,
             provider_id=self.provider_id, is_local=self.is_local,
             sensitivity=next(iter(SENSITIVITY)), external_send_enabled=self.ai_policy_external_send_enabled)
         if verdict["status"] != READY:
@@ -373,6 +374,13 @@ class ResponsesAdapter:
                         for m in resolved["materials"]]
         except (KeyError, TypeError, ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["context not available or send not permitted: " + type(exc).__name__])
+        for item in manifest:
+            material_verdict = evaluate_policy(
+                policy_value, provider_id=self.provider_id, is_local=self.is_local,
+                sensitivity=item["classification"], external_send_enabled=self.ai_policy_external_send_enabled)
+            if material_verdict["status"] != READY:
+                return done("blocked", ["AI work policy is " + material_verdict["status"],
+                                        *material_verdict["diagnostics"]])
         body = json.dumps(prompt, ensure_ascii=False)
         if len(body.encode("utf-8")) > self.max_input_bytes:
             return done("blocked", ["serialized provider input exceeds configured maxInputBytes"])
