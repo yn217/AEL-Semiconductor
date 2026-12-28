@@ -1,0 +1,131 @@
+{
+  "scope": "lexical_trace_audit",
+  "status": "matched",
+  "sources": {
+    "ART-SPEC": "b2c40eb4a34abc018b85d15185d138b25170c365ab34c692c28461d1dcfbcdb5",
+    "ART-RTL": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "ART-SVA": "0e3f03f93b1e92a81297490c59ce944fc86c284e8d7f8b910b06cad0a975f4a7"
+  },
+  "ranges": {
+    "ANC-SPEC-003-A": {
+      "artifact": "ART-SPEC",
+      "span": {
+        "startLine": 39,
+        "startColumn": 1,
+        "endLine": 39,
+        "endColumn": 37
+      },
+      "textHash": "a395da2b644acd496db1bb29fc6663f22047e9c3a8f8eea806eadaf5f032884c"
+    },
+    "ANC-SPEC-003-B": {
+      "artifact": "ART-SPEC",
+      "span": {
+        "startLine": 39,
+        "startColumn": 37,
+        "endLine": 39,
+        "endColumn": 65
+      },
+      "textHash": "82eeae9eea1b19bb6d799b8f748c98ed12a7256a9e4e95012879942ef207a11a"
+    },
+    "ANC-SPEC-003-C": {
+      "artifact": "ART-SPEC",
+      "span": {
+        "startLine": 39,
+        "startColumn": 66,
+        "endLine": 39,
+        "endColumn": 99
+      },
+      "textHash": "0ec3e988f183804efb446dbfdcf632e5a665a3f4f7d7c1a9cfb4df1b62350e67"
+    },
+    "ANC-RTL-WR-ACCEPT": {
+      "artifact": "ART-RTL",
+      "span": {
+        "startLine": 26,
+        "startColumn": 3,
+        "endLine": 26,
+        "endColumn": 46
+      },
+      "textHash": "73dba6afdf00368ecf0adac43f84695beb97ac752e79f49ef8c8bacadf7b4d12"
+    },
+    "ANC-RTL-WR-GUARD": {
+      "artifact": "ART-RTL",
+      "span": {
+        "startLine": 36,
+        "startColumn": 5,
+        "endLine": 36,
+        "endColumn": 34
+      },
+      "textHash": "9bbae8bec806de71fa6085964fc257230004a319a8e856cc51dbbcf899a9dbea"
+    },
+    "ANC-RTL-WR-PTR": {
+      "artifact": "ART-RTL",
+      "span": {
+        "startLine": 38,
+        "startColumn": 7,
+        "endLine": 38,
+        "endColumn": 34
+      },
+      "textHash": "558909643f35813fdf13198e9fa50da994b4b2fe67633d2d8823a6bad52eb529"
+    },
+    "ANC-RTL-WR-MEM": {
+      "artifact": "ART-RTL",
+      "span": {
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
+        "endColumn": 30
+      },
+      "textHash": "ac52a570b224eb5b8d2e63b7f269c83ca1ae873fd8c5e7a8141a2ff9251b5cd4"
+    },
+    "ANC-SVA-A-FULL-REJECT": {
+      "artifact": "ART-SVA",
+      "span": {
+        "startLine": 17,
+        "startColumn": 3,
+        "endLine": 17,
+        "endColumn": 33
+      },
+      "textHash": "b8fb8174b3ecd4df204581a1f1f9e4965c3ecd4bfeb1bb0e3390a105de943b53"
+    },
+    "ANC-SVA-A-WRITE-HOLD": {
+      "artifact": "ART-SVA",
+      "span": {
+        "startLine": 21,
+        "startColumn": 3,
+        "endLine": 21,
+        "endColumn": 32
+      },
+      "textHash": "34786f27e5f18b5c805c385d60e198a40fb81e70d4529a9803617fb703a3c273"
+    },
+    "ANC-SVA-A-MEM-HOLD": {
+      "artifact": "ART-SVA",
+      "span": {
+        "startLine": 26,
+        "startColumn": 5,
+        "endLine": 26,
+        "endColumn": 32
+      },
+      "textHash": "3dfda8fbfdc7e1f111f3857a4a6f4777411c10f8c56794dfa97681ebbe4f09fe"
+    }
+  },
+  "leaves": {
+    "REQ-FIFO-003-A": {
+      "implementationTrace": "TR-RTL-003-A",
+      "svaCandidate": "ANC-SVA-A-FULL-REJECT",
+      "svaLinkStatus": "candidate_only"
+    },
+    "REQ-FIFO-003-B": {
+      "implementationTrace": "TR-RTL-003-B",
+      "svaCandidate": "ANC-SVA-A-WRITE-HOLD",
+      "svaLinkStatus": "candidate_only"
+    },
+    "REQ-FIFO-003-C": {
+      "implementationTrace": "TR-RTL-003-C",
+      "svaCandidate": "ANC-SVA-A-MEM-HOLD",
+      "svaLinkStatus": "candidate_only"
+    }
+  },
+  "errors": [],
+  "functionalProof": false,
+  "humanReview": "unverified"
+}

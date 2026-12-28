@@ -90,6 +90,20 @@ class GapRecordTest(unittest.TestCase):
         self.assertEqual(gap_record_issues(m, unsearched), ["spec_missing_scope_incomplete"])
         self.assertEqual(gap_record_issues(m, dict(unsearched, gapKind="evidence_unconfirmed")), [])
 
+    def test_search_scope_cannot_mark_the_same_unit_inspected_and_missing(self):
+        m = model()
+        contradictory = dict(GAP, gapKind='evidence_unconfirmed',
+                             searchScope=dict(GAP['searchScope'], missingUnitRefs=['U1']))
+        self.assertEqual(gap_record_issues(m, contradictory), ['search_scope_overlap'])
+        self.assertIsNone(gap_state(m, contradictory, digest(contradictory)))
+        m.profiles = {'default'}
+        m.ref = lambda *_: None
+        messages = []
+        m.report = lambda *args: messages.append(args)
+        from gap_record import check_canonical
+        check_canonical(m, contradictory)
+        self.assertIn(('REF-001', 'GAP-1', 'A search unit cannot be both inspected and missing'), messages)
+
     def test_state_and_expiry(self):
         state = gap_state(model(), GAP, DIGEST)
         self.assertEqual((state.review, state.disposition, state.head, state.inspected_units),

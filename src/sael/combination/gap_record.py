@@ -51,6 +51,8 @@ def gap_record_issues(model, record, other_ids=()):
     issues = _basis_issues(model, record, "GapRecord")
     if not issues and record["id"] in other_ids:
         issues.append("duplicate_id")
+    if not issues and set(record['searchScope']['inspectedUnitRefs']) & set(record['searchScope']['missingUnitRefs']):
+        issues.append('search_scope_overlap')
     if not issues and record.get("gapKind") == "spec_missing" and (
             record["searchScope"]["missingUnitRefs"] or not record["searchScope"]["inspectedUnitRefs"]):
         issues.append("spec_missing_scope_incomplete")
@@ -144,6 +146,9 @@ def check_canonical(model, record):
     if record["profileId"] not in model.profiles:
         model.report("REF-001", rid, "Unknown gap profile")
     if record["kind"] == "GapRecord":
+        scope = record['searchScope']
+        if set(scope['inspectedUnitRefs']) & set(scope['missingUnitRefs']):
+            model.report('REF-001', rid, 'A search unit cannot be both inspected and missing')
         for ref in record["requirementRefs"]:
             model.ref(rid, ref, "Requirement")
         for ref in record["searchScope"]["artifactRefs"]:
