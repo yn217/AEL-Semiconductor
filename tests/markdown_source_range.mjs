@@ -102,4 +102,13 @@ for(const {row,needle,table} of cases){
   check(hidden.includes('md-syntax-selected')&&marked(hidden)==='REQ-FIFO-003','selected comment is visible')
 }
 
+{
+  const row='| A | B |'
+  const pipe=markdownLine(row,[[4,5]],false,null,true).html
+  check(marked(pipe)==='|','selected table separator is visible')
+  const divider=markdownLine('| --- | --- |',[[2,5]],false,null,true).html
+  check(marked(divider)==='---'&&divider.includes('md-source-syntax-line'),
+    'selected table divider is visible in source coordinates')
+}
+
 console.log('Markdown source range: PASS')

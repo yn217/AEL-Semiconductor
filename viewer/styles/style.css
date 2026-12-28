@@ -388,6 +388,7 @@ body[data-source-size="xlarge"] #spec .raw{font-size:19px}
 .raw.md-quote{color:var(--dim);box-shadow:inset 3px 0 var(--line)}
 .md-rendered.md-fence{color:var(--dim);font-family:Consolas,monospace}
 .raw.md-table{display:flex;align-items:stretch;white-space:normal;min-width:max-content;padding:0 14px}
+.raw.md-table.md-source-syntax{display:block;white-space:pre-wrap;min-width:0;padding:1px 14px}
 .md-table .num{align-self:center;flex-shrink:0}
 .md-grid{display:inline-grid;grid-auto-flow:column;grid-auto-columns:18ch;width:max-content}
 .md-cell{border:1px solid var(--line);border-top:0;padding:4px 8px;overflow-wrap:anywhere;white-space:pre-wrap}

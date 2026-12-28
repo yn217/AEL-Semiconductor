@@ -322,6 +322,23 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="-1" title="矢印でセル移動、Enterで関連範囲を選択" data-cell-start="'+start+
       '" data-cell-end="'+end+'"':'')+'>'+inline(a,b)+'</span>'
   }
+  function tableResult(cells){
+    const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
+    // Grid borders replace Markdown pipes and delimiter rows. When a source
+    // selection touches either, show that row in its original coordinates.
+    let cursor=0,selectedBoundary=false
+    for(const [start,end] of cells){
+      if(selectedSyntax(cursor,start))selectedBoundary=true
+      cursor=end
+    }
+    if(selectedSyntax(cursor,length))selectedBoundary=true
+    if(selectedBoundary||(separator&&marks.length)){
+      return {className:'md-table md-source-syntax',columns:cells.length,
+        html:'<span class="md-source-syntax-line">'+piece(0,length)+'</span>'}
+    }
+    return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
+      html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
+  }
   if(commentEnd!==null)return {className:'md-comment',
     html:(selectedSyntax(0,commentEnd)?syntax(0,commentEnd):'')+inline(commentEnd,length)}
   if(fenced||/^ {0,3}(?:```|~~~)/.test(text))return {className:'md-fence',html:piece(0,length)}
@@ -341,18 +358,10 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
   if(table||(/^\s*\|/.test(text)&&/\|\s*$/.test(text))){
     if(table){
       const cells=tableCells(text)
-      if(cells.length){
-        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
-        return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
-          html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
-      }
+      if(cells.length)return tableResult(cells)
     }
     const cells=tableCells(text)
-    if(cells.length){
-      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
-      return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
-        html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
-    }
+    if(cells.length)return tableResult(cells)
   }
   const list=/^( {0,12})([-+*]|\d{1,9}[.)])(\s+)/.exec(text)
   if(list){
