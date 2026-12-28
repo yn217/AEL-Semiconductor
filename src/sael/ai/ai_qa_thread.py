@@ -3,15 +3,20 @@
 In-memory and append-only. It never approves, edits a specification, or runs a provider.
 Persistence is deliberately out of scope until the storage boundary (#26) is settled.
 """
+from datetime import datetime, timezone
 from hashlib import sha256
 import json
-from ai_answer_preview import question_bundle, preview_answer
+from ai_answer_preview import question_bundle, preview_answer, check_citations
 
 STATES = ('open', 'held', 'awaiting_reevaluation', 'reevaluated')
 
 
 def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
 class QuestionLedger:
@@ -32,15 +37,24 @@ class QuestionLedger:
         self._events[question_id].append(event)
         return event
 
-    def ask(self, model, request):
+    def ask(self, model, request, parent=None):
         bundle = question_bundle(model, request)
-        qid = 'QA-' + _digest(bundle)[:24]
+        parent_ref = None
+        if parent is not None:
+            parent_last = self._latest(parent)
+            if not parent_last['designerAnswer']:
+                raise ValueError('Follow-up requires a designer answer on the parent question')
+            if (request['requirementId'], request['targetRefs']) != (parent_last['requirementId'], parent_last['targetRefs']):
+                raise ValueError('Follow-up scope differs from the parent question')
+            parent_ref = dict(questionId=parent, answerVersion=parent_last['designerAnswer']['version'])
+        qid = 'QA-' + _digest([bundle, parent_ref])[:24]
         if qid in self._events:
             raise ValueError('Question already recorded')
         self._events[qid] = [dict(
-            questionId=qid, version=1, state='open', snapshotId=model.snapshot_id, profileId=model.profile,
+            id=qid, questionId=qid, version=1, state='open', snapshotId=model.snapshot_id, profileId=model.profile,
             requirementId=request['requirementId'], targetRefs=list(request['targetRefs']),
-            question=request['question'], bundleDigest=_digest(bundle),
+            question=request['question'], bundleDigest=_digest(bundle), sourceDigests=bundle['sourceDigests'],
+            createdAt=_now(), parentAnswerRef=parent_ref,
             designerAnswer=None, reevaluation=None)]
         return self._events[qid][0]
 
@@ -72,10 +86,17 @@ class QuestionLedger:
         if (ai_answer.get('requirementId'), ai_answer.get('targetRefs')) != (last['requirementId'], last['targetRefs']):
             raise ValueError('Answer scope differs from the question')
         preview = preview_answer(model, ai_answer)
+        answer_version = last['designerAnswer']['version']
+        record_id = 'AR-' + _digest(dict(questionRef=question_id, inputDigest=preview['inputDigest'],
+                                         answerVersion=answer_version))[:24]
         return self._append(question_id, expected_version, 'reevaluated',
-                            reevaluation=dict(inputDigest=preview['inputDigest'], verdict=preview['verdict'],
-                                              modelId=preview['modelId'],
-                                              answerVersion=last['designerAnswer']['version']))
+                            reevaluation=dict(id=record_id, questionRef=question_id,
+                                              parentAnswerRef=last['parentAnswerRef'],
+                                              inputDigest=preview['inputDigest'], verdict=preview['verdict'],
+                                              modelId=preview['modelId'], answerVersion=answer_version,
+                                              findings=preview['findings'],
+                                              citations=check_citations(model, ai_answer)['citations'],
+                                              limitations=preview['limitations'], importedAt=_now()))
 
     def history(self, question_id):
         self._latest(question_id)

@@ -48,6 +48,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   function render(){
     selection.select(currentKey())
     if(panel.hidden)return
+    const previousScroll=panel.querySelector('.ai-dock-content')?.scrollTop??0
     const header=node('header',''), title=node('strong','AI判断一覧 · 実行証跡とは別管理')
     const right=button('右',()=>{preferredPlacement='right';maximized=false;save();layout();render()})
     right.disabled=!canPlaceRight()
@@ -93,6 +94,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     }
     splitterEl=splitter
     panel.replaceChildren(header,splitter,content)
+    content.scrollTop=previousScroll
   }
   function dockBounds(){
     return placement==='right'?[240,Math.max(240,Math.min(320,Math.floor(availableWidth()-minimumWorkspace())))]:[120,480]
