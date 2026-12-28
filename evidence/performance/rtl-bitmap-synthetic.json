@@ -1,0 +1,10 @@
+{
+  "command": "PYTHONPATH=.;src python -B tests/rtl_bitmap_scale.py",
+  "environment": "Windows, Python 3.10.9",
+  "scope": "Synthetic builder only; tracemalloc enabled, one run. Excludes input allocation and end-to-end latency.",
+  "symbols": 1500,
+  "rowsPerSymbol": 200,
+  "resultsEqual": true,
+  "keyed": {"seconds": 5.691, "peakBytes": 67720068},
+  "stream": {"seconds": 7.284, "peakBytes": 36061308}
+}
