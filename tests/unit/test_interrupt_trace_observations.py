@@ -37,3 +37,17 @@ class InterruptTraceTests(unittest.TestCase):
                          **dict(scope, sample_profile="other"))['status'], 'stale')
         with self.assertRaises(ValueError):
             irq.compare_sampled_trace(self.spec, stimuli, samples + samples[:1], **scope)
+
+    def test_arbitration_requires_explicit_priority_and_independent_samples(self):
+        stimuli = {name: [dict(cycle=0, event=0, mask=0, reset=1), dict(cycle=1, event=1, mask=0)]
+                   for name in ("a", "b")}
+        source_samples = {name: [dict(cycle=0, rawEvent=0, pending=0, mask=0, irq=0, ack=0),
+                                  dict(cycle=1, rawEvent=1, pending=1, mask=0, irq=1, ack=0)]
+                          for name in stimuli}
+        samples = dict(sources=source_samples, winners=[dict(cycle=0, winner=None), dict(cycle=1, winner="b")])
+        scope = dict(snapshot="S", profile="P", sample_snapshot="S", sample_profile="P")
+        specs = {name: self.spec for name in stimuli}
+        self.assertEqual(irq.compare_arbitration_trace(specs, stimuli, samples, ["b", "a"], **scope)["status"], "match")
+        self.assertEqual(irq.compare_arbitration_trace(specs, stimuli, samples, None, **scope)["status"], "unknown")
+        self.assertEqual(irq.compare_arbitration_trace(specs, stimuli, samples, ["a", "b"], **scope)["status"], "mismatch")
+        self.assertEqual(irq.arbitrate({"a": 2})["status"], "unknown")

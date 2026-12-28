@@ -223,12 +223,13 @@ def trace_view(spec, trace, anchors=None):
 
 def arbitrate(pendings, order=None):
     """Winner among simultaneously pending sources; unknown unless the spec supplies an order covering them all."""
-    if any(v == UNKNOWN for v in pendings.values()):
+    if any(type(v) is not int or v not in (0, 1) for v in pendings.values()):
         return dict(status=UNKNOWN, reason="PENDING_UNKNOWN")
     active = [name for name, v in pendings.items() if v == 1]
     if len(active) <= 1:
         return dict(status="determined", winner=active[0] if active else None)
-    if order is None or any(name not in order for name in active):
+    if (not isinstance(order, (list, tuple)) or any(not isinstance(n, str) for n in order) or len(set(order)) != len(order)
+            or any(name not in order for name in active)):
         return dict(status=UNKNOWN, reason="PRIORITY_UNDEFINED", candidates=active)
     return dict(status="determined", winner=min(active, key=order.index))
 
@@ -271,6 +272,46 @@ def compare_sampled_trace(spec, stimuli, samples, *, snapshot, profile, sample_s
                          comparison=comparison, sourceAnchorRefs=list(anchors)))
     return dict(status="mismatch" if mismatch else UNKNOWN if unknown else "match", rows=rows,
                 snapshot=snapshot, profile=profile, lane="sample_comparison")
+
+
+def compare_arbitration_trace(specs, stimuli, samples, order=None, *, snapshot, profile, sample_snapshot, sample_profile):
+    """Compare sampled per-source signals and arbitration with independently specified priority.
+
+    Each source has its own contiguous stimulus and sample stream. Winner samples
+    use a separate stream of {cycle, winner}; a null winner means no interrupt.
+    """
+    if not snapshot or not profile or (snapshot, profile) != (sample_snapshot, sample_profile):
+        return dict(status="stale", reason="scope_mismatch", rows=[])
+    if (not isinstance(specs, dict) or not specs or not isinstance(stimuli, dict) or not isinstance(samples, dict)
+            or not isinstance(samples.get("sources", {}), dict) or set(stimuli) != set(specs)):
+        raise ValueError("one stimulus stream per source required")
+    lengths = {len(stream) for stream in stimuli.values()}
+    if len(lengths) != 1 or set(samples.get("sources", {})) - set(specs):
+        raise ValueError("inconsistent source streams")
+    count = lengths.pop()
+    comparisons = {name: compare_sampled_trace(spec, stimuli[name], samples.get("sources", {}).get(name, []),
+        snapshot=snapshot, profile=profile, sample_snapshot=sample_snapshot, sample_profile=sample_profile)
+        for name, spec in specs.items()}
+    winners = {}
+    for item in samples.get("winners", []):
+        cycle = item.get("cycle") if isinstance(item, dict) else None
+        if type(cycle) is not int or not 0 <= cycle < count or cycle in winners:
+            raise ValueError("invalid or duplicate winner cycle")
+        winners[cycle] = item
+    rows = []
+    for cycle in range(count):
+        expected = arbitrate({name: comparison["rows"][cycle]["expected"]["pending"]
+                              for name, comparison in comparisons.items()}, order)
+        actual = winners.get(cycle, {})
+        if expected["status"] != "determined" or "winner" not in actual:
+            verdict = UNKNOWN
+        else:
+            verdict = "match" if expected["winner"] == actual["winner"] else "mismatch"
+        rows.append(dict(cycle=cycle, expected=expected, sampled=actual.get("winner"), comparison=verdict))
+    statuses = [c["status"] for c in comparisons.values()] + [r["comparison"] for r in rows]
+    status = "mismatch" if "mismatch" in statuses else UNKNOWN if not rows or UNKNOWN in statuses else "match"
+    return dict(status=status, rows=rows, sources=comparisons, snapshot=snapshot, profile=profile,
+                lane="sample_comparison")
 
 
 def step_all(specs, pendings, events, prev_events, masks, clears=None, reset=0):
