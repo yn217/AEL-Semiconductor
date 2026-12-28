@@ -31,6 +31,21 @@ def state_of(out, iid):
 
 
 class ProgressLedgerTests(unittest.TestCase):
+    def test_legacy_evidence_resolves_to_moved_implementation_and_test(self):
+        from tools.build_progress_ledger import evidence_path_map, item_state
+        with tempfile.TemporaryDirectory() as d:
+            root = sandbox(d)
+            (root / 'inventory').mkdir()
+            (root / 'inventory/dir06-batch-moves.json').write_text(json.dumps({'entries': [
+                {'old_path': 'test_old.py', 'new_path': 'unit/test_new.py'}]}), encoding='utf8')
+            (root / 'tests/unit').mkdir(parents=True)
+            (root / 'tests/unit/test_new.py').write_text('', encoding='utf8')
+            entry = {'_id': 'REM-001', 'implementation': {'files': ['impl.py'], 'completeness': 'complete'},
+                     'tests': [{'path': 'tests/test_old.py', 'command': 'run', 'result': 'pass'}]}
+            problems = []
+            self.assertEqual(item_state(entry, root, problems, evidence_path_map(root)), '試験合格')
+            self.assertEqual(problems, [])
+
     def test_real_matrix_denominators_and_unclassified(self):
         out, problems, findings = build(ROOT)
         k = out['summary']['kinds']

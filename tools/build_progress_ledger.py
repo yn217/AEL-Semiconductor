@@ -31,13 +31,34 @@ def load(root, rel):
     return json.loads((root / rel).read_text(encoding='utf8'))
 
 
-def item_state(entry, root, problems):
+def evidence_path_map(root):
+    """Resolve recorded legacy paths through the available relocation ledgers."""
+    paths = {}
+    for ledger, key, prefix in (
+        ('inventory/dir02-spec-moves.json', 'entries', ''),
+        ('inventory/dir03-package-moves.json', 'moves', ''),
+        ('inventory/dir06-test-moves.json', 'entries', 'tests/'),
+        ('inventory/dir06-followup-moves.json', 'entries', 'tests/'),
+        ('inventory/dir06-batch-moves.json', 'entries', 'tests/'),
+        ('contracts/LEDGER.json', 'entries', ''),
+    ):
+        if (root / ledger).is_file():
+            for row in load(root, ledger).get(key, []):
+                old = row.get('legacy_path') if ledger == 'contracts/LEDGER.json' else row.get('old_path')
+                new = row.get('path') if ledger == 'contracts/LEDGER.json' else row.get('new_path')
+                if old and new:
+                    paths[prefix + old] = prefix + new
+    return paths
+
+
+def item_state(entry, root, problems, paths=None):
     """証跡から状態を導く。根拠不足の昇格は問題として記録し、降格した状態を返す。"""
     if not entry:
         return '未着手'
     iid = entry['_id']
     impl = entry.get('implementation') or {}
-    files = impl.get('files') or []
+    paths = paths or {}
+    files = [paths.get(f, f) for f in (impl.get('files') or [])]
     for f in files:
         if not (root / f).is_file():
             problems.append({'id': iid, 'problem': 'implementation file missing', 'path': f})
@@ -49,7 +70,8 @@ def item_state(entry, root, problems):
     tests = entry.get('tests') or []
     ok = bool(tests)
     for t in tests:
-        if not (root / t.get('path', '')).is_file():
+        test_path = paths.get(t.get('path', ''), t.get('path', ''))
+        if not (root / test_path).is_file():
             problems.append({'id': iid, 'problem': 'test file missing', 'path': t.get('path')})
             ok = False
         if t.get('result') != 'pass' or not t.get('command'):
@@ -70,6 +92,7 @@ def item_state(entry, root, problems):
 def build(root):
     matrix = load(root, MATRIX)
     links = load(root, LINKS) if (root / LINKS).is_file() else {'entries': []}
+    paths = evidence_path_map(root)
     spec_moves = ({e['old_path']: e['new_path'] for e in load(root, SPEC_MOVES)['entries']}
                   if (root / SPEC_MOVES).is_file() else {})
     designs = defaultdict(list)
@@ -102,7 +125,10 @@ def build(root):
                 'specificationPath': spec_moves.get(item['source']['path'], item['source']['path']),
                 'designEvidence': designs.get(iid, []),
                 'sourceScope': scope, 'stage': item.get('stage'),
-                'state': item_state(entries.get(iid), root, problems),
+                'state': item_state(entries.get(iid), root, problems, paths),
+                'implementationFiles': [paths.get(p, p) for p in (entries.get(iid, {}).get('implementation') or {}).get('files', [])],
+                'testEvidence': [dict(t, resolvedPath=paths.get(t.get('path', ''), t.get('path', '')))
+                                 for t in entries.get(iid, {}).get('tests', [])],
                 'refs': {r: sorted(item.get(r) or []) for r in ('acceptanceRefs', 'devRefs', 'remRefs')},
                 'sourceStatus': item.get('sourceStatus'),
                 'issues': (entries.get(iid) or {}).get('issues', []),
