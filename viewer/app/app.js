@@ -2007,6 +2007,19 @@ bindLazyButton(externalViewsButton,async()=>{
     profileId:snapshot.profileId,session:snapshot.session})})
   externalViewsButton.onclick=()=>dialog.showModal()
 },error=>{$('notice').textContent=error.message})
+const securityPreviewButton=document.createElement('button')
+securityPreviewButton.type='button';securityPreviewButton.textContent='診断と機密情報'
+externalViewsButton.after(securityPreviewButton)
+bindLazyButton(securityPreviewButton,async()=>{
+  const {mountSecurityPreview}=await import('../features/security-confidentiality.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','診断と機密情報')
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  mountSecurityPreview(host,{getEntries:()=>[...new Set([...document.querySelectorAll('#notice, [role="alert"]')]
+    .filter(node=>!dialog.contains(node)).map(node=>node.textContent.trim()).filter(Boolean))].slice(0,100)})
+  securityPreviewButton.onclick=()=>dialog.showModal()
+},error=>{$('notice').textContent=error.message})
 const focusButton=document.createElement('button')
 focusButton.type='button';focusButton.textContent='比較根拠'
 contextButton.after(focusButton)
