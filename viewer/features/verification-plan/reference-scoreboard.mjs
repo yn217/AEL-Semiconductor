@@ -1,7 +1,71 @@
 // Renders the Core judgement of /api/v1/reference-scoreboard. No judgement here: unknown stays 未判定.
+import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 const UNJUDGED='未判定'
 const INDEPENDENCE={risk:'同一誤りリスクあり',no_recorded_dependency:'依存の記録なし（要レビュー）'}
 const EVIDENCE={current:'current',stale:'stale（旧モデル版）',excluded:'対象外'}
+
+export function renderReferenceLinks(host,graph){
+  const section=document.createElement('section')
+  const title=document.createElement('h4');title.textContent='原文・コード・証跡の相互参照'
+  section.append(title)
+  const entries=new Map((graph?.entries||[]).map(entry=>[entry.id,entry]))
+  const detail=document.createElement('div'), back=document.createElement('button')
+  back.type='button';back.textContent='前の参照に戻る'
+  let selected=null, history=[], split='horizontal', visiblePanes=[]
+  const buttons=new Map()
+  function show(id,record=true,position=null){
+    const entry=entries.get(id)
+    if(!entry)return
+    if(record&&selected!==null&&selected!==id)
+      history.push({id:selected,scroll:visiblePanes.map(p=>[p.scrollTop,p.scrollLeft])})
+    selected=id
+    detail.replaceChildren()
+    const heading=document.createElement('p')
+    heading.tabIndex=-1
+    heading.textContent=entry.kind+' · '+entry.id+' · '+entry.label
+    const panes=document.createElement('div'), current=document.createElement('section'), related=document.createElement('section')
+    current.setAttribute('aria-label','選択した参照')
+    related.setAttribute('aria-label','関連する参照')
+    current.append(heading)
+    for(const link of entry.links||[]){
+      const button=document.createElement('button');button.type='button'
+      const target=entries.get(link)
+      button.textContent=target?target.kind+' · '+link+' · '+target.label:'関連 '+link
+      button.onclick=()=>show(link)
+      related.append(button)
+    }
+    panes.append(current,related);detail.append(panes)
+    mountComparisonLayout(document,panes,[current,related],{initial:split,onChange:value=>{split=value}})
+    visiblePanes=[current,related]
+    if(position)visiblePanes.forEach((pane,i)=>{
+      if(position[i]){pane.scrollTop=position[i][0];pane.scrollLeft=position[i][1]}
+    })
+    for(const [key,button] of buttons){
+      if(key===id)button.setAttribute('aria-current','true')
+      else button.removeAttribute('aria-current')
+    }
+    back.disabled=!history.length
+    heading.focus({preventScroll:true})
+  }
+  back.disabled=true
+  back.onclick=()=>{if(history.length){const previous=history.pop();show(previous.id,false,previous.scroll)}}
+  section.append(back)
+  for(const entry of entries.values()){
+    const button=document.createElement('button');button.type='button'
+    button.textContent=entry.kind+' · '+entry.id
+    button.onclick=()=>show(entry.id)
+    buttons.set(entry.id,button);section.append(button)
+  }
+  if(!entries.size){
+    const empty=document.createElement('p');empty.textContent='参照は未登録です。';section.append(empty)
+  }
+  if(graph?.dangling?.length||graph?.excluded?.length){
+    const warning=document.createElement('p')
+    warning.textContent='未解決参照 '+(graph.dangling?.length||0)+' 件 · 版/profile対象外 '+(graph.excluded?.length||0)+' 件'
+    section.append(warning)
+  }
+  section.append(detail);host.append(section)
+}
 
 export function renderReferenceScoreboard(host,payload,context){
   host.replaceChildren()
@@ -37,6 +101,7 @@ export function renderReferenceScoreboard(host,payload,context){
     }
   }
   host.append(el)
+  if(!stale)renderReferenceLinks(host,payload.references)
   const matching=payload.matching
   const heading=document.createElement('h4');heading.textContent='Transaction 照合';host.append(heading)
   const details=document.createElement('pre')
@@ -54,6 +119,7 @@ export function setupReferenceScoreboard(button,{request,snapshot}){
   dialog.innerHTML='<header><strong>参照モデル独立性</strong><button data-close>閉じる</button></header>'+
     '<p>同一誤りリスクと旧証跡を表示します。根拠の無い判定は未判定です。モデルは実行しません。</p>'+
     '<label>model JSON <textarea data-model rows="3" cols="60">{}</textarea></label> '+
+    '<p>相互参照は model.referenceEntries に id、kind、refs、snapshotId、profileId を登録します。</p>'+
     '<label>rtlDigests JSON <textarea data-rtl rows="2" cols="60">[]</textarea></label> '+
     '<label>evidence JSON <textarea data-evidence rows="4" cols="60">[]</textarea></label> '+
     '<button data-load>表示</button><p role="status" data-status></p><div data-host></div>'

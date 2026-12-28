@@ -280,6 +280,13 @@ def assess_independence(model, rtl_digests):
         return dict(status="risk", independentOracle=False, reasons=reasons)
     recorded = ("sharedImplementationDigests", "derivedFromDut", "rtlDependencies")
     missing = [k for k in recorded if k not in model]
+    for key in ("sharedImplementationDigests", "rtlDependencies"):
+        value = model.get(key)
+        if key in model and (not isinstance(value, list)
+                             or not all(isinstance(v, str) and v for v in value)):
+            missing.append(key)
+    if "derivedFromDut" in model and type(model["derivedFromDut"]) is not bool:
+        missing.append("derivedFromDut")
     if missing:
         return dict(status=UNKNOWN, independentOracle=False,
                     reasons=["independence not recorded: " + ", ".join(missing)])
@@ -293,6 +300,8 @@ def classify_evidence(evidence, model, snapshot_id, profile_id):
         return dict(state="excluded", reason="not-run or demo evidence is not a result")
     if evidence.get("snapshotId") != snapshot_id or evidence.get("profileId") != profile_id:
         return dict(state="excluded", reason="different snapshot or profile")
+    if evidence.get("status") not in ("pass", "fail", "error", "timeout"):
+        return dict(state=UNKNOWN, reason="execution status not recognized")
     seen = evidence.get("modelVersionDigest")
     if not seen or not model.get("versionDigest"):
         return dict(state=UNKNOWN, reason="model version not recorded")
@@ -311,7 +320,7 @@ def select_evidence(evidence, snapshot_id, profile_id):
 def summarize_actuals(evidence):
     """List evidence ids that count as actual results; not-run, unrecorded and demo evidence are excluded."""
     executed = [e["id"] for e in evidence
-                if not e.get("demo") and e.get("status") not in (None, "not_run")]
+                if not e.get("demo") and e.get("status") in ("pass", "fail", "error", "timeout")]
     return dict(executed=executed)
 
 
@@ -327,6 +336,36 @@ def cross_references(entries):
             else:
                 dangling.append(dict(source=e["id"], ref=ref))
     return dict(links={k: sorted(v) for k, v in links.items()}, dangling=dangling)
+
+
+REFERENCE_KINDS = ("source", "code", "formula", "monitor", "scoreboard", "expected", "actual", "evidence")
+
+
+def reference_graph(entries, snapshot_id, profile_id):
+    """Project manually registered links for this context only. No artifact is executed or fetched."""
+    if not isinstance(entries, list) or len(entries) > 200:
+        raise ValueError("referenceEntries must be an array of at most 200 entries")
+    seen, current, excluded = set(), [], []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid reference entry")
+        rid, kind, refs = entry.get("id"), entry.get("kind"), entry.get("refs", [])
+        if (not isinstance(rid, str) or not rid or len(rid) > 160 or rid in seen
+                or kind not in REFERENCE_KINDS or not isinstance(refs, list)
+                or len(refs) > 200 or not all(isinstance(r, str) and 0 < len(r) <= 160 for r in refs)):
+            raise ValueError("invalid or duplicate reference entry")
+        seen.add(rid)
+        if not snapshot_id or not profile_id or (entry.get("snapshotId"), entry.get("profileId")) != (snapshot_id, profile_id):
+            excluded.append(rid)
+            continue
+        label = entry.get("label", rid)
+        if not isinstance(label, str) or len(label) > 1000:
+            raise ValueError("invalid reference label")
+        current.append(dict(id=rid, kind=kind, label=label, refs=refs))
+    graph = cross_references(current)
+    return dict(entries=[dict(id=e["id"], kind=e["kind"], label=e["label"],
+                              links=graph["links"][e["id"]]) for e in current],
+                dangling=graph["dangling"], excluded=excluded)
 
 
 def build_scoreboard_links(rows, known_anchors=None, known_chain=None):
@@ -419,6 +458,9 @@ def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
     """Read-only judgement for the API/Viewer, pinned to snapshot and profile. Nothing is run."""
     if not isinstance(model, dict):
         raise ValueError("model must be an object")
+    for key, expected in (("snapshotId", snapshot_id), ("profileId", profile_id)):
+        if key in model and model[key] != expected:
+            raise ValueError("model snapshot or profile mismatch")
     if not isinstance(rtl_digests, list) or not isinstance(evidence, list):
         raise ValueError("rtlDigests and evidence must be arrays")
     ids = [e.get("id") if isinstance(e, dict) else None for e in evidence]
@@ -431,6 +473,7 @@ def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
     return dict(snapshotId=snapshot_id, profileId=profile_id,
                 independence=assess_independence(model, rtl_digests),
                 evidence=items,
+                references=reference_graph(model.get("referenceEntries", []), snapshot_id, profile_id),
                 runner=runner_decision(runner), matching=evaluate_events(model, snapshot_id, profile_id))
 
 
