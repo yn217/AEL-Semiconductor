@@ -37,6 +37,22 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_status_write_failure_after_publication_does_not_report_build_failure(self):
+        si.build_index(self.p, snap("S1"), tables())
+        record_attempt = si._record_attempt
+
+        def fail_published(path, outcome, *args):
+            if outcome == "published":
+                raise OSError("status unavailable")
+            return record_attempt(path, outcome, *args)
+
+        with patch.object(si, "_record_attempt", side_effect=fail_published), \
+                self.assertLogs(level="WARNING"):
+            self.assertEqual(si.build_index(self.p, snap("S2"), tables()), self.p)
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
+        self.assertFalse(self.p.with_name(self.p.name + ".lock").exists())
+
     def test_search_projection_cancellation_stops_before_consuming_all_rows(self):
         si.build_index(self.p, snap("S1"), tables())
         consumed = []

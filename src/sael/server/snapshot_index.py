@@ -6,6 +6,7 @@ from contextlib import closing
 import hashlib
 import hmac
 import json
+import logging
 from itertools import zip_longest
 import os
 import shutil
@@ -210,7 +211,6 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
                 staging.unlink()
             else:
                 _publish(staging, db_path)
-            _record_attempt(db_path, "published", snapshot["snapshot_id"])
         except BaseException as exc:
             try:
                 _record_attempt(db_path, "failed", snapshot["snapshot_id"], type(exc).__name__)
@@ -222,6 +222,14 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
                 if p.exists():
                     p.unlink()
             raise
+        # Publication is already committed. A status-file failure must not
+        # report a failed build or imply that the previous database is live.
+        try:
+            _record_attempt(db_path, "published", snapshot["snapshot_id"])
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Snapshot %s published, but build status could not be recorded",
+                snapshot["snapshot_id"], exc_info=True)
     finally:
         lock.unlink()
     return db_path
