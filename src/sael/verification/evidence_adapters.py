@@ -12,6 +12,7 @@ from formal_report import UNCOUNTED_PROVENANCE, normalize_report as normalize_fo
 from functional_coverage import aggregate
 from .uvm_report import normalize_report as normalize_uvm
 from .uvm_report import TERMINAL_STATES
+from .yosys_smtbmc_report import FORMAT as SMTBMC_FORMAT, normalize_bmc
 
 COVERAGE = 'coverage'
 UNSUPPORTED = {
@@ -60,7 +61,16 @@ def normalize_coverage(report, snapshot_id, profile_id):
                 verified=False, provesProperty=False)  # coverage hits are not proof or PASS (FCOV-D05)
 
 
-ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal, 'uvm': normalize_uvm}
+def normalize_formal_input(report, snapshot_id, profile_id):
+    source_format = report.get('sourceFormat')
+    if source_format is None:
+        return normalize_formal(report, snapshot_id, profile_id)
+    if source_format != SMTBMC_FORMAT:
+        raise ValueError('Unsupported formal source format')
+    return normalize_bmc(report, snapshot_id, profile_id)
+
+
+ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal_input, 'uvm': normalize_uvm}
 
 
 def _digest(report):
@@ -85,6 +95,8 @@ def _record(kind, report, digest, run_id, runs):
     else:
         evidence_run = runs[run_id][0]
     unsupported = list(UNSUPPORTED[kind]) + ([] if run_id else ['dedup_without_run_id'])
+    if kind == 'formal' and report.get('sourceFormat') == SMTBMC_FORMAT:
+        unsupported = [x for x in unsupported if x != 'tool_native_formats'] + ['other_native_formats', 'induction', 'cover']
     countable = _countable(report.get('provenance'))
     if kind == 'uvm' and report.get('runState') not in TERMINAL_STATES:
         countable = False
