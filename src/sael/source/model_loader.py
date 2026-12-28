@@ -2287,10 +2287,27 @@ class Model:
                 self.report("REV-002", target, "Review history conflict")
             elif (current["targetDigest"] != self.target_digest(target)
                   or current["profileDigest"] != digest(self.profiles[self.profile])
+                  or not self.review_source_basis_current(current)
                   or not self.review_sources_resolved(target)):
                 self.report("REV-001", target, "Review target or profile changed")
             else:
                 self.reviews[target] = current
+
+    def review_source_basis_current(self, review):
+        """A re-resolved anchor does not prove the reviewed source is unchanged."""
+        basis = review.get("extensions", {}).get("traceReviewBasis")
+        if not isinstance(basis, dict) or not isinstance(basis.get("sources"), dict):
+            # Legacy reviews have no source fingerprints to compare.
+            return True
+        for anchor_id, prior in basis["sources"].items():
+            if not isinstance(prior, dict):
+                return False
+            artifact = prior.get("artifactId")
+            source = self.sources.get(artifact)
+            if (not source or source.hash != prior.get("hash")
+                    or (anchor_id in self.resolved) != prior.get("resolved")):
+                return False
+        return True
 
     def review_sources_resolved(self, target):
         """A review cannot remain current when its source evidence is unresolved.
