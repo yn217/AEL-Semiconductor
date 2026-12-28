@@ -504,7 +504,8 @@ def case_status(model, case):
                     if anchors.intersection(r.get('sourceAnchors', ())) and r.get('lifecycle') != 'deprecated')
     reviews = getattr(model, 'reviews', {}) or {}
     valid = getattr(model, 'valid_traces', ()) or ()
-    patterns = {p['id'] for p in by_kind.get('VerificationPattern', ())}
+    patterns = {p['id']: p for p in by_kind.get('VerificationPattern', ())}
+    required = set()
     approved, candidate = set(), set()
     for trace in by_kind.get('Trace', ()):
         if (trace['from']['id'] not in owners or trace['relation'] != 'verified_by'
@@ -514,6 +515,10 @@ def case_status(model, case):
         decision = reviews.get(trace['id'], {}).get('decision')
         if decision == 'approved':
             approved.add(trace['to']['id'])
+            pattern = patterns[trace['to']['id']]
+            checkpoint = trace['to'].get('fieldId')
+            checkpoints = ([checkpoint] if checkpoint else [c['id'] for c in pattern.get('expected', ())])
+            required.update((pattern['id'], cp) for cp in checkpoints)
         elif decision != 'rejected':
             candidate.add(trace['to']['id'])
     if not owners:
@@ -531,19 +536,23 @@ def case_status(model, case):
     for run in by_kind.get('EvidenceRun', ()):
         if run.get('lifecycle') == 'deprecated' or run['profileId'] != model.profile or run['provenance'] == 'synthetic':
             continue
+        run_results = {}
         for result in run['results']:
-            if result['patternId'] not in approved:
+            pair = result['patternId'], result['checkpointId']
+            if pair not in required:
                 continue
             if states.get(run['id']) == 'current':
-                current.setdefault(result['patternId'], []).append(result['status'])
+                run_results.setdefault(pair, []).append(result['status'])
             else:
-                stale.add(result['patternId'])
+                stale.add(pair)
+        for pair, values in run_results.items():
+            current.setdefault(pair, []).append(values[0] if len(values) == 1 else 'inconclusive')
     statuses = {s for values in current.values() for s in values}
     if not approved:
         execution_state = 'not_run'
     elif 'fail' in statuses:
         execution_state = 'fail'
-    elif statuses == {'pass'} and set(current) == approved:
+    elif statuses == {'pass'} and required and set(current) == required and {p for p, _ in required} == approved:
         execution_state = 'pass'
     elif statuses - {'not_run'}:
         execution_state = 'partial' if 'pass' in statuses else 'inconclusive'
@@ -551,5 +560,6 @@ def case_status(model, case):
         execution_state = 'stale'
     else:
         execution_state = 'not_run'
-    execution = dict(state=execution_state, patternIds=sorted(approved), stalePatternIds=sorted(stale - set(current)))
+    execution = dict(state=execution_state, patternIds=sorted(approved),
+                     stalePatternIds=sorted({p for p, _ in stale - set(current)}))
     return dict(specification=specification, plan=plan, execution=execution, behaviorVerified=False)

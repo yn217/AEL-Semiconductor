@@ -582,7 +582,8 @@ class InteractionPreviewTest(unittest.TestCase):
                 profile='p', snapshot_id='S', records={'ANC-1': dict(kind='Anchor', artifact='A')},
                 resolved={'ANC-1'}, anchor_spans={'ANC-1': (1, 2)},
                 by_kind=dict(Requirement=[dict(id='REQ-1', sourceAnchors=['ANC-1'])],
-                             VerificationPattern=[dict(id='PAT')], Trace=records, EvidenceRun=list(runs)),
+                             VerificationPattern=[dict(id='PAT', expected=[dict(id='CP')])],
+                             Trace=records, EvidenceRun=list(runs)),
                 reviews={k: dict(decision=v) for k, v in dict(reviews).items()},
                 valid_traces={'T1'}, runs=states or {})
         run = lambda i, status: dict(id=i, profileId='p', provenance='simulation',
@@ -600,6 +601,15 @@ class InteractionPreviewTest(unittest.TestCase):
         result = status(make(runs=[run('R', 'fail')], states={'R': 'current'}, **planned))
         self.assertEqual(result['specification']['state'], 'stated')
         self.assertFalse(result['behaviorVerified'])
+        model = make(runs=[run('R', 'pass')], states={'R': 'current'}, **planned)
+        model.by_kind['VerificationPattern'][0]['expected'].append(dict(id='CP2'))
+        self.assertEqual(status(model)['execution']['state'], 'partial')
+        model.by_kind['Trace'][0]['to']['fieldId'] = 'CP2'
+        self.assertEqual(status(model)['execution']['state'], 'not_run')
+        duplicate = run('R', 'pass')
+        duplicate['results'].append(dict(duplicate['results'][0], status='fail'))
+        model = make(runs=[duplicate], states={'R': 'current'}, **planned)
+        self.assertEqual(status(model)['execution']['state'], 'inconclusive')
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['plan']['state'],
                          'no_requirement')
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['specification']['groups'],
