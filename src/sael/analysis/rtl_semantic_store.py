@@ -107,8 +107,9 @@ def context(model, trace_id, instance):
     if not rtl_anchors:
         raise ValueError("RTL anchor required")
     spec_anchors = [model.records[a] for a in req.get("sourceAnchors", []) if a in model.resolved]
+    link_state = {"approved": "LINKED", "stale": "STALE"}.get(info["reviewState"], "CANDIDATE")
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, traceId=trace_id,
-                traceDigest=info["targetDigest"], linkState="LINKED" if info["reviewState"] == "approved" else "CANDIDATE",
+                traceDigest=info["targetDigest"], linkState=link_state, linkReviewState=info["reviewState"],
                 requirement=dict(id=req["id"], title=req["title"], statement=req["statement"],
                                  selectedFieldId=trace["from"].get("fieldId"),
                                  applicability=req.get("applicability"),
@@ -128,7 +129,7 @@ def _current(db, ctx, aspect):
     if not row:
         return dict(version=0, state="UNKNOWN", freshness="NONE")
     body = json.loads(row[1])
-    fresh = all(body.get(k) == ctx[k] for k in ("snapshotId", "profileId", "traceDigest"))
+    fresh = ctx["linkState"] == "LINKED" and all(body.get(k) == ctx[k] for k in ("snapshotId", "profileId", "traceDigest"))
     return dict(body, version=row[0], freshness="CURRENT" if fresh else "STALE",
                 state=body["state"] if fresh else "UNKNOWN")
 

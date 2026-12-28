@@ -53,6 +53,12 @@ class SemanticStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Approve"):
             store.write(self.model, p, "engineer")
 
+    def test_stale_link_is_not_presented_as_candidate_or_semantic_match(self):
+        self.info['reviewState'] = 'stale'
+        result = store.read(self.model, 'T', 'top.u')
+        self.assertEqual(result['context']['linkState'], 'STALE')
+        self.assertEqual(result['judgments']['guard']['state'], 'UNKNOWN')
+
     def test_match_requires_explicit_resolved_component_path(self):
         p = dict(snapshotId="s1", profileId="default", traceId="T", instance="top.u", traceDigest="digest",
                  aspect="effect", state="MATCH", reason="r", version=0, key="request-key-00004")

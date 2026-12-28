@@ -13,6 +13,19 @@ export function aspectRequirementEvidence(requirement,aspect){
     .map(a=>({label:a.id,value:a[field]}))
 }
 
+// Each axis is sourced independently. A linked trace or a human MATCH never
+// supplies a formal or execution result for the comparison.
+export function reviewStatusAxes(context,judgment){
+  const current=context?.linkState==='LINKED'&&judgment?.freshness==='CURRENT'
+  return [
+    {axis:'link',value:context?.linkState||'UNLINKED'},
+    {axis:'semantic',value:current?(judgment.state||'UNKNOWN'):'UNKNOWN'},
+    {axis:'formal',value:'未関連付け'},
+    {axis:'execution',value:'未関連付け'},
+    {axis:'human',value:current&&judgment.version>0?'記録済み':'未記録'}
+  ]
+}
+
 export function setupSemanticReview(button,{request,snapshot,getRequirement,catalog}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -38,8 +51,13 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         <section><h3>要求</h3><div data-spec></div></section>
         <section><h3>RTL 根拠</h3><div data-rtl></div></section>
       </div>
+      <section data-status-axes aria-label="独立した判断状態"></section>
+      <nav data-evidence-nav aria-label="比較根拠への移動">
+        <button type="button" data-go-spec>仕様根拠へ</button>
+        <button type="button" data-go-rtl>RTL 根拠へ</button>
+      </nav>
       <section data-aspect-evidence aria-label="判断項目の仕様根拠"></section>
-      <form data-judge><label>判断項目 <select data-aspect></select></label>
+      <form data-judge style="position:sticky;bottom:0;background:var(--panel,Canvas);border-top:1px solid;padding:.5rem"><label>判断項目 <select data-aspect></select></label>
         <button type="button" data-next-unresolved>次の未一致・未判断項目</button>
         <small data-aspect-progress role="status"></small>
         <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
@@ -216,6 +234,17 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   }
   function showAspect(){
     if(!current)return
+    const axes=$('status-axes'),judgment=current.judgments[$('aspect').value]
+    axes.replaceChildren()
+    const headingAxes=document.createElement('strong');headingAxes.textContent='選択項目の状態';axes.append(headingAxes)
+    const axisLabels={link:'対応関係',semantic:'意味判断',formal:'形式結果',execution:'実行結果',human:'人間判断'}
+    for(const item of reviewStatusAxes(current.context,judgment)){
+      const row=document.createElement('span');row.dataset.axis=item.axis
+      row.textContent=axisLabels[item.axis]+' · '+item.value+'　';axes.append(row)
+    }
+    if(judgment.freshness==='STALE'){
+      const note=document.createElement('p');note.textContent='旧版の判断は現在の意味一致に使用できません。';axes.append(note)
+    }
     const evidence=$('aspect-evidence'), rows=aspectRequirementEvidence(current.context.requirement,$('aspect').value)
     evidence.replaceChildren()
     const heading=document.createElement('strong');heading.textContent='選択項目の仕様根拠';evidence.append(heading)
@@ -291,6 +320,10 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   $('open').onsubmit=e=>{e.preventDefault();load()}
   for(const name of ['trace','instance'])$(name).oninput=()=>{ticket++;clear()}
   $('aspect').onchange=showAspect
+  for(const [button,pane] of [['go-spec','spec'],['go-rtl','rtl']]){
+    $(pane).tabIndex=-1
+    $(button).onclick=()=>{$(pane).scrollIntoView({block:'nearest'});$(pane).focus({preventScroll:true})}
+  }
   $('judge').oninput=e=>{
     if(e.target!==$('confirm')&&e.target!==$('aspect')){$('confirm').checked=false;key=null;remember()}
     updateSave()
