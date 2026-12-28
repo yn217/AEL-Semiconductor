@@ -219,5 +219,19 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual((ok['accepted'], ok['problems'], ok['hold']), (['A', 'B', 'C'], [], False))
 
 
+class FilterStreamingTests(unittest.TestCase):
+    def test_filtered_page_matches_full_oracle_without_aggregate(self):
+        from unittest.mock import patch
+        import source_coverage_ledger as ledger
+        s = scope([unit('P1', count=30)], [entry(f'E{i:02}', state='FAILED' if i % 2 else 'PENDING')
+                                           for i in reversed(range(30))])
+        expected = [i for i in find_unprocessed(s)['items'] if i['category'] == 'FAILED']
+        digest = aggregate(s)['scope']['scopeDigest']
+        with patch.object(ledger, 'aggregate', side_effect=AssertionError('full aggregate')):
+            got = ledger.filter_items(s, ['FAILED'], 3, 4)
+        self.assertEqual((got['matched'], got['page']), (len(expected), expected[3:7]))
+        self.assertEqual(got['overall'], dict(denominator=30, scopeDigest=digest))
+
+
 if __name__ == '__main__':
     unittest.main()

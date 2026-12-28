@@ -182,12 +182,16 @@ def denominator_summary(scope, view):
     return state, unresolved, document_mismatches, observed
 
 
+def scope_digest(scope, rows):
+    return _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
+                        inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
+                        policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
+
+
 def aggregate(scope, *, view=None):
     view = current_view(scope) if view is None else view
     rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
-    digest = _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
-                          inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
-                          policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
+    digest = scope_digest(scope, rows)
     state, unresolved, document_mismatches, observed = denominator_summary(scope, view)
     registered = sorted(d['sourceId'] for d in documents if d['registration'] == 'REGISTERED')
     by_kind = {}
@@ -229,44 +233,47 @@ def aggregate(scope, *, view=None):
     return out
 
 
-def find_unprocessed(scope, *, view=None):
-    """Differences between the expected set and what is validly processed, classified; re-queue candidates included."""
-    view = current_view(scope) if view is None else view
-    items = []
+def iter_unprocessed(scope, view):
+    """Yield unresolved items without allocating or sorting the full result."""
     unit_counts = Counter(u['sourceId'] for u in scope.get('units', []))
     for d in scope.get('documents', []):
         if d['registration'] != 'REGISTERED':
-            items.append(dict(ref=d['sourceId'], category=d['registration']))
+            yield dict(ref=d['sourceId'], category=d['registration'])
         if d.get('unresolvedReferences'):
-            items.append(dict(ref=d['sourceId'], category='UNRESOLVED_REFERENCE'))
+            yield dict(ref=d['sourceId'], category='UNRESOLVED_REFERENCE')
         if d.get('expectedUnitCount') is not None and d['expectedUnitCount'] != unit_counts[d['sourceId']]:
-            items.append(dict(ref=d['sourceId'], category='DOCUMENT_UNIT_COUNT_MISMATCH',
-                              expected=d['expectedUnitCount'], observed=unit_counts[d['sourceId']]))
+            yield dict(ref=d['sourceId'], category='DOCUMENT_UNIT_COUNT_MISMATCH',
+                       expected=d['expectedUnitCount'], observed=unit_counts[d['sourceId']])
     observed = Counter(r['unitRef'] for r in view['rows'])
     for u in scope.get('units', []):
         if u['decomposition'] != 'COMPLETE':
-            items.append(dict(ref=u['unitRef'], category='DECOMPOSITION_' + u['decomposition']))
+            yield dict(ref=u['unitRef'], category='DECOMPOSITION_' + u['decomposition'])
         elif u.get('elementCount') is not None and observed[u['unitRef']] != u['elementCount']:
-            items.append(dict(ref=u['unitRef'], category='ELEMENT_COUNT_MISMATCH',
-                              expected=u['elementCount'], observed=observed[u['unitRef']]))
+            yield dict(ref=u['unitRef'], category='ELEMENT_COUNT_MISMATCH',
+                       expected=u['elementCount'], observed=observed[u['unitRef']])
             if not observed[u['unitRef']]:
                 # A known nonzero inventory with no rows also needs a
                 # requeueable work item, while retaining the mismatch.
-                items.append(dict(ref=u['unitRef'], category='NO_ENTRIES'))
+                yield dict(ref=u['unitRef'], category='NO_ENTRIES')
         elif u.get('elementCount') is not None:
             pass
         else:
-            items.append(dict(ref=u['unitRef'], category='NO_ENTRIES' if not observed[u['unitRef']] else 'UNKNOWN_ELEMENT_COUNT'))
+            yield dict(ref=u['unitRef'], category='NO_ENTRIES' if not observed[u['unitRef']] else 'UNKNOWN_ELEMENT_COUNT')
     for r in view['rows']:
         if r['state'] != 'COMPLETE':
-            items.append(dict(ref=r['entryId'], category=r['state'], reasons=r['reasons']))
+            yield dict(ref=r['entryId'], category=r['state'], reasons=r['reasons'])
         elif r['disposition'] == 'UNKNOWN':
-            items.append(dict(ref=r['entryId'], category='UNKNOWN_DISPOSITION', reasons=r['reasons']))
+            yield dict(ref=r['entryId'], category='UNKNOWN_DISPOSITION', reasons=r['reasons'])
         elif r['disposition'] in ('UNCERTAIN', 'CONFLICT'):
-            items.append(dict(ref=r['entryId'], category=r['disposition']))
+            yield dict(ref=r['entryId'], category=r['disposition'])
         elif r['disposition'] in NEEDS_REASON and r['review'] != 'APPROVED':
-            items.append(dict(ref=r['entryId'], category=r['disposition'] + '_UNAPPROVED'))
-    items.sort(key=lambda i: (i['category'], i['ref']))
+            yield dict(ref=r['entryId'], category=r['disposition'] + '_UNAPPROVED')
+
+
+def find_unprocessed(scope, *, view=None):
+    """Differences between expected and validly processed elements, including requeue candidates."""
+    view = current_view(scope) if view is None else view
+    items = sorted(iter_unprocessed(scope, view), key=lambda i: (i['category'], i['ref']))
     return dict(items=items, requeue=sorted({i['ref'] for i in items if i['category'] in
                                              ('PENDING', 'QUEUED', 'PARTIAL', 'FAILED', 'CANCELLED', 'STALE', 'NO_ENTRIES')}))
 
@@ -288,11 +295,22 @@ def axis_counts(scope):
 def filter_items(scope, categories, offset=0, limit=100):
     """Filtered detail page; the overall denominator is returned unchanged next to the in-filter count."""
     view = current_view(scope)
-    agg = aggregate(scope, view=view)
+    if type(offset) is not int or offset < 0 or type(limit) is not int or limit < 1:
+        raise ValueError('invalid coverage page')
     category_set = set(categories)
-    items = [i for i in find_unprocessed(scope, view=view)['items'] if i['category'] in category_set]
-    return dict(matched=len(items), page=items[offset:offset + limit], offset=offset, limit=limit,
-                overall=dict(denominator=agg['sourceProcessing']['denominator'], scopeDigest=agg['scope']['scopeDigest']))
+    # Keep only the requested sorted prefix. Do not build aggregate detail lists
+    # or materialize unrelated unresolved items for a small first page.
+    import heapq
+    matched = 0
+    def matching():
+        nonlocal matched
+        for item in iter_unprocessed(scope, view):
+            if item['category'] in category_set:
+                matched += 1
+                yield item
+    prefix = heapq.nsmallest(offset + limit, matching(), key=lambda i: (i['category'], i['ref']))
+    return dict(matched=matched, page=prefix[offset:], offset=offset, limit=limit,
+                overall=dict(denominator=len(view['rows']), scopeDigest=scope_digest(scope, view['rows'])))
 
 
 def validate_result(manifest, result):
