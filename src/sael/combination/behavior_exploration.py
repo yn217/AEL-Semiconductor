@@ -52,10 +52,15 @@ def _cycle_sets(a, b, timebase):
     return True, None
 
 
-def check_relation(a, b, rel, *, timebase=None, min_gap=None, max_gap=None):
+def check_relation(a, b, rel, *, timebase=None, min_gap=None, max_gap=None, gap_unit=None):
     """a,b は event または interval。判定不能は unknown(0扱いにしない)。"""
     if rel not in REL:
         raise ValueError(f"invalid relation: {rel!r}")
+    if len(_domains([a, b])) > 1 and timebase is not None:
+        from .clock_schedule import compare_events
+        return compare_events(a, b, rel, timebase, min_gap=min_gap, max_gap=max_gap, gap_unit=gap_unit)
+    if gap_unit not in (None, 'cycle'):
+        return unknown('same-domain-gap-unit-unsupported')
     ok, err = _cycle_sets(a, b, timebase)
     if err:
         return err
