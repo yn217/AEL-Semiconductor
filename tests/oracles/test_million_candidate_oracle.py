@@ -1,5 +1,5 @@
 import unittest
-from benchmark_million_candidates import expected_intervals, check_selections
+from benchmark_million_candidates import expected_intervals, check_selections, pick_starts
 
 
 class MillionCandidateOracleTest(unittest.TestCase):
@@ -12,3 +12,8 @@ class MillionCandidateOracleTest(unittest.TestCase):
         row['selections'][1]['upper'] = '5'
         with self.assertRaisesRegex(RuntimeError, 'Wrong selections'):
             check_selections([row], intervals, axes=2)
+
+    def test_browser_seek_count_is_thirty(self):
+        starts = pick_starts(1_157_625, 31, 198)[1:]
+        self.assertEqual(len(starts), 30)
+        self.assertNotEqual(starts, pick_starts(1_157_625, 31, 199)[1:])

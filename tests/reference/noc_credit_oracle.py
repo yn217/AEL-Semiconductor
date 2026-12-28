@@ -9,13 +9,20 @@ round-robin order assumed here; the spec does not fix the order).
 Edge event: rst_n, ret=[r0,r1], accept=None|{src,type} (type 0 head, 1 body,
 2 tail, 3 single), offered=[srcs eligible before the edge], and the observed
 post-edge credit/violation flags. Status is pass/fail/unknown; an environment
-violation is a separate axis.
+violation is a separate axis. A VC halted by an environment violation reports
+unknown until reset.
 """
+from pathlib import Path
+import hashlib
 import json
 import sys
 
 C = 4
 HEAD, BODY, TAIL, SINGLE = 0, 1, 2, 3
+PROFILE_ID = "noc-credit-gold-v1"
+SPEC = Path(__file__).resolve().parents[2] / "examples/noc_credit/specs/noc_credit.md"
+SOURCE_DIGEST = hashlib.sha256(SPEC.read_bytes()).hexdigest()
+STATUSES = ("pass", "fail", "unknown", "not_run")
 
 
 class Gold:
@@ -25,59 +32,79 @@ class Gold:
         self.rr = 0
 
     def step(self, ev, idx):
-        """Return (results, env_violations). results: (checkpoint, status, reason)."""
+        """Return (results, env_violations). results: dicts per checkpoint."""
         out, env = [], []
         if not ev["rst_n"]:
             self.credit, self.owner, self.rr = [C, C], None, 0
-            out.append(("reset_accept", "pass" if ev.get("accept") is None else "fail",
-                        "no transfer on a reset edge"))
-            out.append(("reset_credit", _eq(ev["post_credit"], [C, C]), "credit=C after reset"))
-            out.append(("reset_flags", _eq(ev["post_violation"], [0, 0]), "no violation"))
+            out.append(_rec("reset_accept", "pass" if ev.get("accept") is None else "fail",
+                            None, ev.get("accept"), "no transfer on a reset edge"))
+            out.append(_rec("reset_credit", _eq(ev["post_credit"], [C, C]), [C, C], ev["post_credit"],
+                            "credit=C after reset"))
+            out.append(_rec("reset_flags", _eq(ev["post_violation"], [0, 0]), [0, 0], ev["post_violation"],
+                            "no violation"))
             return out, env
         acc = ev.get("accept")
         pre = list(self.credit)
+        halted = [pre[v] is None for v in range(2)]
         sent = [0, 0]
         if acc is not None:
             src, typ = acc["src"], acc["type"]
             sent[src % 2] = 1
-            out.append(("send_credit", "pass" if pre[src % 2] > 0 else "fail",
-                        "send needs pre credit > 0 (same-edge return does not count)"))
+            if halted[src % 2]:
+                out.append(_rec("send_credit", "unknown", "pre credit > 0", None,
+                                "source VC halted by environment violation"))
+            else:
+                out.append(_rec("send_credit", "pass" if pre[src % 2] > 0 else "fail",
+                                "pre credit > 0", pre[src % 2],
+                                "send needs pre credit > 0 (same-edge return does not count)"))
             if self.owner is None:
                 ok = typ in (HEAD, SINGLE)
-                out.append(("owner_start", "pass" if ok else "fail", "only head/single starts a packet"))
+                out.append(_rec("owner_start", "pass" if ok else "fail", "head or single", typ,
+                                "only head/single starts a packet"))
                 offered = ev.get("offered", [])
                 if offered:
                     first = min(offered, key=lambda s: (s - self.rr) % 4)
-                    out.append(("round_robin", "pass" if src == first else "fail",
-                                "pick %s expected %s rr=%d" % (src, first, self.rr)))
+                    out.append(_rec("round_robin", "pass" if src == first else "fail", first, src,
+                                    "round-robin choice among credited heads, rr=%d" % self.rr))
                 if typ == HEAD:
                     self.owner = src
                 elif typ == SINGLE:
                     self.rr = (src + 1) % 4
             else:
                 ok = src == self.owner and typ in (BODY, TAIL)
-                out.append(("owner_lock", "pass" if ok else "fail",
-                            "only owner %d body/tail while locked" % self.owner))
+                out.append(_rec("owner_lock", "pass" if ok else "fail",
+                                "owner=%d body/tail" % self.owner, "src=%d type=%d" % (src, typ),
+                                "only owner body/tail while locked"))
                 if typ == TAIL and src == self.owner:
                     self.owner = None
                     self.rr = (src + 1) % 4
         for v in range(2):
             r = ev["ret"][v]
+            if halted[v]:
+                out.append(_rec("credit_post_vc%d" % v, "unknown", None, ev["post_credit"][v],
+                                "VC halted by environment violation; recovery undefined (spec TBD)"))
+                out.append(_rec("violation_vc%d" % v, "unknown", None, ev["post_violation"][v],
+                                "VC halted by environment violation"))
+                continue
             if sent[v] == 0 and r == 1 and pre[v] == C:
                 env.append((idx, "return at full credit on VC%d" % v))
                 self.credit[v] = None
-                out.append(("credit_post_vc%d" % v, "unknown", "recovery undefined (spec TBD)"))
-                out.append(("violation_vc%d" % v, "pass" if ev["post_violation"][v] == 1 else "fail",
-                            "violation recorded"))
+                out.append(_rec("credit_post_vc%d" % v, "unknown", None, ev["post_credit"][v],
+                                "recovery undefined (spec TBD)"))
+                out.append(_rec("violation_vc%d" % v, "pass" if ev["post_violation"][v] == 1 else "fail",
+                                1, ev["post_violation"][v], "violation recorded"))
                 continue
             post = pre[v] - sent[v] + r
             self.credit[v] = post
-            out.append(("credit_post_vc%d" % v,
-                        "pass" if ev["post_credit"][v] == post else "fail",
-                        "post=pre-sent+returned=%d got %s" % (post, ev["post_credit"][v])))
-            out.append(("violation_vc%d" % v, "pass" if ev["post_violation"][v] == 0 else "fail",
-                        "no violation"))
+            out.append(_rec("credit_post_vc%d" % v, "pass" if ev["post_credit"][v] == post else "fail",
+                            post, ev["post_credit"][v], "post=pre-sent+returned"))
+            out.append(_rec("violation_vc%d" % v, "pass" if ev["post_violation"][v] == 0 else "fail",
+                            0, ev["post_violation"][v], "no violation"))
         return out, env
+
+
+def _rec(checkpoint, status, expected, actual, reason):
+    return dict(checkpointId=checkpoint, status=status, expected=expected, actual=actual, reason=reason)
 
 
 def _eq(a, b):
@@ -88,7 +115,10 @@ def run(case):
     gold, results, env = Gold(), [], []
     for i, ev in enumerate(case["events"]):
         res, e = gold.step(ev, i)
-        results += [dict(case=case["id"], edge=i, checkpoint=c, status=s, reason=r) for c, s, r in res]
+        for r in res:
+            results.append(dict(r, caseId=case["id"], eventRef="%s#%d" % (case["id"], i),
+                                requirementRefs=list(case["reqs"]), sourceDigest=SOURCE_DIGEST,
+                                profileId=PROFILE_ID))
         env += e
     return results, env
 
@@ -190,7 +220,7 @@ def main():
     killed = 0
     for name, (case, checkpoint) in FAULTS.items():
         results, _ = run(case)
-        hit = any(r["status"] == "fail" and r["checkpoint"] == checkpoint for r in results)
+        hit = any(r["status"] == "fail" and r["checkpointId"] == checkpoint for r in results)
         killed += hit
         print("%s detected_by=%s %s" % (name, checkpoint, "KILLED" if hit else "SURVIVED"))
         code |= 0 if hit else 1

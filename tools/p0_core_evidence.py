@@ -8,6 +8,7 @@ import hashlib
 import json
 import platform
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,6 +19,19 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import performance_summary as ps
 import serve
+
+FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py")
+REPRODUCE = "python -B tools/p0_core_evidence.py <new-output.json>"
+
+
+def provenance():
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", *FINGERPRINTED], cwd=ROOT,
+                           capture_output=True, text=True)
+    return dict(commit=head.stdout.strip() if head.returncode == 0 else None,
+                uncommittedSources=bool(dirty.stdout.strip()) if dirty.returncode == 0 else None,
+                sourceSha256={p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in FINGERPRINTED},
+                reproduce=REPRODUCE)
 
 
 def fixture_digest(project):
@@ -53,6 +67,7 @@ def run(report, count=ps.P0_REPEAT_COUNT):
     data = dict(
         schemaVersion=1, scope='core_only_no_browser', fixtureDigest=digest, plan=plan,
         environment=dict(python=platform.python_version(), platform=platform.platform()),
+        provenance=provenance(),
         coreLoad=dict(summary=summary, rawTrials=cold + warm),
         p0Goals=[dict(operationId=o['operationId'], goalMs=o['goalMs'], verdict='not_measured',
                       reason='browser endpoints not measured; Core load is not the P0 operation')
