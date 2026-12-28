@@ -43,6 +43,7 @@ def main():
                         dialog.locator('[data-run]').click()
                         expect(dialog.locator('[data-status]')).to_contain_text('未承認')
                         expect(dialog.locator('[data-cards] section')).to_have_count(2)
+                        expect(dialog.locator('[data-cards]')).to_contain_text('direction · 差分')
                         expect(dialog.locator('[data-findings]')).to_contain_text('cross_scope_domain_unconfirmed')
                         result = json.loads(dialog.locator('[data-result]').text_content())
                         assert result['producer']['identity']['profileId'] == 'producer'

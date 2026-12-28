@@ -33,11 +33,16 @@ export function setupIpPerspectiveView(button,{request,snapshot,onComparison=()=
       resetResult()
       const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
       for(const [label,side] of [['Producer',data.producer],['Consumer',data.consumer]]){
+        const other=side===data.producer?data.consumer:data.producer
         const card=document.createElement('section');card.className='detail-card'
         card.append(node('strong',label+' · '+side.endpointId))
         const list=document.createElement('dl')
-        for(const [key,value] of Object.entries({...side.identity,...side.fields,digest:side.digest})){
-          list.append(node('dt',key),node('dd',typeof value==='string'?value:JSON.stringify(value)))
+        const fields=Object.fromEntries([...new Set([...Object.keys(side.fields),...Object.keys(other.fields)])].map(k=>[k,side.fields[k]]))
+        for(const [key,value] of Object.entries({...side.identity,...fields,digest:side.digest})){
+          const changed=Object.hasOwn(fields,key)&&JSON.stringify(value)!==JSON.stringify(other.fields[key])
+          const term=node('dt',key+(changed?' · 差分':'')),valueNode=node('dd',value===undefined?'未記載':typeof value==='string'?value:JSON.stringify(value))
+          if(changed)valueNode.style.color='var(--status-warning)'
+          list.append(term,valueNode)
         }
         card.append(list);q('cards').append(card)
       }
