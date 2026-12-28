@@ -19,6 +19,8 @@ BOOL = ('Bool',)
 UINT = ('UInt',)
 LIT = ('IntLiteral',)
 MAX_BITS = 4096
+MAX_INTEGER_DIGITS = 1024
+ID_FIELDS = ('ruleId', 'profileId', 'componentRef', 'domainRef')
 BOOL_LITERALS = ('true', 'false')
 UNSUPPORTED_KINDS = {'call': 'function call', 'neg': 'unary minus', 'mul': '*', 'div': '/', 'mod': '%',
                      'bit_and': '&', 'bit_or': '|', 'bit_xor': '^'}
@@ -39,19 +41,35 @@ def _type_of(type_ref):
     if kind in ('Bool', 'UInt') and 'width' not in type_ref:
         return (kind,)
     width = type_ref.get('width')
-    if kind == 'Bits' and type(width) is int and 0 < width <= MAX_BITS:
-        return ('Bits', width)
+    signedness = type_ref.get('signedness', 'unsigned')
+    if kind == 'Bits' and type(width) is int and 0 < width <= MAX_BITS and signedness in ('signed', 'unsigned'):
+        return ('Bits', width, signedness)
     return None
 
 
 def _show(t):
-    return t[0] if len(t) == 1 else '%s[%d]' % t
+    if len(t) == 1:
+        return t[0]
+    return '%s[%s]' % (t[0], ','.join(str(part) for part in t[1:]))
 
 
 def _literal_type(text):
     if "'" in text:
-        return ('Bits', int(text.split("'", 1)[0]))
+        width, rest = text.split("'", 1)
+        return ('Bits', int(width), 'signed' if rest[:1] in ('s', 'S') else 'unsigned')
     return ('IntLiteral',)
+
+
+def _literal_limit(text):
+    if "'" in text:
+        width = text.split("'", 1)[0]
+        if len(width) > 4 or int(width) > MAX_BITS:
+            return 'limit', 'Literal width exceeds the Bits width budget'
+        if int(width) == 0:
+            return 'invalid_literal', 'Literal width must be positive'
+    elif len(text) > MAX_INTEGER_DIGITS:
+        return 'limit', 'Integer literal exceeds digit budget'
+    return None
 
 
 def _children(tree):
@@ -85,6 +103,10 @@ def _check(tree, types, diags):
     if kind == 'ref':
         return BOOL if tree['text'] in BOOL_LITERALS else types.get(tree['text'])
     if kind == 'literal':
+        limit = _literal_limit(tree['text'])
+        if limit:
+            diags.append(_diag('typecheck', limit[0], limit[1], **span))
+            return None
         return _literal_type(tree['text'])
     if kind == 'group':
         return _check(tree['operand'], types, diags)
@@ -134,6 +156,9 @@ def check_rule_program(program):
     for field in FIELDS:
         if field not in program:
             diags.append(_diag('parse', 'missing_field', 'Missing field: ' + field, field=field))
+    for field in ID_FIELDS:
+        if field in program and (not isinstance(program[field], str) or not program[field]):
+            diags.append(_diag('parse', 'invalid_wrapper', field + ' must be non-empty text', field=field))
     if program.get('version', 'rule-1') != 'rule-1':
         diags.append(_diag('parse', 'unsupported_version', 'version must be rule-1'))
     if 'kind' in program and program['kind'] not in KINDS:

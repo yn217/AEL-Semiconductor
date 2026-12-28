@@ -129,6 +129,27 @@ class RuleProgramTest(unittest.TestCase):
         self.assertEqual(codes(check_rule_program(program(version='rule-2'))), ['unsupported_version'])
         self.assertEqual(codes(check_rule_program(program(condition=['x']))), ['invalid_wrapper'])
 
+    def test_bits_signedness_is_part_of_the_type(self):
+        p = program()
+        p['bindings']['sdata'] = dict(symbolRef='s', phase='sampled', cycleOffset=0,
+                                      typeRef=dict(kind='Bits', width=8, signedness='signed'))
+        p['condition'] = "sdata == 8'sh0"
+        self.assertEqual(check_rule_program(p)['status'], 'ok')
+        for cond in ('sdata == data', "sdata == 8'h0", "data == 8'sh0", 'sdata == 8'):
+            with self.subTest(cond=cond):
+                p2 = copy.deepcopy(p)
+                p2['condition'] = cond
+                self.assertEqual(codes(check_rule_program(p2)), ['type_mismatch'])
+
+    def test_literal_budget_is_enforced(self):
+        self.assertEqual(check_rule_program(program(assertion="4096'd0 == 4096'd0"))['status'], 'ok')
+        self.assertEqual(codes(check_rule_program(program(assertion="4097'd0 == 4097'd0"))), ['limit', 'limit'])
+        self.assertEqual(codes(check_rule_program(program(assertion='occ == ' + '1' * 1025))), ['limit'])
+
+    def test_wrapper_id_fields_must_be_non_empty_text(self):
+        self.assertEqual(codes(check_rule_program(program(ruleId=''))), ['invalid_wrapper'])
+        self.assertEqual(codes(check_rule_program(program(domainRef=3))), ['invalid_wrapper'])
+
     def test_parse_error_precedes_bind_errors(self):
         result = check_rule_program(program(condition='ghost #'))
         self.assertEqual((result['stage'], codes(result)), ('parse', ['unknown_token']))
