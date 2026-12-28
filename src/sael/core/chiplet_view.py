@@ -20,7 +20,7 @@ def _is_num(v):
 
 def compare_endpoints(link):
     ends = link.get("endpoints") or []
-    if len(ends) < 2 or not isinstance(ends[0], dict) or not isinstance(ends[1], dict):
+    if len(ends) != 2 or not isinstance(ends[0], dict) or not isinstance(ends[1], dict):
         return dict(linkId=link.get("id"), complete=False,
                     rows=[dict(field=f, a=UNKNOWN, b=UNKNOWN, result=UNKNOWN) for f in CONTRACT_FIELDS])
     a, b = ends[0], ends[1]
@@ -51,7 +51,11 @@ def lane_table(link):
     widths_known = bool(rows) and all(_is_num(r["width"]) and r["width"] > 0 for r in rows)
     total = sum(r["width"] for r in rows) if widths_known else UNKNOWN
     ends = link.get("endpoints") or []
-    declared = ends[0].get("width") if ends and isinstance(ends[0], dict) else None
+    declared = None
+    if len(ends) == 2 and all(isinstance(e, dict) for e in ends):
+        w0, w1 = ends[0].get("width"), ends[1].get("width")
+        if _is_num(w0) and w0 > 0 and _is_num(w1) and w1 == w0:
+            declared = w0
     if declared is None or total == UNKNOWN or any(r["status"] == UNKNOWN for r in rows):
         degraded = UNKNOWN
     else:
@@ -59,8 +63,17 @@ def lane_table(link):
     return dict(linkId=link.get("id"), rows=rows, totalWidth=total, degraded=degraded)
 
 
-def compare_logs(left, right):
+def compare_logs(left, right, snapshot=None, profile=None):
     # Duplicate IDs cannot be paired uniquely, and absent values cannot match.
+    # Evidence recorded for another snapshot/profile is shown as 'stale', never as a current match.
+    def stale(e):
+        if snapshot is not None and "snapshot" in e and e["snapshot"] != snapshot:
+            return True
+        return profile is not None and "profile" in e and e["profile"] != profile
+
+    def unversioned(e):
+        return (snapshot is not None and "snapshot" not in e) or (profile is not None and "profile" not in e)
+
     def index(log):
         out = {}
         for entry in log or []:
@@ -78,15 +91,19 @@ def compare_logs(left, right):
         seen.add(e.get("id"))
         uncertain = e.get("id") is None or len(left_by.get(e.get("id"), [])) > 1 or len(matches) > 1
         uncertain |= o is not None and ("value" not in e or "value" not in o)
+        is_stale = stale(e) or (o is not None and stale(o))
+        unproven = o is not None and (unversioned(e) or unversioned(o))
         rows.append(dict(id=e.get("id"), left=e, right=o,
-                         result=UNKNOWN if uncertain else "missing-right" if o is None else
+                         result=UNKNOWN if uncertain or (unproven and not is_stale) else "stale" if is_stale else
+                         "missing-right" if o is None else
                          ("match" if type(e["value"]) is type(o["value"]) and e["value"] == o["value"] else "mismatch")))
     for e in right or []:
         if not isinstance(e, dict):
             continue
         if e.get("id") not in seen:
             rows.append(dict(id=e.get("id"), left=None, right=e,
-                             result=UNKNOWN if e.get("id") is None or len(right_by.get(e.get("id"), [])) > 1 else "missing-left"))
+                             result=UNKNOWN if e.get("id") is None or len(right_by.get(e.get("id"), [])) > 1 else
+                             "stale" if stale(e) else "missing-left"))
     return rows
 
 
@@ -114,7 +131,7 @@ def build_view(data, snapshot, profile):
         contract = dict(profileId=profile, snapshotId=snapshot, links=plan.get("links", []))
         exploration = explore(contract, plan.get("obligations", []), plan.get("registrations"), plan.get("exclusions"))
     return dict(snapshot=snapshot, profile=profile, dies=data.get("dies") or [], links=links,
-                logs=compare_logs(logs.get("left"), logs.get("right")), exploration=exploration)
+                logs=compare_logs(logs.get("left"), logs.get("right"), snapshot, profile), exploration=exploration)
 
 
 def view_for(root, target_profile=None, target_snapshot=None):

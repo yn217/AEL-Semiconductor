@@ -3895,8 +3895,14 @@ class Handler(BaseHTTPRequestHandler):
                 if anchor:
                     return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
                         **sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
-                return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
-                    **sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))))
+                page = sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", ""))
+                if sva[2] not in model.stale:
+                    from sael.verification.sva_project_view import attach
+                    try:
+                        page = attach(page, self.state.project, sva[2], model.snapshot_id, model.profile)
+                    except (OSError, ValueError, TypeError, AttributeError):
+                        page = dict(page, attemptImportError="invalid project SVA candidate file")
+                return self.send(encode(dict(state="ready", stale=sva[2] in model.stale, **page)))
             except ValueError:
                 return self.error(400, "Invalid SVA page")
         uvm = re.fullmatch(r"/api/v1/uvm/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
@@ -4028,7 +4034,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_url.query:
                 return self.error(400, "Invalid formal verification query")
             return self.send(encode(dict(state="ready",
-                **formal_verification_view.read_view(model.snapshot_id, model.profile))))
+                **formal_verification_view.project_view(self.state.project, model.snapshot_id, model.profile))))
         waiver_view = re.fullmatch(r"/api/verification-waivers/([a-f0-9]{64})", request_url.path)
         if waiver_view:
             import sael.verification.verification_waiver_view as verification_waiver_view

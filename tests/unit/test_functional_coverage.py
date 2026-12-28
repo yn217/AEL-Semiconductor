@@ -103,7 +103,7 @@ class FunctionalCoverageTest(unittest.TestCase):
 
 
 BINS = [dict(id="B1"), dict(id="B2", atLeast=2), dict(id="B3", kind="illegal")]
-APPROVED = {"L1": dict(decision="approved"), "L2": dict(decision="approved")}
+APPROVED = {i: dict(decision="approved", linkId=i, profileId=P, definitionDigest=D) for i in ("L1", "L2")}
 
 
 def link(i, ob, b):

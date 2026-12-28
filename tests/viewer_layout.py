@@ -96,7 +96,7 @@ def main():
         assert spec_scroll > 0, spec_scroll
         page.locator("#right-kind").select_option("pattern")
         assert page.locator("#verification .pattern-card").count() > 0
-        assert page.locator("#spec").evaluate("element => element.scrollTop") == spec_scroll
+        page.wait_for_function("value => document.getElementById('spec').scrollTop === value", arg=spec_scroll)
         page.locator("#verification .pattern-card").first.click()
         page.locator("#right-kind").select_option("sva")
         assert "承認済みの観測コードはありません" in page.locator("#verification").inner_text()

@@ -118,8 +118,22 @@ def merge(runs, rule=None, proof=None):
     all_keys = dict.fromkeys(k for r in unique for k in r["regions"])
     for key in all_keys:
         rows = [r["regions"][key] for r in unique if key in r["regions"]]
-        if len(rows) != len(unique) or any(r["status"] == "unknown" for r in rows):
+        if len(rows) != len(unique) or any(r["status"] in ("unknown", "unreachable") for r in rows):
             out[key] = dict(rows[0], status="unknown", hitCount=None)
+            continue
+        statuses = {r["status"] for r in rows}
+        if statuses == {"excluded"}:
+            out[key] = dict(rows[0], status="excluded", hitCount=None)
+            continue
+        if "excluded" in statuses:
+            out[key] = dict(rows[0], status="unknown", hitCount=None)
+            continue
+        if "unmeasured" in statuses:
+            known_hits = [r["hitCount"] for r in rows if r["status"] == "measured" and r["hitCount"] is not None]
+            if rule == "union" and any(h > 0 for h in known_hits):
+                out[key] = dict(rows[0], status="measured", hitCount=None, covered=True)
+            else:
+                out[key] = dict(rows[0], status="unmeasured", hitCount=None, knownHitLowerBound=sum(known_hits))
             continue
         hits = [r["hitCount"] for r in rows if r["hitCount"] is not None]
         if not hits:
@@ -147,9 +161,11 @@ def summarize(regions):
     """Per-metric counts only; metrics are never averaged or combined."""
     out = {}
     for (kind, _inst, _key), reg in regions.items():
-        row = out.setdefault(kind, dict(covered=0, uncovered=0, unmeasured=0, unknown=0))
-        if reg["status"] == "unknown":
+        row = out.setdefault(kind, dict(covered=0, uncovered=0, unmeasured=0, unknown=0, excluded=0))
+        if reg["status"] in ("unknown", "unreachable"):
             row["unknown"] += 1
+        elif reg["status"] == "excluded":
+            row["excluded"] += 1
         elif reg["status"] == "unmeasured":
             row["unmeasured"] += 1
         elif _is_covered(reg):
@@ -158,8 +174,8 @@ def summarize(regions):
             row["uncovered"] += 1
     for row in out.values():
         total = row["covered"] + row["uncovered"]
-        row["percent"] = round(100 * row["covered"] / total, 2) if total else None
         row["complete"] = not (row["unknown"] or row["unmeasured"])
+        row["percent"] = round(100 * row["covered"] / total, 2) if total and row["complete"] else None
     return out
 
 
@@ -246,6 +262,7 @@ def evaluate(regions, measurements=(), exclusions=()):
         short = total - c["covered"] - c["excluded"]
         out[kind] = dict(counts=c, total=total, shortfall=short,
                          status="not_evaluated" if not total else "shortfall" if short else "complete",
-                         percent=round(100 * c["covered"] / denom, 2) if denom else None)
+                         percent=round(100 * c["covered"] / denom, 2)
+                         if denom and not any(c[s] for s in ("unmeasured", "unknown", "unreachable_candidate")) else None)
     return dict(metrics=out, regions=details, unsupportedRegions=unsupported,
                 specObligationSatisfaction="unknown")

@@ -41,6 +41,13 @@ def validate_decision(decision):
     return errors
 
 
+def _observation_fields_ok(obs):
+    offset = obs.get("cycleOffset")
+    return (isinstance(obs.get("domainRef"), str) and bool(obs["domainRef"])
+            and isinstance(obs.get("event"), str) and bool(obs["event"])
+            and isinstance(offset, int) and not isinstance(offset, bool))
+
+
 def validate_rule(rule, decision):
     errors = []
     if rule.get("kind") not in KINDS:
@@ -55,7 +62,7 @@ def validate_rule(rule, decision):
     if rule.get("kind") == "forbid_dependency":
         if obs is not None:
             errors.append("STRUCTURAL_RULE_HAS_OBSERVATION")
-    elif not obs or obs.get("phase") not in PHASES:
+    elif not obs or obs.get("phase") not in PHASES or not _observation_fields_ok(obs):
         errors.append("BAD_OBSERVATION")
     return errors
 
