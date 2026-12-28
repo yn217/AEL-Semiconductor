@@ -24,13 +24,22 @@ def make_interval(start, end, *, start_inclusive=True, end_inclusive=True, kind=
             "startInclusive": start_inclusive, "endInclusive": end_inclusive}
 
 
-def interval_cycles(iv):
-    """端点包含規約に従う整数cycle集合。端点cycle不明ならNone。"""
+def _interval_bounds(iv):
+    """Inclusive bounds without allocating a set proportional to the span."""
     a, b = iv["start"]["cycle"], iv["end"]["cycle"]
     if a is None or b is None:
         return None
     lo = a if iv["startInclusive"] else a + 1
     hi = b if iv["endInclusive"] else b - 1
+    return lo, hi
+
+
+def interval_cycles(iv):
+    """端点包含規約に従う整数cycle集合。端点cycle不明ならNone。"""
+    bounds = _interval_bounds(iv)
+    if bounds is None:
+        return None
+    lo, hi = bounds
     return set(range(lo, hi + 1))
 
 
@@ -88,34 +97,36 @@ def _interval_relation(a, b, rel):
     if rel == "interrupted_by":
         if "start" not in a or "start" in b:
             return unknown("interrupted_by-needs-interval-and-event")
-        cs = interval_cycles(a)
+        cs = _interval_bounds(a)
         if cs is None or b["cycle"] is None:
             return unknown("cycle-unspecified")
-        last = max(cs) if cs else None
-        sat = bool(cs) and b["cycle"] in cs and b["cycle"] < last
+        lo, hi = cs
+        sat = lo <= b["cycle"] < hi
         return {"status": "satisfied" if sat else "violated"}
     if rel == "during":
-        ev, iv = (a, b) if "start" not in a else (b, a)
+        ev, iv = (a, b) if "start" in b else (b, a)
         if "start" not in iv:
             return unknown("during-needs-interval")
-        cs = interval_cycles(iv)
+        cs = _interval_bounds(iv)
         if cs is None:
             return unknown("cycle-unspecified")
         if "start" in ev:
-            ce = interval_cycles(ev)
+            ce = _interval_bounds(ev)
             if ce is None:
                 return unknown("cycle-unspecified")
-            return {"status": "satisfied" if ce <= cs else "violated"}
+            contained = ce[0] > ce[1] or (cs[0] <= ce[0] and ce[1] <= cs[1])
+            return {"status": "satisfied" if contained else "violated"}
         if ev["cycle"] is None:
             return unknown("cycle-unspecified")
-        return {"status": "satisfied" if ev["cycle"] in cs else "violated"}
+        return {"status": "satisfied" if cs[0] <= ev["cycle"] <= cs[1] else "violated"}
     if rel == "overlap":
         if "start" not in a or "start" not in b:
             return unknown("overlap-needs-two-intervals")
-        ca, cb = interval_cycles(a), interval_cycles(b)
+        ca, cb = _interval_bounds(a), _interval_bounds(b)
         if ca is None or cb is None:
             return unknown("cycle-unspecified")
-        return {"status": "satisfied" if ca & cb else "violated"}
+        overlap = max(ca[0], cb[0]) <= min(ca[1], cb[1])
+        return {"status": "satisfied" if overlap else "violated"}
     return unknown("relation-not-supported-for-intervals")
 
 
