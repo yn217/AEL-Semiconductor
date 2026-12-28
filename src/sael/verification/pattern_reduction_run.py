@@ -114,11 +114,19 @@ def evaluate(job):
     if diff["unsatisfiedAfter"]:
         reasons.append("obligations unsatisfied after reduction: " + ", ".join(diff["unsatisfiedAfter"]))
     reasons = sorted(set(reasons))
+    supplied_quality = job.get("qualityEvidence")
+    quality_bound = (isinstance(supplied_quality, dict) and
+                     all(job.get(k) and supplied_quality.get(k) == job[k]
+                         for k in ("snapshotId", "profileId", "scopeDigest")) and
+                     isinstance(supplied_quality.get("counts"), dict))
+    quality = quality_metrics(universe, [p for p in patterns if p["id"] in selected],
+                              quality_counts=supplied_quality["counts"] if quality_bound else None)
+    quality["suppliedEvidenceStatus"] = "bound" if quality_bound else "unknown"
     return dict(base, status="ok", selected=selected, removedPatterns=removed, mandatory=sorted(mandatory),
                 pairwiseRelations=_pairwise_relations(patterns, universe, job.get("comparisonScope")),
                 refutations=_refutation_summary(refutations), obligationMappings=proposal["obligationMappings"],
                 proposal=proposal, reductionDiff=diff, detectionEvidence=detection,
-                quality=quality_metrics(universe, [p for p in patterns if p["id"] in selected]),
+                quality=quality,
                 gate=dict(approvable=not reasons, reasons=reasons),
                 approvable=not reasons and proposal["approvable"])
 

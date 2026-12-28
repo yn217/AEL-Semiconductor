@@ -62,12 +62,15 @@ class T(unittest.TestCase):
         self.assertEqual(q["obligationMappingRate"], 0.5)
 
     def test_gate(self):
-        patterns = [dict(id="A", cost=1, profileId="P", covers=["o1"]), dict(id="B", cost=1, profileId="P", covers=["o1"])]
+        guard = dict(cost=1, costUnit="seconds", profileId="P", signatureVersion="v1",
+                     resetAssumption="reset", transactionId="tx", resourceCoordinate="fifo",
+                     terminationCondition="done", covers=[dict(key="o1", basis="exact", sourceRefs=["S1"])])
+        patterns = [dict(guard, id="A"), dict(guard, id="B")]
         prop = pr.build_merge_proposal("MP", ["A"], ["B"], patterns, "s")
         self.assertTrue(pr.reduction_gate(prop, {"m": "killed"}, {"m": "killed"})["approvable"])
         self.assertFalse(pr.reduction_gate(prop, {"m": "killed"}, {"m": "survived"})["approvable"])
         self.assertFalse(pr.reduction_gate(prop, {"m": "killed"}, {})["approvable"])
-        bad = pr.build_merge_proposal("MP", ["A"], ["B"], [patterns[0], dict(id="B", cost=1, profileId="P", covers=[])], "s")
+        bad = pr.build_merge_proposal("MP", ["A"], ["B"], [patterns[0], dict(guard, id="B", covers=[])], "s")
         self.assertFalse(pr.reduction_gate(bad, {}, {})["approvable"])
 
 
