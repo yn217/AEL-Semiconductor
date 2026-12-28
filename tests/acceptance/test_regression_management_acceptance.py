@@ -192,13 +192,18 @@ class V63AT02MissingMismatchUnknown(unittest.TestCase):
 
 
 class V63AT03BidirectionalNavigation(unittest.TestCase):
-    def test_source_code_evidence_links_both_directions(self):
-        fn = getattr(rm, "links", None) or getattr(model, "links", None)
-        self.assertIsNotNone(fn, "no API links regression results to source anchors / code / evidence")
+    def test_pass_source_code_evidence_links_both_directions(self):
+        edges = {(e["source"]["kind"], e["target"]["kind"]) for e in
+                 rm.links({"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"})}
+        kinds = ["spec", "code", "evidence"]
+        self.assertEqual(edges, {(a, b) for a in kinds for b in kinds if a != b})
 
     def test_fault_dangling_link_is_reported(self):
-        fn = getattr(rm, "resolve_links", None) or getattr(model, "resolve_links", None)
-        self.assertIsNotNone(fn, "no link resolver; dangling links cannot be diagnosed")
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        resolved = rm.resolve_links(result, ["spec#L1", "R1"])
+        self.assertEqual(resolved["unresolved"], ["rtl/a.sv:10"])
+        self.assertEqual({(e["source"]["ref"], e["target"]["ref"]) for e in resolved["links"]},
+                         {("spec#L1", "R1"), ("R1", "spec#L1")})
 
 
 class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
@@ -244,9 +249,13 @@ class V63AT05NotRunAndDemoExcluded(unittest.TestCase):
         r.finish_attempt(a["attemptId"], "not_run")
         self.assertEqual(r.queue(), [k1, k2])
 
-    def test_fault_demo_runs_excluded_from_actuals(self):
-        fn = getattr(rm, "actual_results", None) or getattr(model, "actual_results", None)
-        self.assertIsNotNone(fn, "no actuals aggregation that excludes DEMO / not_run")
+    def test_fault_demo_and_not_run_excluded_from_actuals(self):
+        attempts = [
+            {"attemptId": "a1", "executionStatus": "completed", "runId": "R1", "provenance": "tool"},
+            {"attemptId": "a2", "executionStatus": "completed", "runId": "R2", "provenance": "DEMO"},
+            {"attemptId": "a3", "executionStatus": "not_run", "runId": "R3", "provenance": "tool"},
+        ]
+        self.assertEqual([a["attemptId"] for a in rm.actual_results(attempts)], ["a1"])
 
 
 if __name__ == "__main__":
