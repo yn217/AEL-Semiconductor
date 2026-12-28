@@ -1,14 +1,16 @@
 """Isolated Plugin host (EXT-150-B): start, stop, timeout and response-size limit only.
 
-Only runs a Python entry file inside an explicitly trusted fixture root whose sha256
-matches the manifest digest. No shell, no network grant, no caller-supplied commands.
+Only runs a Python entry file from the bundled fixture root whose pinned sha256 matches
+the manifest digest. No shell, no network grant, no caller-supplied commands.
 Never writes to the application or its data; returns a result record only.
 """
 
 from sael.project.resources import RESOURCE_ROOT
+import contextlib
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -20,7 +22,66 @@ DEFAULT_TIMEOUT_S = 5.0
 DEFAULT_MAX_RESPONSE_BYTES = 65536
 STDERR_CAP = 4096
 _FIXTURE_ROOT = (RESOURCE_ROOT / 'tests' / 'fixtures' / 'fake_plugin').resolve()
-_FIXTURE_ENTRIES = frozenset(('fake_plugin.py', 'fake_candidate_plugin.py'))
+_PINNED_DIGESTS = {
+    'fake_plugin.py': '6a3561614b6af2d025c4870c98996c0b19c09ac5feb57d2672dfee0cbc9ed25e',
+    'fake_candidate_plugin.py': 'ba5ffdbd174af6c6ce5217c171aac99a3a2cce3ac7e175c30851d11f347dfa72',
+    'fake_silent_plugin.py': '030f00a55b8a110acbc65c40029a1d46e5192f0aa14b6d8618d840e9d4a35069',
+    'fake_stderr_plugin.py': '30da61e5afc4b8350cc02e18fcee41a349615d9c6bbd49322fdae798eab053e2',
+}
+
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+
+    class _BasicLimit(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class _IoCounters(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_uint64) for name in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class _ExtendedLimit(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", _BasicLimit), ("IoInfo", _IoCounters),
+                    ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _k32.CreateJobObjectW.restype = wintypes.HANDLE
+    _k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    _k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    _k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    _k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def _new_job():
+        job = _k32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = _ExtendedLimit()
+        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not _k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            _k32.CloseHandle(job)
+            return None
+        return job
+else:
+    def _new_job():
+        return None
+
+
+def _stop(proc, job):
+    if os.name == "nt":
+        _k32.TerminateJobObject(job, 1)
+        _k32.CloseHandle(job)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def _record(status, **extra):
@@ -33,16 +94,28 @@ def _reject(detail):
     return _record("rejected", detail=detail)
 
 
-def _reader(stream, cap, buf, flag):
+def _normalized_digest(data):
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _feed(stream, data):
+    with contextlib.suppress(OSError), stream:
+        stream.write(data)
+
+
+def _reader(stream, cap, buf, over=None):
     while True:
         chunk = stream.read(4096)
         if not chunk:
             return
         room = cap - len(buf)
-        buf.extend(chunk[:max(room, 0)])
         if len(chunk) > room:
-            flag.set()
-            return
+            buf.extend(chunk[:max(room, 0)])
+            if over is not None:
+                over.set()
+                return
+        else:
+            buf.extend(chunk)
 
 
 _WS = " \t\r\n"
@@ -87,9 +160,11 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     if root != _FIXTURE_ROOT:
         return _reject("only the bundled fake plugin fixture is permitted")
     entry = (root / str(manifest["entry"])).resolve()
-    if entry.parent != root or entry.name not in _FIXTURE_ENTRIES or not entry.is_file():
+    pinned = _PINNED_DIGESTS.get(entry.name)
+    if pinned is None or entry.parent != root or not entry.is_file():
         return _reject("entry is not a trusted fixture file")
-    if hashlib.sha256(entry.read_bytes()).hexdigest() != manifest["digest"]:
+    data = entry.read_bytes()
+    if _normalized_digest(data) != pinned or manifest["digest"] != hashlib.sha256(data).hexdigest():
         return _reject("entry digest mismatch")
 
     timeout_s = DEFAULT_TIMEOUT_S if timeout_s is None else timeout_s
@@ -97,23 +172,28 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     if (type(timeout_s) not in (int, float) or not 0 < timeout_s <= DEFAULT_TIMEOUT_S
             or type(cap) is not int or not 0 < cap <= DEFAULT_MAX_RESPONSE_BYTES):
         return _reject("invalid fixture execution limits")
+    deadline = time.monotonic() + timeout_s
     request = {"jsonrpc": "2.0", "id": "req-1", "method": method, "params": params or {}}
+    payload = (json.dumps(request) + "\n").encode()
     env = {k: os.environ[k] for k in ("SystemRoot", "PATH") if k in os.environ}
     out, err = bytearray(), bytearray()
-    over_out, over_err = threading.Event(), threading.Event()
+    over_out = threading.Event()
+    job = _new_job()
+    if os.name == "nt" and job is None:
+        return _reject("job object unavailable")
     with tempfile.TemporaryDirectory(prefix="plugin-host-") as work:
         proc = subprocess.Popen([sys.executable, "-I", str(entry)], stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, env=env, shell=False)
-        threads = [threading.Thread(target=_reader, args=(proc.stdout, cap, out, over_out), daemon=True),
-                   threading.Thread(target=_reader, args=(proc.stderr, STDERR_CAP, err, over_err), daemon=True)]
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, env=env, shell=False,
+                                start_new_session=os.name != "nt")
+        if os.name == "nt" and not _k32.AssignProcessToJobObject(job, proc._handle):
+            _stop(proc, job)
+            proc.wait()
+            return _reject("child process could not join job object")
+        threads = [threading.Thread(target=_feed, args=(proc.stdin, payload), daemon=True),
+                   threading.Thread(target=_reader, args=(proc.stdout, cap, out, over_out), daemon=True),
+                   threading.Thread(target=_reader, args=(proc.stderr, STDERR_CAP, err), daemon=True)]
         for t in threads:
             t.start()
-        try:
-            proc.stdin.write((json.dumps(request) + "\n").encode())
-            proc.stdin.close()
-        except OSError:
-            pass
-        deadline = time.monotonic() + timeout_s
         status = None
         while proc.poll() is None:
             if over_out.is_set():
@@ -123,11 +203,12 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
                 status = "timeout"
                 break
             time.sleep(0.01)
-        if status:
-            proc.kill()
+        _stop(proc, job)
         proc.wait()
         for t in threads:
             t.join(2)
+        proc.stdout.close()
+        proc.stderr.close()
         stderr = bytes(err).decode("utf-8", "replace")
         code = proc.returncode
         if over_out.is_set() and status is None:
