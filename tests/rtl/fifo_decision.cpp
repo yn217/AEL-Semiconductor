@@ -10,6 +10,17 @@ static void edge(Vsync_fifo& dut, bool rst, bool wr, bool rd, uint32_t data) {
     dut.clk = 0; dut.eval();
 }
 
+// Record sampled acceptance and registered response for the independent data oracle.
+static void data_edge(Vsync_fifo& dut, int cycle, bool rst, bool wr, bool rd, uint32_t data) {
+    dut.clk = 0; dut.rst_n = rst; dut.wr_en = wr; dut.rd_en = rd;
+    dut.wr_data = data; dut.eval();
+    const int wa = dut.wr_accept, ra = dut.rd_accept;
+    dut.clk = 1; dut.eval();
+    std::cout << "DATA_OBS " << cycle << ' ' << rst << ' ' << wr << ' ' << rd << ' '
+              << data << ' ' << wa << ' ' << ra << ' ' << int(dut.rd_valid) << ' ' << dut.rd_data << '\n';
+    dut.clk = 0; dut.eval();
+}
+
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     for (const auto& row : decision_rows) {
@@ -38,10 +49,11 @@ int main(int argc, char** argv) {
     }
     // CP-01 checks data order independently of the valid signal.
     Vsync_fifo dut;
-    edge(dut, false, false, false, 0);
-    for (uint32_t value : {0x11u, 0x22u, 0x33u}) edge(dut, true, true, false, value);
+    int data_cycle = 0;
+    data_edge(dut, data_cycle++, false, false, false, 0);
+    for (uint32_t value : {0x11u, 0x22u, 0x33u}) data_edge(dut, data_cycle++, true, true, false, value);
     for (uint32_t expected : {0x11u, 0x22u, 0x33u}) {
-        edge(dut, true, false, true, 0);
+        data_edge(dut, data_cycle++, true, false, true, 0);
         if (!dut.rd_valid) { std::cerr << "FAIL VP-FIFO-001-01 CP-02 valid\n"; return 1; }
         if (dut.rd_data != expected) {
             std::cerr << "FAIL VP-FIFO-001-01 CP-01 data order\n"; return 1;

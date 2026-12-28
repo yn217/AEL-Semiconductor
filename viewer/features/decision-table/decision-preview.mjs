@@ -135,6 +135,11 @@ export function evidenceJumpBlock(data,snapshot){
     return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
   return ''
 }
+// Row and cell links must carry the same version context into the source viewer.
+export function decisionEvidenceTarget(data,snapshot,target){
+  if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
+  return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:snapshot.projectId}}
+}
 export function evidenceLinkState(id,anchor,blocked){
   return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
 }
@@ -732,6 +737,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
     resumeMatrix=matrixToggle.checked?{matrixStart,rowOffset,colOffset,cell:matrixSelection}:null
     dialog.close()
   }
+  function jumpToEvidence(target,sourcePage=lastData){
+    if(!lastData||sourcePage?.previewDigest!==lastData.previewDigest||
+      sourcePage?.reviewDigest!==lastData.reviewDigest)return
+    const detail=decisionEvidenceTarget(sourcePage,snapshot,target)
+    if(!detail)return
+    leaveForSource()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))
+  }
   function rowEvidence(row,data){
     detail.replaceChildren()
     const title=document.createElement('strong')
@@ -751,9 +764,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const linkState=evidenceLinkState(id,anchor,blocked)
       link.textContent=linkState.text;link.disabled=linkState.disabled
       link.onclick=()=>{
-        if(evidenceJumpBlock(lastData,snapshot))return
-        leaveForSource()
-        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,span:anchor.span,search:true}}))
+        jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data)
       }
       detail.append(link)
       for(const item of data.relatedLinks[id]?.items||[]){
@@ -761,9 +772,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)
         source.disabled=!!blocked
         source.onclick=()=>{
-          if(evidenceJumpBlock(lastData,snapshot))return
-          leaveForSource()
-          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true}}))
+          jumpToEvidence({artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true},data)
         }
         detail.append(source)
       }
@@ -793,12 +802,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
     }
-    const evidenceJump=target=>{
-      if(evidenceJumpBlock(lastData,snapshot))return
-      leaveForSource()
-      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{...target,
-        sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}}}))
-    }
+    const sourcePage=lastData
+    const evidenceJump=target=>jumpToEvidence(target,sourcePage)
     if(row){
       const caseDigest=digest,caseDraftRevision=draftView.checked?(draftRevision||0):0
       const conditions=document.createElement('dl')

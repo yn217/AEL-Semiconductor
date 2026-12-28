@@ -144,7 +144,8 @@ def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
              ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'reference_scoreboard.py',
-             ROOT / 'src/sael/verification/reference_scoreboard.py', ROOT / 'tests/fifo_oracle_audit.py']
+             ROOT / 'src/sael/verification/reference_scoreboard.py', ROOT / 'tests/fifo_oracle_audit.py',
+             ROOT / 'tests/fifo_data_order_assessment.py']
     if sva:
         paths.extend((ROOT / 'tests/run_fifo_sim.py', ROOT / 'examples/sync_fifo/verif/fifo_sva.sv'))
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
@@ -246,6 +247,8 @@ def compare(report, recorded):
         # Rows and checkpoints are compared line by line, not only counted.
         elif before['observations'] != after['observations']:
             differences.append(mode + ': observations differ')
+        if 'dataOrderAssessment' in before and before['dataOrderAssessment'] != after.get('dataOrderAssessment'):
+            differences.append(mode + ': data order assessment differs')
     return differences
 
 
@@ -375,6 +378,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if sva_coverage:
                 coverage_report = antecedent_coverage(coverage_path)
             output = proc.stdout + proc.stderr
+            data_assessment = None
+            if mode in ('baseline', 'MUT-10', 'data-order-mutant') and not sva_control:
+                from fifo_data_order_assessment import assess as assess_data_order
+                data_assessment = assess_data_order(output)
             if sva_control:
                 passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
             elif expected is None:
@@ -382,17 +389,24 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 if mode == 'baseline':
                     decision_rows = observed
                     decision_board = decision_scoreboard(observed)
-                passed = baseline_passed(rows, observed, output, proc.returncode)
+                passed = (baseline_passed(rows, observed, output, proc.returncode)
+                          and data_assessment['status'] == 'conformant')
             else:
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())
-            results.append(dict(mode='sva-full-reject-control' if sva_control else mode,
+                if mode == 'data-order-mutant':
+                    passed = (passed and data_assessment['status'] == 'violating'
+                              and data_assessment.get('signal') == 'rd_data' and data_assessment.get('cycle') == 4)
+            result = dict(mode='sva-full-reject-control' if sva_control else mode,
                                 commands=[*build_commands, [str(exe)]],
                                 compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
                                 passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
-                                              or 'Assertion failed' in line]))
+                                              or 'Assertion failed' in line])
+            if data_assessment is not None:
+                result['dataOrderAssessment'] = data_assessment
+            results.append(result)
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
     report = dict(tool=version, versionComparison=version_comparison(version), oracleAudit=oracle_audit,
