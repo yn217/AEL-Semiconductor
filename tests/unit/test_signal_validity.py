@@ -123,6 +123,110 @@ class SignalValidity(unittest.TestCase):
             self.assertEqual(r["status"], "unresolved", ref)
             self.assertEqual(len(r["diagnostics"]), 1, ref)
 
+    def test_knownness_requires_known_bits(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"] = [{"id": "known", "kind": "knownness", "guard": None,
+                             "expectation": {"kind": "literal"}, "sourceAnchorRefs": SRC}]
+        self.assertEqual(run("known", {"rd_valid": "1", "rd_data": "10100101"}, contract=c)["status"], "pass")
+        self.assertEqual(run("known", {"rd_valid": "1", "rd_data": "1010x101"}, contract=c)["status"], "fail")
+
+    def test_forbidden_output_and_stimulus_are_distinct(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"] = [
+            {"id": "fo", "kind": "forbidden_value", "guard": None,
+             "expectation": {"kind": "literal", "value": "11111111", "role": "output"}, "sourceAnchorRefs": SRC},
+            {"id": "fs", "kind": "forbidden_value", "guard": None,
+             "expectation": {"kind": "literal", "value": "11111111", "role": "stimulus", "signal": "wr_data"},
+             "sourceAnchorRefs": SRC}]
+        r = run("fo", {"rd_valid": "1", "rd_data": "11111111"}, contract=c)
+        self.assertEqual((r["status"], r["reason"]), ("fail", "forbidden output observed"))
+        self.assertEqual(run("fo", {"rd_valid": "1", "rd_data": "1111111x"}, contract=c)["status"], "unknown")
+        r = run("fs", {"rd_valid": "1", "rd_data": "00000000", "wr_data": "11111111"}, contract=c)
+        self.assertEqual((r["status"], r["reason"]), ("fail", "forbidden stimulus observed"))
+        self.assertEqual(run("fs", {"rd_valid": "1", "rd_data": "11111111", "wr_data": "00000000"},
+                             contract=c)["status"], "pass")
+
+    def test_mask_derived_from_expectation(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"][0]["expectation"] = {"kind": "literal", "value": "1010", "bitRanges": [[7, 4]]}
+        r = run("value", {"rd_valid": "1", "rd_data": "1010xxxx"}, contract=c)
+        self.assertEqual((r["status"], r["comparedBitRanges"]), ("pass", [[7, 4]]))
+        c["obligations"][0]["expectation"] = {"kind": "literal", "value": "", "bitRanges": []}
+        self.assertEqual(run("value", {"rd_valid": "1", "rd_data": "10100101"}, contract=c)["status"],
+                         "not_applicable")
+
+    def test_mask_outside_contract_range_is_static_error(self):
+        c = copy.deepcopy(BASE)
+        c["bitRanges"] = [[3, 0]]
+        c["obligations"][0]["expectation"] = {"kind": "unknown", "bitRanges": [[7, 4]]}
+        with self.assertRaises(sv.ContractError):
+            sv.parse_contract(c, 8)
+
+    def test_static_reference_and_width_diagnostics(self):
+        c = sv.parse_contract(BASE, 8)
+        base = {"rd_valid": "1", "rd_data": "10100101"}
+        ok = sv.observed_widths([{"eventRef": "e", "signals": dict(base, rd_en="0")}])
+        self.assertEqual(sv.check_static(c, signal_widths=ok), [])
+        wide = sv.observed_widths([{"eventRef": "e", "signals": dict(base, rd_en="11")}])
+        self.assertEqual(sv.check_static(c, signal_widths=wide),
+                         [{"stage": "width", "reason": "rd_en width 2 differs from 1", "obligationId": "hold"}])
+        missing = sv.observed_widths([{"eventRef": "e", "signals": {"rd_valid": "1"}}])
+        self.assertEqual({d["obligationId"] for d in sv.check_static(c, signal_widths=missing)}, {None, "hold"})
+
+    def test_stability_holds_while_stalled(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"] = [{"id": "stall", "kind": "stability", "guard": {"signal": "rd_ready", "equals": "0"},
+                             "expectation": {"kind": "hold"}, "sourceAnchorRefs": SRC}]
+        s = {"rd_valid": "1", "rd_ready": "0", "rd_data": "00001111"}
+        self.assertEqual(run("stall", s, {"rd_data": "00001111"}, contract=c)["status"], "pass")
+        self.assertEqual(run("stall", s, {"rd_data": "00001110"}, contract=c)["status"], "fail")
+        self.assertEqual(run("stall", dict(s, rd_valid="0"), {"rd_data": "00001110"}, contract=c)["status"],
+                         "not_applicable")
+
+    def test_consumption_needs_explicit_guard(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"] = [{"id": "cons", "kind": "consumption", "guard": None,
+                             "expectation": {"kind": "literal", "value": "10100101"}, "sourceAnchorRefs": SRC}]
+        self.assertEqual(run("cons", {"rd_valid": "0", "rd_data": "10100101"}, contract=c)["status"], "unknown")
+        c["obligations"][0]["guard"] = {"signal": "rd_en", "equals": "1"}
+        self.assertEqual(run("cons", {"rd_valid": "0", "rd_en": "1", "rd_data": "10100101"},
+                             contract=c)["status"], "pass")
+
+    def test_case_equality_only_when_declared(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"][1]["expectation"] = {"kind": "hold", "compare": "case_equality"}
+        s = {"rd_valid": "0", "rd_en": "0", "rd_data": "0000000x"}
+        self.assertEqual(run("hold", s, {"rd_data": "0000000x"}, contract=c)["status"], "pass")
+        self.assertEqual(run("hold", dict(s, rd_data="0000000z"), {"rd_data": "0000000x"}, contract=c)["status"],
+                         "fail")
+
+    def test_aggregate_fail_first_and_not_applicable_is_not_pass(self):
+        self.assertEqual(sv.aggregate([{"status": "fail"}, {"status": "unknown"}]), "fail")
+        self.assertEqual(sv.aggregate([{"status": "unknown"}, {"status": "pass"}]), "incomplete")
+        self.assertEqual(sv.aggregate([{"status": "not_applicable"}]), "not_applicable")
+        self.assertEqual(sv.aggregate([{"status": "pass"}, {"status": "not_applicable"}]), "pass")
+        self.assertEqual(sv.aggregate([]), "not_run")
+
+    def test_endpoint_hold_uses_previous_sample(self):
+        from types import SimpleNamespace
+        from sael.server.api_read import View
+        import json
+        view = View.__new__(View)
+        view.model = SimpleNamespace(profile="p1", anchor_spans={}, diagnostics=[])
+        view.snapshot = "snap"
+        view.key = b"test"
+        view.records = {}
+        view.denied = set()
+        samples = [{"eventRef": "e1", "signals": {"rd_valid": "0", "rd_en": "0", "rd_data": "00001111"}},
+                   {"eventRef": "e2", "signals": {"rd_valid": "0", "rd_en": "0", "rd_data": "00001110"}}]
+        query = dict(profile="p1", snapshot="snap", records=json.dumps(dict(width=8, contract=BASE, samples=samples)))
+        status, result = view.get("/api/v1/signal-validity", query)
+        self.assertEqual(status, 200)
+        rows = result["data"]["rows"]
+        self.assertEqual((rows[1]["obligationRef"], rows[1]["status"]), ("hold", "unknown"))
+        self.assertEqual((rows[4]["obligationRef"], rows[4]["status"]), ("hold", "fail"))
+        self.assertEqual(result["data"]["aggregate"], "fail")
+
 
 if __name__ == "__main__":
     unittest.main()

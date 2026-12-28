@@ -8,7 +8,7 @@ const walk = (e, f) => { f(e); e.children.forEach((c) => walk(c, f)); };
 const find = (e, pred) => { const a = []; walk(e, (x) => pred(x) && a.push(x)); return a; };
 const field = (c, n) => find(c, (x) => x.attrs['data-field'] === n)[0];
 
-const row = { contractRef: 'SV-1@1', obligationRef: 'value', validity: 'invalid', observation: 'known',
+const row = { contractRef: 'SV-1@1', obligationRef: 'value', obligationKind: 'value', expected: '10100101', observed: '10100100', validity: 'invalid', observation: 'known',
   comparedBitRanges: [[7, 4]], status: 'not_applicable', reason: 'guard false',
   validLines: [{ path: 'examples/sync_fifo/rtl/sync_fifo.sv', line: 48 }] };
 const jumps = [];
@@ -20,6 +20,10 @@ assert.ok(field(card, 'dataObservation').children[0].textContent.includes('æ—¢çŸ
 assert.ok(field(card, 'dataObservation').children[1].textContent.includes('[7:4]'));
 const btn = find(card, (x) => x.tag === 'button')[0];
 assert.equal(btn.attrs['data-jump-line'], '48');
+assert.ok(field(card, 'obligation').children[2].textContent.includes('[7:4]'));
+assert.ok(field(card, 'obligation').children[3].textContent.includes('value'));
+assert.ok(field(card, 'obligation').children[0].textContent.includes('10100101'));
+assert.ok(field(card, 'obligation').children[1].textContent.includes('10100100'));
 btn.onclick();
 assert.deepEqual(jumps, [['examples/sync_fifo/rtl/sync_fifo.sv', 48]]);
 
