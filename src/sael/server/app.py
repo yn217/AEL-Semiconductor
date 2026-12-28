@@ -3319,7 +3319,7 @@ class Handler(BaseHTTPRequestHandler):
             data = (compressed_data if compressed_data is not None else
                     asset.compressed if asset and asset.compressed else gzip.compress(data, compresslevel=1, mtime=0))
         self.send_response(status)
-        self.send_header("Content-Type", mime if mime in ("application/pdf", "application/octet-stream")
+        self.send_header("Content-Type", mime if mime in ("application/pdf", "application/octet-stream", "image/png")
                          else mime + "; charset=utf-8")
         if attachment:
             self.send_header("Content-Disposition", 'attachment; filename="' + attachment + '"')
@@ -4658,6 +4658,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(configuration_contract.profile_report(
                 model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
                 model.by_kind["ConfigurationProfile"])))
+        pdf_page = re.fullmatch(r"/api/document-page/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)/([1-9][0-9]{0,4})", request_url.path)
+        if pdf_page:
+            from sael.core.document_source import registered_original
+            from sael.core.pdf_page_preview import render_page
+            model = next((m for m in versions if m.snapshot_id == pdf_page[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            provenance = model.records.get(pdf_page[2], {}).get("documentSource")
+            if request_url.query or not provenance or provenance.get("format") != "pdf":
+                return self.error(404, "PDF not found")
+            page = int(pdf_page[3])
+            if page > len(provenance.get("locations", [])):
+                return self.error(404, "PDF page not found")
+            data, _ = registered_original(model, pdf_page[2])
+            try:
+                image = render_page(data, page)
+            except RuntimeError:
+                return self.error(503, "PDF renderer is busy")
+            except ValueError:
+                return self.error(422, "PDF page could not be rendered")
+            return self.send(image, mime="image/png")
         original = re.fullmatch(r"/api/document-original/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if original:
             from sael.core.document_source import registered_original
@@ -4699,6 +4720,7 @@ class Handler(BaseHTTPRequestHandler):
                     page_text = None
             return self.send(encode(dict(path=provenance["path"], format=provenance["format"],
                                          location=location, documentHash=provenance["hash"],
+                                         unitCount=len(locations),
                                          stale=document[2] in model.stale, pageTextExtracted=page_text)))
         checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
         if checkpoint:

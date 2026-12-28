@@ -1,4 +1,5 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
+import {showOriginalPdf} from '../components/original-pdf.mjs'
 import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
@@ -3290,6 +3291,12 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
           original.textContent=data.format==='pdf'?(jumpable?' · 原PDFを開く':' · 原PDFを開く（文字未取得のため位置へ移動しない）'):' · 原DOCXを取得'
           original.target='_blank';original.rel='noopener'
           name.append(original)
+          if(data.format==='pdf'){
+            const preview=document.createElement('button')
+            preview.type='button';preview.textContent='原PDFを並べて表示'
+            preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount)
+            name.append(preview)
+          }
         }
         name.title=name.textContent
       }).catch(()=>{})
