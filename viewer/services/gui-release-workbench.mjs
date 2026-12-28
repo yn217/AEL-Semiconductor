@@ -73,7 +73,14 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
       }
       table.append(row)
     }
-    root.append(table);q('status').textContent='利用評価の集計を表示しました'
+    root.append(table)
+    const detail=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('pre')
+    summary.textContent='時間・操作・対応比較の集計'
+    body.textContent=JSON.stringify({groups:data.report.groups.map(g=>({taskId:g.taskId,condition:g.condition,
+      statuses:g.statuses,completedTimeSeconds:g.completedTimeSeconds,timePartsSeconds:g.timePartsSeconds,
+      operationMeasuredAttempts:g.operationMeasuredAttempts,operations:g.operations,criticalKinds:g.critical_kinds})),
+      pairedTimeComparison:data.report.pairedTimeComparison,interpretation:data.report.interpretation},null,2)
+    detail.append(summary,body);root.append(detail);q('status').textContent='利用評価の集計を表示しました'
   })
   bind('preview',async stamp=>{
     const payload={manifestPath:q('manifest').value.trim()}

@@ -50,6 +50,8 @@ def main():
                         dialog.locator('[data-study-run]').click()
                         expect(dialog.locator('[data-study-result]')).to_contain_text('synthetic')
                         expect(dialog.locator('[data-study-result] table')).to_be_visible()
+                        dialog.get_by_text('時間・操作・対応比較の集計').click()
+                        expect(dialog.locator('[data-study-result] pre')).to_contain_text('completedTimeSeconds')
                         dialog.locator('[data-reason]').fill('rollback rehearsal')
                         dialog.locator('[data-paths]').fill('.sael/coverage/source.sqlite3')
                         dialog.locator('[data-backup-preview]').click()
