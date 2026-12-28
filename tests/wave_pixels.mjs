@@ -32,6 +32,13 @@ assert.deepEqual(dense.buckets,wavePixels(signalEvents(signal,0n,100n),0n,100n,1
 const sparse=render(signal,0n,100n,200)
 assert.deepEqual(sparse.events,signalEvents(signal,0n,100n))
 assert.equal(sparse.buckets,null)
+const panCache=createWaveRenderCache()
+const original=panCache(signal,0n,100n,20)
+panCache(signal,1n,101n,20)
+assert.equal(panCache(signal,0n,100n,20),original)
+panCache(signal,2n,102n,20)
+panCache(signal,3n,103n,20)
+assert.equal(panCache(signal,0n,100n,20),original)
 const clipped={initial:'x',validBefore:'5',changes:[['2','1'],['5','0'],['6','1']]}
 assert.deepEqual(signalEvents(clipped,1n,9n),[['1','x'],['2','1'],['5',null],['9',null]])
 assert.equal(signalEventWindow(clipped,6n,9n).count,0)

@@ -1,30 +1,24 @@
 import {signalEventWindow} from '../features/waveform/waveform-values.mjs'
 
-// Signal objects belong to a single immutable API response. Retain only the
-// most recent viewport per signal and allow discarded responses to be collected.
+// Signal objects belong to a single immutable API response. Keep a small LRU
+// of viewports so reversing a pan does not rescan a dense trace.
 export function createWaveRenderCache(){
   const entries=new WeakMap()
   return (signal,start,end,width)=>{
-    let entry=entries.get(signal)
-    if(!entry||entry.start!==start||entry.end!==end){
-      entry={start,end,window:signalEventWindow(signal,start,end),events:null,width:null,buckets:null}
-      entries.set(signal,entry)
+    let recent=entries.get(signal)
+    if(!recent){recent=[];entries.set(signal,recent)}
+    const hit=recent.findIndex(e=>e.start===start&&e.end===end&&e.width===width)
+    if(hit!==-1){
+      const [entry]=recent.splice(hit,1);recent.unshift(entry);return entry
     }
-    if(entry.width!==width){
-      entry.width=width
-      if(entry.window.count+2>width+12){
-        // Dense traces need only the initial value and pixel summaries.
-        // Stream transitions directly from the source instead of retaining
-        // an array containing every transition in the viewport.
-        if(!entry.events||entry.events.length!==1)entry.events=[[String(start),entry.window.initial]]
-        entry.buckets=aggregatePixels(entry.window.initial,entry.window.transitions(),start,end,width)
-      }else{
-        if(entry.buckets!==null||!entry.events||entry.events.length===1){
-          entry.events=[[String(start),entry.window.initial],...entry.window.transitions(),[String(end),null]]
-        }
-        entry.buckets=null
-      }
-    }
+    const previous=recent.find(e=>e.start===start&&e.end===end)
+    const window=previous?.window||signalEventWindow(signal,start,end)
+    const dense=window.count+2>width+12
+    const entry={start,end,width,window,events:dense?(previous?.events.length===1?previous.events:[[String(start),window.initial]]):
+      [[String(start),window.initial],...window.transitions(),[String(end),null]],
+      buckets:dense?aggregatePixels(window.initial,window.transitions(),start,end,width):null}
+    recent.unshift(entry)
+    if(recent.length>3)recent.pop()
     return entry
   }
 }
