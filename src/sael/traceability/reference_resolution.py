@@ -109,7 +109,8 @@ def resolve(mention, source_doc_id, index, *, revision_constraint=None, scope=No
             "reason": "unique match"}
 
 
-def make_edge(edge_id, scope_id, source_occurrence_id, mention, resolution, *, evidence_refs=()):
+def make_edge(edge_id, scope_id, source_occurrence_id, mention, resolution, *, evidence_refs=(),
+              source_document_id=None, source_revision_id=None):
     edge = {
         "referenceId": edge_id, "scopeId": scope_id, "sourceOccurrenceId": source_occurrence_id,
         "referenceKind": mention["referenceKind"], "mention": mention["mention"], "origin": mention["origin"],
@@ -121,6 +122,9 @@ def make_edge(edge_id, scope_id, source_occurrence_id, mention, resolution, *, e
     }
     if mention.get("external"):
         edge["external"] = mention["external"]
+    if source_document_id is not None:
+        edge["sourceDocumentId"] = source_document_id
+        edge["sourceRevisionId"] = source_revision_id
     validate_edge(edge)
     return edge
 
@@ -227,8 +231,12 @@ def trace_reviewed(edges, start, max_depth=4, max_edges=10000):
 
 def trace(documents, start_occurrence_id, *, max_depth, scope_id="SCOPE", revision_constraints=None):
     """Follow references multi-hop. Returns edges, cycles, frontier; never loops forever."""
+    if type(max_depth) is not int or not 0 <= max_depth <= 20:
+        raise ValueError("invalid max_depth")
     index = build_index(documents)
     by_occ = {el["occurrenceId"]: (d, el) for d, doc in documents.items() for el in doc["elements"]}
+    if start_occurrence_id not in by_occ:
+        raise ValueError("unknown start occurrence")
     constraints = revision_constraints or {}
     edges, frontier, cycles, paths = [], [], [], {}
     visited = set()
@@ -244,7 +252,8 @@ def trace(documents, start_occurrence_id, *, max_depth, scope_id="SCOPE", revisi
         doc_id, el = by_occ[occ]
         for n, m in enumerate(extract_references(el)):
             res = resolve(m, doc_id, index, revision_constraint=constraints.get(doc_id) or documents[doc_id]["revisionId"])
-            edge = make_edge(f"REF-{occ}-{n}", scope_id, occ, m, res)
+            edge = make_edge(f"REF-{occ}-{n}", scope_id, occ, m, res, source_document_id=doc_id,
+                             source_revision_id=documents[doc_id]["revisionId"])
             edges.append(edge)
             if edge["resolutionState"] != "RESOLVED":
                 continue
@@ -288,8 +297,11 @@ def mark_stale(edges, changed_documents):
     """changed_documents: {docId: newRevisionId}. Old targets stay in history; nothing is migrated."""
     stale = []
     for e in edges:
-        if any(c["documentId"] in changed_documents and c["revisionId"] != changed_documents[c["documentId"]]
-               for c in e["targetCandidates"]):
+        source_changed = e.get("sourceDocumentId") in changed_documents and \
+            e.get("sourceRevisionId") != changed_documents[e["sourceDocumentId"]]
+        if e["resolutionState"] != "STALE" and (source_changed or any(
+                c["documentId"] in changed_documents and c["revisionId"] != changed_documents[c["documentId"]]
+                for c in e["targetCandidates"])):
             e["history"].append({"actor": "system", "before": {"resolutionState": e["resolutionState"],
                                                                 "reviewState": e["reviewState"]},
                                  "after": {"resolutionState": "STALE", "reviewState": "STALE"}})

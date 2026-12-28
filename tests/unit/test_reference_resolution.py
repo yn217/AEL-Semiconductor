@@ -130,7 +130,8 @@ class ReferenceResolutionTest(unittest.TestCase):
     def test_revision_change_marks_dependents_stale_and_keeps_history(self):
         res = rr.trace(fifo_docs(), "OCC-WR", max_depth=5)
         stale = rr.mark_stale(res["edges"], {"DOC-FIFO": "REV-B"})
-        self.assertEqual(len(stale), 3)
+        self.assertEqual(set(stale), {edge["referenceId"] for edge in res["edges"]
+                                      if edge["sourceDocumentId"] == "DOC-FIFO"})
         e = next(x for x in res["edges"] if x["referenceId"] in stale)
         self.assertEqual((e["resolutionState"], e["reviewState"]), ("STALE", "STALE"))
         self.assertEqual(e["targetCandidates"][0]["revisionId"], "REV-A")
