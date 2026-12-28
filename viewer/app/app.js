@@ -660,7 +660,8 @@ fsmContractButton.textContent='FSM'
 diagnosticsButton.before(fsmContractButton)
 bindLazyButton(fsmContractButton,async()=>{
   const {setupFsmContract}=await import('../features/contracts/fsm-contract.mjs')
-  setupFsmContract(fsmContractButton,{request:fetch,snapshot})
+  setupFsmContract(fsmContractButton,{request:fetch,snapshot,
+    currentSnapshot:()=>snapshot.snapshotId,currentProfile:()=>snapshot.profileId})
 },error=>{$('notice').textContent=error.message})
 const rasContractButton=document.createElement('button')
 rasContractButton.textContent='RAS'
