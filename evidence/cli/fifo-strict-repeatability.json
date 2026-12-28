@@ -1,0 +1,124 @@
+{
+  "commit": "16b24e28df0027374446e05bb87019a8778e741e",
+  "platform": "Microsoft Windows 10.0.19045",
+  "python": "Python 3.10.9",
+  "command": "python -B sael.py --project examples/sync_fifo --format json check --strict --verify-repeatability",
+  "exitCode": 1,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "profileId": "default",
+  "repeatability": {
+    "firstDigest": "d77b5ffd0670cc2c7792574ed8600f13db581bf745cf18c2c3ce11c2e1e11fbd",
+    "matched": true,
+    "rebuildDigest": "d77b5ffd0670cc2c7792574ed8600f13db581bf745cf18c2c3ce11c2e1e11fbd"
+  },
+  "summary": {
+    "blocking": 20,
+    "errors": 0,
+    "waived": 0,
+    "warnings": 20
+  },
+  "diagnostics": [
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    },
+    {
+      "ruleId": "TRC-001",
+      "severity": "warning",
+      "blocking": true
+    }
+  ],
+  "acceptance": "AT-011 / AT-025",
+  "independentReview": "pending"
+}
