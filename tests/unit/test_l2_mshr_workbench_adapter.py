@@ -42,9 +42,11 @@ class L2WorkbenchAdapterTest(unittest.TestCase):
         model = adapter.model_loader.load(self.project)
         self.assertEqual(model.runs[result["id"]], "current")
         self.assertEqual(model.execution["REQ-MSHR-003"], "pass")
+        self.assertEqual(model.execution["REQ-MSHR-002"], "pass")
+        self.assertEqual(model.execution["REQ-MSHR-005"], "pass")
         record = model.records[result["id"]]
         self.assertEqual(record["provenance"], "real")
-        self.assertEqual(len(record["results"]), 3)
+        self.assertEqual(len(record["results"]), 5)
         self.assertIn(record["commandArtifactId"], record["artifacts"])
 
     def test_changed_project_source_is_rejected_before_running(self):
@@ -58,8 +60,9 @@ class L2WorkbenchAdapterTest(unittest.TestCase):
     def test_incomplete_or_wrong_source_bundle_is_rejected(self):
         bundle = self.bundle()
         state = adapter.source_state(self.project)
+        merge_only = dict(bundle, checks=bundle["checks"][:3], output="\n".join(bundle["output"].splitlines()[:3]))
         for bad in (dict(bundle, checks=[]), dict(bundle, output="CHECK VP-MSHR-02 CP-01 PASS"),
-                    dict(bundle, testbenchHash="0" * 64)):
+                    dict(bundle, testbenchHash="0" * 64), merge_only):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 adapter.validate_bundle(bad, state)
 

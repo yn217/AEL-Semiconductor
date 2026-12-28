@@ -23,28 +23,57 @@
       "rtlSha256": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
       "tool": "Verilator 5.052",
       "svaEnabled": false,
-      "sourceRunCommit": "not-recorded",
+      "sourceRunCommit": "551268edfc8c4b2d9ee9d83b03e416317666b924",
       "sourceRunEnvironment": "WSL2 Linux（docs/22 §6 の記載による。JSONには環境が無い）",
       "sourceRunResult": "baseline と data-order-mutant を含む 10 modes（baseline、data-order-mutant、MUT-01〜08）、全件 passed"
     },
     "currentReproduction": {
-      "recordedAtCommit": "d8c79ad8fb3edb3cfe964c38ef4350c9b016e947",
+      "recordedAtCommit": "e399dd64",
       "host": "Windows 10 Home 10.0.19045, Python 3.10.9",
       "command": "python -B tests/run_fifo_decisions.py --mutations",
-      "status": "not-run",
-      "reason": "Verilator が PATH に無く実行不能（FileNotFoundError WinError 2）"
+      "status": "blocked",
+      "exitCode": 2,
+      "reason": "verilator と make が PATH に無く、preflight で BLOCKED（missingTools: verilator, make）"
+    },
+    "linuxReproduction": {
+      "file": "evidence/core/fifo-mutations-linux-reproduction.json",
+      "documentedIn": "docs/22 §6「2026-12-24 Linux での再現」",
+      "commit": "未記録（記録JSONに対象コミットが無い）",
+      "environment": "Linux（公式タグから build した Verilator 5.052、Python 3.13）。記録JSONの tool は Verilator 5.052 2026-09-05 rev conda-forge build",
+      "modes": ["baseline", "data-order-mutant", "MUT-01", "MUT-02", "MUT-03", "MUT-04", "MUT-05", "MUT-06", "MUT-07", "MUT-08"],
+      "modesIncludeMUT10": false,
+      "result": "10 modes すべて passed。reproduction.reproduced は true、differences は空",
+      "note": "この記録は MUT-10 を含まない。現行 runner の --mutations は MUT-10 を含むため、docs/22 §6 の --compare 手順は現行コードでは extra mode: MUT-10 を差分として報告すると読める（コード読解による判断。実行は未実施）"
     }
   },
+  "mutationMatrix": [
+    {"id": "MUT-01", "mode": "MUT-01", "expectedFail": "FIFO-DT-1-empty-1-0 acceptance"},
+    {"id": "MUT-02", "mode": "MUT-02", "expectedFail": "VP-FIFO-003-01 cycle 19: pointers"},
+    {"id": "MUT-03", "mode": "MUT-03", "expectedFail": "VP-FIFO-003-01 cycle 19: physical memory write"},
+    {"id": "MUT-04", "mode": "MUT-04", "expectedFail": "FIFO-DT-1-middle-1-1 post state"},
+    {"id": "MUT-05", "mode": "MUT-05", "expectedFail": "FIFO-DT-1-full-1-1 acceptance"},
+    {"id": "MUT-06", "mode": "MUT-06", "expectedFail": "FIFO-DT-1-empty-1-1 acceptance"},
+    {"id": "MUT-07", "mode": "MUT-07", "expectedFail": "VP-FIFO-003-01 cycle 17: pointers"},
+    {"id": "MUT-08", "mode": "MUT-08", "expectedFail": "VP-FIFO-002-01 cycle 8: registered response"},
+    {"id": "MUT-09", "mode": null, "analysisTests": ["test_mut09_sva_antecedent_change_is_stale_not_functional_fail"], "expectedFail": "ANC-001 未解決と成果物 stale。機能 FAIL にはしない", "resultFile": "evidence/core/fifo-analysis-mutations-windows.json"},
+    {"id": "MUT-10", "mode": null, "analysisTests": ["test_mut10_leading_comments_move_the_range_only"], "expectedFail": "範囲が10行ずれて解決する。機能結果は変わらない", "resultFile": "evidence/core/fifo-analysis-mutations-windows.json"},
+    {"id": "MUT-11", "mode": null, "analysisTests": ["test_mut11_duplicate_is_ambiguous_and_deleted_is_missing", "test_mut11_deleted_range_is_not_relocated"], "expectedFail": "複製は ambiguous。削除は候補なし（changed か missing かは仕様判断待ち）", "resultFile": "evidence/core/fifo-analysis-mutations-windows.json"},
+    {"id": "MUT-12", "mode": null, "analysisTests": ["test_mut12_changed_version_is_stale_and_not_counted", "test_mut12_deleted_log_file_is_missing_not_current_success", "test_mut12_removed_evidence_is_not_current_success"], "expectedFail": "入力版の不一致は stale。証跡削除は現行成功に算入しない", "resultFile": "evidence/core/fifo-analysis-mutations-windows.json"}
+  ],
   "steps": [
     "python -B -m unittest discover -s tests -p test_fifo_mutation_matrix.py",
     "python -B -m unittest discover -s tests -p test_fifo_issue22_record.py",
     "python -B tests/run_fifo_decisions.py --mutations   （Verilator 5.052 が必要。WSL2 では docs/22 §6 の手順を使う）"
   ],
   "unmet": [
-    "現行版の MUT-01〜12 再実行（Verilator 未導入のため未実行）",
+    "現行版の MUT-01〜12 再実行（verilator と make が未導入のため BLOCKED、exit 2）",
+    "MUT-10 の Verilator 実行記録（現行 runner に mode はあるが、記録は無い）",
+    "Linux 再現記録の対象コミット（記録JSONに無い）と、MUT-10 を含む現行 runner での --compare 再実行",
+    "MUT-11 の削除時の状態を missing にするか changed を仕様に認めるかの決定（docs/22 §6 は changed と記載）",
+    "各パタンで検査した checkpoint ID の明示（fifo_verilator.cpp の CASE_PASS は CP ID を出さない）",
+    "docs/22 §4 の DEPTH=8 サイクル正解ベクタの照合試験",
     "独立 oracle 査読（DT-AT-01 の 24行、完了条件 1）",
-    "ブラウザ確認（UIA-05、DT-AT-08）",
-    "独立レビュー",
-    "Windows 以外の OS での再現"
+    "ブラウザ確認（UIA-05、DT-AT-08、PRD-009 の4状態表示）",
+    "独立レビュー（対象: 記録、24行の査読、REQ-FIFO-003 の正解範囲）"
   ]
 }
