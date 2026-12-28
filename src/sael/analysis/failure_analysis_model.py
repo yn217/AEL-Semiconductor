@@ -66,12 +66,19 @@ def check_failure_event(event):
     return errors
 
 
-def check_causal_candidate(candidate):
+def check_causal_candidate_shape(candidate):
     errors = []
     if not _shape(candidate, CAUSAL_CANDIDATE, errors):
         return errors
     for key in ("failureRef", "hypothesis", "reviewState"):
         _text(candidate, key, errors)
+    return errors
+
+
+def check_causal_candidate(candidate):
+    errors = check_causal_candidate_shape(candidate)
+    if errors or not isinstance(candidate, dict):
+        return errors
     if candidate.get("reviewState") == "approved":
         if candidate.get("missingEvidenceRefs"):
             errors.append("approved candidate still has missingEvidenceRefs")

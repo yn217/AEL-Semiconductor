@@ -5,17 +5,38 @@ import hashlib
 import json
 from pathlib import Path
 
+from sael.analysis import failure_analysis_model as fm
+
 CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "undetermined")
+CLASS_LABELS = dict(rtl="RTL", verification_env="検証環境", spec_ambiguity="仕様曖昧", config="構成",
+                    infra="infra", undetermined="未確定")
 UNKNOWN = "unknown"
+ENVELOPE_KEYS = ("id", "snapshotId", "profileId", "provenance")
 
 
 def _time(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
+def _known(value):
+    return value["value"] if isinstance(value, dict) and value.get("state") == "known" else None
+
+
+def _typed(value):
+    if isinstance(value, dict) and value.get("state") in fm.VALUE_STATES:
+        return value
+    if value is None:
+        return {"state": "unavailable"}
+    return {"state": "known", "value": value}
+
+
+def _scoped(record, session):
+    return (all(k in record and record[k] == session.get(k) for k in ("snapshotId", "profileId"))
+            and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
+
+
 def _in_run(record, session):
-    return (all(record.get(k, session.get(k)) == session.get(k)
-                for k in ("runId", "snapshotId", "profileId"))
+    return (all(k in record and record[k] == session.get(k) for k in ("runId", "snapshotId", "profileId"))
             and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
 
 
@@ -58,10 +79,13 @@ def restore_failure(row, run_id):
     """Step 2: FailureEvent from a checkpoint result. Absent values are unknown, never zero/empty-as-fact."""
     if row.get("status") != "fail":
         raise ValueError("Checkpoint result is not a FAIL")
-    return dict(runId=run_id, checkpointRef=row.get("checkpointRef"), instanceRef=row.get("instanceRef", UNKNOWN),
-                eventTime=row.get("eventTime"), expected=row.get("expected", UNKNOWN), actual=row.get("actual", UNKNOWN),
-                logAnchorRefs=list(row.get("logAnchorRefs") or ()), waveRefs=list(row.get("waveRefs") or ()),
-                classification=UNKNOWN)
+    event = dict(runId=run_id, checkpointRef=row.get("checkpointRef"), instanceRef=row.get("instanceRef") or UNKNOWN,
+                 expected=_typed(row.get("expected")), actual=_typed(row.get("actual")),
+                 logAnchorRefs=list(row.get("logAnchorRefs") or ()), waveRefs=list(row.get("waveRefs") or ()),
+                 classification=UNKNOWN)
+    if row.get("eventTime") is not None:
+        event["eventTime"] = row["eventTime"]
+    return event
 
 
 def prior_mismatches(failure, events):
@@ -70,7 +94,7 @@ def prior_mismatches(failure, events):
     for event in events:
         if event.get("runId") != failure["runId"] or event.get("checkpointRef") == failure["checkpointRef"]:
             continue
-        t, f = _time(event.get("eventTime")), _time(failure["eventTime"])
+        t, f = _time(event.get("eventTime")), _time(failure.get("eventTime"))
         relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
         out.append(dict(event, relation=relation))
     out.sort(key=lambda e: (e["relation"] != "before", _time(e.get("eventTime")) is None,
@@ -126,12 +150,12 @@ def verify_values(failure, wave, log):
         for ref in refs:
             if ref not in source:
                 missing.append(f"{kind}:{ref}")
-            elif failure["eventTime"] is None or failure["actual"] == UNKNOWN:
+            elif failure.get("eventTime") is None or _known(failure["actual"]) is None:
                 checks.append(dict(ref=ref, result=UNKNOWN))
             else:
                 value = source[ref].get(failure["eventTime"], None)
                 checks.append(dict(ref=ref, observed=value, result=UNKNOWN if value is None else
-                                   "match" if value == failure["actual"] else "differs"))
+                                   "match" if value == _known(failure["actual"]) else "differs"))
     for c in checks:
         if c["result"] == UNKNOWN and c["ref"] not in missing:
             missing.append(c["ref"])
@@ -191,13 +215,14 @@ def navigation_links(failure):
 
 
 def classify(record, category, reviewer):
-    """Step 7: human classification only. Returns a new record; original FAIL is kept."""
+    """Step 7: human classification only; returns a new record. Reviewer is required but not stored (no 9.1 field)."""
     if category not in CLASSES:
         raise ValueError("Unknown classification")
     if not reviewer:
         raise ValueError("Reviewer required")
-    return dict(record, classification=category, reviewedBy=reviewer,
-                reviewState="undetermined" if category == "undetermined" else "human_classified")
+    if "checkpointRef" in record:
+        return dict(record, classification=CLASS_LABELS[category])
+    return dict(record, reviewState="undetermined" if category == "undetermined" else "human_classified")
 
 
 def analyze(session, run, row, events, graph, wave=None, log=None):
@@ -253,7 +278,7 @@ def wave_range(event, margin):
     time = event.get("eventTime")
     if not isinstance(time, int) or isinstance(time, bool) or not isinstance(margin, int) or margin < 0:
         return None
-    return dict(start=max(0, time - margin), end=time + margin, runId=event["runId"])
+    return dict(start=max(0, time - margin), end=time + margin, runId=event["runId"], margin=margin)
 
 
 def build_view(session, failures, mismatches, candidates, margin=10):
@@ -265,9 +290,7 @@ def build_view(session, failures, mismatches, candidates, margin=10):
             raise ValueError("FailureEvent missing " + ",".join(missing))
 
     def in_scope(r):
-        return (r.get("snapshotId", session["snapshotId"]) == session["snapshotId"]
-                and r.get("profileId", session["profileId"]) == session["profileId"]
-                and str(r.get("provenance") or "").lower() not in ("demo", "synthetic"))
+        return _scoped(r, session)
 
     excluded = [e for e in failures if not in_scope(e)]
     usable = [e for e in failures if in_scope(e)]
@@ -302,6 +325,16 @@ def build_view(session, failures, mismatches, candidates, margin=10):
                 excluded=excluded)
 
 
+def _check_records(session, failures, candidates):
+    errors = fm.check_debug_session(session)
+    for event in failures:
+        errors += fm.check_failure_event({k: v for k, v in event.items() if k not in ENVELOPE_KEYS})
+    for candidate in candidates:
+        errors += fm.check_causal_candidate_shape({k: v for k, v in candidate.items() if k not in ENVELOPE_KEYS})
+    if errors:
+        raise ValueError("; ".join(errors))
+
+
 def view_for(root, target_profile=None, target_snapshot=None):
     """Manually registered fixture root/fixture.json -> display view (docs/62 9.3); None when unreadable.
     A different profile or snapshot returns a status with no rows; nothing is carried over."""
@@ -320,6 +353,7 @@ def view_for(root, target_profile=None, target_snapshot=None):
     if target_snapshot is not None and target_snapshot != pin[0]:
         return dict(meta, status="snapshot_mismatch", reason="fixture snapshot %r != requested %r" % (pin[0], target_snapshot))
     try:
+        _check_records(session, data["failures"], data["candidates"])
         view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
     except (KeyError, ValueError) as error:
         return dict(meta, status="invalid", reason=str(error))
@@ -353,6 +387,7 @@ def project_view(project, snapshot_id, profile_id):
                 raise ValueError("invalid record")
             if any(k in record and record[k] != session[k] for k in ("snapshotId", "profileId")):
                 raise ValueError("record scope mismatch")
+        _check_records(session, data["failures"], data["candidates"])
         view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
         return dict(base, **view, status="ok", source="analysis/failure-analysis.json", sourceDigest=digest)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
