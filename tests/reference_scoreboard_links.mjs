@@ -34,3 +34,20 @@ test('linked records navigate in both directions and restore previous selection'
     assert.equal(back.disabled,true)
   }finally{delete globalThis.document}
 })
+
+test('source navigation is explicit and unresolved anchors remain visible',async()=>{
+  globalThis.document={createElement:tag=>new Element(tag)}
+  try{
+    const host=new Element('div'), opened=[]
+    renderReferenceLinks(host,{entries:[{id:'A1',kind:'source',label:'guard',links:[]}]},
+      {openAnchor:async id=>{opened.push(id);return false}})
+    const [, , source, detail]=host.children[0].children
+    source.onclick()
+    assert.deepEqual(opened,[])
+    const current=detail.children[0].children[0]
+    const [,open,status]=current.children
+    await open.onclick()
+    assert.deepEqual(opened,['A1'])
+    assert.match(status.textContent,/解決できません/)
+  }finally{delete globalThis.document}
+})

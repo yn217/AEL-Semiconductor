@@ -2741,7 +2741,7 @@ referenceScoreboardButton.textContent='参照モデル独立性'
 patternVerdictButton.after(referenceScoreboardButton)
 bindLazyButton(referenceScoreboardButton,async()=>{
   const {setupReferenceScoreboard}=await import('../features/verification-plan/reference-scoreboard.mjs')
-  setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot})
+  setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot,openAnchor:openAnalysisAnchor})
 })
 const formalVerificationButton=document.createElement('button')
 formalVerificationButton.textContent='形式検証'

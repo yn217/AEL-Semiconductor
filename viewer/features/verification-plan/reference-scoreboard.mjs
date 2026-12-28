@@ -4,7 +4,7 @@ const UNJUDGED='未判定'
 const INDEPENDENCE={risk:'同一誤りリスクあり',no_recorded_dependency:'依存の記録なし（要レビュー）'}
 const EVIDENCE={current:'current',stale:'stale（旧モデル版）',excluded:'対象外'}
 
-export function renderReferenceLinks(host,graph){
+export function renderReferenceLinks(host,graph,{openAnchor}={}){
   const section=document.createElement('section')
   const title=document.createElement('h4');title.textContent='原文・コード・証跡の相互参照'
   section.append(title)
@@ -27,6 +27,19 @@ export function renderReferenceLinks(host,graph){
     current.setAttribute('aria-label','選択した参照')
     related.setAttribute('aria-label','関連する参照')
     current.append(heading)
+    if(openAnchor&&['source','code'].includes(entry.kind)){
+      const open=document.createElement('button'), status=document.createElement('p')
+      open.type='button';open.textContent='登録された原文アンカーを開く'
+      status.setAttribute('role','status')
+      open.onclick=async()=>{
+        open.disabled=true
+        try{
+          if(!await openAnchor(entry.id))status.textContent='登録済みアンカーを解決できません。'
+        }catch{status.textContent='原文アンカーを取得できません。'}
+        finally{open.disabled=false}
+      }
+      current.append(open,status)
+    }
     for(const link of entry.links||[]){
       const button=document.createElement('button');button.type='button'
       const target=entries.get(link)
@@ -67,7 +80,7 @@ export function renderReferenceLinks(host,graph){
   section.append(detail);host.append(section)
 }
 
-export function renderReferenceScoreboard(host,payload,context){
+export function renderReferenceScoreboard(host,payload,context,options={}){
   host.replaceChildren()
   if(!payload||!payload.independence||!Array.isArray(payload.evidence)){
     const none=document.createElement('p');none.dataset.status='missing';none.textContent=UNJUDGED;host.append(none);return
@@ -101,7 +114,7 @@ export function renderReferenceScoreboard(host,payload,context){
     }
   }
   host.append(el)
-  if(!stale)renderReferenceLinks(host,payload.references)
+  if(!stale)renderReferenceLinks(host,payload.references,options)
   const matching=payload.matching
   const heading=document.createElement('h4');heading.textContent='Transaction 照合';host.append(heading)
   const details=document.createElement('pre')
@@ -112,7 +125,7 @@ export function renderReferenceScoreboard(host,payload,context){
   host.append(details)
 }
 
-export function setupReferenceScoreboard(button,{request,snapshot}){
+export function setupReferenceScoreboard(button,{request,snapshot,openAnchor}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','参照モデル独立性')
@@ -138,7 +151,12 @@ export function setupReferenceScoreboard(button,{request,snapshot}){
       if(!response.ok)throw Error(result.message||'取得できませんでした')
       if(controller.signal.aborted)return
       $('[data-status]').textContent=''
-      renderReferenceScoreboard($('[data-host]'),result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId})
+      renderReferenceScoreboard($('[data-host]'),result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId},
+        {openAnchor:openAnchor?async id=>{
+          const opened=await openAnchor(id)
+          if(opened)dialog.close()
+          return opened
+        }:null})
     }catch(error){
       if(!controller.signal.aborted){$('[data-status]').textContent=error.message;$('[data-host]').replaceChildren()}
     }
