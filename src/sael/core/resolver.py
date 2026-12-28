@@ -21,11 +21,11 @@ _sv = re.compile(
     r"(?P<always>always(?:_ff|_comb|_latch)?)\b|(?P<if>if\s*\()|"
     r"(?P<signal>(?:logic|wire|reg)\b[^;]*)|(?P<update>\w+\s*<=)"
 )
-_strings_comments = re.compile(r'"(?:\\.|[^"\\])*"|//.*|/\*.*?\*/|/\*.*$')
+_strings_comments = re.compile(r'"(?:\\.|[^"\\])*"|\\[^\s]+|//.*|/\*.*?\*/|/\*.*$')
 
 
 def _code(text, in_comment=False):
-    """Mask comments and quoted strings without changing column numbers."""
+    """Mask comments, strings and escaped identifiers without changing columns."""
     if in_comment:
         end = text.find("*/")
         if end < 0:
