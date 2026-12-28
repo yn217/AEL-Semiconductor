@@ -8,6 +8,7 @@ from .uvm_messages import extract_messages
 
 SEVERITIES = ('UVM_INFO', 'UVM_WARNING', 'UVM_ERROR', 'UVM_FATAL')
 RUN_STATES = ('not_run', 'queued', 'running', 'completed', 'aborted', 'timeout', 'error')
+TERMINAL_STATES = ('completed', 'aborted', 'timeout', 'error')
 COUNT = re.compile(r'^\s*(UVM_INFO|UVM_WARNING|UVM_ERROR|UVM_FATAL)\s*:\s*(\d{1,12})\s*$')
 
 
@@ -47,10 +48,13 @@ def normalize_report(report, snapshot_id, profile_id):
     observed = parsed['observedCounts']
     diagnostics = ['observed_exceeds_summary:' + severity for severity in SEVERITIES
                    if counts is not None and observed[severity] > counts[severity]]
+    if report['runState'] == 'not_run' and (counts is not None or parsed['messages']):
+        diagnostics.append('log_present_for_not_run')
     has_error = any(observed[k] or counts is not None and counts[k] for k in ('UVM_ERROR', 'UVM_FATAL'))
     reported_error = True if has_error else False if counts is not None else None
     return dict(kind='uvm', snapshotId=snapshot_id, profileId=profile_id, runId=report['runId'],
                 tool=report.get('tool'), toolVersion=report.get('toolVersion'),
                 sourceProvenance=report.get('provenance'), runState=report['runState'],
+                terminalRun=report['runState'] in TERMINAL_STATES,
                 severityCounts=counts, reportedError=reported_error, diagnostics=diagnostics, **parsed,
                 checkerResult='unknown', verified=False)

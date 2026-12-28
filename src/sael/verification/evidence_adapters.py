@@ -11,6 +11,7 @@ import json
 from formal_report import UNCOUNTED_PROVENANCE, normalize_report as normalize_formal
 from functional_coverage import aggregate
 from .uvm_report import normalize_report as normalize_uvm
+from .uvm_report import TERMINAL_STATES
 
 COVERAGE = 'coverage'
 UNSUPPORTED = {
@@ -84,8 +85,11 @@ def _record(kind, report, digest, run_id, runs):
     else:
         evidence_run = runs[run_id][0]
     unsupported = list(UNSUPPORTED[kind]) + ([] if run_id else ['dedup_without_run_id'])
+    countable = _countable(report.get('provenance'))
+    if kind == 'uvm' and report.get('runState') not in TERMINAL_STATES:
+        countable = False
     return dict(kind=kind, runRef=run_id, tool=report.get('tool'), toolVersion=report.get('toolVersion'),
-                sourceProvenance=report.get('provenance'), countable=_countable(report.get('provenance')),
+                sourceProvenance=report.get('provenance'), countable=countable,
                 inputDigest=digest, evidenceRun=evidence_run, unsupported=unsupported,
                 classification=dict(CLASSIFICATION))
 
