@@ -1,0 +1,16 @@
+{
+  "pages": 2000,
+  "entries": 20000,
+  "python": "3.10.9",
+  "platform": "Windows",
+  "full": {
+    "seconds": 0.3635,
+    "peakAllocatedBytes": 490232
+  },
+  "compact": {
+    "seconds": 0.3854,
+    "peakAllocatedBytes": 176917
+  },
+  "parity": true,
+  "boundary": "aggregation only; input and current_view prebuilt; tracemalloc enabled"
+}
