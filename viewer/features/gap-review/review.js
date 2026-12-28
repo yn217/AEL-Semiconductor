@@ -928,6 +928,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       showReviewChanges(panel, trace)
       if(trace.reproposalOrigin) add(panel,'p','再提案元 · '+trace.reproposalOrigin.targetId+
         ' · '+trace.reproposalOrigin.id+' · 却下理由 '+trace.reproposalOrigin.reason)
+      if(trace.reproposalBasis){
+        const changes = trace.reproposalBasis.changes
+        const keys = changes ? Object.entries(changes).flatMap(([s,c]) => Object.keys(c).map(k => s+'.'+k)) : null
+        add(panel,'p', '変更根拠 · ' + (keys === null ? '旧版の項目を比較できません' : keys.length ? keys.join('、') : '差分なし'))
+      }
       if(trace.kind==='Trace'){
         add(panel,'button','Git 版と関連付けを比較').onclick=()=>
           document.dispatchEvent(new CustomEvent('sael:trace-diff',{detail:trace.id}))
