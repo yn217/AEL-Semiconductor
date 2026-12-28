@@ -65,8 +65,7 @@ class IpCompatTest(unittest.TestCase):
         self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"],
                          "incompatible_candidate")
         extra = dict(extra, required=False)
-        self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"],
-                         "compatible_scoped")
+        self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"], "unknown")
 
     def test_domain_change_incompatible(self):
         d = [{"name": "core", "kind": "clock", "clock": "clk", "reset": "arst"}]
@@ -110,6 +109,26 @@ class IpCompatTest(unittest.TestCase):
         self.assertEqual(r["consumerChecks"], {"stimulusAcceptance": "not_run",
                                                "observationContract": "not_run"})
         self.assertIn("fwAbi", r["notCompared"])
+
+    def test_compatibility_scope_binds_releases_and_consumer_refs(self):
+        consumer = {"consumerProfileRef": "cp-1", "obligationRefs": ["ob-2", "ob-1"], "assumptionRefs": ["as-1"]}
+        r = compare_releases(A, variant(), consumer)
+        scope = r["compatibilityScope"]
+        self.assertEqual(scope["oldReleaseRef"], r["oldRelease"]["digest"])
+        self.assertEqual(scope["newReleaseRef"], r["newRelease"]["digest"])
+        self.assertEqual(scope["obligationRefs"], ["ob-1", "ob-2"])
+        self.assertEqual(scope["scopeDigest"], ip_compat.release_digest({k: v for k, v in scope.items()
+                                                                          if k != "scopeDigest"}))
+        other = compare_releases(A, variant(), {"consumerProfileRef": "cp-2"})["compatibilityScope"]
+        self.assertNotEqual(other["scopeDigest"], scope["scopeDigest"])
+
+    def test_compatibility_scope_rejects_malformed_refs(self):
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"assumptionRefs": "as-1"})
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"obligationRefs": [""]})
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"consumerProfileRef": 3})
 
 
 ROOT =Path(__file__).resolve().parents[2]

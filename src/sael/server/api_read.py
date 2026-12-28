@@ -437,15 +437,16 @@ class View:
             except (ValueError, TypeError, KeyError) as exc:
                 raise RequestError(422, "Invalid physical records: " + str(exc)) from exc
         elif route == "ip-compatibility":
-            from sael.core.ip_compat import compare_releases, compatibility_record
+            from sael.core.ip_compat import compare_releases, compatibility_record, record_status
             raw = p.get("records", "{}")
             require(len(raw) <= 16000, 400, "IP comparison input exceeds limit")
             try:
                 record = json.loads(raw)
                 require(isinstance(record, dict), 422, "Expected release pair")
-                report = compare_releases(record["old"], record["new"])
+                report = compare_releases(record["old"], record["new"], record.get("consumer"))
                 report["scope"] = dict(snapshotId=self.snapshot, profileId=m.profile)
                 data = compatibility_record(report)
+                data["recordStatus"] = record_status(record.get("previousRecord"), record["old"], record["new"])
             except (ValueError, TypeError, KeyError) as exc:
                 raise RequestError(422, "Invalid IP release pair: " + str(exc)) from exc
         elif route == "bit-mapping":

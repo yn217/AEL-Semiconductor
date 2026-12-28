@@ -160,7 +160,24 @@ def _breaking(diff):
     return port.get("direction") == "input" and port.get("required", True) is not False
 
 
-def compare_releases(old, new):
+def compatibility_scope(report, consumer):
+    consumer = consumer or {}
+    refs = {key: consumer.get(key) for key in ("consumerProfileRef",)}
+    for key in ("assumptionRefs", "obligationRefs"):
+        values = consumer.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
+            raise ValueError(f"{key} must be a list of non-empty strings")
+        refs[key] = sorted(values)
+    if refs["consumerProfileRef"] is not None and (not isinstance(refs["consumerProfileRef"], str)
+                                                   or not refs["consumerProfileRef"]):
+        raise ValueError("consumerProfileRef must be a non-empty string")
+    scope = {"oldReleaseRef": report["oldRelease"]["digest"], "newReleaseRef": report["newRelease"]["digest"],
+             **refs}
+    scope["scopeDigest"] = release_digest(scope)
+    return scope
+
+
+def compare_releases(old, new, consumer=None):
     """Compare two descriptors {ipId, releaseId, ports, parameters, domains}.
 
     status is incompatible_candidate / compatible_scoped / unknown.
@@ -172,6 +189,7 @@ def compare_releases(old, new):
               "oldRelease": {"releaseId": old["releaseId"], "digest": release_digest(old)},
               "newRelease": {"releaseId": new["releaseId"], "digest": release_digest(new)},
               "autoReplace": False, "approved": False, "axes": {}, "reasons": []}
+    report["compatibilityScope"] = compatibility_scope(report, consumer)
     if old["ipId"] != new["ipId"]:
         report["status"] = "unknown"
         report["reasons"].append("ipId differs; releases are not comparable")
@@ -215,6 +233,9 @@ def compare_releases(old, new):
     elif param_changes:
         report["status"] = "unknown"
         report["reasons"].append("parameter default/type changed; consumer bindings must be re-checked")
+    elif any(d["change"] == "added" for d in ports):
+        report["status"] = "unknown"
+        report["reasons"].append("port added; consumer-side confirmation required before compatibility")
     else:
         report["status"] = "compatible_scoped"
         report["reasons"].append("no breaking differences on ports/parameters/domains; protocol, "
