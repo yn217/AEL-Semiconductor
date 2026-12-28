@@ -21,7 +21,8 @@ export function sameCycleScope(a, b) {
 }
 
 const UNDECIDED = '未判定';
-const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED : String(v));
+const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED :
+  typeof v === 'object' ? JSON.stringify(v) : String(v));
 const LINK_LABEL = { circuit: '同期回路', declaration: '宣言元', source: '原文', evidence: '証跡' };
 
 export function acceptClockResetResponse(result, snapshot, profile) {
@@ -80,6 +81,16 @@ export function renderClockResetDomain(doc, host, view, { current, select = () =
       detail.dataset.cell = row.key;
       detail.replaceChildren();
       if (stale) return;
+      const cell=view.cells.find(c=>c.source===row.source&&c.dest===row.dest)
+      for(const relation of cell?.relationEvidence||[]){
+        const entry=doc.createElement('div')
+        entry.textContent=`${relation.id} · mode ${shown(relation.mode)} · ${shown(relation.relation)} · ${shown(relation.reviewState)}`
+        for(const anchor of relation.anchors||[]){
+          const link=doc.createElement('button');link.textContent='関係の原文: '+anchor
+          link.onclick=()=>jump('source',anchor,relation.id);entry.append(link)
+        }
+        detail.append(entry)
+      }
       for (const c of crossingsOfCell(view, row.key)) detail.append(crossingRow(doc, c, jump, stale));
       select(row.key);
     };
@@ -88,6 +99,25 @@ export function renderClockResetDomain(doc, host, view, { current, select = () =
   }
   host.append(sec);
   host.append(detail);
+  if(view?.resets?.length){
+    const resets=doc.createElement('section');resets.dataset.resets='true'
+    const title=doc.createElement('h4');title.textContent='Reset domain';resets.append(title)
+    for(const r of view.resets){
+      const entry=doc.createElement('div');entry.dataset.reset=r.id
+      entry.textContent=`${r.id} · ${shown(r.signalRef)} · ${shown(r.reviewState)} · 極性 ${shown(r.polarity)} · `+
+        `assert ${shown(r.assertion)} · release ${shown(r.deassertion)} · 対象clock ${r.targetClockRefs?.map(shown).join(', ')||UNDECIDED} · `+
+        `同期段数 ${shown(r.syncStages)} · 最小幅 ${shown(r.minWidth)} · 解除条件 ${shown(r.releaseCondition)}`
+      if(r.unresolvedClockRefs?.length){
+        const note=doc.createElement('p');note.textContent='clock 宣言未解決: '+r.unresolvedClockRefs.join(', ');entry.append(note)
+      }
+      for(const anchor of r.anchors||[]){
+        const link=doc.createElement('button');link.textContent='Reset 原文: '+anchor;link.disabled=stale
+        link.onclick=()=>{if(!stale)jump('source',anchor,r.id)};entry.append(link)
+      }
+      resets.append(entry)
+    }
+    host.append(resets)
+  }
   const un = (view && view.unassigned) || [];
   if (un.length) {
     const box = doc.createElement('section');

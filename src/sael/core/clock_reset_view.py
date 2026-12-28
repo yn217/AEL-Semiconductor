@@ -6,7 +6,7 @@ is null unless the record declares it. No clock relation, priority or shared cyc
 """
 import clock_reset_model
 
-KINDS = ("ClockDomain", "ClockRelation", "CrossingIntent")
+KINDS = ("ClockDomain", "ClockRelation", "ResetDomain", "CrossingIntent")
 UNKNOWN = "unknown"
 
 
@@ -20,7 +20,7 @@ def _endpoint_clock(endpoint):
 
 def _unknown(snapshot_id, profile_id, reason, findings=()):
     return dict(snapshotId=snapshot_id, profileId=profile_id, status=UNKNOWN, reason=reason,
-                clocks=[], cells=[], crossings=[], unassigned=[], findings=list(findings))
+                clocks=[], resets=[], cells=[], crossings=[], unassigned=[], findings=list(findings))
 
 
 def read_view(snapshot_id, profile_id, records):
@@ -29,12 +29,29 @@ def read_view(snapshot_id, profile_id, records):
         return _unknown(snapshot_id, profile_id, "ClockDomain/ClockRelation/CrossingIntent records are not stated")
     loaded = clock_reset_model.load_clock_reset_records(records, snapshot_id, profile_id)
     findings = [dict(code="rejected", id=r["id"], detail="; ".join(r["errors"])) for r in loaded["rejected"]]
-    accepted = loaded["records"]
+    accepted = []
+    for record in loaded["records"]:
+        if record["reviewState"] == "rejected":
+            findings.append(dict(code="review-rejected", id=record["id"], detail="rejected record excluded from domain view"))
+        else:
+            accepted.append(record)
     domains = {_text(r["clockRef"]): r for r in accepted if r["kind"] == "ClockDomain" and _text(r["clockRef"])}
     if not accepted:
         return _unknown(snapshot_id, profile_id, "no record accepted for this snapshot/profile", findings)
 
-    cells, relations, relation_ids = {}, {}, {}
+    # Reset intent remains distinct from clock relationships and crossing evidence.
+    resets = []
+    for r in accepted:
+        if r["kind"] != "ResetDomain":
+            continue
+        targets = list(r["targetClockRefs"])
+        resets.append(dict(id=r["id"], signalRef=_text(r["signalRef"]) or UNKNOWN,
+                           polarity=r["polarity"], assertion=r["assertion"], deassertion=r["deassertion"],
+                           targetClockRefs=targets, unresolvedClockRefs=[c for c in targets if c not in domains],
+                           syncStages=r["syncStages"], minWidth=r["minWidth"], releaseCondition=r["releaseCondition"],
+                           reviewState=r["reviewState"], anchors=[a["anchorId"] for a in r["anchors"]]))
+
+    cells, relations, relation_ids, relation_evidence = {}, {}, {}, {}
     for r in accepted:
         if r["kind"] != "ClockRelation":
             continue
@@ -47,6 +64,8 @@ def read_view(snapshot_id, profile_id, records):
         mode = str(r.get("mode", UNKNOWN))
         relations.setdefault(key, {}).setdefault(mode, set()).add(relation)
         relation_ids.setdefault((key, mode), []).append(r["id"])
+        relation_evidence.setdefault(key, []).append(dict(id=r["id"], mode=mode, relation=relation,
+            reviewState=r["reviewState"], anchors=[x["anchorId"] for x in r["sourceAnchors"]]))
         cell = cells.setdefault(f"{a}->{b}", dict(source=a, dest=b, relation=relation, crossingIds=[], findingCodes=[],
                                                   relationAnchors=[]))
         cell["relationAnchors"] = sorted(set(cell["relationAnchors"]) | {x["anchorId"] for x in r["sourceAnchors"]})
@@ -94,8 +113,13 @@ def read_view(snapshot_id, profile_id, records):
         cell["crossingIds"].append(r["id"])
         crossings.append(item)
     for cell in cells.values():
+        pair = tuple(sorted((cell["source"], cell["dest"])))
+        cell["relationEvidence"] = sorted(relation_evidence.get(pair, []), key=lambda r: (r["mode"], r["id"]))
+        if pair in relations:
+            cell["modeRelations"] = {mode: next(iter(values)) if len(values) == 1 else UNKNOWN
+                                     for mode, values in relations[pair].items()}
         if cell["relation"] == UNKNOWN:
             cell["findingCodes"].append("relation-unknown")
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
-                clocks=sorted(domains), cells=list(cells.values()), crossings=crossings,
+                clocks=sorted(domains), resets=resets, cells=list(cells.values()), crossings=crossings,
                 unassigned=unassigned, findings=findings)
