@@ -37,6 +37,22 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_sql_validation_can_cancel_before_publication(self):
+        si.build_index(self.p, snap("S1"), tables())
+        canceled = threading.Event()
+        insert = si._insert
+
+        def cancel_after_search(db, table, rows, cancel=None):
+            result = insert(db, table, rows, cancel)
+            if table == "search_fts":
+                canceled.set()
+            return result
+
+        with patch.object(si, "_insert", side_effect=cancel_after_search):
+            with self.assertRaisesRegex(si.IndexBuildError, "canceled"):
+                si.build_index(self.p, snap("S2"), tables(5000), cancel=canceled.is_set)
+        self.assertEqual(sids(self.p), ["S1"])
+
     def test_status_write_failure_after_publication_does_not_report_build_failure(self):
         si.build_index(self.p, snap("S1"), tables())
         record_attempt = si._record_attempt

@@ -120,6 +120,17 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
     if snapshot.get("state", "ready") not in ("ready", "partial"):
         raise IndexBuildError("only ready or partial snapshots may be published")
     db = sqlite3.connect(path, isolation_level=None)
+    interrupted = False
+
+    def check_sql_cancel():
+        nonlocal interrupted
+        interrupted = bool(cancel and cancel())
+        return int(interrupted)
+
+    if cancel:
+        # SQLite's integrity check and projection queries can run for a long
+        # time between Python batches. Interrupt those statements as well.
+        db.set_progress_handler(check_sql_cancel, 10000)
     try:
         db.executescript(DDL_PATH.read_text(encoding="utf8"))
         from combination_index import KINDS, populate
@@ -164,6 +175,10 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
         if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise IndexBuildError("integrity_check failed")
         db.execute(f"PRAGMA user_version = {2 if m2 else USER_VERSION}")
+    except sqlite3.OperationalError:
+        if interrupted:
+            raise IndexBuildError("canceled") from None
+        raise
     finally:
         db.close()
     fd = os.open(path, os.O_RDWR)
