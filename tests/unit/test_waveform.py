@@ -175,6 +175,11 @@ b1010 !
                 self.assertEqual(window["signals"][0]["changes"], [["5", "1"], ["10", "0"]])
                 self.assertEqual(get("?" + urlencode(dict(signals="1,2", seekTick=5, direction="next")))["tick"], "10")
                 self.assertEqual(get("?" + urlencode(dict(signals="1,2", seekTick=5, direction="previous")))["tick"], "0")
+                half = get("?" + urlencode(dict(signals="1", start=4, end=10, halfOpen=1)))
+                self.assertEqual(half["signals"][0]["changes"], [["5", "1"]])
+                with self.assertRaises(HTTPError) as bad_flag:
+                    get("?" + urlencode(dict(signals="1", start=4, end=10, halfOpen=2)))
+                self.assertEqual(bad_flag.exception.code, 400)
             finally:
                 server.shutdown()
                 server.server_close()

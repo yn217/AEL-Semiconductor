@@ -22,7 +22,7 @@ async function run(){
       const t=setTimeout(()=>fail(Error('Server startup timed out')),30000)
       lines.on('line',l=>{const m=l.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(t);ok(m[0])}})
     })
-    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']})
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox','--no-proxy-server']})
     const page=await browser.newPage({viewport:{width:1280,height:720}})
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))

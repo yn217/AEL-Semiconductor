@@ -6,3 +6,12 @@
 .trace-direction-row{display:flex;align-items:center;gap:4px}
 .trace-direction-row strong{min-width:4em;font-size:12px}
 .trace-direction-panel button{white-space:nowrap}
+
+/* Relationship graph status remains readable in both Workbench themes. */
+#trace-graph [data-graph-canvas]{display:flex;align-items:flex-start;gap:12px;transform-origin:top left}
+#trace-graph [data-lane]{display:flex;flex-direction:column;gap:5px;min-width:110px}
+#trace-graph [data-graph-selected-paths]{display:flex;flex-direction:column;gap:5px}
+#trace-graph [data-graph-review-class="approved"]{color:var(--status-pass)}
+#trace-graph [data-graph-review-class="candidate"]{color:var(--status-warning)}
+#trace-graph [data-graph-review-class="stale"]{color:var(--status-fail);text-decoration:line-through}
+#trace-graph [data-graph-review-class="unknown"]{color:var(--status-unknown)}

@@ -7,6 +7,11 @@ const clone=v=>structuredClone(v)
 
 function issueId(session,list){
   const used=new Set(session.issued)
+  if(session.nextId){
+    const id=session.nextId;session.nextId=null
+    if(used.has(id)||!id.startsWith(PREFIX[list]+'-'))throw Error('発行された ID が無効です。')
+    session.issued.push(id);return id
+  }
   const re=new RegExp('^'+PREFIX[list]+'-(\\d+)$')
   let n=Math.max(0,...[...used].map(i=>re.exec(i)).filter(Boolean).map(m=>Number(m[1])))+1
   while(used.has(`${PREFIX[list]}-${String(n).padStart(2,'0')}`))n++
@@ -17,8 +22,28 @@ function issueId(session,list){
 
 export function createEditorSession(pattern,{revision=null,origin=null}={}){
   if(!pattern||pattern.kind!=='VerificationPattern')throw Error('検証パタンではありません。')
-  return {base:clone(pattern),draft:clone(pattern),revision,origin,selected:null,log:[],
+  const canonical=clone(pattern)
+  for(const key of ['reviewState','canApprove','previousReviewId','reviewReason','reviewDecision','reviewChanges',
+    'reproposalOf','reproposalOrigin','reproposalBasis','targetDigest'])delete canonical[key]
+  return {base:canonical,draft:clone(canonical),reviewState:pattern.reviewState??null,revision,origin,selected:null,log:[],typedFields:{},tbd:{},
     issued:[...pattern.stimulus,...pattern.expected].map(r=>r.id)}
+}
+
+export function setEditorTypedField(session,name,{freeText=null,typed=null}={}){
+  if(!['reset','domain','sample','post'].includes(name)||freeText!==null&&typed!==null||
+    freeText!==null&&typeof freeText!=='string'||typed!==null&&(typeof typed!=='object'||Array.isArray(typed)))
+    throw Error('自由記述と型付き値を混在できません。')
+  if(freeText===null&&typed===null)delete session.typedFields[name]
+  else session.typedFields[name]=freeText!==null?{mode:'free',value:freeText}:{mode:'typed',value:clone(typed)}
+}
+
+// Create from an explicitly selected combination expectation. The origin is kept
+// outside the canonical pattern so it cannot silently become a specification fact.
+export function createEditorFromCase(pattern,{revision=pattern?.revision,caseId,expectationId,sourceRefs}={}){
+  if(![caseId,expectationId].every(v=>typeof v==='string'&&v.trim())||
+    !Array.isArray(sourceRefs)||!sourceRefs.length||sourceRefs.some(v=>typeof v!=='string'||!v.trim()))
+    throw Error('組合せ、期待、原文参照が必要です。')
+  return createEditorSession(pattern,{revision,origin:{caseId,expectationId,sourceRefs:[...sourceRefs]}})
 }
 
 function locate(session,sel=session.selected){
@@ -49,14 +74,15 @@ export const ROW_OPERATIONS={
     const sel=session.selected
     const kind=sel?.kind??'step', list=LIST[kind], rows=session.draft[list]
     let row
-    if(list==='stimulus')row={event:'',action:''}
+    if(list==='stimulus')row={event:'',action:'',repeat:1}
     else{
       const ref=sel?.kind==='checkpoint'?session.draft.expected.find(c=>c.id===sel.id)?.stimulusRef
         :sel?.kind==='step'?sel.id:null
       if(!session.draft.stimulus.some(s=>s.id===ref))return fail('stimulus-required')
-      row={stimulusRef:ref,expected:'TBD',observables:[],obligationRefs:[]}
+      row={stimulusRef:ref,timing:'',observables:[],obligationRefs:[]}
     }
     row.id=issueId(session,list)
+    if(list==='expected')session.tbd[row.id]=['expected']
     const at=locate(session)
     rows.splice(at?at.i+1:rows.length,0,row)
     session.selected={kind,id:row.id}
@@ -67,6 +93,7 @@ export const ROW_OPERATIONS={
     if(!at)return fail('no-selection')
     const copy=clone(at.rows[at.i])
     copy.id=issueId(session,at.list)
+    if(session.tbd[session.selected.id])session.tbd[copy.id]=[...session.tbd[session.selected.id]]
     at.rows.splice(at.i+1,0,copy)
     session.selected={kind:session.selected.kind,id:copy.id}
     return {ok:true,id:copy.id}
@@ -87,31 +114,79 @@ export const ROW_OPERATIONS={
     if(refs.length)return {ok:false,reason:'referenced',refs}
     at.rows.splice(at.i,1)
     const id=session.selected.id
+    delete session.tbd[id]
     session.selected=null
     return {ok:true,id}
   },
 }
 
 // Registers commands that share availability between toolbar, menu and keyboard.
-export function registerPatternEditorCommands(registry,session,{obligations={},external=[],onChange=()=>{}}={}){
+export function registerPatternEditorCommands(registry,session,{obligations={},external=[],issueCoreId=null,onChange=()=>{}}={}){
   const has=()=>locate(session)!==null
   const defs=[
     ['pattern.row.add','行を追加',()=>true,()=>ROW_OPERATIONS.add(session)],
+    ['pattern.checkpoint.add','期待行を追加',()=>session.draft.stimulus.length>0&&has(),()=>{
+      const at=locate(session)
+      const ref=session.selected.kind==='step'?session.selected.id:at.rows[at.i].stimulusRef
+      if(!session.draft.stimulus.some(s=>s.id===ref))return fail('stimulus-required')
+      const row={id:issueId(session,'expected'),stimulusRef:ref,timing:'',observables:[],obligationRefs:[]}
+      session.tbd[row.id]=['expected']
+      session.draft.expected.splice(session.selected.kind==='checkpoint'?at.i+1:session.draft.expected.length,0,row)
+      session.selected={kind:'checkpoint',id:row.id}
+      return {ok:true,id:row.id}
+    }],
     ['pattern.row.duplicate','行を複製',has,()=>ROW_OPERATIONS.duplicate(session)],
     ['pattern.row.move-up','上へ移動',()=>has()&&locate(session).i>0,()=>ROW_OPERATIONS.move(session,{offset:-1})],
     ['pattern.row.move-down','下へ移動',()=>{const a=locate(session);return a!==null&&a.i<a.rows.length-1},()=>ROW_OPERATIONS.move(session,{offset:1})],
     ['pattern.row.delete','行を削除',has,()=>ROW_OPERATIONS.delete(session,{external})],
     ['pattern.row.obligations','関連義務を表示',has,()=>({ok:true,obligations:relatedObligations(session,session.selected,obligations)})],
   ]
+  let issuing=false
   for(const [id,label,enabledPredicate,op] of defs)
     registry.register({id,label,scope:'pattern-editor',ariaLabel:label,enabledPredicate,
-      execute:()=>{
+      execute:async()=>{
+        if(issuing)return fail('busy')
+        const kind=id==='pattern.checkpoint.add'?'expected':id==='pattern.row.add'?(session.selected?.kind==='checkpoint'?'expected':'stimulus'):
+          id==='pattern.row.duplicate'?LIST[session.selected?.kind]:null
+        if(issueCoreId&&kind){
+          const selected=JSON.stringify(session.selected)
+          issuing=true
+          try{session.nextId=await issueCoreId(kind,[...session.issued])}
+          catch(error){return fail(error.message||'id-issue-failed')}
+          finally{issuing=false}
+          if(selected!==JSON.stringify(session.selected)){session.nextId=null;return fail('selection-changed')}
+        }
         const r=op()
+        session.nextId=null
         session.log.push({command:id,selected:session.selected?.id??null,ok:r.ok,reason:r.reason??null})
-        if(r.ok)onChange(id,r)
+        if(r.ok&&id!=='pattern.row.obligations')onChange(id,r)
         return r
       }})
   return defs.map(d=>d[0])
+}
+
+// Local draft validation follows the canonical VP-001/002 reference rules.
+// Missing catalogs remain unknown and cannot establish that a draft is valid.
+export function validateEditorSession(session,{revision,obligations=null,requirements=null}={}){
+  const p=session.draft,issues=[],emit=(ruleId,id)=>issues.push({ruleId,id})
+  if(revision===undefined||revision===null)emit('REV-UNKNOWN',p.id)
+  else if(revision!==session.revision)emit('REV-001',p.id)
+  const steps=new Set(p.stimulus.map(s=>s.id)),ids=[...p.stimulus,...p.expected].map(r=>r.id)
+  if(new Set(ids).size!==ids.length)emit('ID-001',p.id)
+  const covered=new Set()
+  for(const cp of p.expected){
+    if(!steps.has(cp.stimulusRef)||!cp.obligationRefs?.length||!cp.observables?.length)emit('VP-001',cp.id)
+    if(session.tbd[cp.id]||typeof cp.expected!=='string'||!cp.expected.trim()||/^(tbd|tbc|todo|未定|未確定)$/i.test(cp.expected.trim()))emit('EXPECTED-TBD',cp.id)
+    for(const id of cp.obligationRefs||[]){
+      const ob=obligations?.[id]
+      if(!ob){emit(obligations===null?'REF-UNKNOWN':'REF-001',id);continue}
+      covered.add(ob.requirementId)
+      if(!p.profiles.includes(ob.profileId))emit('VP-001',id)
+    }
+  }
+  if(obligations!==null&&(covered.size!==new Set(p.requirements).size||p.requirements.some(id=>!covered.has(id))))emit('VP-002',p.id)
+  for(const id of p.requirements||[])if(requirements===null||!requirements.has(id))emit(requirements===null?'REF-UNKNOWN':'REF-001',id)
+  return issues
 }
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)

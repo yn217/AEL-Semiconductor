@@ -7,6 +7,8 @@ const UNKNOWN='未判定'
 const key=nodeKey
 const directness=d=>d===true?'direct':d===false?'indirect':UNKNOWN
 const shown=value=>value===undefined||value===null||value===''?UNKNOWN:String(value)
+const reviewClass=e=>e.resolutionState==='stale'||e.reviewState==='stale'?'stale':
+  e.reviewState==='approved'?'approved':['candidate','proposed','reproposed'].includes(e.reviewState)?'candidate':'unknown'
 
 // host: {sourcesFor(ref), neighbors(ref), compare?(from,to,edge), openSource?(source), openReviewDrawer(edge)}
 // nodes: root GraphNode list; current(): {snapshotId,profileId} the Workbench shows now.
@@ -173,7 +175,8 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
       for(const e of incident){
         const state=e.resolutionState==='stale'?'失効':({approved:'承認済み',candidate:'候補',proposed:'候補',stale:'失効'})[e.reviewState]||UNKNOWN
         paths.append(button(label(e.from)+' → '+label(e.to)+' · '+shown(e.relation)+' · '+state+
-          (e.direct===false?' · 間接':''),{'data-graph-path':e.traceId,'data-review-state':e.reviewState||'unknown'},()=>selectEdge(e.traceId)))
+          (e.direct===false?' · 間接':''),{'data-graph-path':e.traceId,'data-review-state':e.reviewState||'unknown',
+            'data-graph-review-class':reviewClass(e)},()=>selectEdge(e.traceId)))
       }
       canvas.append(paths)
     }
@@ -187,7 +190,7 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
     const head=make('tr');for(const h of ['関連','起点','終点','関係','役割','レビュー状態','解決状態','直接性'])head.append(make('th',h))
     table.append(head)
     for(const e of edges){
-      const tr=make('tr',null,{'data-trace-id':e.traceId})
+      const tr=make('tr',null,{'data-trace-id':e.traceId,'data-graph-review-class':reviewClass(e)})
       const first=make('td');first.append(button(e.traceId,{'data-edge-id':e.traceId,
         'aria-pressed':String(g.selection?.kind==='edge'&&g.selection.id===e.traceId)},()=>selectEdge(e.traceId)))
       tr.append(first,make('td',label(e.from)),make('td',label(e.to)),make('td',shown(e.relation)),make('td',shown(e.role)),

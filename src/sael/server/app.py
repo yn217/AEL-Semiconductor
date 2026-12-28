@@ -4171,7 +4171,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"search", "offset", "after", "signals", "start", "end", "retry", "seekTick", "direction"}
+                if (len(params) != len(pairs) or set(params) - {"search", "offset", "after", "signals", "start", "end", "retry", "seekTick", "direction", "halfOpen"}
                         or "after" in params and ("offset" in params or "signals" in params)):
                     raise ValueError()
                 def integer(value):
@@ -4194,16 +4194,22 @@ class Handler(BaseHTTPRequestHandler):
                 if seeking:
                     found = waveform.adjacent(path, signals, tick, 1 if params["direction"] == "next" else -1)
                     return self.send(encode(dict(state="ready", tick=str(found) if found is not None else None)))
+                if params.get("halfOpen", "0") not in ("0", "1"):
+                    raise ValueError()
                 result = waveform.query(path, search=params.get("search", ""),
                     offset=integer(params.get("offset", "0")),
                     after=integer(params["after"]) if "after" in params else None, signals=signals,
-                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")))
+                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")),
+                    half_open=params.get("halfOpen") == "1")
                 if signals:
                     result["start"], result["end"] = str(result["start"]), str(result["end"])
+                    result["recordEnd"] = str(result["recordEnd"])
                     for row in result["signals"]:
                         row["changes"] = [(str(t), v) for t, v in row["changes"]]
                         if row["validBefore"] is not None:
                             row["validBefore"] = str(row["validBefore"])
+                        if row["unobservedFrom"] is not None:
+                            row["unobservedFrom"] = str(row["unobservedFrom"])
                 if not hasattr(model, "wave_runs"):
                     runs = {}
                     for run in model.by_kind["EvidenceRun"]:
@@ -6224,7 +6230,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -6249,6 +6255,39 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/fsm-draft-preview":
+                from sael.analysis.fsm_view_model import preview_draft
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if set(body) != {"snapshotId", "profileId", "fsm"}:
+                        return self.error(400, "Invalid FSM draft request")
+                    if not model or body["snapshotId"] != model.snapshot_id or body["profileId"] != model.profile:
+                        return self.error(409, "Snapshot or profile changed")
+                    fsm = body["fsm"]
+                    record = model.records.get(fsm.get("id")) if isinstance(fsm, dict) else None
+                    if not record or record.get("kind") != "Fsm":
+                        return self.error(400, "Unknown FSM")
+                    try:
+                        result = preview_draft(fsm)
+                    except (ValueError, TypeError, KeyError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
+            if self.path == "/api/v1/pattern-editor/issue-id":
+                from sael.verification.pattern_editor_ids import issue_row_id
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if set(body) != {"snapshotId", "patternId", "revision", "kind", "issued"}:
+                        return self.error(400, "Invalid pattern draft request")
+                    if not model or body["snapshotId"] != model.snapshot_id:
+                        return self.error(409, "Snapshot changed")
+                    pattern = model.records.get(body["patternId"])
+                    if not pattern or pattern.get("kind") != "VerificationPattern" or pattern["revision"] != body["revision"]:
+                        return self.error(409, "Pattern revision changed")
+                    try:
+                        row_id = issue_row_id(pattern, body["kind"], body["issued"])
+                    except (TypeError, ValueError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(id=row_id, snapshotId=model.snapshot_id, revision=pattern["revision"])))
             if self.path == "/api/v1/review-threads":
                 import sael.review.review_comment_store as review_comment_store
                 from sael.review.reviews import Conflict
@@ -6281,7 +6320,7 @@ class Handler(BaseHTTPRequestHandler):
                     table = signoff.gate_table(evaluation)
                     details = {g["id"]: signoff.drill_down(g, r) for g, r in zip(doc["gates"], evaluation["gates"])}
                     report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [],
-                                            doc.get("evidenceAudit") or [])
+                                            doc.get("evidenceAudit") or [], doc.get("scopeApproval"))
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     return self.error(400, "Invalid signoff document: " + str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,

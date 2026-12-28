@@ -12,7 +12,7 @@ class WaveScopeGuards(unittest.TestCase):
     def test_ambiguous_binding_and_expected_unknown(self):
         bindings = [dict(waveSignalId="s", rtlSignalRef=r, quality="exact") for r in ("a", "b")]
         self.assertIsNone(wave_model.rtl_for_signal(bindings, "s"))
-        artifact = dict(coveredRanges=[dict(start=0, end=10)])
+        artifact = dict(format="vcd", coveredRanges=[dict(start=0, end=10)])
         events = [dict(signalId="s", tick=1, value=dict(kind="logic", bits="1"))]
         self.assertEqual(wave_model.compare_expected({"s": dict(tick=1, bits="x")}, artifact, events)["s"]["state"], "unknown")
 
@@ -31,8 +31,11 @@ class WaveScopeGuards(unittest.TestCase):
     def test_ambiguous_order_and_adjacent_ranges(self):
         events = [dict(signalId="s", tick=2, value="0"), dict(signalId="s", tick=2, value="1")]
         ranges = [(0, 5), (5, 10)]
-        self.assertEqual(waveform_analysis.evaluate(events, "s", 7, mode="post", covered_ranges=ranges)["reason"], "ambiguous-order")
-        self.assertEqual(waveform_analysis.evaluate(events[:1], "s", 7, mode="post", covered_ranges=ranges)["value"], "0")
+        self.assertEqual(waveform_analysis.evaluate(events, "s", 4, mode="post", covered_ranges=ranges)["reason"], "ambiguous-order")
+        self.assertEqual(waveform_analysis.evaluate(events[:1], "s", 7, mode="post", covered_ranges=ranges)["reason"],
+                         "unverified-carry")
+        same_range = [dict(signalId="s", tick=6, value="0")]
+        self.assertEqual(waveform_analysis.evaluate(same_range, "s", 7, mode="post", covered_ranges=ranges)["value"], "0")
         links = [dict(from_=1)]
         version = {k: None for k in waveform_analysis.VERSION_KEYS}
         links = [{"from": 1, "to": t, "evidence": "e", "fromArtifact": "a", "toArtifact": "b", "version": version}

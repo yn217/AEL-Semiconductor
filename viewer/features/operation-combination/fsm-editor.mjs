@@ -146,7 +146,8 @@ export function requestDelete(mode, fsm, target) {
 
 // Core results are shown as given; a missing kind is "unknown", never "ok".
 export function diagnosticsView(coreDiagnostics) {
-  return KINDS.map(kind => {
+  const kinds=[...KINDS,...['initial-ambiguous','guard-duplicate','guard-unknown','dangling-state'].filter(k=>coreDiagnostics?.[k])]
+  return kinds.map(kind => {
     const found = coreDiagnostics?.[kind]
     if (!found || !KIND_STATES.has(found.state)) return { kind, state: 'unknown', refs: [] }
     return { kind, state: found.state, refs: [...(found.refs || [])] }

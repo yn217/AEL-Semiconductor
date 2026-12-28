@@ -219,7 +219,7 @@ def _stripped(value):
     return value.strip() if isinstance(value, str) else ""
 
 
-def judge_item(entry):
+def judge_item(entry, source_unit_ids=None):
     """項目1件の判定。根拠・理由が足りなければ確定扱いにしない。"""
     if not isinstance(entry, dict):
         return {"status": UNKNOWN, "diagnostics": ["no_judgement"]}
@@ -230,22 +230,22 @@ def judge_item(entry):
         return {"status": NOT_APPLICABLE, "reason": _stripped(entry["reason"]), "diagnostics": []}
     if status == CONFIRMED:
         refs = entry.get('sourceUnitRefs')
-        if not _text_list(refs):
+        if not _text_list(refs) or not refs:
             return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
-        if not refs:
-            return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
+        if source_unit_ids is not None and any(ref not in source_unit_ids for ref in refs):
+            return {"status": INVALID, "diagnostics": ["source_ref_not_in_inventory"]}
         return {"status": CONFIRMED, "sourceUnitRefs": refs, "diagnostics": []}
     return {"status": UNKNOWN, "diagnostics": ["unresolved" if status in (None, "tbd", UNKNOWN) else "unsupported_status"]}
 
 
-def judge_chapter(chapter_key, draft=None):
+def judge_chapter(chapter_key, draft=None, source_unit_ids=None):
     """章の状態。章draftが存在するだけでは confirmed にしない。"""
     if chapter_key not in CHAPTER_TEMPLATE:
         raise ValueError(f"unknown chapter key: {chapter_key!r}")
     required = CHAPTER_TEMPLATE[chapter_key]
     items_in = draft.get("items") if isinstance(draft, dict) else None
     items_in = items_in if isinstance(items_in, dict) else {}
-    items = {name: judge_item(items_in.get(name)) for name in required}
+    items = {name: judge_item(items_in.get(name), source_unit_ids) for name in required}
     extra = sorted(set(items_in) - set(required))
     statuses = {i["status"] for i in items.values()}
     if draft is None:
@@ -260,11 +260,11 @@ def judge_chapter(chapter_key, draft=None):
             "draftExists": draft is not None, "unexpectedItems": extra}
 
 
-def judge_all_chapters(drafts):
+def judge_all_chapters(drafts, source_unit_ids=None):
     """AUT-D01: 全9章の適用判断記録。draftのない章も unjudged として必ず載せる。"""
     drafts = drafts or {}
     unknown_keys = sorted(set(drafts) - set(CHAPTER_TEMPLATE))
-    chapters = [judge_chapter(k, drafts.get(k)) for k in CHAPTER_TEMPLATE]
+    chapters = [judge_chapter(k, drafts.get(k), source_unit_ids) for k in CHAPTER_TEMPLATE]
     complete = all(c["state"] == "confirmed" for c in chapters) and not unknown_keys
     return {"templateVersion": TEMPLATE_VERSION, "chapters": chapters,
             "unknownChapterKeys": unknown_keys, "complete": complete}
@@ -302,8 +302,14 @@ def resolve_cross_references(references):
         return seen
 
     cyclic = sorted(k for k in graph if k in reachable(k))
+    def state(k):
+        if k in cyclic:
+            return "awaiting_approval"
+        if any(t not in CHAPTER_TEMPLATE for t in refs[k]):
+            return "unknown"
+        return "resolved"
     return {"candidates": refs, "cyclicChapters": cyclic,
-            "state": {k: ("awaiting_approval" if k in cyclic else "resolved") for k in graph},
+            "state": {k: state(k) for k in graph},
             "unknownReferences": dangling}
 
 
@@ -347,20 +353,55 @@ def advance(completed, stage):
     return list(completed) + [stage]
 
 
+def run_stages(handlers, completed=()):
+    """Run remaining stages strictly in STAGES order; a failure stops the run and keeps the completed prefix."""
+    done = list(completed)
+    while (stage := next_stage(done)) is not None:
+        handler = handlers.get(stage)
+        if handler is None:
+            return {"completed": done, "failedStage": stage, "error": "no handler registered"}
+        try:
+            handler()
+        except Exception as exc:
+            return {"completed": done, "failedStage": stage, "error": str(exc)}
+        done = advance(done, stage)
+    return {"completed": done, "failedStage": None, "error": None}
+
+
+def _is_contract(record):
+    return any(key in record for key in CANDIDATE_FIELDS)
+
+
+def _content(record):
+    if _is_contract(record):
+        return {k: record[k] for k in ('origin', 'sourceRefs', *CANDIDATE_FIELDS) if k in record}
+    return record["text"]
+
+
+def _content_digest(record):
+    return _digest(_content(record)) if _is_contract(record) else digest(_content(record))
+
+
 def regenerate(approved, candidates):
-    """Approved requirement IDs are never replaced; differing text becomes a baseDigest diff."""
+    """Approved requirement IDs are never replaced; differing content becomes a baseDigest diff."""
     new, changes = [], []
     candidates = list(candidates)
     ids = [c.get('id') for c in candidates]
     if any(not _text(i) for i in ids) or len(set(ids)) != len(ids):
         raise ValueError('candidate ids must be unique and non-empty')
     for cand in candidates:
-        rid, text = cand["id"], cand["text"]
+        rid = cand["id"]
         if rid not in approved:
             new.append(cand)
-        elif digest(approved[rid]["text"]) != digest(text):
-            changes.append({"requirementId": rid, "baseDigest": digest(approved[rid]["text"]),
-                            "proposedText": text, "state": "proposed"})
+        elif _is_contract(cand) != _is_contract(approved[rid]):
+            raise ValueError(f"{rid}: candidate form differs from approved record")
+        elif _content_digest(approved[rid]) != _content_digest(cand):
+            change = {"requirementId": rid, "baseDigest": _content_digest(approved[rid]), "state": "proposed"}
+            if _is_contract(cand):
+                change["proposedFields"] = _content(cand)
+            else:
+                change["proposedText"] = cand["text"]
+            changes.append(change)
     return {"approved": dict(approved), "newCandidates": new, "changeProposals": changes}
 
 
@@ -370,11 +411,18 @@ def apply_change(approved, change, approver=None):
         raise ValueError("unknown requirement")
     if not isinstance(approver, dict) or approver.get('kind') != 'designer' or not _text(approver.get('id')):
         raise PermissionError("change requires human approval")
-    if digest(approved[rid]["text"]) != change.get("baseDigest"):
+    if _content_digest(approved[rid]) != change.get("baseDigest"):
         raise ValueError("baseDigest mismatch: stale change")
+    out = dict(approved)
+    if "proposedFields" in change:
+        merged = {**approved[rid], **change["proposedFields"]}
+        errors = validate_requirement_candidate(merged, rid)
+        if errors:
+            raise ValueError("; ".join(errors))
+        out[rid] = merged
+        return out
     if not _text(change.get('proposedText')):
         raise ValueError('proposed text required')
-    out = dict(approved)
     out[rid] = {**approved[rid], "text": change["proposedText"]}
     return out
 
@@ -400,13 +448,17 @@ def classify_x_z(text):
     return "TBD" if _UNDEFINED_VALUE.search(text) else "none"
 
 
-def review_rule_change(existing_rule, alternative, existing_ref):
+def review_rule_change(existing_rule, alternative, existing_ref, *, decision_id, affected_case_refs):
     """An alternative overriding an existing rule becomes an open design decision."""
     if alternative == existing_rule:
         return {"kind": "none"}
-    return {"kind": "decision", "decision": {
-        "question": f"Change existing rule {existing_ref}?", "alternatives": [existing_rule, alternative],
-        "affectedRequirementRefs": [existing_ref], "status": "open"}}
+    decision = {"id": decision_id, "question": f"Change existing rule {existing_ref}?",
+                "alternatives": [existing_rule, alternative], "affectedRequirementRefs": [existing_ref],
+                "affectedCaseRefs": list(affected_case_refs), "status": "open"}
+    errors = validate_decision(decision)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return {"kind": "decision", "decision": decision}
 
 
 def inventory_status(units):
@@ -422,10 +474,12 @@ def plan_completion(plan, chapter_results, *, source_units=None):
     states = {k: (chapter_results or {}).get(k, {}).get("state") for k in CHAPTER_TEMPLATE}
     units = source_units if source_units is not None else plan.get('sourceUnits')
     inventory = inventory_status(units) if isinstance(units, list) else {"complete": False, "pending": []}
+    unit_ids = {u.get('id') for u in units} if isinstance(units, list) else set()
     def approved(key):
         result = (chapter_results or {}).get(key) or {}
         actor = result.get('reviewActor') or {}
-        return result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))
+        return (result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer'
+                and _text(actor.get('id')) and judge_chapter(key, result, unit_ids)['state'] == CONFIRMED)
     complete = not validate_plan(plan) and inventory['complete'] and all(approved(k) for k in CHAPTER_TEMPLATE)
     return {"complete": complete, "states": states, 'inventory': inventory}
 
@@ -462,12 +516,12 @@ def chapter_applicability(plan):
     for key in CHAPTER_TEMPLATE:
         entry = judged.get(key)
         if entry is None:
-            result[key] = {"applicable": True, "reason": "", 'judgementState': 'unjudged'}
+            result[key] = {"applicable": True, "reason": ""}
             continue
         applicable, reason = entry.get("applicable"), _stripped(entry.get("reason"))
         if not isinstance(applicable, bool) or (not applicable and not reason):
             raise ValueError(f"{key}: applicable bool required; not applicable needs a reason")
-        result[key] = {"applicable": applicable, "reason": reason, 'judgementState': 'recorded'}
+        result[key] = {"applicable": applicable, "reason": reason}
     return result
 
 
@@ -521,34 +575,108 @@ def apply_source_diff(diff, approvals):
     return {"applied": approved, "diffId": diff["id"], "scope": "sidecar"}
 
 
-def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
-    """Evaluate a pinned candidate package without publishing or approving it."""
+PENDING_STAGES = ('independent_review', 'human_review')
+
+
+def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, reviews=None, references=None):
+    """Evaluate a pinned candidate package without publishing or approving it.
+
+    reviews: {chapterKey: integrate_reviews result}; missing or partial reviews leave the run pending.
+    references: {chapterKey: [target chapterKey, ...]} for the cross-chapter check.
+    """
     units, drafts = list(source_units), list(drafts)
     inventory = inventory_status(units)
     source_index = {u['id']: u for u in units}
-    errors = validate_plan(plan) + plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id)
-    for unit in units:
-        if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
-            errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")
-        if unit.get('fetched') is True and not _text(unit.get('digest')):
-            errors.append(f"source unit {unit['id']}: digest missing")
-    chapters = {}
-    for draft in drafts:
-        key = draft.get('chapterKey')
-        if key not in CHAPTER_TEMPLATE or key in chapters:
-            errors.append(f'unknown or duplicate chapter: {key}')
-            continue
-        chapters[key] = draft
-        errors.extend(validate_chapter_draft(draft))
-        candidates = draft.get('requirementCandidates')
-        for candidate in candidates if isinstance(candidates, list) else []:
-            if isinstance(candidate, dict):
+    errors, chapters = [], {}
+
+    def candidates_of(draft):
+        return [c for c in (draft.get('requirementCandidates') or []) if isinstance(c, dict)]
+
+    def inventory_stage():
+        for unit in units:
+            if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
+                errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")
+            if unit.get('fetched') is True and not _text(unit.get('digest')):
+                errors.append(f"source unit {unit['id']}: digest missing")
+
+    def chapter_assignment_stage():
+        errors.extend(plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id))
+        if plan.get('chapterTemplateVersion') != TEMPLATE_VERSION:
+            errors.append(f"plan.chapterTemplateVersion: {plan.get('chapterTemplateVersion')!r} differs from {TEMPLATE_VERSION}")
+        for draft in drafts:
+            key = draft.get('chapterKey')
+            if key not in CHAPTER_TEMPLATE or key in chapters:
+                errors.append(f'unknown or duplicate chapter: {key}')
+                continue
+            chapters[key] = draft
+
+    def glossary_stage():
+        errors.extend(validate_plan(plan))
+
+    def requirement_extraction_stage():
+        for draft in chapters.values():
+            for candidate in candidates_of(draft):
                 errors.extend(check_evidence(candidate, source_index, snapshot_id=snapshot_id, profile_id=profile_id))
+
+    def decision_tbd_split_stage():
+        for draft in chapters.values():
+            for candidate in candidates_of(draft):
+                for key in CANDIDATE_FIELDS:
+                    field = candidate.get(key)
+                    if isinstance(field, dict) and field.get('state') in ('stated', 'proposed') \
+                            and classify_x_z(str(field.get('value') or '')) == 'TBD':
+                        errors.append(f"{candidate.get('id')}.{key}: undefined X/Z must stay unknown (TBD)")
+
+    def chapter_generation_stage():
+        for key in CHAPTER_TEMPLATE:
+            if key not in chapters:
+                errors.append(f'missing chapter draft: {key}')
+
+    def reference_type_check_stage():
+        for draft in chapters.values():
+            errors.extend(validate_chapter_draft(draft))
+
+    def independent_review_stage():
+        for key in chapters:
+            record = (reviews or {}).get(key)
+            if record is None or record.get('missingReviewers'):
+                raise RuntimeError(f'{key}: awaiting independent review')
+            if record.get('state') != 'awaiting_human_review' or record.get('autoApproved') is not False:
+                errors.append(f"{key}: independent review state {record.get('state')!r} is not accepted")
+
+    def cross_chapter_check_stage():
+        resolution = resolve_cross_references(references or {})
+        errors.extend(f'{key}: cyclic chapter reference awaits approval' for key in resolution['cyclicChapters'])
+        errors.extend(f'unknown chapter reference: {ref}' for ref in resolution['unknownReferences'])
+
+    def human_review_stage():
+        raise RuntimeError('awaiting human review')
+
+    pipeline = run_stages({
+        'inventory': inventory_stage,
+        'chapter_assignment': chapter_assignment_stage,
+        'glossary': glossary_stage,
+        'requirement_extraction': requirement_extraction_stage,
+        'decision_tbd_split': decision_tbd_split_stage,
+        'chapter_generation': chapter_generation_stage,
+        'reference_type_check': reference_type_check_stage,
+        'independent_review': independent_review_stage,
+        'cross_chapter_check': cross_chapter_check_stage,
+        'human_review': human_review_stage,
+    })
+    if pipeline['error'] not in (None, 'no handler registered') and pipeline['failedStage'] not in PENDING_STAGES:
+        errors.append(f"{pipeline['failedStage']}: {pipeline['error']}")
+    judgements = judge_all_chapters(chapters, set(source_index))
+    for chapter in judgements['chapters']:
+        if chapter['state'] == INVALID:
+            errors.append(f"{chapter['chapterKey']}: invalid item judgement")
+    unjudged = [c['chapterKey'] for c in judgements['chapters'] if c['state'] in (UNKNOWN, 'unjudged')]
     missing = [key for key in CHAPTER_TEMPLATE if key not in chapters]
     widths = check_interface_widths(chapters.values())
     return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
                 inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
-                published=False)
+                unjudgedChapters=unjudged, published=False,
+                pipeline=dict(completed=pipeline['completed'], pendingStage=next_stage(pipeline['completed'])))
 
 
 if __name__ == '__main__':
