@@ -72,7 +72,7 @@ class ResponseTests(unittest.TestCase):
 
     def test_truncated_not_adopted(self):
         full = json.dumps({"results": [item()]})
-        for finish in ("length", "max_output_tokens"):
+        for finish in ("length", "max_output_tokens", "content_filter"):
             r = check(None, text=full, finish=finish)
             self.assertEqual((r["status"], r["committed"]), ("partial", []))
         r = check(None, text=full[:-5])

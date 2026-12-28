@@ -122,6 +122,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(drc.validate_rule(rule(), decision()), [])
         self.assertIn("SCOPE_MISMATCH", drc.validate_rule(rule(componentRef="other"), decision()))
         self.assertIn("BAD_OBSERVATION", drc.validate_rule(rule(observation=None), decision()))
+        self.assertIn("BAD_OBSERVATION", drc.validate_rule(rule(observation=dict(OBS, cycleOffset="0")), decision()))
 
     def test_supersedes_cycle(self):  # INTENT-7
         self.assertFalse(drc.supersedes_cycle([dict(id="A", supersedesRef=None), dict(id="B", supersedesRef="A")]))

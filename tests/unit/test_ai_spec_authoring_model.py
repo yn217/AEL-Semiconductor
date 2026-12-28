@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import ai_spec_authoring as a
+import model_loader
 
 
 def plan():
@@ -117,6 +118,28 @@ class AuthoringModelTests(unittest.TestCase):
                         actor=dict(kind='designer', id='person'))
         self.assertTrue(a.apply_source_diff(diff, [approval])['applied'])
         self.assertFalse(a.apply_source_diff(dict(diff, changes=['b']), [approval])['applied'])
+
+
+class AuthoringCandidateLoaderTests(unittest.TestCase):
+    def test_loads_valid_plan_and_chapter_draft(self):
+        self.assertEqual(model_loader.load_ai_spec_authoring_candidate(plan(), 'AuthoringPlan',
+                                                                       snapshot_id='s', profile_id='default'), plan())
+        self.assertEqual(model_loader.load_ai_spec_authoring_candidate(draft(), 'ChapterDraft')['chapterKey'], 'scope')
+
+    def test_schema_rejects_unknown_field_and_unknown_type(self):
+        extra = dict(plan(), extra='x')
+        with self.assertRaises(ValueError):
+            model_loader.load_ai_spec_authoring_candidate(extra, 'AuthoringPlan')
+        with self.assertRaises(ValueError):
+            model_loader.load_ai_spec_authoring_candidate(plan(), 'NoSuchType')
+
+    def test_semantic_rule_rejects_decided_without_designer(self):
+        with self.assertRaises(ValueError):
+            model_loader.load_ai_spec_authoring_candidate(decision('decided'), 'DecisionItem')
+
+    def test_plan_snapshot_or_profile_mismatch_rejected(self):
+        with self.assertRaises(ValueError):
+            model_loader.load_ai_spec_authoring_candidate(plan(), 'AuthoringPlan', snapshot_id='other', profile_id='default')
 
 
 if __name__ == '__main__':

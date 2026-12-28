@@ -45,6 +45,9 @@ class Judgement(unittest.TestCase):
         incomplete = cv.compare_endpoints(dict(id="x", endpoints=[{}]))
         self.assertFalse(incomplete["complete"])
         self.assertEqual({r["result"] for r in incomplete["rows"]}, {U})
+        three = cv.compare_endpoints(dict(id="x", endpoints=[dict(width=8), dict(width=8), dict(width=8)]))
+        self.assertFalse(three["complete"])
+        self.assertEqual({r["result"] for r in three["rows"]}, {U})
 
     def test_accept_comes_only_from_matching_rule_and_is_separate_from_active(self):
         link = dict(id="L", trainingState="RETRAIN", active=True)
@@ -72,10 +75,29 @@ class Judgement(unittest.TestCase):
         nodecl = cv.lane_table(dict(endpoints=[{}, {}], lanes=[dict(width=16, status="ok")]))
         self.assertEqual(nodecl["degraded"], U)
 
+    def test_disagreeing_or_invalid_endpoint_widths_leave_degraded_unknown(self):
+        lanes = [dict(width=8, status="ok"), dict(width=8, status="ok")]
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width=16), dict(width=8)], lanes=lanes))["degraded"], U)
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width=0), dict(width=0)], lanes=lanes))["degraded"], U)
+        self.assertEqual(cv.lane_table(dict(endpoints=[dict(width="16"), dict(width="16")], lanes=lanes))["degraded"], U)
+
     def test_log_pairing(self):
         out = cv.compare_logs([dict(id=1, value="a"), dict(id=2, value="b"), dict(id=4, value="x")],
                               [dict(id=1, value="a"), dict(id=3, value="c"), dict(id=4, value="y")])
         self.assertEqual([r["result"] for r in out], ["match", "missing-right", "mismatch", "missing-left"])
+
+    def test_log_evidence_from_another_version_is_stale_not_match(self):
+        same = cv.compare_logs([dict(id=1, value="a", snapshot="S1", profile="P1")],
+                               [dict(id=1, value="a", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(same[0]["result"], "match")
+        old = cv.compare_logs([dict(id=1, value="a", snapshot="S0", profile="P1")],
+                              [dict(id=1, value="a", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(old[0]["result"], "stale")
+        other_profile = cv.compare_logs([dict(id=2, value="b")], [dict(id=2, value="b", profile="P0")], "S1", "P1")
+        self.assertEqual(other_profile[0]["result"], "stale")
+        self.assertEqual(cv.compare_logs([dict(id=3, value="c")], [])[0]["result"], "missing-right")
+        unversioned = cv.compare_logs([dict(id=4, value="d")], [dict(id=4, value="d", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(unversioned[0]["result"], U)
 
     def test_build_view_requires_pin(self):
         with self.assertRaises(ValueError):

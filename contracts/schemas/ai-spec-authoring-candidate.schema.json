@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI spec authoring candidate types (docs/79 7.1); not part of record.schema.json",
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "textList": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "uniqueTextList": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+    "designer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {"kind": {"const": "designer"}, "id": {"$ref": "#/$defs/text"}}
+    },
+    "AuthoringPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "snapshotId", "profileId", "componentRef", "sourceManifestRef",
+                   "chapterTemplateVersion", "terminologyDigest", "taskRefs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/text"},
+        "componentRef": {"$ref": "#/$defs/text"},
+        "sourceManifestRef": {"$ref": "#/$defs/text"},
+        "chapterTemplateVersion": {"$ref": "#/$defs/text"},
+        "terminologyDigest": {"$ref": "#/$defs/text"},
+        "taskRefs": {"$ref": "#/$defs/uniqueTextList"}
+      }
+    },
+    "FieldValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {"enum": ["stated", "proposed", "unknown"]},
+        "value": {"type": "string"}
+      }
+    },
+    "RequirementCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "origin", "sourceRefs", "statement", "subject", "condition", "trigger", "expectation",
+                   "sideEffects", "retention", "exceptions", "timing", "acceptance"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "origin": {"enum": ["source_extraction", "design_proposal"]},
+        "sourceRefs": {"$ref": "#/$defs/textList"},
+        "statement": {"$ref": "#/$defs/FieldValue"},
+        "subject": {"$ref": "#/$defs/FieldValue"},
+        "condition": {"$ref": "#/$defs/FieldValue"},
+        "trigger": {"$ref": "#/$defs/FieldValue"},
+        "expectation": {"$ref": "#/$defs/FieldValue"},
+        "sideEffects": {"$ref": "#/$defs/FieldValue"},
+        "retention": {"$ref": "#/$defs/FieldValue"},
+        "exceptions": {"$ref": "#/$defs/FieldValue"},
+        "timing": {"$ref": "#/$defs/FieldValue"},
+        "acceptance": {"$ref": "#/$defs/FieldValue"}
+      }
+    },
+    "DecisionItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "alternatives", "affectedRequirementRefs", "affectedCaseRefs", "status"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "question": {"$ref": "#/$defs/text"},
+        "alternatives": {"$ref": "#/$defs/textList"},
+        "affectedRequirementRefs": {"$ref": "#/$defs/textList"},
+        "affectedCaseRefs": {"$ref": "#/$defs/textList"},
+        "status": {"enum": ["open", "proposed", "decided", "deferred"]},
+        "rationale": {"$ref": "#/$defs/text"},
+        "decisionActor": {"$ref": "#/$defs/designer"}
+      }
+    },
+    "ChapterDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "chapterKey", "sections", "requirementCandidates", "decisions", "unresolvedRefs",
+                   "sourceUnitRefs", "reviewState"],
+      "dependentRequired": {"baseArtifactRef": ["baseDigest"], "baseDigest": ["baseArtifactRef"]},
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "chapterKey": {"enum": ["scope", "interface", "configuration", "normal", "state_resource",
+                                "interaction", "reset_error", "timing_performance", "verification"]},
+        "baseArtifactRef": {"$ref": "#/$defs/text"},
+        "baseDigest": {"$ref": "#/$defs/text"},
+        "sections": {"type": "array"},
+        "requirementCandidates": {"type": "array", "items": {"$ref": "#/$defs/RequirementCandidate"}},
+        "decisions": {"type": "array", "items": {"$ref": "#/$defs/DecisionItem"}},
+        "unresolvedRefs": {"$ref": "#/$defs/textList"},
+        "sourceUnitRefs": {"$ref": "#/$defs/textList"},
+        "reviewState": {"enum": ["draft", "in_review", "needs_changes", "approved"]},
+        "reviewActor": {"$ref": "#/$defs/designer"}
+      }
+    }
+  }
+}

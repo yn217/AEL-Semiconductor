@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from sael.ai.authoring_inventory import inventory, chapter_work, review_handoff, integrate_reviews, progress
+from sael.ai.authoring_inventory import inventory, chapter_work, review_handoff, integrate_reviews, progress, run_chapters
 
 
 class AuthoringInventoryTests(unittest.TestCase):
@@ -39,6 +39,29 @@ class AuthoringInventoryTests(unittest.TestCase):
             integrate_reviews(handoff, {"A": dict(a, inputDigest="old")})
         with self.assertRaises(ValueError):
             review_handoff(dict(manifest, inventoryDigest="changed"), task, draft)
+
+    def test_budget_stop_is_partial_and_keeps_pending_tasks(self):
+        manifest = self.manifest([dict(id="spec", lines=["Read shall hold."])])
+        ref = manifest["units"][0]["id"]
+        work = chapter_work(manifest, {"normal": [ref]}, terminology={}, shared_interface={})
+        result = run_chapters(work, lambda task: task["id"], budget_runs=2)
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(len(result["results"]), 2)
+        self.assertEqual(len(result["pending"]), len(work["tasks"]) - 2)
+        self.assertFalse(result["published"])
+
+    def test_all_within_budget_is_complete_and_blocked_tasks_never_run(self):
+        manifest = self.manifest([dict(id="spec", lines=["Read shall hold."])])
+        ref = manifest["units"][0]["id"]
+        work = chapter_work(manifest, {"normal": [ref]}, terminology={}, shared_interface={})
+        ran = []
+        result = run_chapters(work, lambda task: ran.append(task["id"]), budget_runs=len(work["tasks"]))
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(len(ran), len(work["tasks"]))
+        blocked_work = dict(work, tasks=[dict(work["tasks"][0], state="blocked")])
+        blocked = run_chapters(blocked_work, lambda task: ran.append(task["id"]), budget_runs=1)
+        self.assertEqual(blocked["blocked"], [work["tasks"][0]["id"]])
+        self.assertEqual(len(ran), len(work["tasks"]))
 
 
 if __name__ == "__main__":
