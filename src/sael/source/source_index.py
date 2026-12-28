@@ -37,6 +37,34 @@ INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
 
+def normalized_prefix_end(text, limit):
+    """Find a normalized code-point boundary using bounded block counts."""
+    start, remaining = 0, limit
+    while start < len(text) and remaining > 0:
+        end = min(start + 65536, len(text))
+        if end < len(text) and text[end-1:end+1] == "\r\n":
+            end += 1
+        block = text[start:end]
+        pairs = block.count("\r\n")
+        count = len(block) - pairs
+        if count <= remaining:
+            start, remaining = end, remaining - count
+            continue
+        # Search only the final block. Counting every prefix of the entire
+        # multi-MiB window made CRLF-heavy searches unnecessarily expensive.
+        lo, hi = 0, min(len(block), remaining + pairs)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if mid - block.count("\r\n", 0, mid) <= remaining:
+                lo = mid
+            else:
+                hi = mid - 1
+        if block[lo-1:lo+1] == "\r\n":
+            lo -= 1
+        return start + lo
+    return start
+
+
 def markdown_table_cells(text):
     """Split pipe cells using the viewer's escape and code-span rules."""
     if "|" not in text:
@@ -1532,31 +1560,10 @@ class Source:
             if not raw.isascii():
                 # Limit the same normalized character budget as the text
                 # reader, retaining an exact raw-byte cursor for CRLF.
-                if len(text.replace("\r\n", "\n")) > LIMIT:
-                    if "\r" not in text:
-                        text = text[:LIMIT]
-                        used = len(text.encode("utf8"))
-                        at_end = False
-                        # No CRLF conversion is needed for this window.
-                        lo = None
-                    else:
-                        lo = 0
-                    if lo is not None:
-                        hi = min(len(text), LIMIT + text.count("\r\n"))
-                        while lo < hi:
-                            mid = (lo + hi + 1) // 2
-                            # Each CRLF contributes one normalized character.
-                            # Count in place to avoid copying a multi-MiB prefix
-                            # at every binary-search step.
-                            if mid - text.count("\r\n", 0, mid) <= LIMIT:
-                                lo = mid
-                            else:
-                                hi = mid - 1
-                        if text[lo-1:lo+1] == "\r\n":
-                            lo -= 1
-                        text = text[:lo]
-                        used = len(text.encode("utf8"))
-                        at_end = False
+                if len(text) - text.count("\r\n") > LIMIT:
+                    text = text[:normalized_prefix_end(text, LIMIT)]
+                    used = len(text.encode("utf8"))
+                    at_end = False
             text = text.replace("\r\n", "\n")
             self.check(stream)
         if at_end:
