@@ -1,0 +1,597 @@
+{
+  "kind": "fifo-semantic-candidate-measurement",
+  "gitHead": "a061f2897e69b934886f885f0cb959344a59cb60",
+  "inputSha256": {
+    "tools/measure_fifo_semantic_trace.py": "e812827a9509fd77c7e674932f4c5597e0dcef3cc10d621a28b190d5b31734c2",
+    "tests/contracts/sync-fifo-semantic-trace-vectors.json": "385f5db870af68b8d354eb8d6833de7b1c8ef6a2ed2ac38da95a3161ad0abcd7",
+    "examples/sync_fifo/specs/fifo.md": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+    "examples/sync_fifo/verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2",
+    "examples/sync_fifo/sael.project.yaml": "1d62f70b82655a757f722a7d3a2671655bd3bf4cbab3c37b0889d50872768b2c",
+    "src/sael/traceability/semantic_trace_pipeline.py": "a611af4272ec54a451e1020c30d89df844308d2831a2e5e7d160ef842cc466a7",
+    "src/sael/traceability/semantic_trace_metrics.py": "6bb762ae1dbdec958d7f41f4192e437e9915642b9ca50e8e5749cb57111f8c7b",
+    "src/sael/analysis/semantic_fixture_eval.py": "0f94748713b29356b784c4e2e03e0821807a8b4d9491c4cf21d7028e44936e94",
+    "src/sael/analysis/rtl_candidate_search.py": "3429dc598e598c9dcc9414785e1638cc6c4beea9bd1546cca5095502870a2e03",
+    "src/sael/parsers/sv_adapter.py": "b5921dff32968c5f8a09421b2ff1a457aee19566b6b6be5325f1c455149fb5bc",
+    "src/sael/source/source_index.py": "8314077856d7bc14f7c3d7f2c07a8301d0f6ffad209d6388f5f7d1c38774419b",
+    "check_semantic_fixture.py": "e3464c47d1d24a7d640559f11ab108d7c39ea7dc0d2edeb195e48b1e95658257"
+  },
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "pyslang": "11.0.0",
+  "fixtureSha256": "385f5db870af68b8d354eb8d6833de7b1c8ef6a2ed2ac38da95a3161ad0abcd7",
+  "rtlBlob": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+  "rtlBlobSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+  "rtlCheckoutSha256": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+  "fixtureValidation": {
+    "cases": 9,
+    "spans": 50,
+    "files": 4,
+    "status": "candidate_not_independently_reviewed"
+  },
+  "queries": [
+    {
+      "caseId": "F01",
+      "role": "acceptance",
+      "symbols": [
+        "wr_accept"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F02",
+      "role": "acceptance",
+      "symbols": [
+        "rd_accept"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F03",
+      "role": "condition",
+      "symbols": [
+        "empty"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F03",
+      "role": "acceptance",
+      "symbols": [
+        "rd_accept"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F03",
+      "role": "state_update",
+      "symbols": [
+        "rd_ptr"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F04",
+      "role": "acceptance",
+      "symbols": [
+        "wr_accept"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F04",
+      "role": "storage",
+      "symbols": [
+        "mem"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F05",
+      "role": "state_update",
+      "symbols": [
+        "occupancy"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F06",
+      "role": "datapath",
+      "symbols": [
+        "next_ptr"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F06",
+      "role": "state_update",
+      "symbols": [
+        "wr_ptr"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F06",
+      "role": "state_update",
+      "symbols": [
+        "rd_ptr"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F07",
+      "role": "output",
+      "symbols": [
+        "rd_valid"
+      ],
+      "mode": "write"
+    },
+    {
+      "caseId": "F07",
+      "role": "condition",
+      "symbols": [
+        "rd_accept"
+      ],
+      "mode": "control"
+    }
+  ],
+  "runs": {
+    "F01": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "acceptance",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 833,
+          "byteEnd": 876
+        }
+      ]
+    },
+    "F02": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "acceptance",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 879,
+          "byteEnd": 923
+        }
+      ]
+    },
+    "F03": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 797,
+          "byteEnd": 830
+        },
+        {
+          "role": "acceptance",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 879,
+          "byteEnd": 923
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1346,
+          "byteEnd": 1358
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1520,
+          "byteEnd": 1546
+        }
+      ]
+    },
+    "F04": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "acceptance",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 833,
+          "byteEnd": 876
+        },
+        {
+          "role": "storage",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1203,
+          "byteEnd": 1225
+        }
+      ]
+    },
+    "F05": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1648,
+          "byteEnd": 1663
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1735,
+          "byteEnd": 1769
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1786,
+          "byteEnd": 1820
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1839,
+          "byteEnd": 1861
+        }
+      ]
+    },
+    "F06": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1149,
+          "byteEnd": 1161
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1233,
+          "byteEnd": 1259
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1346,
+          "byteEnd": 1358
+        },
+        {
+          "role": "state_update",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1520,
+          "byteEnd": 1546
+        }
+      ]
+    },
+    "F07": {
+      "status": "resolved",
+      "candidates": [
+        {
+          "role": "output",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1366,
+          "byteEnd": 1382
+        },
+        {
+          "role": "output",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1430,
+          "byteEnd": 1451
+        },
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1488,
+          "byteEnd": 1510
+        },
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1520,
+          "byteEnd": 1546
+        },
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1735,
+          "byteEnd": 1769
+        },
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1786,
+          "byteEnd": 1820
+        },
+        {
+          "role": "condition",
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "byteStart": 1839,
+          "byteEnd": 1861
+        }
+      ]
+    }
+  },
+  "measurement": {
+    "cases": {
+      "F01": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "5": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "10": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "20": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            }
+          },
+          "reciprocalRank": 1.0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 1
+        }
+      },
+      "F02": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "5": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "10": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            },
+            "20": {
+              "recall": 1.0,
+              "precision": 1.0,
+              "complete": true
+            }
+          },
+          "reciprocalRank": 1.0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 1
+        }
+      },
+      "F03": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 0.3333333333333333,
+              "precision": 1.0,
+              "complete": false
+            },
+            "5": {
+              "recall": 0.6666666666666666,
+              "precision": 0.5,
+              "complete": false
+            },
+            "10": {
+              "recall": 0.6666666666666666,
+              "precision": 0.5,
+              "complete": false
+            },
+            "20": {
+              "recall": 0.6666666666666666,
+              "precision": 0.5,
+              "complete": false
+            }
+          },
+          "reciprocalRank": 1.0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 4
+        }
+      },
+      "F04": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 0.5,
+              "precision": 1.0,
+              "complete": false
+            },
+            "5": {
+              "recall": 0.5,
+              "precision": 0.5,
+              "complete": false
+            },
+            "10": {
+              "recall": 0.5,
+              "precision": 0.5,
+              "complete": false
+            },
+            "20": {
+              "recall": 0.5,
+              "precision": 0.5,
+              "complete": false
+            }
+          },
+          "reciprocalRank": 1.0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 2
+        }
+      },
+      "F05": {
+        "status": "resolved",
+        "wrongCandidates": 1,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "5": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "10": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "20": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            }
+          },
+          "reciprocalRank": 0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 4
+        }
+      },
+      "F06": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "5": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "10": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "20": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            }
+          },
+          "reciprocalRank": 0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 4
+        }
+      },
+      "F07": {
+        "status": "resolved",
+        "wrongCandidates": 0,
+        "score": {
+          "atK": {
+            "1": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "5": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "10": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            },
+            "20": {
+              "recall": 0.0,
+              "precision": 0.0,
+              "complete": false
+            }
+          },
+          "reciprocalRank": 0,
+          "duplicates": 0,
+          "wrongScope": 0,
+          "returned": 7
+        }
+      },
+      "F08": {
+        "status": "unknown",
+        "wrongCandidates": 0
+      },
+      "F09": {
+        "status": "excluded",
+        "wrongCandidates": 0
+      }
+    },
+    "summary": {
+      "statusCounts": {
+        "resolved": 7,
+        "unknown": 1
+      },
+      "atK": {
+        "1": {
+          "recall": 0.40476190476190477,
+          "precision": 0.5714285714285714,
+          "complete": 0.2857142857142857
+        },
+        "5": {
+          "recall": 0.4523809523809524,
+          "precision": 0.42857142857142855,
+          "complete": 0.2857142857142857
+        },
+        "10": {
+          "recall": 0.4523809523809524,
+          "precision": 0.42857142857142855,
+          "complete": 0.2857142857142857
+        },
+        "20": {
+          "recall": 0.4523809523809524,
+          "precision": 0.42857142857142855,
+          "complete": 0.2857142857142857
+        }
+      },
+      "wrongScopeRate": 0.0,
+      "returned": 23,
+      "duplicates": 0,
+      "mrr": 0.5714285714285714
+    },
+    "wrongCandidates": 1,
+    "reviewState": "candidate",
+    "goldStatus": "candidate_not_independently_reviewed",
+    "approved": false,
+    "traceStates": {
+      "pending": 23,
+      "approved": 0,
+      "rejected": 0,
+      "stale": 0
+    },
+    "canonicalCount": 0
+  },
+  "limitations": [
+    "Pinned Git blob offsets; checkout line endings may differ.",
+    "Manual queries and candidate gold require independent review.",
+    "No functional simulation or trace approval was performed."
+  ]
+}

@@ -5762,7 +5762,7 @@ class Handler(BaseHTTPRequestHandler):
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     needle = params.get("q", "").casefold()
-                    states = gap_workbench.review_states(model)
+                    states = gap_workbench.review_states(model, all_records)
                     review_of = {g["id"]: states.get(g["id"], {}).get("review", "candidate") for g in all_records}
                     records = [g for g in all_records
                                if (not params.get("group") or g["group"] == params["group"])
