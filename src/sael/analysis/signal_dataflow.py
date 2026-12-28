@@ -17,6 +17,8 @@ EDGE_FIELDS = ("dependencyRef", "fromEndpoint", "toEndpoint", "kind", "guardRefs
                "boundary", "sourceSpans")
 ENDPOINT_FIELDS = ("instanceRef", "portOrSignalRef", "selection")
 MAX_LIMIT = 1_000_000
+MAX_SCANNED_EDGES = 20_000
+MAX_RESULT_EDGES = 2_000
 
 
 class ContractError(ValueError):
@@ -233,6 +235,10 @@ def _map_slice(edge, selected, direction):
         return [there], _worse(certainty, "conservative")
     if not _overlap(selected, here):
         return None
+    if edge.get("mappingUncertain"):
+        # A connection segment is known, but its offsets cannot be translated
+        # into both endpoints' declared coordinates.
+        return [there], _worse(certainty, "conservative")
     segments = edge.get("bitMapping")
     if not segments:
         if there is None:
@@ -447,7 +453,7 @@ def explore(index, query, expand=()):
     expand = set(expand)
 
     visited, counted, edges, frontier, cycles = set(), set(), [], [], []
-    status, reason = "ready", None
+    status, reason, scanned, halted = "ready", None, 0, False
     for direction in directions:
         start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
         queue = deque([(start, 0, "exact")])
@@ -458,6 +464,10 @@ def explore(index, query, expand=()):
             current, depth, acc = queue.popleft()
             inst, sig, sel, _ = current
             for edge in index[direction].get((inst, sig), ()):
+                if scanned >= MAX_SCANNED_EDGES:
+                    status, reason, halted = "partial", "scanBudget", True
+                    break
+                scanned += 1
                 kind = edge.get("kind")
                 if kind is not None and kind not in EDGE_KINDS:
                     raise ValueError(f"invalid edge kind: {kind!r}")
@@ -470,6 +480,9 @@ def explore(index, query, expand=()):
                     if reason != "nodeBudget":
                         status, reason = "partial", "maxDepth"
                     continue
+                if len(edges) >= MAX_RESULT_EDGES:
+                    status, reason, halted = "partial", "edgeBudget", True
+                    break
                 targets, certainty = mapped
                 certainty = _worse(acc, certainty)
                 end = edge["toEndpoint"] if direction == "down" else edge["fromEndpoint"]
@@ -498,7 +511,7 @@ def explore(index, query, expand=()):
                         continue
                     visited.add(node)
                     queue.append((node, depth + 1, certainty))
-            if reason == "nodeBudget":
+            if reason == "nodeBudget" or halted:
                 break
         # BFS discovery parents do not identify cycles spanning two branches.
         # An iterative DFS over the explored edges finds back edges in O(V+E).
@@ -517,5 +530,7 @@ def explore(index, query, expand=()):
             elif node not in colors:
                 colors[node] = 1
                 stack.append((node, iter(adjacency.get(node, ()))))
+        if halted or reason == "nodeBudget":
+            break
     return {"status": status, "reason": reason, "edges": edges, "frontier": frontier,
-            "cycles": cycles, "visited": sorted(visited, key=repr)}
+            "cycles": cycles, "visited": sorted(visited, key=repr), "scannedEdges": scanned}
