@@ -2928,7 +2928,8 @@ def load_generation_targets(model, cases=None):
     from ai_verification_generation_model import split_leaf_targets
     def spec_anchor(ref):
         anchor = model.records.get(ref, {})
-        return anchor.get("kind") == "Anchor" and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"
+        return (ref in model.resolved and anchor.get("kind") == "Anchor" and
+                model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec")
     anchors = {r["id"]: [a for a in r.get("sourceAnchors", []) if spec_anchor(a)]
                for r in model.by_kind["Requirement"]}
     obligations = [dict(o, sourceAnchorRefs=anchors.get(o.get("requirementId"), []))

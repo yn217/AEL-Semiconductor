@@ -10,21 +10,34 @@ export function createDiagramPaint(byId,{schedule=fn=>requestAnimationFrame(fn),
     if(id!==null)byId.get(id)?.classList.add('diagram-selected')
   }
   function highlight(ids){
-    const next=new Set(ids)
     select(null)
-    const token=++generation, changes=[]
-    for(const id of matches)if(!next.has(id))changes.push([id,false])
-    for(const id of next)if(!matches.has(id))changes.push([id,true])
-    let cursor=0
+    const token=++generation
+    // Build the requested set and apply its delta in bounded slices. When
+    // nothing is painted yet, stream additions directly to the DOM.
+    function* update(){
+      const next=new Set(), initial=matches.size===0
+      for(const id of ids){
+        if(!next.has(id)){
+          next.add(id)
+          if(initial){byId.get(id)?.classList.add('diagram-match');matches.add(id)}
+        }
+        yield
+      }
+      if(initial)return
+      for(const id of matches){
+        if(!next.has(id)){byId.get(id)?.classList.remove('diagram-match');matches.delete(id)}
+        yield
+      }
+      for(const id of next){
+        if(!matches.has(id)){byId.get(id)?.classList.add('diagram-match');matches.add(id)}
+        yield
+      }
+    }
+    const work=update()
     function paint(){
       if(token!==generation)return
-      const end=Math.min(changes.length,cursor+batchSize)
-      while(cursor<end){
-        const [id,add]=changes[cursor++]
-        if(add){byId.get(id)?.classList.add('diagram-match');matches.add(id)}
-        else{byId.get(id)?.classList.remove('diagram-match');matches.delete(id)}
-      }
-      if(cursor<changes.length)schedule(paint)
+      for(let i=0;i<batchSize;i++)if(work.next().done)return
+      schedule(paint)
     }
     paint()
   }

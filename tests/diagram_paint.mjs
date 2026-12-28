@@ -31,4 +31,12 @@ assert.deepEqual([...painted],[0,1])
 batched.highlight([4])
 while(frames.length)frames.shift()()
 assert.deepEqual([...painted],[4])
+let consumed=0
+function* many(){for(let i=0;i<1000000;i++){consumed++;yield i}}
+batched.highlight(many())
+assert.equal(consumed,2,'large selections must yield before consuming the entire input')
+batched.highlight([3])
+while(frames.length)frames.shift()()
+assert.equal(consumed,2,'superseded selection must stop consuming its input')
+assert.deepEqual([...painted],[3])
 console.log('Diagram paint: PASS')
