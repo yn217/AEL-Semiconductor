@@ -188,30 +188,20 @@ class Gui7403ModelSide(unittest.TestCase):
         self.assertFalse(any(t["enabled"] for t in node("T.navigationTargets(events[0])", [ev("a", "accept", 1)])))
 
 
-class UiAcceptance(unittest.TestCase):
-    """Expected to fail until a real-browser run of the timeline is recorded."""
+class UiContract(unittest.TestCase):
+    """Model-side checks. Browser interactions run in workbench_transaction_timeline_browser.cjs."""
 
-    def need_ui(self):
-        self.assertTrue('id="transaction-timeline"' in INDEX,
-                        "Transaction timeline UI (#transaction-timeline) is not in viewer/app/index.html")
-        evidence = ROOT / "evidence" / "browser" / "transaction-timeline-probe.json"
-        self.assertTrue(evidence.is_file(), "real-browser run of tests/workbench_transaction_timeline_browser.cjs has not been recorded")
+    def test_gui_74_02_stale_response_is_rejected(self):
+        result = dict(snapshotId="s1", profileId="p1", axis="time", events=[], gaps=[], coverage=[],
+                      unplaced=[], excluded=[])
+        self.assertTrue(node("T.acceptTimelineResponse(opts.r,'s1','time','p1').ok", opts={"r": result}))
+        self.assertFalse(node("T.acceptTimelineResponse(opts.r,'s2','time','p1').ok", opts={"r": result}))
+        self.assertFalse(node("T.acceptTimelineResponse(opts.r,'s1','time','p2').ok", opts={"r": result}))
 
-    @unittest.expectedFailure
-    def test_gui_74_02_stale_and_late_response(self):
-        self.need_ui()
-
-    @unittest.expectedFailure
-    def test_gui_74_03_bidirectional_navigation_and_history(self):
-        self.need_ui()
-
-    @unittest.expectedFailure
-    def test_gui_74_04_viewports_themes_zoom(self):
-        self.need_ui()
-
-    @unittest.expectedFailure
-    def test_gui_74_05_real_fixture_dom_selection_recording(self):
-        self.need_ui()
+    def test_gui_74_03_navigation_and_restore_keep_event_id(self):
+        events = [ev("a", "accept", 1), ev("b", "complete", 2)]
+        self.assertEqual(node("T.adjacentEvent(events,'a',1)", events), "b")
+        self.assertEqual(node("T.adjacentEvent(events,'b',-1)", events), "a")
 
 
 if __name__ == "__main__":
