@@ -31,8 +31,11 @@ class WaveScopeGuards(unittest.TestCase):
     def test_ambiguous_order_and_adjacent_ranges(self):
         events = [dict(signalId="s", tick=2, value="0"), dict(signalId="s", tick=2, value="1")]
         ranges = [(0, 5), (5, 10)]
-        self.assertEqual(waveform_analysis.evaluate(events, "s", 7, mode="post", covered_ranges=ranges)["reason"], "ambiguous-order")
-        self.assertEqual(waveform_analysis.evaluate(events[:1], "s", 7, mode="post", covered_ranges=ranges)["value"], "0")
+        self.assertEqual(waveform_analysis.evaluate(events, "s", 4, mode="post", covered_ranges=ranges)["reason"], "ambiguous-order")
+        self.assertEqual(waveform_analysis.evaluate(events[:1], "s", 7, mode="post", covered_ranges=ranges)["reason"],
+                         "unverified-carry")
+        same_range = [dict(signalId="s", tick=6, value="0")]
+        self.assertEqual(waveform_analysis.evaluate(same_range, "s", 7, mode="post", covered_ranges=ranges)["value"], "0")
         links = [dict(from_=1)]
         version = {k: None for k in waveform_analysis.VERSION_KEYS}
         links = [{"from": 1, "to": t, "evidence": "e", "fromArtifact": "a", "toArtifact": "b", "version": version}

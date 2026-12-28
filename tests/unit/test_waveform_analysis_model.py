@@ -141,6 +141,12 @@ class WaveModel(unittest.TestCase):
         self.assertEqual(m.value_at(b, [event(2, "1")], "s1", 15), {"state": "unknown", "reason": "unverified-carry"})
         self.assertEqual(m.value_at(b, [event(12, "1")], "s1", 15)["state"], "known")
 
+    def test_inferred_binding_is_not_confirmed_as_rtl_source(self):
+        m.check_binding(binding(quality="inferred", rtlSignalRef="r"))
+        self.assertIsNone(m.rtl_for_signal([binding(quality="inferred", rtlSignalRef="r")], "s1"))
+        self.assertEqual(m.signals_for_rtl([binding(quality="inferred", rtlSignalRef="r")], "r"), [])
+        self.assertEqual(m.rtl_for_signal([binding(quality="exact", rtlSignalRef="r")], "s1"), "r")
+
     def test_format_and_schema_version_differences(self):
         m.check_artifact(artifact(format="some-future-format"))
         self.assertEqual(m.value_at(artifact(format="some-future-format"), [event(2, "1")], "s1", 5),

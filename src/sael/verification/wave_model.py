@@ -173,13 +173,13 @@ def value_at(artifact, events, signal_id, tick):
 def rtl_for_signal(bindings, wave_signal_id):
     """RTL ref of a wave signal, or None when unbound or the binding quality is unknown."""
     refs = {b["rtlSignalRef"] for b in bindings if b["waveSignalId"] == wave_signal_id
-            and b.get("rtlSignalRef") and b["quality"] != "unknown"}
+            and b.get("rtlSignalRef") and b["quality"] == "exact"}
     return next(iter(refs)) if len(refs) == 1 else None
 
 
 def signals_for_rtl(bindings, rtl_ref):
     return [b["waveSignalId"] for b in bindings
-            if b.get("rtlSignalRef") == rtl_ref and b["quality"] != "unknown"]
+            if b.get("rtlSignalRef") == rtl_ref and b["quality"] == "exact"]
 
 
 def compare_expected(expected, artifact, events):
