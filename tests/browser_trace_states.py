@@ -43,6 +43,10 @@ def main():
                     if menu.evaluate('el => el.open'):
                         menu.locator('summary').click()
                     page.screenshot(path=str(output / 'trace-detail-light.png'))
+                page.get_by_role('button', name='成果物逆引き', exact=True).click()
+                reverse = page.get_by_role('dialog', name='成果物から関連要求を逆引き')
+                expect(reverse).to_contain_text('implementation')
+                expect(reverse).to_contain_text('REQ-FIFO-002')
             finally:
                 browser.close()
 
