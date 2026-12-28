@@ -35,6 +35,22 @@ def load_packs(path=PACK_FILE):
 
 def validate_packs(packs, perspectives_per_pack=None):
     """Return a list of error strings; empty means the registry is consistent."""
+    if not isinstance(packs, dict):
+        return ["packs must be an object"]
+    structural = []
+    for pack_id, pack in packs.items():
+        if not isinstance(pack_id, str) or not pack_id or not isinstance(pack, dict):
+            structural.append("pack id and object required")
+            continue
+        if (not isinstance(pack.get("extends", []), list)
+                or any(not isinstance(dep, str) or not dep for dep in pack.get("extends", []))):
+            structural.append(f"{pack_id}: extends must be a list of ids")
+        if not isinstance(pack.get("applicability"), dict):
+            structural.append(f"{pack_id}: applicability must be an object")
+        if not isinstance(pack.get("perspectives"), list) or any(not isinstance(p, dict) for p in pack["perspectives"]):
+            structural.append(f"{pack_id}: perspectives must be a list of objects")
+    if structural:
+        return structural
     errors, seen = [], {}
     for pack_id, pack in packs.items():
         extra = set(pack) - PACK_KEYS
@@ -47,7 +63,10 @@ def validate_packs(packs, perspectives_per_pack=None):
         for dep in pack.get("extends", []):
             if dep != COMMON_PACK and dep not in packs:
                 errors.append(f"{pack_id}: unknown dependency {dep}")
-        if set(pack.get("applicability", {})) - APPLICABILITY_KEYS or not pack.get("applicability", {}).get("ipKinds"):
+        applicability = pack.get("applicability", {})
+        if (set(applicability) - APPLICABILITY_KEYS or not applicability.get("ipKinds")
+                or any(not isinstance(v, list) or any(not isinstance(x, str) or not x.strip() for x in v)
+                       for v in applicability.values())):
             errors.append(f"{pack_id}: applicability needs ipKinds and only {sorted(APPLICABILITY_KEYS)}")
         if perspectives_per_pack is not None and len(pack["perspectives"]) != perspectives_per_pack:
             errors.append(f"{pack_id}: expected {perspectives_per_pack} perspectives")
@@ -56,6 +75,9 @@ def validate_packs(packs, perspectives_per_pack=None):
                 errors.append(f"{pack_id}: {key} must be a non-empty string")
         for p in pack["perspectives"]:
             pid = p.get("id")
+            if not isinstance(pid, str) or not pid.strip():
+                errors.append(f"{pack_id}: perspective id must be a non-empty string")
+                continue
             for key in ("positiveExamples", "negativeExamples", "related"):
                 if key in p and not (isinstance(p[key], list) and all(isinstance(x, str) for x in p[key])):
                     errors.append(f"{pid}: {key} must be a list of strings")
@@ -63,9 +85,10 @@ def validate_packs(packs, perspectives_per_pack=None):
                 errors.append(f"{pid}: source must be a non-empty string")
             if set(p) - PERSPECTIVE_KEYS:
                 errors.append(f"{pid}: unsupported keys {sorted(set(p) - PERSPECTIVE_KEYS)}")
-            if not p.get("question", "").strip():
+            if not isinstance(p.get("question"), str) or not p["question"].strip():
                 errors.append(f"{pid}: empty question")
-            if not p.get("requiredEvidence"):
+            if not (isinstance(p.get("requiredEvidence"), list) and p["requiredEvidence"]
+                    and all(isinstance(v, str) and v.strip() for v in p["requiredEvidence"])):
                 errors.append(f"{pid}: requiredEvidence is required")
             if pid in seen:
                 errors.append(f"{pid}: duplicate id (also in {seen[pid]})")

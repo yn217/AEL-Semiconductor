@@ -7,6 +7,7 @@ live in a versioned policy; every number is a candidate that needs approval afte
 """
 from hashlib import sha256
 import json
+from math import isfinite
 
 REASONS = tuple('RTY-%03d' % n for n in range(1, 21))
 STRATEGIES = ('RESUME', 'RETRY_TRANSIENT', 'SPLIT_SOURCE', 'SPLIT_PERSPECTIVE', 'EXPAND_CONTEXT', 'CHANGE_PROMPT',
@@ -144,11 +145,22 @@ class RequeueLedger:
         return {o for t in self.tasks.values() if t['state'] not in TERMINAL + ('ESCALATED',) for o in t['primary']}
 
     def add_plans(self, plans, now=0):
+        plans = list(plans)
+        occupied = self.active_primary()
+        expected = set(self.expected)
+        for p in plans:
+            _need(isinstance(p, dict) and all(k in p for k in ('revision', 'scopeId', 'primary', 'state',
+                  'dependencyObligations', 'strategy', 'inputDigest', 'reasonsByObligation')),
+                  'Incomplete plan')
+            _need(p['revision'] == self.revision and p['scopeId'] == self.scope, 'Plan targets another scope or revision')
+            primary = p['primary']
+            _need(isinstance(primary, list) and primary and len(primary) == len(set(primary)), 'Invalid primary set')
+            _need(set(primary) <= expected, 'Plan contains unknown obligations')
+            dup = occupied & set(primary)
+            _need(not dup, 'Duplicate dispatch rejected: ' + ', '.join(sorted(dup)))
+            occupied.update(primary)
         ids = []
         for p in plans:
-            _need(p['revision'] == self.revision, 'Plan targets another revision')
-            dup = self.active_primary() & set(p['primary'])
-            _need(not dup, 'Duplicate dispatch rejected: ' + ', '.join(sorted(dup)))
             tid = 'TASK-%03d' % (len(self.tasks) + 1)
             state = p['state'] if p['state'] == 'BLOCKED' else 'READY'
             t = dict(p, taskId=tid, state=state, createdAt=now, notBefore=0, lease=None, transientFails=0, strategyFails={},
@@ -196,8 +208,11 @@ class RequeueLedger:
         out = [t for t in self.tasks.values() if t['state'] in ('READY', 'RETRY_WAIT') and t['notBefore'] <= now]
         return [t['taskId'] for t in sorted(out, key=lambda t: (-self.priority(t, now), t['taskId']))]
 
-    def lease(self, task_id, worker, now=0):
+    def lease(self, task_id, worker, now=0, *, lease_seconds=None):
         t = self.tasks[task_id]
+        _need(type(now) in (int, float) and isfinite(now), 'Invalid lease time')
+        _need(lease_seconds is None or (type(lease_seconds) in (int, float) and isfinite(lease_seconds)
+                                       and lease_seconds > 0), 'Invalid lease duration')
         _need(not self.paused, 'Scheduler is paused')
         _need(t['state'] in ('READY', 'RETRY_WAIT') and t['notBefore'] <= now, 'Task is not leasable: ' + t['state'])
         _need(t['revision'] == self.revision, 'Task revision is stale')
@@ -206,8 +221,13 @@ class RequeueLedger:
         _need(self.total_budget is None or self.spent < self.total_budget, 'Attempt budget exhausted')
         if t['strategy'] == 'BLIND_REVIEW':
             _need(not t['priorAnswerRefs'], 'Blind pass must not carry prior answers')
+        if any(self.attempts.get(o, 0) >= self.policy['obligationAttemptMax']
+               for o in t['primary'] if o not in self.valid):
+            self._escalate(t, 'obligation attempt limit')
+            raise ValueError('Obligation attempt limit reached')
         self.fence += 1
-        t['lease'] = dict(worker=worker, fence=self.fence)
+        t['lease'] = dict(worker=worker, fence=self.fence,
+                          expiresAt=None if lease_seconds is None else now + lease_seconds)
         t['state'] = 'RUNNING'
         self.spent += 1
         for o in t['primary']:
@@ -215,7 +235,7 @@ class RequeueLedger:
         self.log('lease', task=task_id, worker=worker, fence=self.fence)
         return self.fence
 
-    def commit(self, task_id, fence, revision, results):
+    def commit(self, task_id, fence, revision, results, *, now=None):
         """Atomic: one bad item rejects the whole commit. Stale revision/lease results never reach the ledger."""
         t = self.tasks[task_id]
         if revision != self.revision or t['revision'] != self.revision:
@@ -223,6 +243,7 @@ class RequeueLedger:
             self.log('reject_stale_revision', task=task_id)
             raise ValueError('Result is for an old revision')
         _need(t['lease'] and t['lease']['fence'] == fence and t['state'] == 'RUNNING', 'Lease is not current (fencing)')
+        self._check_lease_time(t, now)
         ids = list(results)
         _need(len(ids) == len(set(ids)), 'Duplicate result ids')
         _need(set(ids) <= set(t['primary']), 'Result outside primary set: ' + ', '.join(sorted(set(ids) - set(t['primary']))))
@@ -243,6 +264,7 @@ class RequeueLedger:
     def fail(self, task_id, fence, kind, fingerprint, now=0):
         t = self.tasks[task_id]
         _need(t['lease'] and t['lease']['fence'] == fence, 'Lease is not current (fencing)')
+        self._check_lease_time(t, now)
         t['lease'] = None
         key = (fingerprint, t['inputDigest'], t['strategy'])
         self.fingerprints[key] = self.fingerprints.get(key, 0) + 1
@@ -257,6 +279,30 @@ class RequeueLedger:
             return self._escalate(t, 'same failure fingerprint repeated')
         t['state'] = 'PARTIAL'
         return self._after_failure(t, [])
+
+    @staticmethod
+    def _check_lease_time(task, now):
+        expires = task['lease'].get('expiresAt')
+        if expires is not None:
+            _need(type(now) in (int, float) and isfinite(now) and now < expires, 'Lease expired or time unavailable')
+
+    def expire_leases(self, now):
+        """Release expired workers for retry without accepting their late results."""
+        _need(type(now) in (int, float) and isfinite(now), 'Invalid lease time')
+        expired = []
+        for t in self.tasks.values():
+            lease = t['lease']
+            if not lease or lease.get('expiresAt') is None or now < lease['expiresAt']:
+                continue
+            t['lease'] = None
+            expired.append(t['taskId'])
+            if any(self.attempts.get(o, 0) >= self.policy['obligationAttemptMax']
+                   for o in t['primary'] if o not in self.valid):
+                self._escalate(t, 'obligation attempt limit')
+            else:
+                t['state'], t['notBefore'] = 'READY', now
+            self.log('lease_expired', task=t['taskId'])
+        return expired
 
     def _escalate(self, t, why):
         t['state'], t['diagnostic'] = 'ESCALATED', why

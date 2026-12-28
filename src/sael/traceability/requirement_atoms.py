@@ -198,14 +198,27 @@ def check_relations(group, by_id):
             adj.setdefault((k, a), []).append(b)
     for kind in _ORDERED_EDGES:
         state = {}
-        def visit(n):
-            state[n] = 1
-            for m in adj.get((kind, n), []):
-                if state.get(m) == 1 or (m not in state and visit(m)):
-                    return True
-            state[n] = 2
-            return False
-        if any(state.get(n) is None and visit(n) for n in children):
+        cyclic = False
+        end = object()
+        for _, root in (key for key in adj if key[0] == kind):
+            if root in state:
+                continue
+            state[root] = 1
+            stack = [(root, iter(adj.get((kind, root), ())))]
+            while stack and not cyclic:
+                node, edges = stack[-1]
+                target = next(edges, end)
+                if target is end:
+                    state[node] = 2
+                    stack.pop()
+                elif state.get(target) == 1:
+                    cyclic = True
+                elif target not in state:
+                    state[target] = 1
+                    stack.append((target, iter(adj.get((kind, target), ()))))
+            if cyclic:
+                break
+        if cyclic:
             out.append(dict(code="EDGE_CYCLE", kind=kind))
     return out
 

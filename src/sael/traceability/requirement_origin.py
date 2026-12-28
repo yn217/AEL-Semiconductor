@@ -123,7 +123,7 @@ def candidate_issues(candidate, requirements=None, current_revision=None):
         evidence = candidate.get("sourceEvidence")
         issues += _evidence_issues(evidence)
         stated = [e["normalized"] for e in evidence or [] if isinstance(e, dict) and "normalized" in e]
-        if "normalized" in candidate and stated and candidate["normalized"] not in stated:
+        if "normalized" in candidate and candidate["normalized"] not in stated:
             issues.append("not_stated_by_source")
     elif origin == "DERIVED":
         issues += derived_issues(candidate, requirements, current_revision)

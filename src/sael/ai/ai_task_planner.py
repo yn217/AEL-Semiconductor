@@ -77,7 +77,7 @@ class _Context:
     def _walk(self, root):
         items, diagnostics = {}, []
         depth_limit = self.policy["maxContextDepth"]
-        frontier, seen = [(root, True, (root,))], {root}
+        frontier, seen = [(root, True, (root,))], {root: True}
         for depth in range(1, depth_limit + 1):
             nxt = []
             for source, chain_required, path in frontier:
@@ -94,12 +94,20 @@ class _Context:
                     else:
                         prior["required"] = prior["required"] or required
                         prior["priority"] = min(prior["priority"], ref.get("priority", 100))
-                    if target not in seen:
-                        seen.add(target)
+                    # A later required path must propagate through a node first
+                    # reached through optional context, including its descendants.
+                    if target not in seen or (required and not seen[target]):
+                        seen[target] = required
                         nxt.append((target, required, path + (target,)))
             frontier = nxt
         if frontier and any((self.occ.get(s) or {}).get("requires") for s, _, _ in frontier):
             diagnostics.append({"code": "CONTEXT_DEPTH_LIMIT", "occurrenceId": root, "depth": depth_limit})
+            for source, chain_required, _ in frontier:
+                if chain_required:
+                    for ref in (self.occ.get(source) or {}).get("requires", ()):
+                        if ref.get("required", False):
+                            diagnostics.append({"code": "REQUIRED_CONTEXT_DEPTH_LIMIT",
+                                                "occurrenceId": ref["occurrenceId"]})
         return items, diagnostics
 
     def _tokens(self, occurrence_id):
@@ -122,7 +130,16 @@ class _Context:
                 else:
                     prior["required"] = prior["required"] or item["required"]
                     prior["priority"] = min(prior["priority"], item["priority"])
-        supplementary, missing = [], []
+        supplementary = []
+        missing = []
+        for d in diagnostics:
+            if d["code"] != "REQUIRED_CONTEXT_DEPTH_LIMIT":
+                continue
+            target = d["occurrenceId"]
+            if target in merged:
+                merged[target]["required"] = True
+            elif target not in primary_set:
+                missing.append({"occurrenceId": target, "reason": "CONTEXT_DEPTH_LIMIT"})
         for target in sorted(merged, key=lambda t: (merged[t]["priority"], t)):
             item, source = merged[target], self.occ.get(target)
             available = source is not None and source.get("status", "available") == "available"
