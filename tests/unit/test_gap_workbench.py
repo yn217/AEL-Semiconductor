@@ -309,10 +309,12 @@ class GapWorkbenchTest(unittest.TestCase):
         self.gap['interactionDigest'] = 'D'
         ctx = dict(snapshotId='S', profileId='P', previewDigest='D',
                    anchors={'A': dict(text='old', textDigest='hash')})
-        with patch.object(gap_drafts, 'context', return_value=ctx):
-            draft = gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P',
-                previewDigest='D', caseId='C', expectationId='E', anchorId='A', draftId=None,
-                expectedRevision=0, requestId='a'*32, replacement='new', reason='reason'))
+        context_patch = patch.object(gap_drafts, 'context', return_value=ctx)
+        context_patch.start()
+        self.addCleanup(context_patch.stop)
+        draft = gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P',
+            previewDigest='D', caseId='C', expectationId='E', anchorId='A', draftId=None,
+            expectedRevision=0, requestId='a'*32, replacement='new', reason='reason'))
         initial = gap_workbench.view(self.model, self.gap['id'])
         gap_workbench.submit(self.model, self.body(initial))
         confirmed = gap_workbench.view(self.model, self.gap['id'])

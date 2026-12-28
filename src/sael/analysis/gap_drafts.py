@@ -243,7 +243,16 @@ def review_reference(model, gap, reference):
         raise ValueError('Draft unavailable')
     draft = json.loads(row[0])
     _validate_review_draft(model, gap, draft, int(match[2]))
+    _validate_current_anchor(draft, context(model, draft['caseId'], draft['expectationId']))
     return draft
+
+
+def _validate_current_anchor(draft, ctx):
+    if (draft['snapshotId'], draft['profileId'], draft['previewDigest']) != (
+            ctx['snapshotId'], ctx['profileId'], ctx['previewDigest']):
+        raise DraftConflict('Draft basis changed')
+    if ctx['anchors'].get(draft['anchorId']) != draft['anchor']:
+        raise DraftConflict('Source anchor changed')
 
 
 def _validate_review_draft(model, gap, draft, revision):
@@ -259,7 +268,7 @@ def review_choices(model, gap):
     path = _path(model.root)
     if not path.exists():
         return []
-    choices = []
+    choices, contexts = [], {}
     with closing(_connect_read(path)) as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if version == 0:
@@ -279,13 +288,17 @@ def review_choices(model, gap):
                 AND json_extract(d.payload, '$.anchorId') IN ({anchors})
                 AND NOT EXISTS (SELECT 1 FROM draft_revision x
                     WHERE x.draft_id=d.draft_id AND x.revision>d.revision)
-                ORDER BY d.draft_id LIMIT ?''',
+                ORDER BY d.draft_id''',
                 (case_id, *gap['expectationRefs'], model.snapshot_id, model.profile,
-                 gap['interactionDigest'], *gap['sourceAnchorRefs'], 40-len(choices)))
+                 gap['interactionDigest'], *gap['sourceAnchorRefs']))
             for row in rows:
                 draft = json.loads(row[0])
                 try:
                     _validate_review_draft(model, gap, draft, draft['revision'])
+                    key = (draft['caseId'], draft['expectationId'])
+                    if key not in contexts:
+                        contexts[key] = context(model, *key)
+                    _validate_current_anchor(draft, contexts[key])
                 except (ValueError, DraftConflict):
                     continue
                 choices.append(draft['draftId'] + ':' + str(draft['revision']))

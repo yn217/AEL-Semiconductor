@@ -64,6 +64,16 @@ class GapDraftTest(unittest.TestCase):
             gap_drafts.save(self.model, dict(self.body, anchorId='missing'))
         self.assertFalse((self.model.root / '.sael-workbench').exists())
 
+    def test_review_link_rechecks_source_anchor_even_with_same_snapshot(self):
+        gap = dict(caseRefs=['C'], expectationRefs=['E'], sourceAnchorRefs=['A'], interactionDigest='D')
+        draft = gap_drafts.save(self.model, self.body)
+        ref = draft['draftId'] + ':1'
+        self.assertEqual(gap_drafts.review_reference(self.model, gap, ref), draft)
+        self.ctx['anchors']['A'] = dict(text='changed', textDigest='new')
+        with self.assertRaisesRegex(gap_drafts.DraftConflict, 'Source anchor changed'):
+            gap_drafts.review_reference(self.model, gap, ref)
+        self.assertEqual(gap_drafts.review_choices(self.model, gap), [])
+
     @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
     def test_review_export_requires_current_revision_and_source(self, _gaps):
         first = gap_drafts.save(self.model, self.body)
