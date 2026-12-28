@@ -157,6 +157,10 @@ def check_waiver(waiver, target, now, approvals=()):
             ok = []
     if len(ok) > 1:
         ok = []
+    if ok and "reviewedAt" in ok[0]:
+        reviewed = parse_utc(ok[0]["reviewedAt"])
+        if reviewed is None or reviewed > now.astimezone(timezone.utc):
+            ok = []
     if not ok:
         reasons.append("approval_missing")
     if reasons:
@@ -179,6 +183,7 @@ def check_waiver(waiver, target, now, approvals=()):
     if now.astimezone(timezone.utc) >= expires:
         return _result(waiver, "expired", ["expired"])
     result = _result(waiver, "valid", [])
+    result["checkedAt"] = now.astimezone(timezone.utc).isoformat()
     result["validationScope"] = {k: waiver[k] for k in
         ("targetId", "ruleId", "profileId", "targetDigest", "instanceRef", "metricKind", "assumptionDigest",
          "revision", "expiresAt", "approvalRef", "category")
@@ -187,8 +192,11 @@ def check_waiver(waiver, target, now, approvals=()):
     return result
 
 
-def apply_waivers(items, checked):
+def apply_waivers(items, checked, *, now=None):
     """Apply only to items still matching the checked target and evidence."""
+    now = datetime.now(timezone.utc) if now is None else now
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
     by_target = {}
     for waiver, res in checked:
         by_target.setdefault(waiver["targetId"], []).append((waiver, res))
@@ -200,6 +208,9 @@ def apply_waivers(items, checked):
             row["waiverStates"].append({"waiverId": res["waiverId"], "category": res["category"],
                                         "state": res["state"], "reasons": res["reasons"]})
             if res["state"] != "valid":
+                continue
+            checked_at, expires = parse_utc(res.get("checkedAt")), parse_utc(waiver.get("expiresAt"))
+            if not checked_at or not expires or not checked_at <= now.astimezone(timezone.utc) < expires:
                 continue
             scope = res.get("validationScope") or {}
             if res.get("waiverId") != waiver.get("id") or res.get("category") != waiver.get("category"):

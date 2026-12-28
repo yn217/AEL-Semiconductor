@@ -118,7 +118,7 @@ class ApplyTests(unittest.TestCase):
         w = waiver(category=cat, **kw)
         ap = ({**APPROVAL, "category": cat},) if approved else ()
         res = vw.check_waiver(w, TARGET, NOW, ap)
-        return vw.apply_waivers(self.ITEMS, [(w, res)])
+        return vw.apply_waivers(self.ITEMS, [(w, res)], now=NOW)
 
     def test_approved_na_excluded(self):
         out = self.run_apply("not_applicable")
@@ -128,8 +128,15 @@ class ApplyTests(unittest.TestCase):
         w = waiver()
         result = vw.check_waiver(w, TARGET, NOW, (APPROVAL,))
         for changed in ({"digest": "new"}, {"profileId": "other"}, {"ruleId": "other"}):
-            out = vw.apply_waivers([{**TARGET, "status": "FAIL", **changed}], [(w, result)])
+            out = vw.apply_waivers([{**TARGET, "status": "FAIL", **changed}], [(w, result)], now=NOW)
             self.assertEqual(out["denominatorAfter"], 1)
+
+    def test_checked_waiver_expires_before_application(self):
+        w = waiver()
+        result = vw.check_waiver(w, TARGET, NOW, (APPROVAL,))
+        expired = datetime(2026, 12, 23, tzinfo=timezone.utc)
+        self.assertEqual(vw.apply_waivers(self.ITEMS, [(w, result)], now=expired)["excluded"], 0)
+        self.assertEqual(vw.check_waiver(w, TARGET, NOW, ({**APPROVAL, "reviewedAt": "2026-12-23T00:00:00Z"},))["state"], "invalid")
 
     def test_unapproved_stays_in_denominator_wvr_d06(self):
         self.assertEqual(self.run_apply("not_applicable", approved=False)["denominatorAfter"], 4)

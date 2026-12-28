@@ -2786,7 +2786,7 @@ regressionManagementButton.textContent='回帰管理'
 formalVerificationButton.after(regressionManagementButton)
 bindLazyButton(regressionManagementButton,async()=>{
   const {setupRegressionManagement}=await import('../features/verification-plan/regression-management.mjs')
-  setupRegressionManagement(regressionManagementButton,{snapshot})
+  setupRegressionManagement(regressionManagementButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
 const signoffButton=document.createElement('button')
 signoffButton.textContent='検証 Sign-off'

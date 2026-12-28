@@ -4123,12 +4123,17 @@ class Handler(BaseHTTPRequestHandler):
             model = next((m for m in versions if m.snapshot_id == code_cov[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
-            if request_url.query:
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                if len(pairs) > 1 or (pairs and (pairs[0][0] != "run" or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", pairs[0][1]))):
+                    raise ValueError()
+                run_id = pairs[0][1] if pairs else None
+            except ValueError:
                 return self.error(400, "Invalid code coverage query")
             counts = {key: source.lines for key, source in model.sources.items()
                       if model.records[key]["artifactKind"] == "rtl"}
             return self.send(encode(dict(state="ready",
-                **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
+                **code_coverage_view.read_registered_view(model, counts, run_id))))
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
             import sael.source.spec_editor_payload as spec_editor_payload

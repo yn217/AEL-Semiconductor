@@ -194,28 +194,24 @@ export function navigationTargets(detail,isKnownRef=()=>true){
 }
 
 // Imported batches are inspected locally. Opening a batch never starts a runner.
-export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>snapshot.snapshotId,isKnownRef=null}){
+export function setupRegressionManagement(button,{request=fetch,snapshot,currentSnapshot=()=>snapshot.snapshotId,isKnownRef=null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.style.cssText='width:min(1100px,94vw);max-height:90vh;overflow:auto'
   dialog.setAttribute('aria-label','Regression 管理')
   dialog.innerHTML='<header><strong>Regression 管理</strong><button data-close>閉じる</button></header>'+
     '<p>版固定された batch JSON をローカルで閲覧します。</p>'+
+    '<button data-reload>登録済み実行を取得</button> <select data-batches aria-label="登録済み Batch"></select>'+
     '<label>Batch JSON <input type="file" accept=".json,application/json" data-file></label>'+
     '<p role="status" data-status></p><div data-rows></div><div data-detail></div>'
   document.body.append(dialog)
   const $=k=>dialog.querySelector('[data-'+k+']')
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   let generation=0
-  $('close').onclick=()=>{generation++;dialog.close()}
-  button.onclick=()=>dialog.showModal()
-  $('file').onchange=async()=>{
-    const id=++generation,file=$('file').files[0],asked=currentSnapshot()
+  let active=null,registered=[]
+  $('close').onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{generation++;active?.abort()})
+  function renderBatch(batch,asked){
     $('rows').replaceChildren();$('detail').replaceChildren();$('status').textContent=''
-    if(!file)return
-    try{
-      if(file.size>16*1024*1024)throw Error('ファイルが大きすぎます。')
-      const batch=JSON.parse(await file.text())
-      if(id!==generation||asked!==currentSnapshot())return
       if(batch.snapshotId!==asked||batch.profileId!==snapshot.profileId)throw Error('snapshot / profile が一致しません。')
       if(!Array.isArray(batch.attempts)||!Array.isArray(batch.requiredTargets))throw Error('attempts / requiredTargets が必要です。')
       if([...batch.attempts,...batch.requiredTargets].some(a=>!a||a.profileId!==snapshot.profileId))throw Error('異なる profile の項目があります。')
@@ -290,6 +286,40 @@ export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>s
           }
         };$('rows').append(b)
       }
+  }
+  async function loadRegistered(){
+    const id=++generation,asked=currentSnapshot()
+    active?.abort();const controller=active=new AbortController()
+    registered=[];$('batches').replaceChildren();$('rows').replaceChildren();$('detail').replaceChildren()
+    $('status').textContent='登録済み実行を取得中…'
+    try{
+      const query=new URLSearchParams({snapshot:asked,profile:snapshot.profileId})
+      const response=await request('/api/v1/regression-management?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('登録済み実行を取得できません。')
+      const envelope=await response.json(),data=envelope.data??envelope
+      if(id!==generation||asked!==currentSnapshot())return
+      if(data.snapshotId!==asked||data.profileId!==snapshot.profileId)throw Error('snapshot / profile が一致しません。')
+      if(data.status!=='ok'||!Array.isArray(data.batches)||!data.batches.length){$('status').textContent='登録済み実行は未確認です。';return}
+      registered=data.batches
+      registered.forEach((batch,i)=>{const option=node('option',String(batch.id??i));option.value=String(i);$('batches').append(option)})
+      renderBatch({...registered[0],snapshotId:asked,profileId:snapshot.profileId},asked)
+    }catch(error){if(id===generation&&error.name!=='AbortError')$('status').textContent=error.message}
+  }
+  $('reload').onclick=loadRegistered
+  $('batches').onchange=()=>{
+    try{const batch=registered[Number($('batches').value)];if(batch)renderBatch({...batch,snapshotId:currentSnapshot(),profileId:snapshot.profileId},currentSnapshot())}
+    catch(error){$('status').textContent=error.message}
+  }
+  button.onclick=()=>{dialog.showModal();loadRegistered()}
+  $('file').onchange=async()=>{
+    const id=++generation,file=$('file').files[0],asked=currentSnapshot()
+    active?.abort()
+    if(!file)return
+    try{
+      if(file.size>16*1024*1024)throw Error('ファイルが大きすぎます。')
+      const batch=JSON.parse(await file.text())
+      if(id!==generation||asked!==currentSnapshot())return
+      renderBatch(batch,asked)
     }catch(error){if(id===generation)$('status').textContent=error.message}
   }
   return {open:()=>dialog.showModal()}
