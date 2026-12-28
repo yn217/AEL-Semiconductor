@@ -81,7 +81,9 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
                            find_duplicates, review, clock, limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS,
                            batch_budget=None, model_version=None, prompt_version=None):
     """Strict generation path. Store candidate, independent evidence and attempt diagnostics under the live lease."""
-    if not generator_id or not reviewer_id or generator_id == reviewer_id:
+    if (not isinstance(generator_id, str) or not generator_id.strip() or
+            not isinstance(reviewer_id, str) or not reviewer_id.strip() or
+            generator_id.strip() == reviewer_id.strip()):
         raise ValueError('distinct generator and reviewer identities required')
     if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
         raise ValueError('invalid batch or retry limit')
@@ -106,7 +108,8 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
         if not isinstance(responses, dict):
             responses = {}
     except Exception:
-        responses = {}
+        # Preserve the failure category without storing provider exception text or secrets.
+        responses = {item['targetKey']: {'error': 'provider request failed'} for item in leased}
     for item in leased:
         key, records, rejections = item['targetKey'], [], []
         response = responses.get(key)

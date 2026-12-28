@@ -99,7 +99,7 @@ def _queue_results(model, targets):
 
 
 def _spec_anchor(model, ref):
-    return (model.records.get(ref, {}).get("kind") == "Anchor"
+    return (ref in model.resolved and model.records.get(ref, {}).get("kind") == "Anchor"
             and model.records.get(model.records[ref].get("artifact"), {}).get("artifactKind") == "spec")
 
 
@@ -109,8 +109,7 @@ def page(model, requirement_id, offset=0, limit=100):
     req = model.records.get(requirement_id)
     if not req or req.get("kind") != "Requirement":
         raise ValueError("Requirement not found")
-    anchors = [a for a in req.get("sourceAnchors", [])
-               if model.records.get(a, {}).get("kind") == "Anchor"]
+    anchors = [a for a in req.get("sourceAnchors", []) if _spec_anchor(model, a)]
     own_anchors = {}
     obligations = []
     for o in model.by_kind.get("VerificationObligation", []):
@@ -128,9 +127,8 @@ def page(model, requirement_id, offset=0, limit=100):
         linked = []
         for exp in case.get("expectations", []):
             refs = exp.get("obligationRefs", [])
-            value = exp.get("expectation", {})
-            resolved = [a for a in value.get("sourceAnchorRefs", [])
-                        if model.records.get(a, {}).get("kind") == "Anchor"]
+            value = exp.get("expectation") or {}
+            resolved = [a for a in value.get("sourceAnchorRefs", []) if _spec_anchor(model, a)]
             exp = dict(exp, expectation=dict(value, sourceAnchorRefs=resolved))
             if any(ref in obligation_ids for ref in refs):
                 linked.append(dict(exp, obligationRefs=[ref for ref in refs if ref in obligation_ids]))

@@ -70,7 +70,15 @@ class Gen(unittest.TestCase):
             r.submit('S0', {k: [cand(k)]})
         self.assertEqual(r.targets[k]['state'], 'in_flight')
         r.mark_stale('S2')
-        self.assertEqual(r.targets[k]['state'], 'queued')
+        self.assertEqual(r.targets[k]['state'], 'stale')
+        self.assertEqual(r.snapshot, 'S1')
+        self.assertEqual(r.next_batch()['targets'], [])
+        resumed = GenerationRun.from_json(r.to_json())
+        with self.assertRaises(GenerationError):
+            resumed.submit('S1', {k: [cand(k)]})
+        with self.assertRaises(GenerationError):
+            resumed.submit('S2', {k: [cand(k)]})
+        self.assertTrue(resumed.next_batch()['partial'])
 
     def test_unknown_response_key_rejected(self):
         r, ks = run(2)
@@ -116,6 +124,25 @@ class Gen(unittest.TestCase):
         self.assertEqual(r.targets[b]['reason'], 'independent check unknown')
         with self.assertRaises(GenerationError):
             ok(r, a)
+
+    def test_tbd_and_mixed_independent_results_do_not_complete_invalid_candidates(self):
+        r, ks = run(2, max_attempts=1)
+        a, b = r.next_batch()['targets']
+        r.submit('S1', {a: [cand(a, expectedOrigin='TBD', expected=[])],
+                        b: [cand(b), cand(b)]})
+        self.assertEqual(r.targets[a]['state'], 'blocked')
+        checks = iter([{'sideEffect': True, 'retention': True, 'conditionInversion': True},
+                       {'sideEffect': 1, 'retention': True, 'conditionInversion': True}])
+        r.independent_review(b, 'rev', 'gen', lambda c: next(checks))
+        self.assertEqual(r.targets[b]['state'], 'needs_review')
+        self.assertEqual(r.counts()['candidatesValid'], 1)
+        self.assertIsNone(r.candidates[b][1]['independent']['sideEffect'])
+
+    def test_target_key_rejects_unbound_expectation(self):
+        with self.assertRaises(GenerationError):
+            target_key('OB', 'P1', 'v1', expectationId='E1')
+        with self.assertRaises(GenerationError):
+            target_key('OB', 'P1', 'v1', caseId='')
 
     def test_duplicates_flagged_obligation_kept_GEN_D07(self):
         r, ks = run(1)

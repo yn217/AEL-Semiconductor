@@ -21,7 +21,7 @@ CAND_LIST = ('preconditions', 'stimulus', 'expected', 'observables', 'obligation
              'sourceAnchorRefs')
 CHECKS = ('sideEffect', 'retention', 'conditionInversion')
 ORIGINS = ('approved_spec', 'derived_candidate', 'TBD')
-STATES = ('queued', 'in_flight', 'needs_input', 'needs_review', 'awaiting_independent', 'blocked', 'failed')
+STATES = ('queued', 'in_flight', 'needs_input', 'needs_review', 'awaiting_independent', 'blocked', 'failed', 'stale')
 
 
 class GenerationError(Exception):
@@ -35,6 +35,11 @@ def target_key(obligationId, profileId, viewpointVersion, caseId=None, expectati
     for name, v in (('obligationId', obligationId), ('profileId', profileId), ('viewpointVersion', viewpointVersion)):
         if not isinstance(v, str) or not v:
             raise GenerationError(f'{name} is required')
+    for name, v in (('caseId', caseId), ('expectationId', expectationId)):
+        if v is not None and (not isinstance(v, str) or not v):
+            raise GenerationError(f'{name} must be nonempty text')
+    if expectationId is not None and caseId is None:
+        raise GenerationError('expectationId requires caseId')
     return json.dumps([obligationId, profileId, caseId, expectationId, viewpointVersion], ensure_ascii=False)
 
 
@@ -107,8 +112,11 @@ class GenerationRun:
         self.targets = {}
         self.candidates = {}  # targetKey -> list of accepted candidate records
         self.generated = 0
+        self.superseded_by = None
 
     def enumerate_targets(self, limit=None):
+        if self.superseded_by is not None:
+            raise GenerationError('stale run requires a new snapshot-bound run')
         n = 0
         while limit is None or n < limit:
             try:
@@ -124,6 +132,8 @@ class GenerationRun:
         return n
 
     def next_batch(self, budget=None):
+        if self.superseded_by is not None:
+            return {'snapshot': self.snapshot, 'targets': [], 'partial': True, 'reason': 'stale snapshot'}
         limit = self.batch_limit if budget is None else min(self.batch_limit, budget)
         if limit <= 0:
             return {'snapshot': self.snapshot, 'targets': [], 'partial': True, 'reason': 'budget exhausted'}
@@ -144,7 +154,7 @@ class GenerationRun:
     def submit(self, snapshot, responses, provenance=None):
         """responses: targetKey -> list of candidates | {'refused': reason} | {'error': reason}.
         provenance: targetKey -> {modelVersion, promptVersion, inputDigest, outputRef, diagnostics}; missing fields stay None."""
-        if snapshot != self.snapshot:
+        if self.superseded_by is not None or snapshot != self.snapshot:
             raise GenerationError('stale snapshot response rejected')
         for key in responses:
             if key not in self.targets or self.targets[key]['state'] != 'in_flight':
@@ -169,7 +179,12 @@ class GenerationRun:
             good, reasons = [], []
             anchors = self.anchors.get(key, set())
             for c in resp:
-                bad = validate_candidate(c, key, anchors)
+                try:
+                    bad = validate_candidate(c, key, anchors)
+                except (TypeError, ValueError, KeyError):
+                    bad = ['invalid candidate']
+                if isinstance(c, dict) and c.get('expectedOrigin') == 'TBD':
+                    bad = [*bad, 'TBD expectation is not executable']
                 (reasons.append(bad) if bad else good.append(c))
             self.generated += len(resp)
             if not good:
@@ -185,13 +200,15 @@ class GenerationRun:
 
     def independent_review(self, key, reviewer, generator, checker):
         """checker(candidate) -> {sideEffect, retention, conditionInversion: True|False|None}."""
-        if reviewer == generator:
-            raise GenerationError('independent review needs a different agent')
+        if (not isinstance(reviewer, str) or not reviewer.strip() or
+                not isinstance(generator, str) or not generator.strip() or reviewer.strip() == generator.strip()):
+            raise GenerationError('independent review needs distinct agent identities')
         recs = self._records(key)
         outcomes = []
         for rec in recs:
             r = checker({k: v for k, v in rec['candidate'].items() if k != 'selfEvaluation'})
-            res = {c: (r.get(c) if r.get(c) in (True, False) else None) for c in CHECKS}
+            r = r if isinstance(r, dict) else {}
+            res = {c: (r.get(c) if type(r.get(c)) is bool else None) for c in CHECKS}
             rec['independent'] = {'reviewer': reviewer, **res}
             outcomes.append(res)
         t = self.targets[key]
@@ -209,11 +226,12 @@ class GenerationRun:
         return self.candidates[key]
 
     def mark_stale(self, snapshot):
-        """A newer snapshot invalidates committed work; targets return to queued under the new snapshot."""
-        self.snapshot = snapshot
-        self.candidates.clear()
+        """Invalidate this frozen scope. A new run must enumerate the new snapshot's targets."""
+        if not isinstance(snapshot, str) or not snapshot or snapshot == self.snapshot:
+            raise GenerationError('a different snapshot is required')
+        self.superseded_by = snapshot
         for t in self.targets.values():
-            t.update(state='queued', reason='stale snapshot', attempts=0)
+            t.update(state='stale', reason='stale snapshot')
 
     def counts(self):
         by = {s: 0 for s in STATES}
@@ -224,8 +242,10 @@ class GenerationRun:
                 'targetsTotal': len(self.targets) if self.exhausted else None,
                 'candidatesGenerated': self.generated,
                 'targetsProcessed': done,
-                'candidatesValid': sum(len(v) for k, v in self.candidates.items()
-                                       if self.targets[k]['state'] == 'needs_review'),
+                'candidatesValid': sum(
+                    1 for k, records in self.candidates.items() if self.targets[k]['state'] == 'needs_review'
+                    for rec in records if rec.get('independent') and
+                    all(rec['independent'].get(c) is True for c in CHECKS)),
                 'humanApproved': 0, 'obligationsSatisfied': None,
                 'unprocessed': len(self.targets) - done, 'byState': by,
                 'partial': not self.exhausted or len(self.targets) - done > 0}
@@ -233,7 +253,7 @@ class GenerationRun:
     def to_json(self):
         return json.dumps({'snapshot': self.snapshot, 'profile': self.profile, 'targets': self.targets,
                            'candidates': self.candidates, 'generated': self.generated,
-                           'exhausted': self.exhausted,
+                           'exhausted': self.exhausted, 'supersededBy': self.superseded_by,
                            'anchors': {k: sorted(v) for k, v in self.anchors.items()},
                            'batchLimit': self.batch_limit, 'maxAttempts': self.max_attempts},
                           ensure_ascii=False, sort_keys=True)
@@ -252,6 +272,7 @@ class GenerationRun:
                   batch_limit=d['batchLimit'], max_attempts=d['maxAttempts'])
         run.targets, run.candidates = d['targets'], d['candidates']
         run.generated, run.exhausted = d['generated'], d['exhausted']
+        run.superseded_by = d.get('supersededBy')
         for t in run.targets.values():
             if t['state'] == 'in_flight':
                 t['state'], t['reason'] = 'queued', 'interrupted before response'
@@ -300,6 +321,8 @@ def validate_request(request):
     if errors:
         return errors
     key = request["targetKey"]
+    if ("expectationId" in key or request["expectationRefs"]) and "caseId" not in key:
+        errors.append("expectation references require a caseId")
     if key["obligationId"] not in request["obligationRefs"]:
         errors.append("targetKey.obligationId is not in obligationRefs")
     if key.get("caseId") != request.get("caseRef"):

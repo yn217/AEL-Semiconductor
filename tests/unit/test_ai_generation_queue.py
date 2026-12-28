@@ -148,6 +148,17 @@ class GenQueue(unittest.TestCase):
                          (1, 'm1', 'p1'))
         self.assertEqual({r['status'] for r in conn.execute('SELECT status FROM exploration_item')}, {'queued'})
 
+    def test_provider_failure_is_recorded_and_retried(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:1], T(0))
+        def fail(keys):
+            raise RuntimeError('sensitive provider detail')
+        process_reviewed_batch(conn, 'G', 'failure', T(1), T(30), fail, ANCH, **options())
+        detail = json.loads(conn.execute('SELECT detail_json FROM exploration_attempt').fetchone()[0])
+        self.assertEqual(detail['reason'], 'failed: provider request failed')
+        self.assertEqual(counts(conn, 'G')['targetsProcessed'], 0)
+        self.assertNotIn('sensitive', json.dumps(detail))
+
     def test_undetermined_independent_check_is_unknown_not_rejected(self):
         conn = q.open_queue()
         start_run(conn, RUN, KEYS[:1], T(0))

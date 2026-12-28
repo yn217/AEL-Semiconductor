@@ -139,10 +139,10 @@ class Targets(unittest.TestCase):
         from ai_generation_view import page
         req = dict(id="REQ-1", kind="Requirement", statement="s", verificationScope="leaf",
                    acceptance=[dict(id="AC-1")], sourceAnchors=["ANC-1"])
-        cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL)])]
+        cases = [dict(id="C1", profileId="P1", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL)])]
 
         def model(records):
-            return SimpleNamespace(profile="P1", records=records, by_kind={
+            return SimpleNamespace(profile="P1", records=records, resolved={"ANC-1"}, by_kind={
                 "Requirement": [req], "VerificationObligation": [ob("OB1")], "InteractionCase": cases})
         linked = {"REQ-1": req, "ANC-1": dict(kind="Anchor", artifact="SPEC-1"), "SPEC-1": dict(kind="Artifact", artifactKind="spec")}
         keys = [("OB1", "P1", None, None, 1), ("OB1", "P1", "C1", "E1", 1)]
@@ -212,7 +212,10 @@ class GenerationModelTests(unittest.TestCase):
 
     def test_request_without_case_is_valid(self):
         key = {k: v for k, v in REQUEST["targetKey"].items() if k not in ("caseId", "expectationId")}
-        self.assertEqual(validate_request(mutated(REQUEST, targetKey=key, caseRef=None)), [])
+        self.assertEqual(validate_request(mutated(REQUEST, targetKey=key, caseRef=None, expectationRefs=[])), [])
+        self.assertTrue(validate_request(mutated(REQUEST, targetKey=key, caseRef=None)))
+        key["expectationId"] = "EXP-1"
+        self.assertTrue(validate_request(mutated(REQUEST, targetKey=key, caseRef=None, expectationRefs=[])))
 
     def test_request_rejections(self):
         for name in ("requirementRefs", "contextManifestRef", "methodCandidates", "approvedSpecAnchors"):

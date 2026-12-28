@@ -14,11 +14,12 @@ def test_generation_view_reads_only_matching_persisted_results():
     req = dict(id="REQ-1", kind="Requirement", verificationScope="leaf",
                statement="Reject writes when full", acceptance=[dict(id="AC")], sourceAnchors=["A1"])
     ob = dict(id="OB-1", requirementId="REQ-1", acceptanceId="AC", profileId="P1",
-              viewpoint="BND", viewpointVersion=1, applicability="applicable")
+              viewpoint="BND", viewpointVersion=1, applicability="applicable", sourceAnchorRefs=["A1"])
     with TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         model = SimpleNamespace(root=root, config={"projectId": "P"}, snapshot_id="S1", profile="P1",
-                                records={"REQ-1": req, "A1": dict(kind="Anchor")},
+                                resolved={"A1"}, records={"REQ-1": req, "A1": dict(kind="Anchor", artifact="SPEC"),
+                                                         "SPEC": dict(kind="Artifact", artifactKind="spec")},
                                 by_kind={"VerificationObligation": [ob, dict(ob, id="OB-2")]})
         assert page(model, "REQ-1")["queue"] is None
         path = root / ".sael-workbench" / "verification-generation.sqlite"
