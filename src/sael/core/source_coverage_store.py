@@ -6,11 +6,41 @@ Old scope generations and all audit rows are kept (never deleted or overwritten)
 """
 import json
 import sqlite3
+import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
 
 import source_coverage_ledger as ledger
+
+_page_cache = OrderedDict()
+_page_cache_lock = threading.Lock()
+_page_cache_bytes = 0
+_page_cache_budget = 16 * 1024 * 1024
+
+
+def _cached_page(key):
+    with _page_cache_lock:
+        payload = _page_cache.pop(key, None)
+        if payload is not None:
+            _page_cache[key] = payload
+    return json.loads(payload) if payload is not None else None
+
+
+def _remember_page(key, page):
+    global _page_cache_bytes
+    payload = json.dumps(page, ensure_ascii=False, separators=(',', ':')).encode('utf8')
+    if len(payload) > _page_cache_budget:
+        return
+    with _page_cache_lock:
+        old = _page_cache.pop(key, None)
+        if old is not None:
+            _page_cache_bytes -= len(old)
+        while _page_cache and (len(_page_cache) >= 32 or _page_cache_bytes + len(payload) > _page_cache_budget):
+            _, old = _page_cache.popitem(last=False)
+            _page_cache_bytes -= len(old)
+        _page_cache[key] = payload
+        _page_cache_bytes += len(payload)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scopes(
@@ -58,8 +88,17 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
         scopes = store.list_scopes(snapshot, profile)
         if scope_id is None:
             return dict(available=True, scopes=scopes)
-        if not any(s['scopeId'] == scope_id for s in scopes):
+        selected = next((s for s in scopes if s['scopeId'] == scope_id), None)
+        if selected is None:
             raise KeyError('scope outside current snapshot or profile')
+        # Version and generation change on edits. File identity also prevents
+        # reuse after a database is replaced at the same path.
+        stat = path.stat()
+        key = (str(path.resolve()), stat.st_ino, stat.st_mtime_ns, snapshot, profile, scope_id,
+               selected['generation'], selected['version'], offset, limit)
+        cached = _cached_page(key)
+        if cached is not None:
+            return dict(cached, scopes=scopes)
         scope = store.load_scope(scope_id)
         # Recheck after the read in case a new generation was committed.
         if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
@@ -67,10 +106,13 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
         view = ledger.current_view(scope)
         summary = ledger.aggregate(scope, view=view, compact=True, region_limit=limit)
         pending = ledger.filter_items(scope, None, offset, limit, view=view)
-        return dict(available=True, scopes=scopes, scopeId=scope_id, generation=scope['generation'],
+        page = dict(available=True, scopeId=scope_id, generation=scope['generation'],
                     version=scope['storeVersion'], summary=summary, items=pending['page'],
                     total=pending['matched'], offset=offset,
                     nextOffset=offset + limit if offset + limit < pending['matched'] else None)
+        if scope['generation'] == selected['generation'] and scope['storeVersion'] == selected['version']:
+            _remember_page(key, page)
+        return dict(page, scopes=scopes)
     finally:
         store.close()
 
