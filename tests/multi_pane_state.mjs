@@ -129,3 +129,10 @@ assert.equal(m.applyLayout(m.maximize(base(),'R'),m.resolveLayout(2066)).error,'
 console.log('multi-pane state: ok')
 
 assert.equal(m.restore(m.maximize(base(),'R')).activePaneId,base().activePaneId)
+
+{
+  const ws=m.setRelated({...base(),selection:{id:'old'}},[{id:'old'}])
+  const next=m.changeContext(ws,{snapshotId:'new',profileId:'p'})
+  assert.equal(next.selection,null);assert.deepEqual(next.related,[])
+  assert.equal(ws.selection.id,'old')
+}

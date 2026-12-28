@@ -122,6 +122,7 @@ export function stepHistory(ws,delta,available=()=>true){
       action:'open-current',currentContext:clone(ws.context)}}
   }
   next.context=entry.context;next.selection=entry.selection;next.activePaneId=entry.activePaneId
+  next.related=[]  // Related results must be resolved again for the restored selection.
   next.panes=entry.panes
   next.layoutMode=entry.layoutMode||'two';next.ratio=entry.ratio??next.ratio
   next.saved=entry.saved??null;next.maximizedPaneId=entry.maximizedPaneId??null
@@ -142,7 +143,7 @@ export function changeContext(ws,context){
   const next=clone(ws)
   next.contextEpoch=ws.contextEpoch+1
   next.context=clone(context)
-  next.pending={}
+  next.pending={};next.selection=null;next.related=[]
   for(const target of next.panes){
     target.tabs=target.tabs.map(tab=>({...tab,stale:tab.snapshotId!==context.snapshotId||tab.profileId!==context.profileId}))
   }
