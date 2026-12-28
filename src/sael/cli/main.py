@@ -56,6 +56,8 @@ def parse(argv):
     check.add_argument("--strict", action="store_true")
     check.add_argument("--rule", action="append")
     check.add_argument("--baseline", type=Path, help="one validated Waiver record")
+    check.add_argument("--verify-repeatability", action="store_true",
+                       help="compare the report with an independent full local rebuild (mismatch exits 2)")
     gate = commands.add_parser("gate-check", help="run the check on an isolated AI edit candidate (advisory; never applies it)")
     gate.add_argument("manifest", type=Path)
     release = commands.add_parser("release-assess", help="assess a local release scope and evidence; never approves")
@@ -187,6 +189,14 @@ def location(value):
 
 
 CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_deterministic")
+
+
+def repeatability_report(first, second):
+    """Compare the complete canonical check projection, including diagnostics."""
+    import sael.source.model_loader as loader
+    first_digest, second_digest = loader.digest(first), loader.digest(second)
+    return dict(matched=first_digest == second_digest, firstDigest=first_digest,
+                rebuildDigest=second_digest)
 
 
 def report(m, rules=None):
@@ -374,6 +384,13 @@ def execute(args):
         return dict(dryRun=True, profileId=m.profile, records=len(m.records), full=args.full,
                     inputs=sorted(m.paths), diagnostics=m.diagnostics), 2 if m.fatal else 0
     result = report(m, getattr(args, "rule", None))
+    if args.command == "check" and args.verify_repeatability:
+        rebuilt = loader.load(project, args.profile, args.strict, full=True,
+                              baseline=args.baseline, verify=True)
+        comparison = repeatability_report(result, report(rebuilt, args.rule))
+        result["repeatability"] = comparison
+        if not comparison["matched"] or rebuilt.fatal:
+            return result, 2
     if m.fatal:
         return result, 2
     if args.command == 'csr-interrupt-trace':
