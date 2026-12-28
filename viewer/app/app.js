@@ -2760,44 +2760,9 @@ aiGenerationButton.id='ai-generation-toggle'
 aiGenerationButton.textContent='AI検証項目'
 reviewCommentsButton.after(aiGenerationButton)
 bindLazyButton(aiGenerationButton,async()=>{
-  const {buildRows,mountGenerationView}=await import('../features/verification-plan/ai-verification-generation.mjs')
-  const dialog=document.createElement('dialog')
-  dialog.className='decision-preview'
-  dialog.innerHTML='<header><strong>AI検証項目</strong><button data-close>閉じる</button></header>'+
-    '<p role="status"></p><div data-generation-root></div><footer><button data-prev>前へ</button><button data-next>次へ</button></footer>'
-  document.body.append(dialog)
-  let owner=null,offset=0,sequence=0
-  const status=dialog.querySelector('[role=status]'),root=dialog.querySelector('[data-generation-root]')
-  async function load(){
-    const ticket=++sequence
-    status.textContent='取得中…';root.replaceChildren()
-    try{
-      const q=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:owner,offset:String(offset)})
-      const r=await fetch('/api/v1/ai-generation-view?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
-      if(!r.ok)throw Error('検証項目を取得できません。')
-      const response=await r.json()
-      if(ticket!==sequence||!dialog.open||current?.id!==owner)return
-      if(response.snapshotId!==snapshot.snapshotId||response.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
-      const data=response.data
-      const rows=buildRows(data.targets,data.results,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,viewpointVersion:1})
-      const view=document.createElement('div')
-      root.replaceChildren(view)
-      mountGenerationView(view,rows,{onSource:id=>{dialog.close();void openAnalysisAnchor(id)}})
-      status.textContent='要求 '+owner+' · '+data.total+' 件 · 生成実行は未接続'+
-        (data.unresolved.length?' · 未解決 '+data.unresolved.length+' 件':'')
-      dialog.querySelector('[data-prev]').disabled=offset===0
-      const next=dialog.querySelector('[data-next]')
-      next.disabled=data.nextOffset===null
-      next.onclick=()=>{if(data.nextOffset!==null){offset=data.nextOffset;void load()}}
-    }catch(error){if(ticket===sequence)status.textContent=error.message}
-  }
-  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.querySelector('[data-prev]').onclick=()=>{offset=Math.max(0,offset-100);void load()}
-  dialog.onclose=()=>{sequence++}
-  aiGenerationButton.onclick=()=>{
-    if(!current?.id)return
-    owner=current.id;offset=0;dialog.showModal();void load()
-  }
+  const {setupGenerationWorkbench}=await import('../features/verification-plan/ai-verification-generation.mjs')
+  setupGenerationWorkbench(aiGenerationButton,{snapshot:()=>snapshot,getRequirement:()=>current?.id,
+    openAnchor:id=>void openAnalysisAnchor(id),request:fetch})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(specEditorButton,async()=>{
   const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
