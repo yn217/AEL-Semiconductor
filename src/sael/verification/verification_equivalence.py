@@ -23,10 +23,12 @@ def _is_ref_key(key):
 
 def _collect_ids(value, ids):
     if isinstance(value, dict):
-        if isinstance(value.get("id"), str) and value["id"] not in ids:
+        if isinstance(value.get("id"), str):
+            if value["id"] in ids:
+                raise ValueError("duplicate local id: " + value["id"])
             ids[value["id"]] = "#%d" % len(ids)
-        for child in value.values():
-            _collect_ids(child, ids)
+        for key in sorted(value):
+            _collect_ids(value[key], ids)
     elif isinstance(value, list):
         for child in value:
             _collect_ids(child, ids)
@@ -40,6 +42,8 @@ def _rewrite(value, ids, key=None):
         return out
     if isinstance(value, list):
         return [_rewrite(v, ids, key) for v in value]
+    if isinstance(value, str) and key == "obligationRefs":
+        return value  # External obligation identity is never a local node ID.
     if isinstance(value, str) and key is not None and _is_ref_key(key):
         return ids.get(value, value)
     return value

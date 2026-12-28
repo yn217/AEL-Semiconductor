@@ -18,6 +18,18 @@ def base():
 
 
 class EquivalenceTest(unittest.TestCase):
+    def test_external_obligation_id_is_not_a_local_node(self):
+        a = base()
+        a["obligationRefs"] = ["S0"]
+        b = copy.deepcopy(a)
+        b["obligationRefs"] = ["#0"]
+        self.assertNotEqual(compare_exact(a, b)["result"], "exact")
+
+    def test_duplicate_local_ids_are_unknown(self):
+        a = base()
+        a["stimulusSequence"][1]["id"] = "S0"
+        self.assertEqual(normalize_signature(a)["status"], "unknown")
+
     def test_ids_do_not_matter(self):
         b = base()
         b["stimulusSequence"][0]["id"], b["stimulusSequence"][1]["id"] = "X", "Y"
@@ -610,6 +622,13 @@ import pattern_reduction as pr
 
 
 class PatternReductionTests(unittest.TestCase):
+    def merge_patterns(self, **costs):
+        guard = dict(profileId="P", signatureVersion="1", resetAssumption="R",
+                     transactionId="T", resourceCoordinate="Q", terminationCondition="done")
+        cover = [dict(key="o", basis="exact", sourceRefs=["A"])]
+        return [dict(guard, id="OLD", cost=3, covers=cover, **costs),
+                dict(guard, id="NEW", cost=2, covers=cover, **costs)]
+
     def test_greedy_rejects_mixed_cost_units(self):
         pats = [dict(id="A", cost=1, costUnit="s", covers=["k"]), dict(id="B", cost=1, costUnit="cycles", covers=["k"])]
         with self.assertRaises(ValueError):
@@ -620,7 +639,8 @@ class PatternReductionTests(unittest.TestCase):
         self.assertEqual(pr.greedy_reduce(["k"], same), dict(selected=["A"], remaining=[]))
 
     def test_merge_proposal_blocks_mixed_cost_units(self):
-        pats = [dict(id="OLD", cost=3, costUnit="s", covers=["o"]), dict(id="NEW", cost=2, costUnit="cycles", covers=["o"])]
+        pats = self.merge_patterns(costUnit="s")
+        pats[1]["costUnit"] = "cycles"
         m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
         self.assertFalse(m["approvable"])
         self.assertIsNone(m["estimatedCostBefore"])
@@ -651,7 +671,7 @@ class PatternReductionTests(unittest.TestCase):
         self.assertEqual(pr.scope_mismatch(a, dict(a, profileId="q")), ["profileId"])
 
     def test_cas_rolls_back_on_stale_state(self):
-        pats = [dict(id="OLD", cost=2, covers=["o"]), dict(id="NEW", cost=1, covers=["o"])]
+        pats = self.merge_patterns(costUnit="s")
         state = dict(version=1, patterns=["OLD", "NEW"], aliases={})
         prop = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
         r = pr.apply_merge_proposal(state, prop, pats, 2, "d")
