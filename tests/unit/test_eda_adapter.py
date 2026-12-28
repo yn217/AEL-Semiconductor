@@ -189,6 +189,8 @@ class EdaAdapterTests(unittest.TestCase):
         manifest, files = make("delay,1,ns,top.u,REQ-1\n")
         manifest["inputArtifacts"][0]["format"] = "fsdb"
         cap = dict(IMPORT_CAP, formatVersions=["csv", "fsdb"])
+        self.assertEqual(adapter.supports(cap, cap["toolName"], "1.0", "fsdb", "timing")["status"], "unsupported")
+        self.assertEqual(adapter.classify(cap, "1.0", "fsdb")["status"], "unsupported")
         r = adapter.import_report(manifest, files, cap, CTX, {})
         self.assertEqual((r["state"], r["diagnostics"][0]["code"]), ("failed", "unsupported"))
         self.assertIn("FSDB", r["diagnostics"][0]["message"])

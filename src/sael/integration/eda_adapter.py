@@ -55,6 +55,8 @@ def supports(cap, toolName, toolVersion, formatVersion, artifactKind):
     errors = validate_capability(cap)
     if errors:
         return dict(status="unknown", reasons=errors)
+    if isinstance(formatVersion, str) and formatVersion.lower().startswith("fsdb"):
+        return dict(status="unsupported", reasons=["FSDB requires canonical SDK/conversion"])
     if cap["toolName"] != toolName:
         return dict(status="unsupported", reasons=["toolName"])
     reasons = [name for name, ok in (("toolVersion", toolVersion in cap["supportedToolVersions"]),
@@ -437,6 +439,8 @@ def classify(cap, toolVersion, formatVersion):
     errors = validate_capability(cap)
     if errors:
         return dict(status="unknown", reasons=errors)
+    if isinstance(formatVersion, str) and formatVersion.lower().startswith("fsdb"):
+        return dict(status="unsupported", reasons=["FSDB requires canonical SDK/conversion"])
     reasons = [name for name, ok in (("toolVersion", toolVersion in cap["supportedToolVersions"]),
                                      ("formatVersion", formatVersion in cap["formatVersions"])) if not ok]
     return dict(status="unsupported" if reasons else "supported", reasons=reasons)
