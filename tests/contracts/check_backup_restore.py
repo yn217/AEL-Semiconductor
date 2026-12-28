@@ -1,8 +1,10 @@
 import sqlite3
 import json
+import hashlib
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
 
@@ -57,6 +59,17 @@ class BackupRestore(unittest.TestCase):
 
     def snapshot_files(self):
         return {p.name: p.read_bytes() for p in self.src.glob("*.db")}
+
+    def test_backup_hash_streams_large_files(self):
+        path = self.root / "large.bin"
+        expected = hashlib.sha256()
+        with path.open("wb") as stream:
+            for _ in range(5):
+                chunk = b"x" * (1024 * 1024)
+                stream.write(chunk)
+                expected.update(chunk)
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole-file read")):
+            self.assertEqual(br._sha(path), expected.hexdigest())
 
     def test_preview_is_read_only_and_detects_stale_registry_and_overlap(self):
         br.create_backup(self.paths, self.bak)
