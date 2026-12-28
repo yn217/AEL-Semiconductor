@@ -259,8 +259,8 @@ def _reproposal_origin(model, body, previous):
     if origin is None:
         return None
     rejected = model.records.get(origin)
-    if not rejected or rejected["kind"] != "Review" or rejected["decision"] != "rejected":
-        raise ValueError("reproposalOf must name a rejected review")
+    if not rejected or rejected["kind"] != "Review" or rejected["decision"] not in {"rejected", "deferred"}:
+        raise ValueError("reproposalOf must name a rejected or deferred review")
     if rejected["targetDigest"] == body["targetDigest"]:
         raise ValueError("A reproposal needs a changed candidate; the rejected digest is unchanged")
     if _same_content(model.records.get(rejected["targetId"]), model.records.get(body["targetId"])):
