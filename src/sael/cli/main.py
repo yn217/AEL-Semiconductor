@@ -141,6 +141,7 @@ def parse(argv):
     evidence.add_parser("inputs", help="show reproducible model input digests")
     normalize = evidence.add_parser("normalize", help="preview captured UVM, coverage and formal reports")
     normalize.add_argument("report", help="project-relative JSON report file")
+    normalize.add_argument("--output", type=Path, help="project-relative file to write the normalization record to")
     manifest = evidence.add_parser("import")
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--dry-run", action="store_true")
@@ -621,7 +622,20 @@ def execute(args):
                 reports = [reports]
             if not isinstance(reports, list) or len(reports) > 100:
                 raise ValueError("Expected at most 100 report objects")
-            return register_reports(reports, m.snapshot_id, m.profile), 0
+            evidence.evaluate(m)
+            runs = {}
+            for run in m.by_kind["EvidenceRun"]:
+                runs.setdefault(run["runId"], []).append(m.runs.get(run["id"], "unknown"))
+            result = register_reports(reports, m.snapshot_id, m.profile, runs=runs)
+            result["reproduceCommand"] = f"sael --project {m.root} evidence normalize {args.report}"
+            if args.output:
+                output = loader.safe_path(m.root, str(args.output))
+                if output == path:
+                    raise ValueError("Record output must not overwrite the input report")
+                result["record"] = str(args.output)
+                result["reproduceCommand"] += f" --output {args.output}"
+                output.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf8")
+            return result, 0
         if args.action == "fifo-manifest":
             from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo
             receipt = inspect_fifo(m)
