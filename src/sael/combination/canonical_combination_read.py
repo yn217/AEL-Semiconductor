@@ -29,12 +29,14 @@ def table(model, table_id):
     refs.update(a for rule in record["rules"] for value in rule["expectations"].values()
                 for a in value["sourceAnchorRefs"])
     spec_anchors = specification_anchors(model, refs)
-    verified = [r["id"] for r in record["rules"] if approved and r["sourceAnchorRefs"]
-                and all(v["sourceAnchorRefs"] for v in r["expectations"].values())
-                and all(a in spec_anchors for a in
-                        r["sourceAnchorRefs"] + r["priorityAnchorRefs"] +
-                        [a for v in r["expectations"].values() for a in v["sourceAnchorRefs"]])]
-    return record, DecisionTablePreview(record, verified_rule_ids=verified), digest([record, verified, review])
+    # Each output has its own specification basis. An unresolved anchor on
+    # one output must not invalidate a separately grounded output in the rule.
+    verified = sorted((r["id"], output) for r in record["rules"]
+                      if approved and r["sourceAnchorRefs"]
+                      and all(a in spec_anchors for a in r["sourceAnchorRefs"] + r["priorityAnchorRefs"])
+                      for output, value in r["expectations"].items()
+                      if value["sourceAnchorRefs"] and all(a in spec_anchors for a in value["sourceAnchorRefs"]))
+    return record, DecisionTablePreview(record, verified_rule_outputs=verified), digest([record, verified, review])
 
 
 def interactions(model):

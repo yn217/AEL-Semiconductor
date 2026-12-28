@@ -237,7 +237,9 @@ export function decisionRowDisplay(row,axes){
   }
 }
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
-  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':gap',id+':expectation']),'hasGap']
+  const evidenceFields=['rules','sourceAnchors','verification','obligations','traces','evidence']
+  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':gap',id+':expectation']),'hasGap',
+    ...outputs.flatMap(id=>evidenceFields.map(field=>id+':'+field))]
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
   for(const row of rows){
     const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
@@ -249,6 +251,12 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
       values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
     }
     values.push(rowHasGap(row)?'true':'false')
+    for(const output of outputs){
+      const cell=byOutput.get(output)
+      const anchors=[...new Set((cell?.expectationCandidates||[]).flatMap(value=>value.sourceAnchorRefs||[]))].sort()
+      values.push((cell?.matchedRuleIds||[]).join(' / '),anchors.join(' / '),cell?.verificationState||'')
+      values.push((cell?.obligationRefs||[]).join(' / '),(cell?.traceRefs||[]).join(' / '),(cell?.evidenceRefs||[]).join(' / '))
+    }
     lines.push(values.map(formatDecisionCsvCell).join(','))
   }
   return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')

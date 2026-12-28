@@ -92,16 +92,24 @@ assert.equal(rowHasGap(gapRow),true)
 const csv=buildDecisionCsv(['rst','wr'],['wr_accept','rd_accept'],[definedRow,gapRow])
 assert.ok(csv.startsWith('\ufeff'))
 const lines=csv.slice(1).trimEnd().split('\r\n')
-assert.equal(lines[0],'caseId,rst,wr,rowState,wr_accept:state,wr_accept:gap,wr_accept:expectation,rd_accept:state,rd_accept:gap,rd_accept:expectation,hasGap')
-assert.equal(lines[1],'DC-1,1,1,記述あり,defined,,integer: 1,defined,,integer: 0,false')
-assert.equal(lines[2],'DC-2,1,\'=bad,要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",unknown,,,true')
+assert.ok(lines[0].includes('wr_accept:sourceAnchors')&&lines[0].includes('rd_accept:evidence'))
+{
+  const row={id:'E',selections:{},cells:[{outputId:'out',specificationState:'defined',
+    matchedRuleIds:['R'],expectationCandidates:[{kind:'hold',sourceAnchorRefs:['=unsafe','A']}],
+    verificationState:'not_run',obligationRefs:['O'],traceRefs:['T'],evidenceRefs:[]}]}
+  const output=buildDecisionCsv([],['out'],[row]).slice(1).split('\r\n')[1]
+  assert.ok(output.endsWith(",R,'=unsafe / A,not_run,O,T,"))
+}
+assert.ok(lines[0].startsWith('caseId,rst,wr,rowState,wr_accept:state,wr_accept:gap,wr_accept:expectation,rd_accept:state,rd_accept:gap,rd_accept:expectation,hasGap,'))
+assert.ok(lines[1].startsWith('DC-1,1,1,記述あり,defined,,integer: 1,defined,,integer: 0,false,'))
+assert.ok(lines[2].startsWith('DC-2,1,\'=bad,要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",unknown,,,true,'))
 {
   const excluded={...gapRow,id:'DC-3',applicability:'excluded',reachability:'unreachable',stimulusLegality:'forbidden'}
   const excludedLine=buildDecisionCsv(['rst','wr'],['wr_accept'],[excluded]).slice(1).trimEnd().split('\r\n')[1]
-  assert.equal(excludedLine,'DC-3,1,\'=bad,承認済み対象外 · 到達不能 · 禁止 · 要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",false')
+  assert.ok(excludedLine.startsWith('DC-3,1,\'=bad,承認済み対象外 · 到達不能 · 禁止 · 要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",false,'))
   const spec={id:'DC-4',selections:{rst:'1',wr:'=bad'},cells:[{outputId:'wr_accept',specificationState:'undefined',gapKind:'spec_missing',expectationCandidates:[]}]}
   const specLine=buildDecisionCsv(['rst','wr'],['wr_accept'],[spec]).slice(1).trimEnd().split('\r\n')[1]
-  assert.equal(specLine,'DC-4,1,\'=bad,未定義,undefined,仕様欠落,,true')
+  assert.ok(specLine.startsWith('DC-4,1,\'=bad,未定義,undefined,仕様欠落,,true,'))
 }
 
 const matrix=buildTwoAxisMatrix([definedRow,gapRow],'rst','wr','wr_accept')

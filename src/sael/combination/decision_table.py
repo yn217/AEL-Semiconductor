@@ -408,7 +408,7 @@ def performance_candidate_rows(table_id, profile_id, registered):
 
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
-    def __init__(self, table, *, verified_rule_ids=()):
+    def __init__(self, table, *, verified_rule_ids=(), verified_rule_outputs=()):
         self.table = table
         self.axes = _unique(table["axes"], "axis")
         self.outputs = _unique(table["outputs"], "output")
@@ -425,6 +425,10 @@ class DecisionTablePreview:
         self.verified = frozenset(verified_rule_ids)
         if not self.verified <= self.rules.keys():
             raise ValueError("Unknown verified rule")
+        self.verified_outputs = frozenset(verified_rule_outputs)
+        if any(rule not in self.rules or output not in self.rules[rule]["expectations"]
+               for rule, output in self.verified_outputs):
+            raise ValueError("Unknown verified rule output")
         self._selectors = []
         self._rule_buckets = {axis: {} for axis in self.axes}
         self._unconditional = []
@@ -472,14 +476,16 @@ class DecisionTablePreview:
         cells = []
         for output in self.outputs:
             candidates = candidates_by_output.get(output, [])
-            approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
+            def verified(rule):
+                return rule["id"] in self.verified or (rule["id"], output) in self.verified_outputs
+            approved = [(rule, value) for rule, value in candidates if verified(rule)]
             state, values = _resolve(approved)
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
             refs = dict(obligationRefs=[], traceRefs=[], evidenceRefs=[])
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
                               specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
-                              unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
+                              unverifiedRuleIds=[rule["id"] for rule, _ in candidates if not verified(rule)],
                               **refs, verificationState=verification_state(refs)))
         return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",
                     stimulusLegality="unknown", cells=cells)
