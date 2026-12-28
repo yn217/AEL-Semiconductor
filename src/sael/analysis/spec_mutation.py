@@ -259,7 +259,10 @@ def blind_package(rec):
 def mixed_blind_set(records, clean_texts, seed):
     """Shuffle clean controls into blind packages; the answer key is returned apart."""
     items = [(blind_package(r), r["mutationId"]) for r in records]
-    items += [({"packageId": "P-" + sha(t)[:12], "text": t}, None) for t in clean_texts]
+    for text in clean_texts:
+        if _FORBIDDEN.search(text):
+            raise ValueError("answer leakage in clean control")
+        items.append(({"packageId": "P-" + sha(text)[:12], "text": text}, None))
     if len({p["packageId"] for p, _ in items}) != len(items):
         raise ValueError("identical blind artifacts require separate evaluation scopes")
     items.sort(key=lambda x: sha("%s|%s" % (seed, x[0]["packageId"])))

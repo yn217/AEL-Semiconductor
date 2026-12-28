@@ -97,6 +97,24 @@ def validate_outcome_matches(outcome, expected_refs, pairs, report, run):
         raise ValueError("survived requires resolved findings without detection")
 
 
+def validate_target_alignment(outcome, expected_refs, pairs, report, dataset, alignment, mutated_digest):
+    """Bind adjudication to the actual mutant's gold atoms and approved match groups."""
+    target_docs = {d["id"] for d in dataset["documents"] if d["sha256"] == mutated_digest}
+    target_gold = {a["id"] for a in dataset["atoms"] if a["documentId"] in target_docs}
+    expected = set(expected_refs)
+    if not expected or not expected <= target_gold:
+        raise ValueError("expected findings must belong to the mutated document")
+    full_groups = [g for g in alignment["groups"] if g["verdict"] == "FULL"]
+    matched_gold = set(report["score"]["matchedGold"])
+    for pair in pairs:
+        ref, pred = pair["expectedRef"], pair["predictionId"]
+        if ref not in matched_gold or not any(ref in g["goldIds"] and pred in g["predictionIds"]
+                                             for g in full_groups):
+            raise ValueError("finding correspondence does not match the approved target alignment")
+    if outcome == "SURVIVED" and not expected <= set(report["score"]["missedGold"]):
+        raise ValueError("survived requires all target findings to be adjudicated missed")
+
+
 def action(root, operation, actor, reason, p):
     if not golden.human(actor) or not reason:
         raise ValueError("human actor and reason required")
@@ -282,6 +300,7 @@ def action(root, operation, actor, reason, p):
                     report, _ = ev.load(edb, "report", p.get("reportId"), approved=False)
                     dataset, _ = ev.load(edb, "dataset", report["datasetId"])
                     run, _ = ev.load(edb, "run", report["runId"])
+                    alignment, _ = ev.load(edb, "alignment", report["alignmentId"])
                     ev.dataset_body(root, dataset)
                     current_run = ev.run_body(root, edb, run)
                     if current_run["rawSha256"] != run["rawSha256"]:
@@ -292,6 +311,9 @@ def action(root, operation, actor, reason, p):
                         raise ValueError("complete evaluation run required")
                     validate_outcome_matches(outcome, review["expectedFindingRefs"],
                                              p.get("findingMatches") or [], report, run)
+                    validate_target_alignment(outcome, review["expectedFindingRefs"],
+                                              p.get("findingMatches") or [], report, dataset,
+                                              alignment, rec["mutatedDigest"])
                 finally:
                     edb.close()
             body = dict(outcome=outcome, evidence=p["evidence"], reason=reason)
