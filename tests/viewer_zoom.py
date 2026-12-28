@@ -88,6 +88,20 @@ def check_window(pw, temp, extension, port, width, height):
                   spec:document.querySelector('#spec').getBoundingClientRect().width,
                   rtl:document.querySelector('#rtl').getBoundingClientRect().width})""")
                 assert metrics["scroll"] <= metrics["width"], (zoom, theme, metrics)
+                collisions = page.evaluate("""() => {
+                  const controls = [...document.querySelectorAll('#workspace h2 button,#workspace h2 select,body>footer button,body>footer select')]
+                    .filter(el => el.getClientRects().length && !el.closest('details:not([open])'))
+                  const boxes = controls.map(el => el.getBoundingClientRect())
+                  const clipped = controls.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent.trim())
+                  const overlapping = []
+                  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+                    const a = boxes[i], b = boxes[j]
+                    if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+                      overlapping.push([controls[i].textContent.trim(), controls[j].textContent.trim()])
+                  }
+                  return {clipped, overlapping}
+                }""")
+                assert not collisions["clipped"] and not collisions["overlapping"], (width, zoom, theme, collisions)
                 if metrics["footer"] > metrics["height"] + 1:
                     assert (metrics["width"] <= 900 and metrics["height"] <= 550) or (
                         metrics["width"] > 900 and metrics["height"] <= 760), metrics

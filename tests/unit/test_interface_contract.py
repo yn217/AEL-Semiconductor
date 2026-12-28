@@ -121,6 +121,15 @@ class BindingTest(unittest.TestCase):
         r = evaluate_binding(bind(producerRef="p2"), [p1, p2, ep("c", "in")])
         self.assertEqual(check(r, "direction")["status"], "ok")
 
+    def test_tie_off_requires_all_fields(self):
+        full = dict(width=1, value="1'b0", mode="static", reservedBit=0, activePolarity="low", approvalRef="A-1")
+        r = evaluate_binding(bind(producerRef="zz", unconnectedReason="reserved", tieOff=full), [ep("c", "in")])
+        self.assertEqual(check(r, "tieOff")["status"], "ok")
+        r = evaluate_binding(bind(producerRef="zz", unconnectedReason="reserved", tieOff=dict(value="1'b0")),
+                             [ep("c", "in")])
+        self.assertEqual((check(r, "tieOff")["status"], check(r, "tieOff")["missing"]),
+                         ("unknown", ["width", "mode", "reservedBit", "activePolarity", "approvalRef"]))
+
 
 class AdapterAndSelectionTest(unittest.TestCase):
     ev = BindingTest.ev
@@ -279,6 +288,10 @@ class Issue311Test(unittest.TestCase):
 
     def test_inout_on_both_ends_is_unknown(self):
         f = check(self.ev(p=ep("p", "inout"), c=ep("c", "inout")), "direction")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "direction_bidirectional_unspecified"))
+
+    def test_inout_on_one_end_is_unknown(self):
+        f = check(self.ev(p=ep("p", "inout"), c=ep("c", "in")), "direction")
         self.assertEqual((f["status"], f["reason"]), ("unknown", "direction_bidirectional_unspecified"))
 
     def test_adapter_id_list_is_not_a_contract(self):

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {compareJudgments} from '../viewer/features/ai-review/ai-judgment-compare.mjs'
+import {createAiDecisionSession,renderAiEvidenceComparison} from '../viewer/features/ai-review/ai-judgment-evidence.mjs'
 
 const span={startLine:1,startColumn:1,endLine:2,endColumn:1}
 const base={snapshotId:'s',profileId:'p',requirementId:'R1',targetId:'R1',inputDigest:'d1'}
@@ -24,7 +25,28 @@ r=compareJudgments([mk('A','supported',[{...f('x'),category:'reset',issue:'A',im
   mk('B','supported',[{...f('x'),category:'timing',issue:'B',impact:'two'}])])
 assert.deepEqual(r.groups[0].evidence[0].findings.map(f=>[f.model,f.category,f.issue]),
   [['A','reset','A'],['B','timing','B']])
-assert.deepEqual(compareJudgments([]),{groups:[],inputDiffers:false})
+assert.deepEqual(compareJudgments([]),{groups:[],inputDiffers:false,differs:[]})
+r=compareJudgments([mk('A','supported'),mk('B','supported',[],{inputDigest:'d2',questionId:'Q2'})])
+assert.deepEqual(r.differs,['inputDigest','questionId'])
+assert.equal(compareJudgments([mk('A','supported',[],{questionId:'Q1'}),mk('B','contradicted',[],{questionId:'Q1'})]).groups[0].conclusion,'disagree')
+assert.equal(compareJudgments([mk('A','supported',[],{questionId:'Q1'}),mk('B','supported',[],{questionId:'Q2'})]).groups.length,2)
+assert.deepEqual(compareJudgments([mk('A','supported'),mk('B','supported')]).differs,[])
+
+const fakeEl=tag=>({tag,children:[],textContent:'',style:{},dataset:{},className:'',attrs:{},
+  setAttribute(k,v){this.attrs[k]=v},append(...xs){this.children.push(...xs)},replaceChildren(...xs){this.children=[...xs]},
+  get text(){return this.textContent+this.children.map(c=>c.text).join('\n')}})
+const fakeDoc={createElement:fakeEl,activeElement:null}
+const screen=results=>renderAiEvidenceComparison(fakeDoc,results,{session:createAiDecisionSession()}).text
+const sameInput=verdicts=>verdicts.map(([modelId,verdict],i)=>mk(modelId,verdict,[],{summary:'s'+i}))
+assert.match(screen(sameInput([['A','supported'],['B','supported']])),/結論一致/)
+assert.match(screen(sameInput([['A','supported'],['B','contradicted']])),/結論不一致/)
+assert.match(screen(sameInput([['A','supported'],['B','insufficient']])),/未知/)
+assert.doesNotMatch(screen(sameInput([['A','supported'],['B','supported']])),/入力版ごとに分離/)
+const otherInput=[mk('A','supported',[],{inputDigest:'d1',questionId:'Q1'}),mk('B','supported',[],{inputDigest:'d2',questionId:'Q1'})]
+assert.match(screen(otherInput),/入力版ごとに分離しています。条件差 · 入力版/)
+assert.match(screen([mk('A','supported',[],{questionId:'Q1'}),mk('B','supported',[],{questionId:'Q2'})]),/条件差 · 質問/)
+assert.match(screen([mk('A','supported',[],{limitations:['RTL未確認']})]),/制約 · RTL未確認/)
+assert.doesNotMatch(screen([mk('A','supported')]),/制約 ·/)
 assert.deepEqual(compareJudgments([mk('A','supported',[],{inputDigest:null}),
   mk('B','supported',[],{inputDigest:null})]).groups.map(g=>g.conclusion),['unknown','unknown'])
 r=compareJudgments([mk('A','supported',[{artifactId:'x'}]),mk('B','supported',[{artifactId:'x'}])])

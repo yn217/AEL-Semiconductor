@@ -562,7 +562,7 @@ class RejectionLedgerTest(ReviewTests):
         self.assertEqual(self.model.records[rejected]["decision"], "rejected")
         self.assertEqual(self.model.records[deferred]["previousReviewId"], rejected)
 
-        for bad in (dict(reproposalOf="REV-MISSING"), dict(reproposalOf=deferred),
+        for bad in (dict(reproposalOf="REV-MISSING"),
                     dict(decision="proposed", targetId=TARGET, reproposalOf=rejected),
                     dict(reproposalOf="")):
             with self.assertRaises(ValueError):
@@ -589,6 +589,17 @@ class RejectionLedgerTest(ReviewTests):
         self.assertEqual([r["reviewId"] for r in ledger[rejected]["reproposals"]], [new])
         self.assertEqual(ledger[deferred]["reproposals"], [])
         self.assertEqual(self.model.records[new]["decision"], "proposed")
+
+    def test_deferred_candidate_can_be_reproposed(self):
+        deferred = self.write(dict(self.body, decision="deferred", reason="Wait for spec owner"))
+        self.reload()
+        new = self.write(dict(self.other_body(), reproposalOf=deferred))
+        self.reload()
+        state = reviews.describe(self.model, self.model.records["TR-RTL-001"])
+        self.assertEqual((state["reviewState"], state["reproposalOf"]), ("reproposed", deferred))
+        self.assertEqual(state["reproposalOrigin"]["decision"], "deferred")
+        ledger = {row["reviewId"]: row for row in reviews.rejection_ledger(self.model)}
+        self.assertEqual([r["reviewId"] for r in ledger[deferred]["reproposals"]], [new])
 
 
 class ReproposalContentTest(unittest.TestCase):

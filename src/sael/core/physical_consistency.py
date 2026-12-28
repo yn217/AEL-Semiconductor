@@ -2,10 +2,10 @@
 from decimal import Decimal
 from .eda_report import UNITS, number
 
-SCOPE = ("snapshotId", "profileId", "stage", "modeRef", "cornerRef", "powerStateRef", "clockRef",
-         "netlistDigest", "constraintDigest", "libraryDigest", "parasiticDigest", "toolVersion")
+VERSIONS = ("netlistDigest", "constraintDigest", "libraryDigest", "parasiticDigest", "toolVersion")
+SCOPE = ("snapshotId", "profileId", "stage", "modeRef", "cornerRef", "powerStateRef", "clockRef", *VERSIONS)
 POWER_CONTEXT = ("profileId", "stage", "modeRef", "cornerRef", "powerStateRef", "clockRef",
-                 "scopeRef", "componentRef", "kind", "aggregation", "windowRef", "activityRef", "method")
+                 "scopeRef", "componentRef", "kind", "aggregation", "windowRef", "activityRef", "method", *VERSIONS)
 
 
 def _context(a, b, fields):
