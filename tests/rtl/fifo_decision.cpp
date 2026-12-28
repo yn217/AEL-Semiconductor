@@ -1,4 +1,4 @@
-// Uses the independently reviewed table values supplied by the runner.
+// Uses the table values supplied by the runner; independent review is not yet recorded.
 #define main fifo_scoreboard_main
 #include "fifo_verilator.cpp"
 #undef main

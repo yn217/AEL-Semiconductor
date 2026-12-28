@@ -24,6 +24,10 @@ def matrix_problems(rec, mutations):
             for name in row['analysisTests']:
                 if 'def ' + name + '(' not in source:
                     out.append(row['id'] + ' analysis test is missing: ' + name)
+            if not row.get('expectedFail'):
+                out.append(row['id'] + ' analysis row has no expected result')
+            if not (ROOT / row.get('resultFile', '')).is_file():
+                out.append(row['id'] + ' analysis result file is missing')
             continue
         result = results.get(row['mode'])
         if result is None or result['exitCode'] != 1:
@@ -59,6 +63,21 @@ def problems(rec, mutations=None):
         out.append('mutation reproduction command is missing from steps')
     if rec['records']['currentReproduction']['status'] != 'passed' and not rec['unmet']:
         out.append('reproduction is not passed but unmet is empty')
+    out.extend(linux_problems(rec))
+    return out
+
+
+def linux_problems(rec):
+    out = []
+    linux = rec['records']['linuxReproduction']
+    record = json.loads((ROOT / linux['file']).read_text(encoding='utf-8'))
+    modes = [r['mode'] for r in record['results']]
+    if modes != linux['modes']:
+        out.append('linux reproduction modes differ from the cited file')
+    if linux['modesIncludeMUT10'] != ('MUT-10' in modes):
+        out.append('linux reproduction MUT-10 flag differs from the cited file')
+    if not linux['modesIncludeMUT10'] and not any('MUT-10' in u for u in rec['unmet']):
+        out.append('linux reproduction lacks MUT-10 but unmet does not say so')
     return out
 
 
@@ -100,6 +119,18 @@ class Issue22Record(unittest.TestCase):
             if row['id'] == 'MUT-10':
                 row['analysisTests'] = ['test_mut10_renamed']
         self.assertIn('MUT-10 analysis test is missing: test_mut10_renamed', problems(rec))
+
+    def test_analysis_row_without_expected_result_is_reported(self):
+        rec = load_record()
+        for row in rec['mutationMatrix']:
+            if row['id'] == 'MUT-09':
+                row['expectedFail'] = None
+        self.assertIn('MUT-09 analysis row has no expected result', problems(rec))
+
+    def test_linux_modes_mismatch_is_reported(self):
+        rec = copy.deepcopy(load_record())
+        rec['records']['linuxReproduction']['modes'] = rec['records']['linuxReproduction']['modes'][:-1]
+        self.assertIn('linux reproduction modes differ from the cited file', problems(rec))
 
 
 if __name__ == '__main__':
