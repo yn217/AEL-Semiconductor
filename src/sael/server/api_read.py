@@ -546,7 +546,13 @@ class View:
                 for sample in samples:
                     require(isinstance(sample, dict) and isinstance(sample.get("eventRef"), str)
                             and isinstance(sample.get("signals"), dict), 422, "Invalid sample")
-                diags = sv.check_static(contract, signal_widths=sv.observed_widths(samples))
+                scope = {k: record[k] for k in ("domainRef", "phase") if isinstance(record.get(k), str)}
+                scope["profileId"] = m.profile
+                capabilities = record.get("capabilities")
+                require(capabilities is None or (isinstance(capabilities, list)
+                        and all(c in sv.KINDS for c in capabilities)), 422, "Invalid capabilities")
+                diags = sv.check_static(contract, signal_widths=sv.observed_widths(samples), scope=scope,
+                                        capabilities=capabilities)
                 if any(d["obligationId"] is None for d in diags):
                     data = dict(rows=[], diagnostics=diags, aggregate="not_run", truncated=False, candidateOnly=True)
                 else:

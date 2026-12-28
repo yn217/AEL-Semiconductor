@@ -227,6 +227,42 @@ class SignalValidity(unittest.TestCase):
         self.assertEqual((rows[4]["obligationRef"], rows[4]["status"]), ("hold", "fail"))
         self.assertEqual(result["data"]["aggregate"], "fail")
 
+    def test_endpoint_scope_and_capability_static_checks(self):
+        from types import SimpleNamespace
+        from sael.server.api_read import View
+        import json
+        view = View.__new__(View)
+        view.model = SimpleNamespace(profile="p1", anchor_spans={}, diagnostics=[])
+        view.snapshot = "snap"
+        view.key = b"test"
+        view.records = {}
+        view.denied = set()
+        samples = [{"eventRef": "e1", "signals": {"rd_valid": "1", "rd_data": "10100101"}}]
+
+        def call(**extra):
+            body = dict(width=8, contract=BASE, samples=samples, **extra)
+            return view.get("/api/v1/signal-validity", dict(profile="p1", snapshot="snap", records=json.dumps(body)))
+
+        status, result = call(domainRef="clk", phase="post", capabilities=["value", "hold"])
+        self.assertEqual(status, 200)
+        self.assertEqual([(r["obligationRef"], r["status"]) for r in result["data"]["rows"]],
+                         [("value", "pass"), ("hold", "unknown"), ("dc", "not_applicable")])
+        status, result = call(domainRef="clk", phase="pre")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["data"]["aggregate"], "not_run")
+        self.assertIn({"stage": "phase", "reason": "phase differs from contract", "obligationId": None},
+                      result["data"]["diagnostics"])
+        status, result = call(capabilities=["value"])
+        self.assertIn({"stage": "capability", "reason": "hold is not supported by the profile", "obligationId": "hold"},
+                      result["data"]["diagnostics"])
+        self.assertEqual(call(capabilities=["unknown-kind"])[0], 422)
+
+    def test_sample_narrower_than_compared_range_is_unknown(self):
+        c = copy.deepcopy(BASE)
+        c["bitRanges"] = [[7, 4]]
+        c["obligations"][0]["expectation"] = {"kind": "literal", "value": "1010"}
+        self.assertEqual(run("value", {"rd_valid": "1", "rd_data": "1010"}, contract=c)["status"], "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()
