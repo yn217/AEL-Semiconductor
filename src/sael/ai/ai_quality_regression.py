@@ -338,23 +338,26 @@ def compare_runs(before, after):
     if not before.get('goldDigest') or before.get('goldDigest') != after.get('goldDigest'):
         return dict(status='incomparable', reason='goldDigest differs or missing',
                     newFalsePositives={}, improvements=[], regressions=[], unmatched=[])
-    for key in ('profileId', 'goldVersion'):
+    for key in ('profileId', 'goldVersion', 'snapshotId', 'inputDigest'):
         if (key in before or key in after) and (
                 not before.get(key) or before.get(key) != after.get(key)):
             return dict(status='incomparable', reason='%s differs or missing' % key,
                         newFalsePositives={}, improvements=[], regressions=[], unmatched=[])
     b, a = before.get('cases', {}), after.get('cases', {})
-    new_fp, improved, regressed = {}, [], []
+    new_fp, improved, regressed, undecided = {}, [], [], []
     for cid in sorted(set(b) & set(a)):
         added = sorted(set(a[cid].get('falsePositives', ())) - set(b[cid].get('falsePositives', ())))
         if added:
             new_fp[cid] = added
+        if type(b[cid].get('passed')) is not bool or type(a[cid].get('passed')) is not bool:
+            undecided.append(cid)
+            continue
         if not b[cid].get('passed') and a[cid].get('passed'):
             improved.append(cid)
         elif b[cid].get('passed') and not a[cid].get('passed'):
             regressed.append(cid)
     return dict(status='compared', newFalsePositives=new_fp, improvements=improved,
-                regressions=regressed, unmatched=sorted(set(b) ^ set(a)))
+                regressions=regressed, unmatched=sorted(set(b) ^ set(a)), undecided=undecided)
 
 
 def check_gold_change(old, new, remeasured_digests=()):

@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from sael.ai.ai_quality_regression import score
+from sael.ai.ai_quality_regression import compare_runs, score
 
 
 class QualityMetricBoundaryTests(unittest.TestCase):
@@ -23,3 +23,13 @@ class QualityMetricBoundaryTests(unittest.TestCase):
         self.assertEqual(metrics["seconds"]["status"], "unknown")
         self.assertEqual(metrics["cost"]["status"], "unknown")
         self.assertEqual(metrics["precision"]["status"], "N/A")
+
+    def test_unmeasured_cases_are_not_reported_as_improvements(self):
+        before = dict(goldDigest="G", snapshotId="S", profileId="P",
+                      cases={"A": {"passed": None, "falsePositives": []}})
+        after = dict(before, cases={"A": {"passed": True, "falsePositives": ["x"]}})
+        report = compare_runs(before, after)
+        self.assertEqual(report["improvements"], [])
+        self.assertEqual(report["undecided"], ["A"])
+        self.assertEqual(report["newFalsePositives"], {"A": ["x"]})
+        self.assertEqual(compare_runs(before, dict(after, snapshotId="S2"))["status"], "incomparable")
