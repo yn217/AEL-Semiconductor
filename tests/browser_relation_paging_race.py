@@ -6,6 +6,7 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import monotonic
 from unittest.mock import patch
 
 from playwright.sync_api import Error, expect, sync_playwright
@@ -56,9 +57,12 @@ def main():
                         def hold(route):
                             held.append((route, route.fetch()))
                         page.route(pattern, hold)
-                        next_page.click()
-                        page.wait_for_function('() => true')
-                        assert held, 'No relationship page request intercepted'
+                        for index in range(3):
+                            next_page.click()
+                            deadline = monotonic() + 10
+                            while len(held) < index + 1 and monotonic() < deadline:
+                                page.wait_for_timeout(50)
+                            assert len(held) == index + 1, 'Relationship page request not intercepted'
                         page.evaluate("""() => {
                           window.__changes=0
                           document.querySelector('#jump').addEventListener('change',()=>window.__changes++)
