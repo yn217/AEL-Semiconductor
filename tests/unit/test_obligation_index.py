@@ -38,10 +38,6 @@ class ObligationIndexTests(unittest.TestCase):
         with self.assertRaises(IndexError):
             a.key(2)
 
-
-if __name__ == '__main__':
-    unittest.main()
-
     def test_real_pack_order_matches_stream(self):
         from sael.core import ip_perspective_packs as packs
         registry = packs.load_packs()
