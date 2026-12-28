@@ -434,8 +434,11 @@ def map_performance_candidates(model, registered):
 
 
 def map_clock_reset_candidates(model, registered):
-    """Map registered clock/reset candidates to 09 obligations by explicit ref; unknown listed apart, out_of_scope not missing."""
-    return map_ras_candidates(model, registered)
+    """Map registered clock/reset candidates to 09 obligations by explicit ref; unknown listed apart and never mapped."""
+    known = [c for c in registered if c["explorationState"] != "unknown"]
+    result = map_ras_candidates(model, known)
+    result["unknown"] = sorted(c["id"] for c in registered if c["explorationState"] == "unknown")
+    return result
 
 
 FUNCTIONAL_COVERAGE_SCHEMA = RESOURCE_ROOT / "contracts/schemas/functional-coverage-candidate.schema.json"
