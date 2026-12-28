@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import {affectsConnectorRows,sourceRowsChanged,traceFrameKey} from '../viewer/rendering/link-overlay.js'
+import {affectsConnectorRows,sourceRowsChanged,traceFrameKey,affectsTraceScroll} from '../viewer/rendering/link-overlay.js'
+globalThis.document={};globalThis.window={}
+{
+  const child={contains:()=>false},workspace={contains:node=>node===child},panel={contains:()=>false}
+  const ancestor={contains:node=>node===workspace}
+  assert.equal(affectsTraceScroll(child,workspace,panel),true)
+  assert.equal(affectsTraceScroll(ancestor,workspace,panel),true)
+  assert.equal(affectsTraceScroll({contains:()=>false},workspace,panel),false)
+  assert.equal(affectsTraceScroll(document,workspace,panel),true)
+}
 
 const rect={left:0,top:0,width:200,height:100}
 const pane={scrollLeft:0,scrollTop:0,scrollWidth:200,scrollHeight:500}

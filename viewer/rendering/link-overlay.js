@@ -4,6 +4,14 @@ export function traceFrameKey(epoch,stacked,height,rects,panes){
   return [epoch,stacked,height,...rects.flatMap(r=>[r.left,r.top,r.width,r.height]),
     ...panes.flatMap(p=>[p.scrollLeft,p.scrollTop,p.scrollWidth,p.scrollHeight])].join('/')
 }
+// A fixed overlay moves when its workspace, an ancestor, or a contained pane
+// scrolls. Unrelated scrolling panels cannot change its coordinates.
+export function affectsTraceScroll(target,workspace,comparePanel){
+  if(!target||target===document||target===window)return true
+  if(typeof target.contains!=='function')return false
+  return workspace.contains(target)||target.contains(workspace)||
+    !!comparePanel&&(target.contains(comparePanel)||comparePanel.contains(target))
+}
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -434,7 +442,9 @@ export function setupLinkOverlay(){
   // Fixed overlay coordinates also change when the document scrolls, for
   // example when a related-range button is brought into view by the browser.
   const invalidateLayout=()=>{geometryEpoch++;schedule()}
-  window.addEventListener('scroll',invalidateLayout,true)
+  window.addEventListener('scroll',event=>{
+    if(affectsTraceScroll(event.target,workspace,comparePanel))invalidateLayout()
+  },true)
   workspace.addEventListener('sv-fold-changed',()=>{sourceCache.delete(panes[1]);schedule()})
   window.addEventListener('resize',invalidateLayout)
   window.addEventListener('sael:rtl-view',()=>{geometryEpoch++;schedule()})
