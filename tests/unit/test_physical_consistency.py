@@ -14,6 +14,27 @@ class PhysicalConsistencyTest(unittest.TestCase):
         self.assertEqual(compare_measurement(expected, dict(observed, clockRef=None))["status"], "unknown")
         self.assertEqual(compare_measurement(expected, dict(observed, value="0.8", uncertainty="0.01"))["status"], "unknown")
 
+    def test_digest_and_tool_version_mismatch_is_incomparable(self):
+        scope = {k: "same" for k in SCOPE}
+        expected = dict(scope, metric="Fmax", operator="min", value=800, unit="MHz")
+        observed = dict(scope, metric="Fmax", value="0.8", unit="GHz")
+        self.assertEqual(compare_measurement(expected, observed)["status"], "pass_scoped")
+        for field in ("netlistDigest", "constraintDigest", "libraryDigest", "parasiticDigest", "toolVersion"):
+            with self.subTest(field=field):
+                self.assertEqual(compare_measurement(expected, dict(observed, **{field: "other"})),
+                                 dict(status="incomparable", reasons=[field]))
+                self.assertEqual(compare_measurement(expected, dict(observed, **{field: None})),
+                                 dict(status="unknown", reasons=[field]))
+
+    def test_power_digest_and_tool_version_mismatch_is_incomparable(self):
+        scope = {k: "same" for k in POWER_CONTEXT}
+        base = dict(scope, kind="dynamic", value=10, unit="mW")
+        for field in ("netlistDigest", "constraintDigest", "libraryDigest", "parasiticDigest", "toolVersion"):
+            with self.subTest(field=field):
+                self.assertEqual(power_reduction(base, dict(base, **{field: "other"})),
+                                 dict(status="incomparable", reasons=[field]))
+                self.assertEqual(power_reduction(base, dict(base, **{field: ""}))["status"], "unknown")
+
     def test_power_requires_same_load_and_positive_baseline(self):
         scope = {k: "same" for k in POWER_CONTEXT}
         base = dict(scope, kind="dynamic", value=10, unit="mW")

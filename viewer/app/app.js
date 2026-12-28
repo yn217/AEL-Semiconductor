@@ -720,12 +720,7 @@ coherencyButton.textContent='コヒーレンシ'
 diagnosticsButton.before(coherencyButton)
 bindLazyButton(coherencyButton,async()=>{
   const {setupCoherency}=await import('../features/contracts/coherency-contract.mjs')
-  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:(anchorId)=>{
-    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
-    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{
-      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
-  }})
+  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 const orderingButton=document.createElement('button')
 orderingButton.textContent='Transaction Ordering'
@@ -862,7 +857,8 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
-    setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId,jump:(anchorId)=>{
+    setupChipletContract(chipletButton,{request:(url,options={})=>fetch(url,{...options,
+      headers:{...options.headers,'X-SAEL-Session':snapshot.session||''}}),snapshot,profileId:snapshot.profileId,jump:(anchorId)=>{
       const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
       if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
       window.dispatchEvent(new CustomEvent('sael:source-jump',{

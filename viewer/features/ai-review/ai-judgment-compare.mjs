@@ -4,8 +4,10 @@ const spanKey=f=>JSON.stringify([f.artifactId,f.span?.startLine,f.span?.startCol
 
 export function judgmentScopeKey(result,index){
   const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,result?.inputDigest]
-  return scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify([...scope,result?.instanceId??null]):'invalid:'+index
+  return scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify([...scope,result?.instanceId??null,result?.questionId??null]):'invalid:'+index
 }
+
+const scopeFields=['snapshotId','profileId','requirementId','targetId','inputDigest','instanceId','questionId']
 
 export function compareJudgments(results){
   const groups=new Map()
@@ -16,7 +18,9 @@ export function compareJudgments(results){
   }
   const inputs=[...groups.entries()].map(([key,group])=>group.length===1?{inputDigest:group[0].inputDigest,models:[group[0].modelId],
     conclusion:key.startsWith('invalid:')?'unknown':'single',evidence:[]}:compareGroup(group))
-  return {groups:inputs,inputDiffers:inputs.length>1}
+  const representatives=[...groups.values()].map(group=>group[0])
+  const differs=scopeFields.filter(field=>new Set(representatives.map(r=>r[field]??null)).size>1)
+  return {groups:inputs,inputDiffers:inputs.length>1,differs}
 }
 
 function compareGroup(group){

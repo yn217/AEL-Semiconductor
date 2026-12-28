@@ -127,6 +127,10 @@ def _connection(c, out, ctx):
                 out.append(_finding("conn.elab_mismatch", "connection", refs, "fail",
                                     f"elaboration differs: widths contract {w} vs elaboration {ew}; fields {end_diff}",
                                     anchors))
+    declared = {k.get("id") for k in c.get("connectionRefs") or []}
+    for key in sorted(set((elab or {}).get("connections") or {}) - declared):
+        out.append(_finding("conn.elab_extra", "connection", [key], "unknown",
+                            "elaboration connection not declared in contract"))
 
 
 def _transaction(c, out):
@@ -181,6 +185,11 @@ def _domain(c, out, ctx=None):
         if not d.get("clock") and d.get("instanceRef"):
             out.append(_finding("dom.clock_unknown", "domain", [d["instanceRef"]], "unknown",
                                 "clock domain missing"))
+    for d in c.get("domainRefs") or []:
+        for r in d.get("after") or []:
+            if r not in owner:
+                out.append(_finding("dom.reset_after_undefined", "domain", [d.get("instanceRef"), r], "fail",
+                                    f"reset dependency {r} is not a defined resetRef"))
     state = {}
 
     def visit(n, path):

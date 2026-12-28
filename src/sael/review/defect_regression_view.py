@@ -30,6 +30,8 @@ def build_regression_review(defect, occurrence, before, after, baseline, current
         reasons.append("failure signature mismatch")
     if before and any(before.get(k) != occurrence.get(k) for k in ("snapshotId", "profileId", "ipReleaseRef", "instanceRef")):
         reasons.append("occurrence version mismatch")
+    if before and before.get("runId") != occurrence.get("runRef"):
+        reasons.append("occurrence run mismatch")
     if after and (not fix or after.get("fixRef") != fix.get("id")):
         reasons.append("post-fix run does not reference fix")
     link = None

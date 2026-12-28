@@ -274,6 +274,12 @@ class Soc(unittest.TestCase):
         r = sc.analyze(contract(), dict(CTX, elaboration=bad))
         self.assertEqual((r["verdict"], "conn.elab_mismatch" in rules(r)), ("FAIL", True))
 
+    def test_elaboration_extra_connection_is_unknown_candidate(self):
+        extra = {"from": {"width": 8}, "to": {"width": 8}}
+        el = {"connections": {"c1": {"from": {"width": 32}, "to": {"width": 32}}, "c9": extra}}
+        r = sc.analyze(contract(), dict(CTX, elaboration=el))
+        self.assertEqual((r["verdict"], rules(r)["conn.elab_extra"]["affectedRefs"]), ("UNKNOWN", ["c9"]))
+
     def test_dependency_unknown_evidence_is_stale_on_change(self):
         ev = dict(CTX["evidence"][0]); ev.pop("dependsOn")
         r = sc.reevaluate(contract(), dict(CTX, evidence=[ev]), {"u_b"})

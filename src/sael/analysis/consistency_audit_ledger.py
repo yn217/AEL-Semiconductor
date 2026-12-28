@@ -4,6 +4,17 @@ import json
 RESULTS = {"pass", "fail", "unknown", "unsupported", "waived", "na", "not_run"}
 
 
+def merge_conflict(a, b):
+    """Differing answers for one key: any fail stays a fail, otherwise unresolved; every flag must hold."""
+    result = "fail" if "fail" in (a.get("result"), b.get("result")) else "unknown"
+    merged = dict(a, result=result, fresh=bool(a.get("fresh") and b.get("fresh")),
+                  evidence=bool(a.get("evidence") and b.get("evidence")),
+                  review=bool(a.get("review") and b.get("review")))
+    merged.pop("waiver", None)
+    merged.pop("naApproved", None)
+    return merged
+
+
 def adopt_responses(plan, responses):
     """Adopt only responses matching plan digest, current attempt and input digest; first per key wins."""
     adopted, rejected = {}, []
@@ -17,6 +28,8 @@ def adopt_responses(plan, responses):
             rejected.append((r["key"], "AUD-E09 stale_attempt"))
         elif r["key"] in adopted:
             rejected.append((r["key"], "AUD-E08 duplicate_key"))
+            if r != adopted[r["key"]]:
+                adopted[r["key"]] = merge_conflict(adopted[r["key"]], r)
         elif r.get("result") not in RESULTS:
             rejected.append((r["key"], "AUD-E10 invalid_result"))
         else:
@@ -33,12 +46,12 @@ def expand_items(inp):
 
 
 def gate(inp):
-    """inp: {inventory, knownTotal, emptyApproved, items|itemRanges}. Duplicate keys count once (first wins)."""
-    seen, items = set(), []
+    """inp: {inventory, knownTotal, emptyApproved, items|itemRanges}. Identical duplicate keys count once; conflicting ones merge."""
+    by_key = {}
     for it in expand_items(inp):
-        if it["key"] not in seen:
-            seen.add(it["key"])
-            items.append(it)
+        prev = by_key.get(it["key"])
+        by_key[it["key"]] = it if prev is None or prev == it else merge_conflict(prev, it)
+    items = list(by_key.values())
     pending, raw, violations, waived, closed_na = [], 0, [], [], 0
     for it in items:
         res = it.get("result")
@@ -56,12 +69,12 @@ def gate(inp):
             closed_na += 1
         else:
             pending.append(it["key"])
+    warnings = []
     if not items:
-        empty_ok = inp.get("emptyApproved") is True and inp.get("knownTotal") == 0
-        if empty_ok:
-            pending_state, all_na = False, True
-        else:
-            pending_state, all_na = True, False
+        empty_ok = inp.get("emptyApproved") is True and inp.get("knownTotal") == 0 and inp.get("inventory") == "closed"
+        pending_state, all_na = not empty_ok, empty_ok
+        if not empty_ok:
+            warnings.append("no_targets")
     else:
         known = inp.get("knownTotal")
         pending_state = bool(pending) or inp.get("inventory") != "closed" or known is None or known != len(items)
@@ -77,7 +90,8 @@ def gate(inp):
     else:
         conformance = "scoped_conformant"
     return dict(completion="partial" if pending_state else "complete", conformance=conformance,
-                pendingKeys=pending, rawFailures=raw, confirmedViolationKeys=violations, waivedFailureKeys=waived)
+                pendingKeys=pending, rawFailures=raw, confirmedViolationKeys=violations, waivedFailureKeys=waived,
+                warnings=warnings)
 
 
 def aggregate(plan, responses):

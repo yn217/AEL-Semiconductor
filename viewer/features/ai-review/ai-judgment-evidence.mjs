@@ -7,6 +7,7 @@ const spanFields=['startLine','startColumn','endLine','endColumn']
 const located=f=>!!f?.artifactId&&spanFields.every(k=>Number.isSafeInteger(f.span?.[k])&&f.span[k]>0)
 const locationKey=f=>located(f)?JSON.stringify([f.artifactId,...spanFields.map(k=>f.span[k])]):null
 const verdictLabel={supported:'現入力で支持',contradicted:'反証候補',insufficient:'判断材料不足'}
+const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要求',targetId:'対象',inputDigest:'入力版',instanceId:'instance',questionId:'質問'}
 
 // The conflict-review adapter returns findings rather than claims. Keep their
 // source locations and the answer summary distinct when presenting them.
@@ -86,7 +87,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   band.style.cssText='position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;z-index:1'
   band.setAttribute('aria-label','人間の判断')
   root.append(body,band)
-  const groups=evidenceGroups(results)
+  const groups=evidenceGroups(results), differs=compareJudgments(results).differs
   for(const group of groups)for(const entries of group.alignments.map(([,entries])=>entries)){
     for(const {answerIndex,claim} of entries){
       const result=group.results[answerIndex], key=decisionKey(result,claim)
@@ -138,7 +139,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
     for(const group of groups){
       const comparison=compareJudgments(group.results).groups[0]
       body.append(make('p','入力 '+String(group.results[0]?.inputDigest||'不明')+' · '+conclusionLabel[comparison.conclusion]))
-      if(groups.length>1)body.append(make('p','入力版ごとに分離しています。'))
+      if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
       for(const [alignment,entries] of group.alignments){
         const section=make('section')
         section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':'主張'))
@@ -151,6 +152,8 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
             make('small',[result.generatedAt,result.templateVersion].filter(Boolean).join(' · ')),
             make('p',claim.statement||'主張なし'))
           if(claim.conditions.length)card.append(make('p','適用条件 · '+claim.conditions.map(String).join(' / ')))
+          if(claim.id==='summary'&&Array.isArray(result.limitations)&&result.limitations.length)
+            card.append(make('p','制約 · '+result.limitations.map(String).join(' / ')))
           sourceList(card,'根拠',claim.evidence,result)
           sourceList(card,'反証',claim.counterevidence,result)
           if(claim.unconfirmed?.length)sourceList(card,'未確認参照',claim.unconfirmed,result)

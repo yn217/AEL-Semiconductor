@@ -239,5 +239,107 @@ class MissingPolicyInputsTest(unittest.TestCase):
         self.assertEqual(cm.exception.verdict["status"], "incomplete")
 
 
+class ProductEntryPolicyTest(unittest.TestCase):
+    """Server entry: SAEL_AI_WORK_POLICY supplies the policy; an unset variable must refuse dispatch."""
+
+    def wrapped(self, provider, policy_value):
+        from serve import SnapshotTaskAdapter
+        return SnapshotTaskAdapter(provider, lambda: None, None, policy_value)
+
+    def dispatch(self, adapter):
+        from types import SimpleNamespace
+        import task_router
+        reads = []
+        task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links")
+        assignment = SimpleNamespace(provider_id=adapter.provider_id, model_id="m", is_local=adapter.is_local)
+        adapter.model_id = "m"
+        return task_router.execute_assignment(None, task, None, assignment,
+                                              lambda ref: reads.append(ref) or b"", adapter), reads
+
+    def test_policy_from_environment_file_allows_dispatch(self):
+        import json, os, tempfile
+        from serve import load_ai_work_policy
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "policy.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(policy(), handle)
+            with patch.dict(os.environ, {"SAEL_AI_WORK_POLICY": path}):
+                loaded = load_ai_work_policy()
+        import task_router
+        provider = FakeProvider()
+        provider.generate = lambda task, mat: setattr(provider, "calls", provider.calls + 1) or {}
+        with patch.object(task_router.TaskRouter, "materialize", return_value="mat"), \
+             patch.object(task_router, "validate_rtl_response", return_value="v"):
+            self.assertEqual(self.dispatch(self.wrapped(provider, loaded))[0], "v")
+        self.assertEqual(provider.calls, 1)
+
+    def test_unset_environment_refuses_before_read_or_provider(self):
+        import os
+        from unittest.mock import patch
+        from ai_policy_gate import PolicyNotReady
+        from serve import load_ai_work_policy
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SAEL_AI_WORK_POLICY", None)
+            loaded = load_ai_work_policy()
+        self.assertIsNone(loaded)
+        provider = FakeProvider()
+        with self.assertRaises(PolicyNotReady) as cm:
+            self.dispatch(self.wrapped(provider, loaded))
+        self.assertEqual((cm.exception.verdict["status"], provider.calls), ("no_policy", 0))
+
+
+class ResponsesRunClassificationTest(unittest.TestCase):
+    """ResponsesAdapter.run(): the work policy is checked against each material's actual classification."""
+
+    def run_with(self, classification, pol):
+        import os
+        from unittest.mock import patch
+        import providers
+        os.environ["GATE_RUN_KEY"] = "k"
+        self.addCleanup(os.environ.pop, "GATE_RUN_KEY", None)
+        security_confidentiality = providers.security_confidentiality
+        send_policy = security_confidentiality.parse_policy(dict(
+            id="sp1", allowedProviderIds=["remote"], allowedArtifactIds=["a1"],
+            allowedClassification=["internal", "confidential"], allowExternal=True,
+            expiresAt="2999-01-01T00:00:00Z", approvalRef="appr-1"))
+        materials = [{"artifactId": "a1", "classification": classification, "text": "x"}]
+        adapter = providers.ResponsesAdapter(
+            "remote", "m", "https://example.invalid", "GATE_RUN_KEY", is_local=False,
+            send_policy=send_policy, enforce_send_policy=True, ai_policy=pol,
+            ai_policy_external_send_enabled=True,
+            context_resolver=lambda request: {"materials": materials, "allowedArtifactIds": ["a1"]})
+        request = providers.ModelRequest(requestId="r1", taskId="t1", role="r", templateVersion="v1",
+                               contextManifestRef="c1", allowedTargetKeys=("k1",), outputSchemaRef="s1",
+                               maxOutputTokens=100, timeoutMs=1000, policyRef="sp1")
+        with patch.object(providers, "_open_with_retry", side_effect=TimeoutError) as net:
+            result = adapter.run(request)
+        return result, net.call_count
+
+    def test_forbidden_material_classification_is_blocked_before_network(self):
+        result, network_calls = self.run_with(
+            "confidential", policy(allowExternalSend=True, forbidden=dict(sensitivities=["confidential"])))
+        self.assertEqual((result.status, network_calls), ("blocked", 0))
+        self.assertIn("sensitivity confidential is forbidden", result.diagnostics)
+
+    def test_allowed_material_classification_reaches_network(self):
+        result, network_calls = self.run_with(
+            "internal", policy(allowExternalSend=True, forbidden=dict(sensitivities=["confidential"])))
+        self.assertEqual((result.status, network_calls), ("timeout", 1))
+
+
+class ProductNoticeTest(unittest.TestCase):
+    def test_advisory_notice_is_shown_even_when_policy_is_configured(self):
+        from serve import ai_work_policy_notices, ADVISORY_NOTICE
+        self.assertEqual(ai_work_policy_notices(policy()), [ADVISORY_NOTICE])
+
+    def test_unset_policy_shows_no_policy_and_advisory_notices(self):
+        from serve import ai_work_policy_notices, ADVISORY_NOTICE
+        notices = ai_work_policy_notices(None)
+        self.assertEqual(len(notices), 2)
+        self.assertIn("no_policy", notices[0])
+        self.assertEqual(notices[-1], ADVISORY_NOTICE)
+
+
 if __name__ == "__main__":
     unittest.main()

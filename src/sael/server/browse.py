@@ -1342,7 +1342,7 @@ class BrowseIndex:
             raise ValueError("Invalid trace dock search")
         query = query.strip().casefold()
         if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
-                "all", "approved", "proposed", "stale", "rejected"}:
+                "all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected"}:
             raise ValueError("Invalid trace dock page")
 
         def count():
@@ -1352,7 +1352,7 @@ class BrowseIndex:
                     if child not in seen:
                         seen.add(child)
                         queue.append(child)
-            counts = dict.fromkeys(("all", "approved", "proposed", "stale", "rejected"), 0)
+            counts = dict.fromkeys(("all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected"), 0)
             points = {name: [] for name in counts}
             matches = {} if query else None
             for owner_index, owner in enumerate(queue):
@@ -2439,7 +2439,7 @@ class BrowseIndex:
         return result
 
     def review_trace_page(self, query="", state="proposed", start=0, size=20, relation=None):
-        if (len(query) > 128 or state not in ("proposed", "stale", "approved", "rejected", "all")
+        if (len(query) > 128 or state not in ("proposed", "reproposed", "deferred", "stale", "approved", "rejected", "all")
                 or relation not in (None, "implemented_by")
                 or not 0 <= start <= 10**9 or not 1 <= size <= 100):
             raise ValueError("Invalid review page")

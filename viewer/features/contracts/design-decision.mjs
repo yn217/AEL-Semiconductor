@@ -12,8 +12,11 @@ export function decisionRows(result) {
     rationaleConfirmed: r.rationaleConfirmed === true,
     sourceAnchorRefs: Array.isArray(r.sourceAnchorRefs) ? r.sourceAnchorRefs.map(String) : [],
     unresolvedSourceAnchorRefs: Array.isArray(r.unresolvedSourceAnchorRefs) ? r.unresolvedSourceAnchorRefs.map(String) : [],
-    owner: String(r.owner ?? ''), componentRef: String(r.componentRef ?? ''), question: String(r.question ?? ''),
+    owner: String(r.owner ?? ''), profileId: String(r.profileId ?? ''), componentRef: String(r.componentRef ?? ''),
+    instancePath: r.instancePath == null ? null : String(r.instancePath), question: String(r.question ?? ''),
     alternatives: Array.isArray(r.alternatives) ? r.alternatives.filter(a => a && typeof a === 'object') : [],
+    rejected: Array.isArray(r.rejected) ? r.rejected.filter(a => a && typeof a === 'object') : [],
+    approval: String(r.approval ?? 'not_evaluated'),
     requirementRefs: Array.isArray(r.requirementRefs) ? r.requirementRefs.map(String) : [],
     supersedesRef: r.supersedesRef ?? null,
     unresolvedRequirementRefs: Array.isArray(r.unresolvedRequirementRefs) ? r.unresolvedRequirementRefs.map(String) : [],
@@ -21,6 +24,7 @@ export function decisionRows(result) {
 }
 
 const LABEL = { current: '現行', superseded: '旧版', unknown: '版不明' };
+const APPROVAL = { not_evaluated: '未評価（候補・未採用）' };
 
 export function renderDecisionRecords(doc, result, openAnchor = null) {
   const make = (tag, text) => { const e = doc.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
@@ -34,11 +38,14 @@ export function renderDecisionRecords(doc, result, openAnchor = null) {
     card.setAttribute('data-version', row.version);
     card.append(make('strong', `${row.id} r${row.revision ?? '?'} · ${LABEL[row.version]}`), make('p', row.title));
     if (row.componentRef || row.owner) card.append(make('p', `${row.componentRef} · ${row.owner}`));
+    const scope = make('p', `適用 scope · ${row.profileId || '未指定'} / ${row.componentRef || '未指定'} / ${row.instancePath ?? '全体'}`); scope.setAttribute('data-field', 'scope');
+    const approval = make('p', `承認状態 · ${APPROVAL[row.approval] ?? '未評価'}`); approval.setAttribute('data-field', 'approval');
     if (row.question) card.append(make('p', `設計上の問い · ${row.question}`));
     const decision = make('p', row.decision); decision.setAttribute('data-field', 'decision');
     const rationale = make('p', row.rationale); rationale.setAttribute('data-field', 'rationale');
     const anchors = make('p', row.sourceAnchorRefs.length ? row.sourceAnchorRefs.join(', ') : '原文参照なし'); anchors.setAttribute('data-field', 'sourceAnchorRefs');
-    card.append(decision, rationale, anchors);
+    card.append(scope, approval, decision, rationale, anchors);
+    for (const a of row.rejected) card.append(make('p', `却下案 · ${a.id} · ${a.reason || '却下理由なし'}`));
     if (row.alternatives.length) {
       const list = make('ul');
       for (const a of row.alternatives) list.append(make('li', `${a.id} · ${a.disposition} · ${a.description} · ${a.tradeoffs || '比較理由なし'}`));

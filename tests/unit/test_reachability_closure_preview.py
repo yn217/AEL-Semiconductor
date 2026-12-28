@@ -41,6 +41,12 @@ class ClosurePreviewTest(unittest.TestCase):
         result = reach_with_closure(*fixture(transition=[]))
         self.assertEqual(result["status"], "unknown")
 
+    def test_dead_end_is_diagnosed(self):
+        result = reach_with_closure(*fixture(transition=["n < 0 && next_n == n"]))
+        self.assertEqual(result["status"], "unreachable_proven_scoped")
+        self.assertEqual([d["code"] for d in result["closureDiagnostics"] if d["code"] == "DEAD_END"],
+                         ["DEAD_END"])
+
     def test_timeout_and_assumptions(self):
         task, expressions, models = fixture()
         task["resourceLimit"] = 1

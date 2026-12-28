@@ -49,11 +49,51 @@ class DefectHistoryTest(unittest.TestCase):
         self.assertEqual(dh.judge_run(dict(PASS, provenance="synthetic"), CUR)["result"], "unjudged")
 
     def test_occurrence_synthetic_not_verified(self):
-        base = dict(runRef="R", manifestRef="M", snapshotId="S", failureSignatureRef="F")
+        base = dict(runRef="R", manifestRef="M", snapshotId="S", profileId="P", ipReleaseRef="fifo@2",
+                    failureSignatureRef="F")
         self.assertEqual(dh.register_occurrence("D", dict(base, origin="synthetic"))["reproduction"], "unverified")
         self.assertEqual(dh.register_occurrence("D", dict(base, origin="simulation"))["reproduction"], "verified")
         with self.assertRaises(ValueError):
             dh.register_occurrence("D", dict(origin="x"))
+
+    def test_occurrence_requires_profile_and_ip_release(self):
+        base = dict(runRef="R", manifestRef="M", snapshotId="S", profileId="P", ipReleaseRef="fifo@2",
+                    failureSignatureRef="F", origin="simulation")
+        for k in ("profileId", "ipReleaseRef"):
+            self.assertEqual(dh.register_occurrence("D", {x: v for x, v in base.items() if x != k})["reproduction"],
+                             "unverified")
+
+    def test_version_keys_required_for_current_and_run(self):
+        for k in dh.VERSION_KEYS:
+            partial = {x: v for x, v in CUR.items() if x != k}
+            self.assertEqual(dh.judge_run(PASS, partial), dict(result="unjudged", reason="current_scope_missing"))
+            self.assertEqual(dh.judge_run(dict(PASS, **{k: "other"}), CUR)["result"], "stale")
+
+    def test_run_identity_required(self):
+        self.assertEqual(dh.link_regression("D", dict(FAIL, runId=None), PASS, CUR, "k", ["E"])["state"], "unjudged")
+        self.assertEqual(dh.judge_run(dict(PASS, runId=None), CUR)["reason"], "run_identity_missing")
+
+    def test_defect_cause_escape_records_are_separate_and_validated(self):
+        d = dh.register_defect(dict(id="D", revision=1, projectRef="P", title="t", lifecycle="open"))
+        self.assertEqual((d["lifecycle"], d["occurrenceRefs"]), ("open", []))
+        c = dh.register_cause(dict(id="C", defectRef="D", layer="unknown"))
+        self.assertEqual(c["layer"], "unknown")
+        e = dh.register_escape(dict(id="E", defectRef="D", cause="missing_stimulus"))
+        self.assertEqual(e["cause"], "missing_stimulus")
+        with self.assertRaises(ValueError):
+            dh.register_defect(dict(id="D", revision=1, projectRef="P", title="t", lifecycle="done"))
+        with self.assertRaises(ValueError):
+            dh.register_cause(dict(id="C", defectRef="D", layer="guess"))
+        with self.assertRaises(ValueError):
+            dh.register_escape(dict(id="E", defectRef="D"))
+
+    def test_duplicate_proposal_is_never_approved_and_rejects_self_reference(self):
+        p = dh.register_duplicate(dict(leftRef="D1", rightRef="D2", relation="same_defect_candidate"))
+        self.assertFalse(p["approved"])
+        with self.assertRaises(ValueError):
+            dh.register_duplicate(dict(leftRef="D1", rightRef="D1", relation="same_defect_candidate"))
+        with self.assertRaises(ValueError):
+            dh.register_duplicate(dict(leftRef="D1", rightRef="D2", relation="same"))
 
     def test_controls(self):
         r = dh.evaluate_controls([dict(id="N", role="normal", run=PASS), dict(id="A", role="abnormal", run=FAIL),

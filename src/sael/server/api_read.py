@@ -130,7 +130,7 @@ class View:
     def _row(self, r):
         cells = []
         for rel in r["requiredRelations"]:
-            counts = dict(approved=0, proposed=0, stale=0, missing=0)
+            counts = dict(approved=0, proposed=0, reproposed=0, deferred=0, stale=0, missing=0)
             for t in self.outgoing.get(r["id"], []):
                 if t["relation"] != rel:
                     continue
@@ -543,15 +543,29 @@ class View:
                                               for line in source.read(start, min(PAGE, last - start + 1))), first):
                         if word.search(line.split("//", 1)[0]):
                             lines.append(dict(path=anchor["artifact"], line=n, anchorRef=ref))
-                rows = []
-                require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
                 for sample in samples:
                     require(isinstance(sample, dict) and isinstance(sample.get("eventRef"), str)
                             and isinstance(sample.get("signals"), dict), 422, "Invalid sample")
-                    for obligation in contract.obligations:
-                        rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot),
-                                         validLines=lines))
-                data = dict(rows=rows[:500], truncated=len(rows) > 500, candidateOnly=True)
+                scope = {k: record[k] for k in ("domainRef", "phase") if isinstance(record.get(k), str)}
+                scope["profileId"] = m.profile
+                capabilities = record.get("capabilities")
+                require(capabilities is None or (isinstance(capabilities, list)
+                        and all(c in sv.KINDS for c in capabilities)), 422, "Invalid capabilities")
+                diags = sv.check_static(contract, signal_widths=sv.observed_widths(samples), scope=scope,
+                                        capabilities=capabilities)
+                if any(d["obligationId"] is None for d in diags):
+                    data = dict(rows=[], diagnostics=diags, aggregate="not_run", truncated=False, candidateOnly=True)
+                else:
+                    rows = []
+                    require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
+                    for index, sample in enumerate(samples):
+                        prior = samples[index - 1]["signals"] if index else None
+                        for obligation in contract.obligations:
+                            reason = next((d["reason"] for d in diags if d["obligationId"] == obligation.id), None)
+                            rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot, prior, reason),
+                                             validLines=lines))
+                    data = dict(rows=rows[:500], diagnostics=diags, aggregate=sv.aggregate(rows),
+                                truncated=len(rows) > 500, candidateOnly=True)
             except (sv.ContractError, TypeError, ValueError, KeyError) as exc:
                 raise RequestError(422, "Invalid validity input: " + str(exc)) from exc
         elif route == "design-decisions":

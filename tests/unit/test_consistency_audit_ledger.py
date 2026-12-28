@@ -62,6 +62,50 @@ class LedgerTest(unittest.TestCase):
                    items=[dict(key="K1", result="fail", fresh=True, evidence=True, review=True)] * 2)
         self.assertEqual(ledger.gate(inp)["rawFailures"], 1)
 
+    def test_conflicting_answers_for_one_key_keep_violation(self):
+        for first, second in (("pass", "fail"), ("fail", "pass")):
+            out = ledger.aggregate(plan(1), [resp("K01", first), resp("K01", second)])
+            self.assertEqual((out["completion"], out["conformance"]), ("complete", "nonconforming"), (first, second))
+            self.assertEqual((out["rawFailures"], out["confirmedViolationKeys"]), (1, ["K01"]))
+
+    def test_conflicting_pass_and_unknown_stays_pending(self):
+        inp = dict(inventory="closed", knownTotal=1, emptyApproved=False,
+                   items=[dict(key="K1", result="pass", fresh=True, evidence=True, review=True),
+                          dict(key="K1", result="unknown", fresh=True, evidence=True, review=True)])
+        out = ledger.gate(inp)
+        self.assertEqual((out["pendingKeys"], out["conformance"]), (["K1"], "indeterminate"))
+
+    def test_missing_freshness_and_review_block_closure(self):
+        response = resp("K01")
+        del response["fresh"]
+        del response["review"]
+        out = ledger.aggregate(plan(1), [response])
+        self.assertEqual((out["completion"], out["pendingKeys"]), ("partial", ["K01"]))
+
+    def test_empty_scope_needs_closed_inventory_and_approval(self):
+        unapproved = ledger.gate(dict(inventory="closed", knownTotal=0, emptyApproved=False, items=[]))
+        open_approved = ledger.gate(dict(inventory="open", knownTotal=0, emptyApproved=True, items=[]))
+        self.assertEqual((unapproved["completion"], unapproved["warnings"]), ("partial", ["no_targets"]))
+        self.assertEqual((open_approved["completion"], open_approved["conformance"]), ("partial", "indeterminate"))
+        self.assertEqual(open_approved["warnings"], ["no_targets"])
+
+    def test_fifo_twelve_conditions_three_cases_share_denominator(self):
+        keys = [f"FIFO-{s}-w{w}-r{r}" for s in ("empty", "middle", "full") for w in (0, 1) for r in (0, 1)]
+        full_sim = "FIFO-full-w1-r1"
+        fifo_plan = {"digest": "p1", "items": {k: {"inputDigest": "d", "attempt": 1} for k in keys}}
+        cases = {
+            "covered": [resp(k) for k in keys],
+            "pattern_missing": [resp(k, "not_run") if k == full_sim else resp(k) for k in keys],
+            "evidence_missing": [resp(k, evidence=False) if k == full_sim else resp(k) for k in keys],
+        }
+        outs = {name: ledger.aggregate(fifo_plan, rs) for name, rs in cases.items()}
+        self.assertTrue(all(out["knownTotal"] == 12 for out in outs.values()))
+        self.assertEqual((outs["covered"]["completion"], outs["covered"]["conformance"]),
+                         ("complete", "scoped_conformant"))
+        for name in ("pattern_missing", "evidence_missing"):
+            self.assertEqual((outs[name]["pendingKeys"], outs[name]["conformance"], outs[name]["rawFailures"]),
+                             ([full_sim], "indeterminate", 0), name)
+
 
 if __name__ == "__main__":
     unittest.main()

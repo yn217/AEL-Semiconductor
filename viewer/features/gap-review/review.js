@@ -5,7 +5,7 @@ import {createReviewHolds} from './review-holds.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 // The server checks the snapshot and target digest again under its write lock.
-const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
+const states = {proposed:'候補', reproposed:'再提案', approved:'承認済み', rejected:'却下', deferred:'保留', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
@@ -928,6 +928,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       showReviewChanges(panel, trace)
       if(trace.reproposalOrigin) add(panel,'p','再提案元 · '+trace.reproposalOrigin.targetId+
         ' · '+trace.reproposalOrigin.id+' · 却下理由 '+trace.reproposalOrigin.reason)
+      if(trace.reproposalBasis){
+        const changes = trace.reproposalBasis.changes
+        const keys = changes ? Object.entries(changes).flatMap(([s,c]) => Object.keys(c).map(k => s+'.'+k)) : null
+        add(panel,'p', '変更根拠 · ' + (keys === null ? '旧版の項目を比較できません' : keys.length ? keys.join('、') : '差分なし'))
+      }
       if(trace.kind==='Trace'){
         add(panel,'button','Git 版と関連付けを比較').onclick=()=>
           document.dispatchEvent(new CustomEvent('sael:trace-diff',{detail:trace.id}))
