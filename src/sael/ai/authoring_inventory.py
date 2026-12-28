@@ -103,6 +103,21 @@ def integrate_reviews(handoff, submissions):
                 autoApproved=False)
 
 
+def run_chapters(work, runner, *, budget_runs):
+    """Run chapter tasks until the run budget is spent; unrun tasks stay pending and the result is partial."""
+    results, pending, blocked = {}, [], []
+    queue = list(work["tasks"])
+    for task in queue:
+        if task["state"] == "blocked":
+            blocked.append(task["id"])
+        elif len(results) >= budget_runs:
+            pending.append(task["id"])
+        else:
+            results[task["id"]] = runner(task)
+    state = "partial" if pending else "complete"
+    return dict(state=state, results=results, pending=pending, blocked=blocked, published=False)
+
+
 def progress(manifest, work, reviewed):
     """Report chapter and source coverage separately from reviewer completion."""
     tasks = work["tasks"]

@@ -307,6 +307,18 @@ def resolve_cross_references(references):
             "unknownReferences": dangling}
 
 
+def pin_cross_references(resolution, drafts):
+    """Pin each resolvable chapter reference to the digest of its target draft."""
+    return {f"{src}->{dst}": {"source": src, "target": dst, "targetDigest": _digest(drafts[dst])}
+            for src, targets in resolution["candidates"].items() for dst in targets if dst in drafts}
+
+
+def stale_references(pins, drafts):
+    """Pins whose target draft is missing or changed since pinning."""
+    return sorted(key for key, pin in pins.items()
+                  if pin["target"] not in drafts or _digest(drafts[pin["target"]]) != pin["targetDigest"])
+
+
 STAGES = ("inventory", "chapter_assignment", "glossary", "requirement_extraction",
           "decision_tbd_split", "chapter_generation", "reference_type_check",
           "independent_review", "cross_chapter_check", "human_review")
