@@ -4,20 +4,26 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
   resolveArtifact=()=>null,maxPages=5}){
   const rows=[],warnings=[]
   let truncated=false
-  for(const state of ['approved','proposed','reproposed','stale']){
-    let start=0
+  // Each review state is an independent index. Fetch them concurrently while
+  // preserving deterministic state/page order in the resulting rows.
+  const states=['approved','proposed','reproposed','stale']
+  const pages=await Promise.all(states.map(async state=>{
+    const selected=[]
+    let start=0,limited=false
     for(let page=0;page<maxPages;page++){
       const data=await get('trace-dock/'+requirementId+'?'+new URLSearchParams({start:String(start),state}))
       if(!Array.isArray(data.items)||!Number.isInteger(data.total))throw Error('関連付け応答が不正です。')
-      rows.push(...data.items.filter(row=>row.trace?.relation==='implemented_by'&&
+      selected.push(...data.items.filter(row=>row.trace?.relation==='implemented_by'&&
         (!row.trace.scope?.length||row.trace.scope.includes(profileId))))
       const next=start+data.items.length
       if(next>=data.total)break
       if(next<=start)throw Error('関連付けページを進められません。')
       start=next
-      if(page===maxPages-1)truncated=true
+      if(page===maxPages-1)limited=true
     }
-  }
+    return {selected,limited}
+  }))
+  for(const page of pages){rows.push(...page.selected);truncated ||= page.limited}
   const owners=[...new Set(rows.filter(r=>r.trace.reviewState!=='stale').map(r=>r.owner))]
   const sources=new Map()
   for(let i=0;i<owners.length;i+=8){
@@ -43,11 +49,12 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
       (file.contentHash&&file.contentHash!==a.snapshot.contentHash))return null
     return {id:a.id,artifact:a.artifact,hash:file.hash,span:a.snapshot.span,path:file.path}
   }
+  const sourceViews=new Map([...sources].map(([owner,anchors])=>[owner,anchors.map(view).filter(Boolean)]))
   const pairs=[],seen=new Set()
   for(const row of rows){
     const trace=row.trace
     if(trace.reviewState==='stale'){warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue}
-    const rtl=view(row.anchor),specs=(sources.get(row.owner)||[]).map(view).filter(Boolean)
+    const rtl=view(row.anchor),specs=sourceViews.get(row.owner)||[]
     if(!rtl||trace.from?.id!==row.owner||trace.to?.id!==rtl.artifact)continue
     // Multiple source ranges share a requirement-level trace, not a direct range link.
     for(const spec of specs){
