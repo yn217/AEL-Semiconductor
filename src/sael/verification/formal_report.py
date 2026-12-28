@@ -13,7 +13,12 @@ STATUS_MAP = {
     'falsified': 'falsified', 'fail': 'falsified', 'cex': 'falsified',
     'timeout': 'timeout', 'error': 'error', 'canceled': 'canceled', 'cancelled': 'canceled',
 }
-UNCOUNTED_PROVENANCE = ('demo', 'synthetic', 'not_run')
+UNCOUNTED_PROVENANCE = ('demo', 'synthetic', 'not_run', 'not_implemented')
+
+
+def _countable_provenance(value):
+    return (isinstance(value, str) and bool(value.strip())
+            and value.strip().lower() not in UNCOUNTED_PROVENANCE)
 
 
 def _flag(entry, name):
@@ -163,8 +168,7 @@ def _normalize(entry):
                   assumptions=list(assumptions or []),
                   assumptionRefs=[a['id'] for a in assumptions or [] if _ref(a.get('id'))],
                   sourceText=entry.get('sourceText'), initialStateRef=_ref(entry.get('initialStateRef')),
-                  countable=isinstance(provenance, str) and bool(provenance.strip())
-                  and provenance.strip().lower() not in UNCOUNTED_PROVENANCE,
+                  countable=_countable_provenance(provenance),
                   provenance=KIND, sourceProvenance=entry.get('provenance'),
                   anchorRef=_ref(entry.get('anchorRef')), codeRef=_ref(entry.get('codeRef')))
     if entry.get('counterexample') is not None:
@@ -186,6 +190,27 @@ def gate(result, required_scope):
     if result.get('countable') is not True:
         return 'incomplete'
     return result.get('acceptance', 'incomplete')
+
+
+def _check_duplicate_results(results):
+    """Keep all claims visible while counting each unambiguous result once."""
+    groups = {}
+    for index, result in enumerate(results):
+        task, prop = _ref(result.get('taskRef')), _ref(result.get('propertyRef'))
+        if not task or not prop:
+            continue
+        key = (task, prop, result['method'], result['depth'],
+               _ref(result.get('tool')), _ref(result.get('toolVersion')))
+        groups.setdefault(key, []).append(index)
+    for indices in groups.values():
+        if len(indices) < 2:
+            continue
+        first = results[indices[0]]
+        identical = all(results[i] == first for i in indices[1:])
+        for index in indices[1:] if identical else indices:
+            result = results[index]
+            result['countable'] = False
+            result['diagnostics'].append('duplicate_result' if identical else 'conflicting_result')
 
 
 def normalize_report(report, snapshot_id, profile_id):
@@ -212,9 +237,20 @@ def normalize_report(report, snapshot_id, profile_id):
             for key in ('tool', 'toolVersion'):
                 if scoped.get(key) is None and report.get(key) is not None:
                     scoped[key] = report[key]
-            results.append(_normalize(scoped))
+            # A report explicitly marked synthetic or unknown cannot be
+            # promoted by a per-result claim. An omitted entry provenance
+            # may inherit the report's provenance.
+            if 'provenance' in report:
+                if 'provenance' not in scoped or not _countable_provenance(report['provenance']):
+                    scoped['provenance'] = report['provenance']
+            normalized = _normalize(scoped)
+            normalized['reportProvenance'] = report.get('provenance')
+            normalized['sourceProvenance'] = entry.get('provenance', scoped.get('provenance'))
+            normalized['effectiveProvenance'] = scoped.get('provenance')
+            results.append(normalized)
         except ValueError as error:
             rejected.append(dict(index=index, taskRef=entry.get('taskRef'), reason=str(error)))
+    _check_duplicate_results(results)
     counted = [r for r in results if r['countable']]
     summary, by_method = {}, {}
     for result in counted:
