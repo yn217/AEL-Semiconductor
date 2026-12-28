@@ -652,9 +652,11 @@ def expected_arbitrated_cycle(memory, pre, accesses, policy, previous_output=Non
     return cycle, arbitration
 
 
-def _judge(expected, observed):
+def _judge(expected, observed, width=None):
     if observed is None:
         return 'not_observed'
+    if type(observed) is not int or (type(width) is int and not 0 <= observed < (1 << width)):
+        return 'invalid_observation'
     if expected is None or expected[0] == 'unknown':
         return 'unknown'
     if expected[0] == 'undefined':
@@ -680,7 +682,7 @@ def compare_views(memory, cycle, observations, snapshot=None, profile=None):
                 else:
                     value = observed.get(key)
                 rows.append(dict(source=source, kind=kind, key=key, expected=expected[key], observed=value,
-                                 status='stale' if stale else _judge(expected[key], value)))
+                                 status='stale' if stale else _judge(expected[key], value, memory.get('width'))))
     return dict(rows=rows, notes=cycle['notes'], snapshot=snapshot, profile=profile)
 
 

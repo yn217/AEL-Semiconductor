@@ -313,6 +313,12 @@ class CombinationTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
+    def test_non_integer_and_out_of_width_samples_do_not_match(self):
+        cycle = expected_cycle(mem(), {3: 1}, [])
+        for value in (True, 1.0, '1', -1, 1 << mem()['width']):
+            rows = compare_views(mem(), cycle, {'rtl': dict(post={'3': value})})['rows']
+            self.assertEqual(rows[0]['status'], 'invalid_observation')
+
     def test_json_address_keys_compare_and_conflicts_are_rejected(self):
         cycle = expected_cycle(mem(), {3: 0x12}, [])
         rows = compare_views(mem(), cycle, {'rtl': dict(snapshot='S', profile='P', post={'3': 0x12})}, 'S', 'P')['rows']
