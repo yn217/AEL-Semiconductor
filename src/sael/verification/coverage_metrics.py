@@ -51,14 +51,16 @@ def display_percent(numerator, denominator):
 
 
 def check_exclusions(exclusions, expected):
-    ids = set()
+    ids, expected = set(), set(expected)
     for x in exclusions:
         if not all(x.get(k) for k in ("id", "reason", "sourceRef", "rule", "revision", "approver")):
             raise ValueError("exclusion needs reason, source, rule, revision, approver: %r" % (x,))
         if x["reason"] in FORBIDDEN_EXCLUSION_REASONS:
             raise ValueError("reason %r cannot justify exclusion" % x["reason"])
+        if x["id"] not in expected or x["id"] in ids:
+            raise ValueError("unknown or duplicate exclusion: %r" % x["id"])
         ids.add(x["id"])
-    return ids & set(expected)
+    return ids
 
 
 def metric_snapshot(definition, expected, valid, approved=(), exclusions=(),
@@ -122,6 +124,8 @@ def rollup(groups, definition):
         raise ValueError("incompatible scope/policy in rollup: %r" % sorted(scopes))
     E, V, A, unexpected, blockers, state = set(), set(), set(), set(), set(), "FIXED"
     for g in groups.values():
+        if g.get("state", "FIXED") not in _STATE_RANK:
+            raise ValueError("superseded or unknown group cannot be rolled up")
         local_expected = set(g["expected"])
         local_valid = set(g["valid"])
         E |= local_expected
