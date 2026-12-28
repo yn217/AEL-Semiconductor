@@ -190,6 +190,10 @@ def build(sha):
 
 def validate(ledger):
     errors = []
+    if __package__:
+        from .dir_paths import safe_path
+    else:
+        from dir_paths import safe_path
     files = tree(ledger["base_sha"])
     entries = ledger["entries"]
     sources = [e["old_path"] for e in entries]
@@ -201,7 +205,7 @@ def validate(ledger):
     for e in entries:
         path = e["old_path"]
         target = e["new_path"]
-        if not target or "\\" in target or target.startswith("/") or ".." in target.split("/"):
+        if not safe_path(path) or not safe_path(target):
             errors.append("Unsafe destination: " + target)
         if path in files and (e["git_mode"], e["git_type"], e["git_oid"]) != files[path]:
             errors.append("Git object mismatch: " + path)
@@ -215,6 +219,29 @@ def validate(ledger):
             errors.append("Unknown approval state: " + path)
         if any(dep not in files for dep in e["depends_on"]):
             errors.append("Unknown dependency: " + path)
+        if len(set(e["depends_on"])) != len(e["depends_on"]) or path in e["depends_on"]:
+            errors.append("Duplicate or self dependency: " + path)
+        if ledger.get("schema") and not e.get("owner"):
+            errors.append("Missing owner disposition: " + path)
+    if ledger.get("schema"):
+        summary = ledger.get("summary", {})
+        expected = {
+            "files": len(entries),
+            "categories": dict(collections.Counter(e["category"] for e in entries)),
+            "statuses": dict(collections.Counter(e["status"] for e in entries)),
+            "duplicate_groups": len(ledger.get("duplicate_groups", [])),
+            "holds": sum(e["action"] == "hold" for e in entries),
+        }
+        if summary != expected:
+            errors.append("Inventory summary differs from entries")
+        by_oid = collections.defaultdict(list)
+        for e in entries:
+            if e["git_type"] == "blob":
+                by_oid[e["git_oid"]].append(e["old_path"])
+        expected_groups = {frozenset(group) for group in by_oid.values() if len(group) > 1}
+        actual_groups = [frozenset(group) for group in ledger.get("duplicate_groups", [])]
+        if len(set(actual_groups)) != len(actual_groups) or set(actual_groups) != expected_groups:
+            errors.append("Duplicate groups differ from Git objects")
     return errors
 
 

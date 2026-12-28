@@ -42,9 +42,12 @@ def contract_files(root=ROOT):
     out = []
     for area in AREAS:
         base = os.path.join(root, "contracts", area)
-        for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
-            if os.path.isfile(os.path.join(base, name)):
-                out.append("contracts/%s/%s" % (area, name))
+        for directory, dirs, names in os.walk(base):
+            dirs.sort()
+            for name in sorted(names):
+                path = os.path.join(directory, name)
+                if os.path.isfile(path):
+                    out.append(os.path.relpath(path, root).replace(os.sep, "/"))
     return out
 
 
@@ -52,7 +55,7 @@ def build(ref):
     commit = subprocess.check_output(["git", "rev-parse", ref], cwd=ROOT).decode().strip()
     entries = []
     for path in contract_files():
-        area, name = path.split("/")[1:]
+        _, area, name = path.split("/", 2)
         legacy = "%s/%s" % (area, name)
         old = subprocess.check_output(["git", "show", "%s:%s" % (commit, legacy)], cwd=ROOT)
         entries.append({
@@ -86,15 +89,23 @@ def check(ledger_path=LEDGER, root=ROOT):
     errors = []
     entries = ledger["entries"]
     paths = [e["path"] for e in entries]
-    if len(set(paths)) != len(paths):
+    if len({p.casefold() for p in paths}) != len(paths):
         errors.append("path duplicated")
-    if len({e["legacy_path"] for e in entries}) != len(entries):
+    if len({e["legacy_path"].casefold() for e in entries}) != len(entries):
         errors.append("legacy_path duplicated")
     on_disk = set(contract_files(root))
     if on_disk != set(paths):
         errors.append("ledger/disk mismatch: missing=%s extra=%s" % (
             sorted(set(paths) - on_disk)[:5], sorted(on_disk - set(paths))[:5]))
     for e in entries:
+        from pathlib import PurePosixPath, PureWindowsPath
+        legacy = e["legacy_path"]
+        parts = PurePosixPath(legacy).parts
+        if (not parts or PurePosixPath(legacy).as_posix() != legacy or legacy.startswith("/")
+                or "\\" in legacy or ":" in legacy or ".." in parts
+                or any(PureWindowsPath(p).is_reserved() for p in parts) or e["area"] not in AREAS):
+            errors.append("unsafe contract path: " + legacy)
+            continue
         if e["path"] != "contracts/" + e["legacy_path"] or e["legacy_path"].split("/")[0] != e["area"]:
             errors.append("path/legacy_path/area inconsistent: " + e["path"])
         if e["status"] != status_of(os.path.basename(e["path"])):
@@ -104,6 +115,11 @@ def check(ledger_path=LEDGER, root=ROOT):
             errors.append("content changed since move: " + e["path"])
         if os.path.exists(os.path.join(root, e["legacy_path"])):
             errors.append("legacy file still present: " + e["legacy_path"])
+    summary = ledger.get("summary", {})
+    expected = {"files": len(entries), "official": sum(e["status"] == "official" for e in entries),
+                "candidate": sum(e["status"] == "candidate" for e in entries)}
+    if summary != expected:
+        errors.append("contract summary differs from entries")
     return errors
 
 

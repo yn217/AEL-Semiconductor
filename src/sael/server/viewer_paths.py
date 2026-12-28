@@ -446,12 +446,17 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/features/spec-rtl/review-session-drafts.mjs",
     "/features/spec-rtl/spec-review-history.mjs",
     "/features/spec-rtl/spec-review-workbench.mjs",
+    "/features/spec-rtl/structured-edit-preview.mjs",
     "/features/verification-plan/judgment-receipt.mjs",
     "/features/verification-plan/pattern-comparison.mjs",
     "/features/verification-plan/pattern-handoff.mjs",
     "/features/verification-plan/verification-aspect-evidence.mjs",
     "/services/change-impact-panel.mjs",
 }
+
+# Every recorded flat URL remains available after a move.
+LEGACY_URLS = LEGACY_URLS | frozenset("/" + name for name in MOVED)
+
 
 def resolve_static(url_path):
     """Return the file path below viewer/ for a served URL, or None."""

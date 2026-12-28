@@ -60,10 +60,21 @@ def project(text, source, destination, moves, root=ROOT):
 
 
 def check(entries, root=ROOT):
-    moves = {entry["old_path"]: entry["new_path"] for entry in entries}
+    if __package__:
+        from .dir_paths import unique_moves
+    else:
+        from dir_paths import unique_moves
+    try:
+        validated = unique_moves((e["old_path"], e["new_path"], "DIR-02") for e in entries)
+    except (KeyError, TypeError, ValueError) as exc:
+        return ["invalid specification mapping: " + str(exc)]
+    moves = {old: new for old, (new, _) in validated.items()}
     errors = []
-    if len(moves) != len(entries) or len(set(moves.values())) != len(entries):
-        errors.append("duplicate specification path")
+    for entry in entries:
+        category = entry.get("category")
+        if (category not in CATEGORIES or not entry["old_path"].startswith("docs/")
+                or not entry["new_path"].startswith("specifications/" + str(category) + "/")):
+            errors.append("invalid specification category: " + entry["old_path"])
     for old, new in moves.items():
         if not (root / old).is_file() or not (root / new).is_file():
             errors.append(f"missing: {old} -> {new}")

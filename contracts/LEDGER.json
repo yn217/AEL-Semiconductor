@@ -485,11 +485,12 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "38d79a24ae2f1af3923dbf60a06fc6e2709170bd7d50019131bf9f54e276fcda",
+   "sha256": "7d39b5c527920f0231e4fbf365427043a6ab593dca6b24ada6d51cab1e6e35f3",
    "move_sha256": "54455af52433fe07a304d4dfb0ad225333a73e525b465f8a03b897590fb3ed5b",
    "amendment": "Issue 120: combination read routes",
    "previous_sha256": "e18e74f5321747a776d65c46c902378077b52d5eeca412e32b55fcbd489bd2bc",
-   "revision_reason": "OpenAPI route documentation updated to match existing server routes after DIR-05."
+   "previous_sha256": "38d79a24ae2f1af3923dbf60a06fc6e2709170bd7d50019131bf9f54e276fcda",
+   "revision_reason": "Review thread pagination and filters added in 5fa87099."
   },
   {
    "path": "contracts/api/semantic-trace-openapi-candidate.json",

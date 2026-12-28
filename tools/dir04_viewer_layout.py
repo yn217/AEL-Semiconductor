@@ -18,6 +18,13 @@ LEDGER = ROOT / 'inventory/dir04-viewer-layout.json'
 def inspect(viewer=ROOT / 'viewer', canonical=CANONICAL_URLS, legacy=LEGACY_URLS, moved=MOVED, resolve=resolve_static):
     errors = []
     files = sorted(p.relative_to(viewer).as_posix() for p in viewer.rglob('*') if p.is_file())
+    for url in sorted(canonical & legacy):
+        errors.append('canonical URL shadows legacy alias: ' + url)
+    for old, target in sorted(moved.items()):
+        if '/' + old not in legacy:
+            errors.append('legacy URL not served: /' + old)
+        elif resolve('/' + old) != target:
+            errors.append('legacy URL resolves to wrong target: /' + old)
     for name in files:
         if name.split('/')[0] not in LAYOUT:
             errors.append('unclassified: ' + name)
