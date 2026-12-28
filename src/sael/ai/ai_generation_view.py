@@ -9,7 +9,8 @@ def page(model, requirement_id, offset=0, limit=100):
     if not req or req.get("kind") != "Requirement":
         raise ValueError("Requirement not found")
     anchors = [a for a in req.get("sourceAnchors", [])
-               if model.records.get(a, {}).get("kind") == "Anchor"]
+               if model.records.get(a, {}).get("kind") == "Anchor"
+               and model.records.get(model.records[a].get("artifact"), {}).get("artifactKind") == "spec"]
     obligations = [dict(o, sourceAnchorRefs=anchors) for o in model.by_kind.get("VerificationObligation", [])
                    if o.get("requirementId") == requirement_id and o.get("profileId") == model.profile
                    and o.get("lifecycle") != "deprecated"]
