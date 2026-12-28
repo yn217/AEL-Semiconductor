@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import model_loader as loader
+from sael.integration.security_confidentiality import open_checked
 from project_write_lock import publication_lock
 from source_index import Changed, cache_dir
 
@@ -49,7 +50,10 @@ def apply(model, artifact_id, reason, expected_digest):
                 hasher.update(chunk)
             digest = hasher.hexdigest()
             source.check(stream)
-        if digest != data['newHash'] or hashlib.sha256(path.read_bytes()).hexdigest() != data['sidecarHash']:
+        with open_checked(current.root, data['sidecar']) as stream:
+            sidecar = stream.read(loader.SIDECAR_LIMIT + 1)
+        if (len(sidecar) > loader.SIDECAR_LIMIT or digest != data['newHash']
+                or hashlib.sha256(sidecar).hexdigest() != data['sidecarHash']):
             raise Changed('source or sidecar changed; preview again')
         # Retain the previous metadata and decision before publishing.
         audit = cache_dir(current.root) / ('artifact-refresh-' + data['planDigest'] + '.json')
