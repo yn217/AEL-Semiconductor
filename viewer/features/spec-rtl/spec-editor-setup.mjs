@@ -19,7 +19,7 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
   const check=async draft=>{
     const fresh=await read()
     if(!fresh||fresh.baseDigest!==payload.baseDigest||draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest)
-      return {status:409}
+      return {status:409,...(fresh&&fresh.baseDigest!==payload.baseDigest?{currentText:fresh.sourceText,currentDigest:fresh.baseDigest}:{})}
     const anchors=new Map(fresh.elements.map(e=>[e.sourceMap?.anchorRef,e.sourceMap]))
     const diagnostics=[], ranges=[]
     for(const op of draft.operations||[]){
