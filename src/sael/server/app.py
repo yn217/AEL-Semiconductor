@@ -6093,27 +6093,12 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot changed")
-                cases = getattr(model, "soc_consistency_cases", None)
-                if not cases:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
-                        status="unknown", items=[], total=0, reason="no reviewed soc consistency data"))))
+                from sael.analysis.soc_consistency_view import load_view
                 try:
-                    items = []
-                    for c in cases:
-                        contract = c["contract"]
-                        profile = c.get("profile", contract.get("profileRef"))
-                        ctx = dict(c.get("ctx") or {})
-                        if ctx.get("snapshotId", model.snapshot_id) != model.snapshot_id or profile != contract.get("profileRef"):
-                            raise ValueError("snapshot or profile mismatch")
-                        ctx["snapshotId"] = model.snapshot_id
-                        result = soc_consistency.analyze(contract, ctx)
-                        result["findings"] = [dict(f, snapshot=model.snapshot_id, profile=profile) for f in result["findings"]]
-                        items.append(dict(id=c["id"], profile=profile, result=result))
-                except (ValueError, KeyError, TypeError, AttributeError) as error:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
-                        status="unknown", items=[], total=0, reason="soc consistency data is invalid: %s" % error))))
-                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
-                    status="available", items=items, total=len(items)))))
+                    data = load_view(self.state.project, snapshot=model.snapshot_id, profile=model.profile)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                    data = dict(status="unknown", items=[], total=0, reason="invalid SoC candidate: %s" % error)
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
             if url.path == "/api/v1/transaction-ordering/view":
                 import sael.analysis.transaction_ordering as transaction_ordering
                 from sael.analysis.transaction_ordering_view_bridge import analyze_ordering_view

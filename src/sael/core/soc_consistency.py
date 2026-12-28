@@ -161,7 +161,7 @@ def _address(c, out):
         base, size = _int(a.get("base")), _int(a.get("size"))
         if base is None or size is None or size <= 0:
             out.append(_finding("addr.undefined", "address", [a.get("id"), a.get("instanceRef")],
-                                "unknown", "base/size undefined or non-positive"))
+                                "unknown", "base/size undefined or non-positive", a.get("sourceAnchors") or ()))
         else:
             spans.append((base, base + size, a))
     spans.sort(key=lambda s: (s[0], s[1]))
@@ -171,7 +171,8 @@ def _address(c, out):
                 break
             out.append(_finding("addr.overlap", "address",
                                 [a1["id"], a2["id"], a1.get("instanceRef"), a2.get("instanceRef")],
-                                "fail", f"overlap [{b2:#x},{min(e1, e2):#x})"))
+                                "fail", f"overlap [{b2:#x},{min(e1, e2):#x})",
+                                sorted(set(a1.get("sourceAnchors") or ()) | set(a2.get("sourceAnchors") or ()))))
 
 
 def _domain(c, out, ctx=None):
@@ -235,7 +236,7 @@ def _interrupt(c, out):
             continue
         if tgt in seen:
             out.append(_finding("irq.conflict", "interrupt", [seen[tgt], r["id"], r["target"]],
-                                "fail", f"line {tgt[1]} driven by two routes"))
+                                "fail", f"line {tgt[1]} driven by two routes", r.get("sourceAnchors") or ()))
         else:
             seen[tgt] = r["id"]
 
@@ -338,6 +339,11 @@ def analyze(contract, ctx=None):
         if v is not None and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
             raise TypeError(f"{key} must be a list of mappings")
     out, partial = [], set()
+    # Missing segments are unexamined; an explicit empty list declares none.
+    for key in LIST_KEYS:
+        if key not in contract or contract[key] is None:
+            out.append(_finding("data." + key + "_absent", "hierarchy", [], "unknown",
+                                key + " was not supplied"))
     _ip_version(contract, out, partial)
     _hierarchy(contract, out)
     _connection(contract, out, ctx)
