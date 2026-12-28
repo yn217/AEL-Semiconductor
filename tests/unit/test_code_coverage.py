@@ -137,11 +137,11 @@ class CodeCoverageTest(unittest.TestCase):
     def test_mixed_none_and_numeric_hits(self):
         a, b = run("a", [reg("x", hit=None)]), run("b", [reg("x", hit=3)])
         key = ("line", "top", "x")
-        self.assertEqual(merge([a, b], "sum")["regions"][key]["hitCount"], 3)
-        self.assertEqual(merge([b, a], "sum")["regions"][key]["hitCount"], 3)
+        self.assertIsNone(merge([a, b], "sum")["regions"][key]["hitCount"])
+        self.assertEqual(merge([b, a], "sum")["regions"][key]["knownHitLowerBound"], 3)
         self.assertTrue(merge([a, b], "union")["regions"][key]["covered"])
         z = run("z", [reg("x", hit=0)])
-        self.assertEqual(summarize(merge([a, z], "union")["regions"])["line"]["uncovered"], 1)
+        self.assertEqual(summarize(merge([a, z], "union")["regions"])["line"]["unmeasured"], 1)
 
     def test_proof_cannot_cross_tools(self):
         a, b = run("a", [reg("x")]), run("b", [reg("x")], toolId="xcelium")

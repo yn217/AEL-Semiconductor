@@ -163,9 +163,9 @@ def link_state(link, review, *, profile, definition_digest):
         return "unapproved"
     if link.get("profileId") != profile or link.get("definitionDigest") != definition_digest:
         return "stale"
-    if (review.get("profileId", profile) != profile
-            or review.get("definitionDigest", definition_digest) != definition_digest
-            or review.get("linkId", link["id"]) != link["id"]):
+    if (review.get("profileId") != profile
+        or review.get("definitionDigest") != definition_digest
+        or review.get("linkId") != link["id"]):
         return "stale"
     return "approved"
 
