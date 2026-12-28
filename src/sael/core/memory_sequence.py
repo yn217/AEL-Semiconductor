@@ -21,6 +21,7 @@ def main(argv=None):
     parser.add_argument('input', type=Path)
     parser.add_argument('--snapshot', required=True)
     parser.add_argument('--profile', required=True)
+    parser.add_argument('--touched-only', action='store_true', help='emit only accessed or sampled addresses per cycle')
     args = parser.parse_args(argv)
     try:
         if args.input.stat().st_size > 8 * 1024 * 1024:
@@ -34,7 +35,7 @@ def main(argv=None):
                 raise ValueError('noncanonical address')
             initial[int(key)] = value
         for row in evaluate_memory_sequence(data['memory'], initial, data['cycles'],
-                                            snapshot=args.snapshot, profile=args.profile):
+                                            snapshot=args.snapshot, profile=args.profile, touched_only=args.touched_only):
             print(json.dumps(row, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(json.dumps({'error': str(exc)}), file=sys.stderr)

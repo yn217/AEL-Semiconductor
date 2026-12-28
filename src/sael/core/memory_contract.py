@@ -691,7 +691,7 @@ def _expectation(pair):
                 reason=pair[1] if pair[0] != 'value' else None)
 
 
-def evaluate_memory_sequence(memory, initial, cycles, *, snapshot, profile):
+def evaluate_memory_sequence(memory, initial, cycles, *, snapshot, profile, touched_only=False):
     """Yield sparse specification predictions across contiguous cycles.
 
     Unknown writes invalidate prior values. Only a later fully determined write
@@ -706,11 +706,30 @@ def evaluate_memory_sequence(memory, initial, cycles, *, snapshot, profile):
               'Cycles must be contiguous from zero')
         accesses = entry.get('accesses')
         _need(isinstance(accesses, list), 'Cycle accesses must be a list')
-        prediction = expected_cycle(memory, known, accesses, entry.get('previousOutput'), snapshot, profile)
-        for address, reason in unknown.items():
-            prediction['post'].setdefault(address, reason)
-        known = {a: pair[1] for a, pair in prediction['post'].items() if pair[0] == 'value'}
-        unknown = {a: pair for a, pair in prediction['post'].items() if pair[0] != 'value'}
+        if touched_only:
+            addresses = {a.get('address') for a in accesses if isinstance(a, dict)}
+            for observation in entry.get('observations', {}).values():
+                for address in observation.get('post', {}):
+                    if isinstance(address, str) and address.isascii() and address.isdecimal() and str(int(address)) == address:
+                        address = int(address)
+                    _need(_is_int(address) and 0 <= address < memory['depth'], 'Invalid observed address')
+                    addresses.add(address)
+            local = {a: known[a] for a in addresses if a in known}
+        else:
+            addresses, local = set(unknown), known
+        prediction = expected_cycle(memory, local, accesses, entry.get('previousOutput'), snapshot, profile)
+        for address in addresses:
+            if address in unknown:
+                prediction['post'].setdefault(address, unknown[address])
+            elif touched_only and address not in prediction['post']:
+                prediction['post'][address] = ('unknown', 'pre value not given')
+        for address, pair in prediction['post'].items():
+            if pair[0] == 'value':
+                known[address] = pair[1]
+                unknown.pop(address, None)
+            else:
+                known.pop(address, None)
+                unknown[address] = pair
         comparison = compare_views(memory, prediction, entry.get('observations', {}), snapshot, profile)
         yield dict(cycle=index, prediction=prediction, comparison=comparison,
                    snapshot=snapshot, profile=profile, lane='specification_prediction')
