@@ -191,6 +191,14 @@ class AUTD04Regeneration(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn(first[0]['id'], ids)
 
+    def test_duplicate_unit_or_ambiguous_existing_rejected(self):
+        with self.assertRaises(ValueError):
+            need('regenerate_ids')([{'id': 'u1', 'text': 'x'}, {'id': 'u1', 'text': 'y'}], [])
+        ambiguous = [{'id': 'CAND-001', 'sourceUnitId': 'u1', 'text': 'x'},
+                     {'id': 'CAND-001', 'sourceUnitId': 'u2', 'text': 'y'}]
+        with self.assertRaises(ValueError):
+            need('regenerate_ids')([{'id': 'u1', 'text': 'x'}], ambiguous)
+
 
 class AUTD05Widths(unittest.TestCase):
     def chapter(self, width):
