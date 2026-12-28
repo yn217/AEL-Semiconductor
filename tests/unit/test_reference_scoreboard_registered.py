@@ -5,7 +5,7 @@ class RegisteredMatchingTest(unittest.TestCase):
     def test_registered_events_and_scope(self):
         def e(kind, time, **kw):
             return dict(kind=kind, time=time, snapshotId="S", profileId="P", runId="R", **kw)
-        model = dict(runId="R", policy=dict(resetRule="flush"), events=[
+        model = dict(runId="R", policy=dict(resetRule="flush", fieldRules={"v": {"metric": "exact"}}), events=[
             e("accept", 1, key="a", fields={"v": 2}, origin="spec", sourceRefs=["REQ-1"]),
             e("response", 2, key="a", fields={"v": 3}, ref="A"),
             e("response", 3, key="a", fields={"v": 3}, ref="B")])

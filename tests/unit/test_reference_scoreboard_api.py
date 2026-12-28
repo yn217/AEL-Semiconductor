@@ -141,6 +141,36 @@ class Links(unittest.TestCase):
         with self.assertRaises(ValueError):
             sb.build_scoreboard_links([dict(result='R'), dict(result='R')])
 
+    def test_chain_links_resolve_in_both_directions(self):
+        known = {'requirement': {'REQ-1'}, 'acceptance': {'ACC-1'}, 'obligation': set(),
+                 'pattern': {'PAT-1'}, 'checkpoint': {'CHK-1'}}
+        row = dict(result='R1', requirement='REQ-1', acceptance='ACC-1', pattern='PAT-1', checkpoint='CHK-1', evidence='EV-1')
+        fwd, back = sb.build_scoreboard_links([row], known_chain=known)
+        self.assertEqual(fwd['R1']['checkpoint'], 'CHK-1')
+        self.assertEqual(back['REQ-1'], ['R1'])
+        self.assertEqual(back['EV-1'], ['R1'])
+        with self.assertRaises(ValueError):
+            sb.build_scoreboard_links([dict(row, obligation='OBL-9')], known_chain=known)
+
+
+class McpReferenceScoreboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from sael.integration import mcp
+        model = SimpleNamespace(records={}, by_kind={'Trace': []}, profile='P1', snapshot_id='S1', config={'projectId': 'X'})
+        cls.server = mcp.Server(model)
+
+    def test_view_is_pinned_to_snapshot_and_profile_and_runs_nothing(self):
+        out = self.server.call('reference_scoreboard_view', {'model': {'versionDigest': 'v1'}})
+        self.assertEqual((out['snapshotId'], out['profileId']), ('S1', 'P1'))
+        self.assertFalse(out['runner']['allowed'])
+
+    def test_invalid_arguments_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.server.call('reference_scoreboard_view', {})
+        with self.assertRaises(ValueError):
+            self.server.call('reference_scoreboard_view', {'model': {}, 'evidence': 'not-a-list'})
+
 
 if __name__ == '__main__':
     unittest.main()

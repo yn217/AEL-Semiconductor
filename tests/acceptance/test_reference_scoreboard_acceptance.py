@@ -9,7 +9,7 @@ import reference_scoreboard as sb
 
 
 def board(**kw):
-    p = dict(orderingRule=dict(sameId="ordered", crossId="free"), resetRule="flush", timeoutRule=dict(deadline=10), fieldRules={})
+    p = dict(orderingRule=dict(sameId="ordered", crossId="free"), resetRule="flush", timeoutRule=dict(deadline=10), fieldRules=dict(d=dict(metric="exact")))
     p.update(kw)
     return sb.Scoreboard(p)
 

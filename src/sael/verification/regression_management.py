@@ -179,6 +179,18 @@ def resolve_links(result, known_refs):
                 unresolved=unresolved)
 
 
+def navigate(result, kind, ref, known_refs):
+    """Ends reachable from one end (spec/code/evidence); dangling ends are reported, not returned."""
+    origin = dict(kind=kind, ref=ref)
+    edges = links(result)
+    if not any(e["source"] == origin for e in edges):
+        raise ValueError("no link from %s:%s" % (kind, ref))
+    known = set(known_refs)
+    targets = [e["target"] for e in edges if e["source"] == origin and e["target"]["ref"] in known]
+    unresolved = sorted({e["target"]["ref"] for e in edges if e["source"] == origin and e["target"]["ref"] not in known})
+    return dict(targets=targets, unresolved=unresolved)
+
+
 def actual_results(attempts):
     """Return execution evidence eligible for actuals, without treating a run as a pass."""
     return [a for a in attempts if a.get("executionStatus") == "completed" and a.get("runId")

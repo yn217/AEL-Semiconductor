@@ -43,6 +43,10 @@ TOOLS = {
                                                        ["artifactId", "revisionDigest"])},
                                 ["messageId", "correlationToken", "snapshotId", "profileId",
                                  "selectionKind", "artifactRef"])),
+    "reference_scoreboard_view": ("Read-only docs/64 reference model judgement pinned to this snapshot and profile; nothing is run",
+                                  schema({"model": {"type": "object"}, "rtlDigests": {"type": "array"},
+                                          "evidence": {"type": "array"},
+                                          "runner": {"type": ["object", "null"]}}, ["model"])),
 }
 SELECTION_KINDS = {"instance", "port", "net", "signal_slice", "time_range", "diagram_element"}
 
@@ -94,6 +98,10 @@ class Server:
             return dict(links=links[offset:end], total=len(links), nextOffset=end if end < len(links) else None)
         if name == "verify_selection":
             return self.verify(args)
+        if name == "reference_scoreboard_view":
+            import reference_scoreboard
+            return reference_scoreboard.view(args["model"], args.get("rtlDigests", []), args.get("evidence", []),
+                                             args.get("runner"), m.snapshot_id, m.profile)
         aid = args["artifactId"]
         source = m.sources.get(aid)
         if source is None:

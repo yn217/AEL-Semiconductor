@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict} from '../viewer/features/verification-plan/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict,navigationEdges,navigationEnds,resolveNavigation,navigationTargets} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
- A({attemptId:'a1',runId:'R1',start:'1',checkpoints:[{id:'c',status:'fail'}]}),
- A({attemptId:'a2',runId:'R2',retryOf:'a1',start:'2'}),
- A({attemptId:'b1',seed:2,start:'1',executionStatus:'timeout'})]})
+ A({attemptId:'a1',runId:'R1',start:'2026-12-27T00:00Z',checkpoints:[{id:'c',status:'fail'}]}),
+ A({attemptId:'a2',runId:'R2',retryOf:'a1',start:'2026-12-28T00:00Z'}),
+ A({attemptId:'b1',seed:2,start:'2026-12-27T00:00Z',executionStatus:'timeout'})]})
 assert.equal(v.rows.length,2)
 const r=v.rows.find(x=>x.seed===1)
 assert.equal(r.latestVerdict,'pass');assert.equal(r.firstFailAttemptId,'a1');assert.equal(r.history.length,2)
@@ -69,4 +69,26 @@ const missingStart=buildBatchView({id:'M',attempts:[A({attemptId:'n',runId:'RN',
 assert.equal(missingStart.rows[0].latestAttemptId,null)
 assert.equal(missingStart.rows[0].latestVerdict,'unknown')
 assert.equal(buildBatchView({id:'E',attempts:[]}).rows.length,0)
+const leaks=reproCommand({command:{argv:['sim','--header=Authorization: Bearer LEAK1','https://user:LEAK2@host/x','--access-key','LEAK3','+seed=4'],env:{AWS_ACCESS_KEY_ID:'LEAK4',PATH:'/bin'},version:'4'}})
+assert.deepEqual(leaks.argv,['sim','--header=Authorization: ***','https://user:***@host/x','--access-key','***','+seed=4'])
+assert.equal(leaks.env.AWS_ACCESS_KEY_ID,'***');assert.equal(leaks.env.PATH,'/bin')
+assert.ok(!leaks.text.includes('LEAK'))
+const tzOrder=buildBatchView({id:'Z',attempts:[A({attemptId:'east',runId:'E',start:'2026-12-28T09:00+09:00'}),A({attemptId:'utc',runId:'U',start:'2026-12-28T01:00Z'})]}).rows[0]
+assert.equal(tzOrder.latestAttemptId,'utc')
+assert.equal(buildBatchView({id:'Bad',attempts:[A({attemptId:'x',runId:'X',start:'2026/12/28 09:00'}),A({attemptId:'y',runId:'Y',start:'2026-12-27T09:00Z'})]}).rows[0].latestAttemptId,null)
+assert.equal(buildBatchView({id:'NoZone',attempts:[A({attemptId:'x',runId:'X',start:'2026-12-28T09:00'}),A({attemptId:'y',runId:'Y',start:'2026-12-27T09:00Z'})]}).rows[0].latestVerdict,'unknown')
+assert.equal(buildBatchView({id:'Tie',attempts:[A({attemptId:'x',runId:'X',start:'2026-12-28T09:00Z'}),A({attemptId:'y',runId:'Y',start:'2026-12-28T00:00-09:00'})]}).rows[0].latestAttemptId,null)
+const nav=navigationEdges({anchorRef:'spec#L1',codeRef:'rtl/a.sv:10',runId:'R1'})
+assert.equal(nav.length,6)
+assert.deepEqual(new Set(nav.map(e=>e.source.kind+'>'+e.target.kind)),new Set(['spec>code','spec>evidence','code>spec','code>evidence','evidence>spec','evidence>code']))
+assert.deepEqual(navigationEnds({anchorRef:'  ',runId:'R1'}).map(e=>e.kind),['evidence'])
+assert.equal(navigationEdges({runId:'R1'}).length,0)
+const dangling=resolveNavigation({anchorRef:'spec#L1',codeRef:'rtl/x',runId:'R1'},r=>r==='spec#L1'||r==='R1')
+assert.deepEqual(dangling.unresolved,['rtl/x'])
+assert.equal(dangling.links.length,2)
+assert.deepEqual(dangling.links.map(e=>[e.source.ref,e.target.ref]),[['spec#L1','R1'],['R1','spec#L1']])
+const movedFromCode=navigationTargets({from:{kind:'code',ref:'rtl/a.sv:10'},forward:nav.filter(e=>e.source.ref==='rtl/a.sv:10'),back:nav.filter(e=>e.target.ref==='rtl/a.sv:10')})
+assert.deepEqual(movedFromCode.map(t=>t.kind+':'+t.ref).sort(),['evidence:R1','spec:spec#L1'])
+const movedDangling=navigationTargets({from:{kind:'spec',ref:'spec#L1'},forward:nav.filter(e=>e.source.ref==='spec#L1'),back:nav.filter(e=>e.target.ref==='spec#L1')},r=>r!=='rtl/a.sv:10')
+assert.deepEqual(movedDangling.map(t=>t.ref),['R1'])
 console.log('Regression management UI helpers: PASS')

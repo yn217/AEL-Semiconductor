@@ -12,7 +12,7 @@ from reference_scoreboard import assess_independence, classify_evidence, cross_r
 
 def board(**kw):
     p = dict(orderingRule=dict(sameId="ordered", crossId="free"), resetRule="flush", timeoutRule=dict(deadline=10),
-             fieldRules={})
+             fieldRules=dict(d=dict(metric="exact"), e=dict(metric="exact")))
     p.update(kw)
     return sb.Scoreboard(p)
 
@@ -129,6 +129,14 @@ class Scoreboard(unittest.TestCase):
         self.assertEqual(s.respond("A", {"x": 1.5, "y": 110.0})["classification"], "match")  # boundary inclusive
         self.assertEqual(s.respond("B", {"x": 1.6, "y": 110.0})["classification"], "value_mismatch")
 
+    def test_field_without_comparison_rule_is_unknown(self):
+        s = board(fieldRules=dict(d=dict(metric="exact")))
+        s.accept("A", {"d": 1, "x": 2}, "spec")
+        self.assertEqual(s.respond("A", {"d": 1, "x": 2})["classification"], "unknown")
+        s = board(fieldRules=dict(d=dict(metric="exact"), x=dict(metric="exact")))
+        s.accept("B", {"d": 1, "x": 2}, "spec")
+        self.assertEqual(s.respond("B", {"d": 1, "x": 2})["classification"], "match")
+
     def test_numeric_unstated_limits_unknown(self):
         s = board(fieldRules=dict(x=dict(metric="abs")))
         s.accept("A", {"x": 1.0}, "spec")
@@ -239,6 +247,26 @@ class ScoreboardGap(unittest.TestCase):
         del bad[first]
         results, left = rfd.score_decisions(bad)
         self.assertEqual([x["status"] for x in left], ["missing_candidate"])
+
+    def test_fifo_run_output_is_judged_by_scoreboard(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import run_fifo_decisions as rfd
+        rows = json.loads(rfd.ORACLE.read_text(encoding="utf8"))["rows"]
+
+        def line(row, values):
+            i, e = row["input"], values
+            return "ROW_OBS %s %d %d %d %d %d %d %d %d" % (row["id"], i["rst_n"], i["pre_occupancy"], i["wr_en"],
+                                                       i["rd_en"], e["wr_accept"], e["rd_accept"],
+                                                       e["post_occupancy"], e["post_rd_valid"])
+        output = "\n".join(line(r, r["expected"]) for r in rows)
+        board = rfd.decision_scoreboard(rfd.decision_observations(rows, output))
+        self.assertEqual({r["classification"] for r in board["results"]}, {"match"})
+        self.assertEqual(board["pending"], [])
+        wrong = dict(rows[0]["expected"], rd_accept=1 - rows[0]["expected"]["rd_accept"])
+        output = "\n".join([line(rows[0], wrong)] + [line(r, r["expected"]) for r in rows[1:]])
+        board = rfd.decision_scoreboard(rfd.decision_observations(rows, output))
+        self.assertEqual([r["classification"] for r in board["results"]].count("value_mismatch"), 1)
+        self.assertEqual(board["pending"], [])
 
 
 MODEL = dict(versionDigest="v2", sharedImplementationDigests=[], derivedFromDut=False, rtlDependencies=[])
