@@ -357,3 +357,13 @@ def change_preview(old_packs, new_packs, scopes, common_ids, reason, history=Non
     return {"reason": reason, "approval": "pending", "added": added, "removed": removed,
             "revisionOnlyReusable": reusable, "needsReanalysis": reanalyze,
             "oldRevisionsPreserved": history is not None and history.preserves(old_packs)}
+
+def indexed_obligations(scopes, packs, common_ids):
+    """Return the exact SEC-036 ordinal index for the same order as iter_obligations."""
+    from .obligation_index import ObligationIndex
+    def partitions():
+        for scope in scopes:
+            rows, _ = scope_plan(scope, packs, common_ids)
+            yield (scope["scopeId"], scope["occurrences"],
+                   [(r["packId"], r["revision"], r["perspectiveId"]) for r in rows])
+    return ObligationIndex(partitions())
