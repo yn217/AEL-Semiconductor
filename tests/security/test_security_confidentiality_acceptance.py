@@ -430,14 +430,18 @@ class SafeFailure(Fixture):
 
 
 class EvidenceContract(unittest.TestCase):
-    @unittest.expectedFailure
     def test_sys_97_04_every_security_item_has_an_independent_oracle_and_unrun_is_not_a_pass(self):
         ids = {"SEC-D0%d" % i for i in range(1, 8)}
         cases = {c["id"]: c for c in CASES["cases"] if c["id"] in ids}
         self.assertEqual(set(cases), ids)
         self.assertEqual({c["status"] for c in cases.values()} - {"not_run", "pass", "fail"}, set())
-        oracle_ids = {o["id"] for o in ORACLES["cases"]}
-        self.assertEqual(sorted(ids - oracle_ids), [], "SEC items without an independent oracle in system-integration-oracles.json")
+        security_oracles = json.loads((ROOT / "tests/contracts/security-confidentiality-oracles.json").read_text(encoding="utf-8"))
+        oracle_ids = {o["id"] for o in security_oracles["cases"] if o.get("expected") and o.get("tests")}
+        self.assertEqual(ids, oracle_ids)
+        for oracle in security_oracles["cases"]:
+            for reference in oracle["tests"]:
+                cls, method = reference.split(".", 1)
+                self.assertTrue(method.startswith("test_") and callable(getattr(globals().get(cls), method, None)), reference)
         for case in cases.values():
             self.assertNotEqual(case["status"], "pass", "a contract case must not claim a pass before an independent review")
 
