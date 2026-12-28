@@ -114,8 +114,12 @@ class PreviewTest(unittest.TestCase):
             source = index_files({'rtl': path}, root)['rtl']
             token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
             self.assertEqual(indexed_position(source, len(prefix.encode('utf8')), token), (2, 4))
+            self.assertEqual(indexed_position(source, len(prefix.encode('utf8')), source.hash), (2, 4))
             with self.assertRaises(Changed):
                 indexed_position(source, 0, '0' * 64)
+            path.write_bytes(b'changed source with different length')
+            with self.assertRaises(Changed):
+                indexed_position(source, 0, source.hash)
 
     def test_search_finds_paths_beyond_initial_page(self):
         with tempfile.TemporaryDirectory() as tmp:

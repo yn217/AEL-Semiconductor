@@ -268,7 +268,9 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
 
 def indexed_position(source, offset, preview_version):
     """Resolve a preview byte position against the same indexed file version."""
-    if hashlib.sha256(repr(source.stamp).encode()).hexdigest() != preview_version:
+    # Registered artifacts use the indexed content hash; previews use a stamp token.
+    # Both are bound to this source, whose reader checks the stamp.
+    if preview_version not in (source.hash, hashlib.sha256(repr(source.stamp).encode()).hexdigest()):
         raise Changed
     if type(offset) is not int or not 0 <= offset <= source.stamp[2]:
         raise ValueError("Invalid preview offset")
