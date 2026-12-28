@@ -131,6 +131,11 @@ class Loader(unittest.TestCase):
         self.assertIn(("MEM-1", "DANGLING_REF"), codes_)
         self.assertEqual([r["id"] for r in accepted], ["P-A"])
 
+    def test_non_list_profiles_is_reported_not_raised(self):
+        accepted, problems = self.load([dict(memory(), profiles=5)])
+        self.assertEqual(accepted, [])
+        self.assertIn(("MEM-1", "PROFILE_MISSING"), {(p["id"], p["code"]) for p in problems})
+
     def test_non_object_record_is_a_problem(self):
         accepted, problems = self.load(["x"])
         self.assertEqual(accepted, [])

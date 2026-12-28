@@ -34,6 +34,14 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(mc.bank_row(dict(MEM, bankCount=3), 1)["status"], "unknown")
         self.assertIn("DEPTH_NOT_DIVISIBLE_BY_BANKS", [f["code"] for f in mc.check_memory(dict(MEM, bankCount=3))])
 
+    def test_unstated_bank_count_is_unknown_not_one(self):
+        unstated = dict(depth=16, width=32, addressMapping="low_interleave", ports=[dict(id="a", kind="rw")])
+        self.assertIn("BANK_COUNT_UNSTATED", [f["code"] for f in mc.check_memory(unstated)])
+        self.assertEqual(mc.bank_row(unstated, 6)["status"], "unknown")
+        self.assertEqual(mc.classify_pair(unstated, dict(address=1), dict(address=5))["addressRelation"], "unknown")
+        self.assertEqual({c["addressRelation"] for c in port_combinations(unstated)}, {"same_address", "unknown"})
+        self.assertEqual(mc.bank_row(dict(unstated, bankCount=1), 6)["bank"], 0)
+
     def test_pair_classification(self):
         c = lambda a, b: mc.classify_pair(MEM, a, b, BIT_PORT, BIT_PORT)
         self.assertEqual(c(dict(address=5, mask=3), dict(address=5, mask=6)),
@@ -111,7 +119,9 @@ def mem(**kw):
 
 
 def rule(result, **kw):
-    return dict(portPair=['R', 'W'], addressRelation='same_address', readResult=result, sourceAnchors=A, **kw)
+    base = dict(portPair=['R', 'W'], addressRelation='same_address', operationPair=['read', 'write'],
+                timingRelation='same_cycle', maskRelation='not_applicable', readResult=result, sourceAnchors=A)
+    return dict(base, **kw)
 
 
 CYCLE = [dict(port='W', op='write', address=3, data=0x34), dict(port='R', op='read', address=3)]
@@ -145,6 +155,12 @@ class ExpectedTests(unittest.TestCase):
         for extra in (dict(operationPair=['write', 'read']), dict(timingRelation='different_cycle')):
             m = mem(collisionRules=[rule('new', **extra)])
             self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
+
+    def test_rule_without_stated_conditions_is_unknown_not_matched(self):
+        for field in ('operationPair', 'timingRelation', 'maskRelation'):
+            r = dict(rule('new'))
+            del r[field]
+            self.assertEqual(expected_cycle(mem(collisionRules=[r]), {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown', field)
 
     def run_rule(self, result, **kw):
         return expected_cycle(mem(collisionRules=[rule(result)] if result else []), {3: 0x12}, CYCLE, **kw)
@@ -202,7 +218,8 @@ class ExpectedTests(unittest.TestCase):
         out = expected_cycle(m, {2: 0}, acc)
         self.assertEqual(out['post'][2][0], 'unknown')
         self.assertEqual(out['notes'][0]['kind'], 'write_priority_missing')
-        m['collisionRules'] = [dict(portPair=['W1', 'W2'], addressRelation='same_address', priority='W2', sourceAnchors=A)]
+        m['collisionRules'] = [dict(portPair=['W1', 'W2'], addressRelation='same_address', operationPair=['write', 'write'],
+                                    timingRelation='same_cycle', maskRelation='overlap', priority='W2', sourceAnchors=A)]
         self.assertEqual(expected_cycle(m, {2: 0}, acc)['post'][2], ('value', 0x22))
         disjoint = [dict(acc[0], mask=0x0F), dict(acc[1], mask=0xF0)]
         self.assertEqual(expected_cycle(mem(ports=ports), {2: 0}, disjoint)['post'][2], ('value', 0x21))

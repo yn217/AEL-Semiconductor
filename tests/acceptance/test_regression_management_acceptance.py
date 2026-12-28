@@ -92,7 +92,7 @@ class RegD02RetryKeepsFirstFail(unittest.TestCase):
 class RegD03ManifestIdempotent(unittest.TestCase):
     def test_pass_reimport_unchanged(self):
         r = rm.Regression(plan([T()]))
-        m = {"runId": "R1", "results": [{"checkpointId": "c", "status": "pass"}]}
+        m = {"runId": "R1", "snapshotId": "s1", "revision": 1, "results": [{"checkpointId": "c", "status": "pass"}]}
         self.assertEqual(r.import_manifest(m), "imported")
         self.assertEqual(r.import_manifest(json.loads(json.dumps(m))), "unchanged")
         self.assertEqual(len(r.manifests), 1)
@@ -108,14 +108,14 @@ class RegD03ManifestIdempotent(unittest.TestCase):
 class RegD04RunIdDigestConflict(unittest.TestCase):
     def test_pass_different_run_ids_do_not_conflict(self):
         r = rm.Regression(plan([T()]))
-        r.import_manifest({"runId": "R1", "x": 1})
-        self.assertEqual(r.import_manifest({"runId": "R2", "x": 2}), "imported")
+        r.import_manifest({"runId": "R1", "snapshotId": "s1", "revision": 1, "x": 1})
+        self.assertEqual(r.import_manifest({"runId": "R2", "snapshotId": "s1", "revision": 1, "x": 2}), "imported")
 
     def test_fault_same_run_id_other_digest_conflicts_and_keeps_original(self):
         r = rm.Regression(plan([T()]))
-        r.import_manifest({"runId": "R1", "x": 1})
+        r.import_manifest({"runId": "R1", "snapshotId": "s1", "revision": 1, "x": 1})
         with self.assertRaises(rm.Conflict):
-            r.import_manifest({"runId": "R1", "x": 2})
+            r.import_manifest({"runId": "R1", "snapshotId": "s1", "revision": 1, "x": 2})
         self.assertEqual(r.manifests["R1"]["manifest"]["x"], 1)
 
 
@@ -184,21 +184,42 @@ class V63AT02MissingMismatchUnknown(unittest.TestCase):
 
     def test_fault_mismatch_is_a_conflict_not_missing(self):
         r = rm.Regression(plan([T()]))
-        r.import_manifest({"runId": "R1", "x": 1})
+        r.import_manifest({"runId": "R1", "snapshotId": "s1", "revision": 1, "x": 1})
         with self.assertRaises(rm.Conflict):
-            r.import_manifest({"runId": "R1", "x": 2})
+            r.import_manifest({"runId": "R1", "snapshotId": "s1", "revision": 1, "x": 2})
         dup = [{"runId": "R1", "results": [{"patternId": "p", "checkpointId": "c", "status": "pass"}]}] * 2
         self.assertEqual(model.derive_verdict({"runId": "R1"}, dup)["verdict"], "unknown")
 
 
 class V63AT03BidirectionalNavigation(unittest.TestCase):
-    def test_source_code_evidence_links_both_directions(self):
-        fn = getattr(rm, "links", None) or getattr(model, "links", None)
-        self.assertIsNotNone(fn, "no API links regression results to source anchors / code / evidence")
+    def test_pass_source_code_evidence_links_both_directions(self):
+        edges = {(e["source"]["kind"], e["target"]["kind"]) for e in
+                 rm.links({"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"})}
+        kinds = ["spec", "code", "evidence"]
+        self.assertEqual(edges, {(a, b) for a in kinds for b in kinds if a != b})
 
     def test_fault_dangling_link_is_reported(self):
-        fn = getattr(rm, "resolve_links", None) or getattr(model, "resolve_links", None)
-        self.assertIsNotNone(fn, "no link resolver; dangling links cannot be diagnosed")
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        resolved = rm.resolve_links(result, ["spec#L1", "R1"])
+        self.assertEqual(resolved["unresolved"], ["rtl/a.sv:10"])
+        self.assertEqual({(e["source"]["ref"], e["target"]["ref"]) for e in resolved["links"]},
+                         {("spec#L1", "R1"), ("R1", "spec#L1")})
+
+    def test_pass_navigate_from_code_reaches_spec_and_evidence(self):
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        moved = rm.navigate(result, "code", "rtl/a.sv:10", ["spec#L1", "rtl/a.sv:10", "R1"])
+        self.assertEqual({(t["kind"], t["ref"]) for t in moved["targets"]}, {("spec", "spec#L1"), ("evidence", "R1")})
+        self.assertEqual(moved["unresolved"], [])
+        back = rm.navigate(result, "evidence", "R1", ["spec#L1", "rtl/a.sv:10", "R1"])
+        self.assertEqual({(t["kind"], t["ref"]) for t in back["targets"]}, {("spec", "spec#L1"), ("code", "rtl/a.sv:10")})
+
+    def test_fault_navigate_reports_dangling_and_rejects_unlinked_origin(self):
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        moved = rm.navigate(result, "spec", "spec#L1", ["spec#L1", "R1"])
+        self.assertEqual([t["ref"] for t in moved["targets"]], ["R1"])
+        self.assertEqual(moved["unresolved"], ["rtl/a.sv:10"])
+        with self.assertRaises(ValueError):
+            rm.navigate({"runId": "R1"}, "spec", "spec#L1", ["R1"])
 
 
 class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
@@ -215,6 +236,19 @@ class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
             return
         self.fail("manifest of snapshot s2 imported into plan of s1: %r" % (result,))
 
+    def test_fault_manifest_without_snapshot_or_revision_is_rejected(self):
+        r = rm.Regression(plan([T()], snapshot="s1"))
+        for bad in ({"runId": "R9"}, {"runId": "R9", "snapshotId": "s1"}, {"runId": "R9", "revision": 1}):
+            with self.assertRaises(ValueError):
+                r.import_manifest(bad)
+        self.assertEqual(r.manifests, {})
+
+    def test_fault_manifest_from_other_revision_is_rejected(self):
+        r = rm.Regression(plan([T()], snapshot="s1"))
+        with self.assertRaises(rm.Conflict):
+            r.import_manifest({"runId": "R9", "snapshotId": "s1", "revision": 2})
+        self.assertEqual(r.manifests, {})
+
 
 class V63AT05NotRunAndDemoExcluded(unittest.TestCase):
     def test_pass_unexecuted_are_never_pass(self):
@@ -224,9 +258,20 @@ class V63AT05NotRunAndDemoExcluded(unittest.TestCase):
         self.assertEqual(len(r.queue()), 2)
         self.assertEqual(r.attempts, [])
 
-    def test_fault_demo_runs_excluded_from_actuals(self):
-        fn = getattr(rm, "actual_results", None) or getattr(model, "actual_results", None)
-        self.assertIsNotNone(fn, "no actuals aggregation that excludes DEMO / not_run")
+    def test_pass_not_run_target_stays_queued(self):
+        r = rm.Regression(plan([T(1), T(2)]))
+        k1, k2 = r.queue()
+        a = r.start_attempt(k1, now="t0")
+        r.finish_attempt(a["attemptId"], "not_run")
+        self.assertEqual(r.queue(), [k1, k2])
+
+    def test_fault_demo_and_not_run_excluded_from_actuals(self):
+        attempts = [
+            {"attemptId": "a1", "executionStatus": "completed", "runId": "R1", "provenance": "tool"},
+            {"attemptId": "a2", "executionStatus": "completed", "runId": "R2", "provenance": "DEMO"},
+            {"attemptId": "a3", "executionStatus": "not_run", "runId": "R3", "provenance": "tool"},
+        ]
+        self.assertEqual([a["attemptId"] for a in rm.actual_results(attempts)], ["a1"])
 
 
 if __name__ == "__main__":

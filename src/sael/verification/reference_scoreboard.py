@@ -7,6 +7,9 @@ import struct
 
 CLASSES = ("match", "value_mismatch", "order_violation", "extra", "duplicate", "stale_epoch", "ambiguous", "unknown")
 ORIGINS = ("spec", "approved_input")
+IDENTITY_SCOPES = ("per-id",)
+MATCHING_RULES = ("key+epoch",)
+CHAIN_KINDS = ("requirement", "acceptance", "obligation", "pattern", "checkpoint")
 
 
 def _ordered(x):
@@ -32,8 +35,9 @@ def check_error_budget(budget, observed):
 
 def _compare_field(rule, expected, actual):
     """Return (status, detail); status in ok / mismatch / unknown."""
-    rule = rule or {}
-    metric = rule.get("metric", "exact")
+    if rule is None:
+        return "unknown", "no comparison rule stated for field"
+    metric = rule.get("metric")
     special = [isinstance(v, float) and (math.isnan(v) or math.isinf(v)) for v in (expected, actual)]
     if any(special):
         policy = rule.get("specialValuePolicy")
@@ -166,6 +170,9 @@ class Scoreboard:
         epoch = self.epoch if epoch is None else epoch
         ev = dict(time=time)
         self._dut_fields[id(fields)] = fields
+        if not self.policy.get("supported", True):
+            return self._emit("unknown", None, actual,
+                              [dict(field=None, status="unknown", detail="identityScope or matchingRule not supported")], ev)
         same = list(self._by_key.get((key, epoch), {}).values())
         if not same:
             self._unclaimed.setdefault((key, epoch), []).append(dict(fields))
@@ -322,10 +329,10 @@ def cross_references(entries):
     return dict(links={k: sorted(v) for k, v in links.items()}, dangling=dangling)
 
 
-def build_scoreboard_links(rows, known_anchors=None):
-    """Forward (result -> anchor/code/evidence) and backward (anchor/evidence -> results) links.
+def build_scoreboard_links(rows, known_anchors=None, known_chain=None):
+    """Forward (result -> anchor/code/evidence/chain) and backward (anchor/chain/evidence -> results) links.
 
-    When known_anchors is given, a spec anchor outside it is rejected; without it anchors are not verified.
+    When known_anchors or known_chain is given, an ID outside it is rejected; without it IDs are not verified.
     """
     fwd, back = {}, {}
     for row in rows:
@@ -341,6 +348,14 @@ def build_scoreboard_links(rows, known_anchors=None):
         for k in ("spec_anchor", "evidence"):
             if row.get(k):
                 back.setdefault(row[k], []).append(result)
+        for kind in CHAIN_KINDS:
+            link = row.get(kind)
+            if link is None:
+                continue
+            if known_chain is not None and link not in known_chain.get(kind, ()):
+                raise ValueError("unresolved %s %r" % (kind, link))
+            fwd[result][kind] = link
+            back.setdefault(link, []).append(result)
     return fwd, back
 
 
@@ -417,3 +432,31 @@ def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
                 independence=assess_independence(model, rtl_digests),
                 evidence=items,
                 runner=runner_decision(runner), matching=evaluate_events(model, snapshot_id, profile_id))
+
+
+_CANDIDATE_CLASS = {"match": "matched", "value_mismatch": "wrong-value", "order_violation": "order-violation",
+                    "stale_epoch": "stale-epoch"}
+
+
+def to_runtime_policy(policy):
+    """Convert a candidate ComparisonPolicy (fieldRules as a list of FieldRule) to the Scoreboard policy shape."""
+    rules = {}
+    for rule in policy.get("fieldRules", []):
+        if rule["fieldRef"] in rules:
+            raise ValueError("duplicate fieldRef %r" % (rule["fieldRef"],))
+        rules[rule["fieldRef"]] = {k: v for k, v in rule.items() if k != "fieldRef"}
+    supported = policy.get("identityScope") in IDENTITY_SCOPES and policy.get("matchingRule") in MATCHING_RULES
+    return dict(orderingRule=policy.get("orderingRule"), resetRule=policy.get("resetRule"),
+                timeoutRule=policy.get("timeoutRule"), fieldRules=rules, supported=supported)
+
+
+def to_match_result(result):
+    """Express a Scoreboard result as a candidate MatchResult with string refs and fieldRef entries."""
+    out = dict(classification=_CANDIDATE_CLASS.get(result["classification"], result["classification"]),
+               fieldMismatches=[dict(m, fieldRef=m.get("field")) for m in result["fieldMismatches"]],
+               timeEvidence=result["timeEvidence"])
+    if result["expectedRef"] is not None:
+        out["expectedRef"] = "%s@%s#%s" % tuple(result["expectedRef"])
+    if result["actualRef"] is not None:
+        out["actualRef"] = result["actualRef"]
+    return out

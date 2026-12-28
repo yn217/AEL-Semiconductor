@@ -150,11 +150,12 @@ def _cycle(ids, start):
     return False
 
 
-def derive_verdict(attempt, runs):
+def derive_verdict(attempt, runs, required=None):
     """Verification verdict derived only from EvidenceRun checkpoint results.
 
     executionStatus and exitCode are never consulted. Without a matching run
     with results the verdict is "unknown"; unevaluated checkpoints give "incomplete".
+    required lists "patternId/checkpointId" keys that must each have a result.
     """
     matches = [r for r in runs if attempt.get("runId") and r.get("runId") == attempt["runId"]]
     if len(matches) != 1 or not matches[0].get("results"):
@@ -171,5 +172,6 @@ def derive_verdict(attempt, runs):
             return dict(verdict="unknown", reason="duplicate checkpoint result", statuses={})
         statuses[key] = r["status"]
     values = set(statuses.values())
-    verdict = "fail" if "fail" in values else "pass" if values == {"pass"} else "incomplete"
+    missing = [k for k in (required or ()) if k not in statuses]
+    verdict = "fail" if "fail" in values else "pass" if values == {"pass"} and not missing else "incomplete"
     return dict(verdict=verdict, reason="derived from checkpoint results", statuses=statuses)

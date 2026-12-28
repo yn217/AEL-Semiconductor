@@ -263,6 +263,7 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payload
             gapRefs=list(t["gapRefs"]), sourceAnchors=list(t["sourceAnchors"]), instanceScope=t["instanceScope"],
             specDigest=t["specDigest"],
             unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
+            checkUnits=[dict(u) for u in t["checkUnits"]],
             guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
@@ -663,6 +664,22 @@ def arbitration_interaction_candidates(table_id, profile_id, rows):
     return ([dict(id=r["id"], candidateId=r["candidateId"], dimensions=r["dimensions"],
                   timing="unknown", resource="unknown", behaviorVerified=False) for r in registered],
             registrations)
+
+
+def plan_arbitration_candidates(table_id, profile_id, snapshot, rows, cases=(), cursor=None, page_size=100):
+    """Place arbitration_exploration rows on the 33 table, the 34 list and the 35 queue, one page at a time.
+
+    cases: arbitration_exploration.expand_interactions() cases, queued after the candidates."""
+    from exploration_plan import new_cursor, page
+    from decision_table import arbitration_candidate_rows
+    decision, decision_regs = arbitration_candidate_rows(table_id, profile_id, rows)
+    interactions, interaction_regs = arbitration_interaction_candidates(table_id, profile_id, rows)
+    items = decision + interactions + list(cases)
+    plan = dict(id="arbitration-" + table_id, revision=snapshot)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(items),
+                              lambda i: items[i], size=page_size)
+    return dict(rows=decision, interactions=interactions, registrations={**decision_regs, **interaction_regs},
+                queue=queue, cursor=next_cursor, behaviorVerified=False)
 
 
 DFT_INTERACTION_FAMILIES = ("scan_enable_clock_reset", "mbist_start_functional", "done_repair", "fail_recovery")

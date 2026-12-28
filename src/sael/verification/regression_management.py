@@ -36,8 +36,11 @@ class Regression:
         self.manifests = {}
 
     def queue(self):
-        started = {a["targetKey"] for a in self.attempts}
-        return [k for k in self.targets if k not in started]
+        latest = {}
+        for a in self.attempts:
+            latest[a["targetKey"]] = a
+        return [k for k in self.targets
+                if k not in latest or latest[k]["executionStatus"] == "not_run"]
 
     def start_attempt(self, key, retry_of=None, now=None):
         if key not in self.targets:
@@ -64,8 +67,12 @@ class Regression:
     def import_manifest(self, manifest):
         if not isinstance(manifest, dict):
             raise ValueError("manifest must be an object")
-        if manifest.get("snapshotId", self.plan["snapshotId"]) != self.plan["snapshotId"]:
+        if "snapshotId" not in manifest or "revision" not in manifest:
+            raise ValueError("manifest snapshotId and revision required")
+        if manifest["snapshotId"] != self.plan["snapshotId"]:
             raise Conflict("manifest snapshot differs from plan")
+        if manifest["revision"] != self.plan["revision"]:
+            raise Conflict("manifest revision differs from plan")
         if "profileId" in manifest and "profileRefs" in self.plan and manifest["profileId"] not in self.plan["profileRefs"]:
             raise Conflict("manifest profile differs from plan")
         run_id = manifest.get("runId")
@@ -170,6 +177,18 @@ def resolve_links(result, known_refs):
     unresolved = sorted({e["target"]["ref"] for e in edges if e["target"]["ref"] not in known})
     return dict(links=[e for e in edges if e["source"]["ref"] in known and e["target"]["ref"] in known],
                 unresolved=unresolved)
+
+
+def navigate(result, kind, ref, known_refs):
+    """Ends reachable from one end (spec/code/evidence); dangling ends are reported, not returned."""
+    origin = dict(kind=kind, ref=ref)
+    edges = links(result)
+    if not any(e["source"] == origin for e in edges):
+        raise ValueError("no link from %s:%s" % (kind, ref))
+    known = set(known_refs)
+    targets = [e["target"] for e in edges if e["source"] == origin and e["target"]["ref"] in known]
+    unresolved = sorted({e["target"]["ref"] for e in edges if e["source"] == origin and e["target"]["ref"] not in known})
+    return dict(targets=targets, unresolved=unresolved)
 
 
 def actual_results(attempts):

@@ -49,6 +49,8 @@ def _validate_target_candidate(cand, target, anchors):
             continue
         if not isinstance(cand.get(f), list) or not cand[f]:
             bad.append(f'{f} missing or empty')
+        elif any(not isinstance(x, str) or not x for x in cand[f]):
+            bad.append(f'{f} contains an empty or non-text item')
     if not isinstance(cand.get('method'), str) or not cand.get('method'):
         bad.append('method missing')
     if not isinstance(cand.get('limitations'), list):
@@ -68,10 +70,13 @@ def _validate_target_candidate(cand, target, anchors):
         seen = {}
         for item in expected:
             if not isinstance(item, dict):
+                bad.append('expected item is not an object')
                 continue
             cp = item.get('checkpoint')
             if not isinstance(cp, str) or not cp:
                 bad.append('expected item without checkpoint')
+            elif not isinstance(item.get('check'), str) or not item['check']:
+                bad.append('expected item without check')
             elif cp in seen:
                 bad.append(f'expected items share checkpoint {cp}; separate checkpoints are required')
             else:

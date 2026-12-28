@@ -38,10 +38,10 @@ class Tests(unittest.TestCase):
         self.assertNotEqual(rm.target_key(T(1, "c1")), rm.target_key(T(1, "c2")))
 
     def test_manifest_idempotent_conflict(self):
-        r = mk(); m = {"runId": "R1", "x": 1}
+        r = mk(); m = {"runId": "R1", "snapshotId": "s", "revision": 1, "x": 1}
         self.assertEqual(r.import_manifest(m), "imported")
         self.assertEqual(r.import_manifest(dict(m)), "unchanged")
-        with self.assertRaises(rm.Conflict): r.import_manifest({"runId": "R1", "x": 2})
+        with self.assertRaises(rm.Conflict): r.import_manifest({"runId": "R1", "snapshotId": "s", "revision": 1, "x": 2})
         with self.assertRaises(ValueError): r.import_manifest({"x": 1})
 
     def test_invocation_policy(self):

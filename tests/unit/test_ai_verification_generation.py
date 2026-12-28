@@ -13,7 +13,8 @@ def keys(n, profile='P1'):
 
 def cand(key, **kw):
     ob = key and __import__('json').loads(key)[0]
-    c = {'preconditions': ['idle'], 'stimulus': ['push'], 'expected': ['full=1'], 'observables': ['full'],
+    c = {'preconditions': ['idle'], 'stimulus': ['push'], 'expected': [{'checkpoint': 'cp1', 'check': 'full=1'}],
+         'observables': ['full'],
          'obligationRefs': [ob], 'profiles': ['P1'], 'method': 'sim', 'limitations': [],
          'sourceAnchorRefs': ['A1'], 'expectedOrigin': 'approved_spec', 'detectionRationale': 'flag stuck'}
     c.update(kw)

@@ -94,7 +94,8 @@ def score_decisions(observed):
     from reference_scoreboard import Scoreboard
     doc = json.loads(ORACLE.read_text(encoding='utf8'))
     digest = sha256(ORACLE.read_bytes()).hexdigest()
-    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules={}))
+    rules = {name: dict(metric='exact') for row in doc['rows'] for name in row['expected']}
+    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules=rules))
     for row in doc['rows']:
         board.accept(row['id'], row['expected'], 'spec', source_refs=[ORACLE.name + '@' + digest, *row['requirementRefs']])
     for row_id, fields in observed.items():
@@ -106,6 +107,12 @@ def decision_basis():
     """Pin the independent specification, UI input, oracle and DUT separately."""
     return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
             for p in (SPEC, UI_TABLE, ORACLE, RTL)}
+
+
+def decision_scoreboard(observed):
+    """Judge measured decision rows through the scoreboard against the oracle expectations."""
+    results, pending = score_decisions({row['id']: row['observed'] for row in observed})
+    return dict(results=results, pending=pending)
 
 
 def decision_observations(rows, output):
@@ -218,6 +225,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     decision_rows = []
+    decision_board = None
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -262,6 +270,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 observed = decision_observations(rows, output)
                 if mode == 'baseline':
                     decision_rows = observed
+                    decision_board = decision_scoreboard(observed)
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
                           and len(observed) == len(rows)
                           and all(r['observed'] == r['expected'] for r in observed)
@@ -279,6 +288,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
         raise ValueError('FIFO inputs changed during execution; discard this run')
     return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
+                decisionScoreboard=decision_board,
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(),
                 oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),

@@ -1335,9 +1335,9 @@ def check_reference_scoreboard(obj):
         seen.add(item["id"])
     seen = set()
     for i, item in enumerate(obj.get("expectedTransactions", [])):
-        ident = (item["key"], item["epoch"])
+        ident = (item["key"], item["epoch"], item["acceptOrder"])
         if ident in seen:
-            errors.append(f"expectedTransactions/{i}: duplicate key/epoch {ident!r}")
+            errors.append(f"expectedTransactions/{i}: duplicate key/epoch/acceptOrder {ident!r}")
         seen.add(ident)
     for i, policy in enumerate(obj.get("comparisonPolicies", [])):
         names = [rule["fieldRef"] for rule in policy["fieldRules"]]
@@ -1352,6 +1352,59 @@ def check_reference_scoreboard(obj):
             errors.append(f"matchResults/{i}: wrong-value requires fieldMismatches")
         if cls == "missing" and not m["timeEvidence"]:
             errors.append(f"matchResults/{i}: missing requires timeEvidence; otherwise use unmatched or unknown")
+    return errors
+
+
+_SCOREBOARD_TYPED_LISTS = {"referenceModels": "ReferenceModel", "comparisonPolicies": "ComparisonPolicy",
+                           "expectedTransactions": "ExpectedTransaction", "matchResults": "MatchResult"}
+
+
+def preserve_unknown_attributes(obj):
+    """Move attributes outside the candidate schema aside, keeping raw values, so they are reported as unknown."""
+    defs = _scoreboard_validator().schema["$defs"]
+    unknown = []
+
+    def strip(path, item, typ):
+        if not isinstance(item, dict):
+            return item
+        kept = {}
+        for name, value in item.items():
+            if name in defs[typ]["properties"]:
+                kept[name] = value
+            else:
+                unknown.append(dict(path=path, name=name, raw=value))
+        return kept
+
+    doc = dict(obj)
+    for key, typ in _SCOREBOARD_TYPED_LISTS.items():
+        if isinstance(obj.get(key), list):
+            doc[key] = [strip(f"{key}/{i}", item, typ) for i, item in enumerate(obj[key])]
+    for i, policy in enumerate(doc.get("comparisonPolicies", [])):
+        if isinstance(policy, dict) and isinstance(policy.get("fieldRules"), list):
+            policy["fieldRules"] = [strip(f"comparisonPolicies/{i}/fieldRules/{j}", rule, "FieldRule")
+                                    for j, rule in enumerate(policy["fieldRules"])]
+    return dict(document=doc, unknownAttributes=unknown, status="unknown" if unknown else "checked")
+
+
+def check_reference_bindings(obj, anchors, artifacts, fields):
+    """Return errors for references in a well-formed candidate that do not resolve to the given names."""
+    errors = []
+    keys = {f"{t['key']}@{t['epoch']}#{t['acceptOrder']}" for t in obj.get("expectedTransactions", [])}
+    for i, m in enumerate(obj.get("referenceModels", [])):
+        if m["implementationArtifactRef"] not in artifacts:
+            errors.append(f"referenceModels/{i}: unresolved implementationArtifactRef {m['implementationArtifactRef']!r}")
+        errors += [f"referenceModels/{i}: unresolved sourceAnchorRef {r!r}"
+                   for r in m["sourceAnchorRefs"] if r not in anchors]
+    for i, t in enumerate(obj.get("expectedTransactions", [])):
+        errors += [f"expectedTransactions/{i}: unresolved sourceRef {r!r}" for r in t["sourceRefs"] if r not in anchors]
+    for i, p in enumerate(obj.get("comparisonPolicies", [])):
+        errors += [f"comparisonPolicies/{i}: unresolved fieldRef {r['fieldRef']!r}"
+                   for r in p["fieldRules"] if r["fieldRef"] not in fields]
+    for i, m in enumerate(obj.get("matchResults", [])):
+        if "expectedRef" in m and m["expectedRef"] not in keys:
+            errors.append(f"matchResults/{i}: unresolved expectedRef {m['expectedRef']!r}")
+        errors += [f"matchResults/{i}: unresolved fieldRef {f.get('fieldRef')!r}"
+                   for f in m["fieldMismatches"] if f.get("fieldRef") is not None and f["fieldRef"] not in fields]
     return errors
 
 
@@ -2870,10 +2923,18 @@ def load_solver_query(task):
     return task
 
 
-def load_generation_targets(model, cases=()):
+def load_generation_targets(model, cases=None):
     """docs/81 7.1: split targets from loaded leaf Requirement/Obligation records. Candidates only."""
     from ai_verification_generation_model import split_leaf_targets
-    obligations = [o for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
+    def spec_anchor(ref):
+        anchor = model.records.get(ref, {})
+        return anchor.get("kind") == "Anchor" and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"
+    anchors = {r["id"]: [a for a in r.get("sourceAnchors", []) if spec_anchor(a)]
+               for r in model.by_kind["Requirement"]}
+    obligations = [dict(o, sourceAnchorRefs=anchors.get(o.get("requirementId"), []))
+                   for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
+    if cases is None:
+        cases = model.by_kind.get("InteractionCase", [])
     return split_leaf_targets(model.by_kind["Requirement"], obligations, list(cases), model.profile)
 
 
@@ -2968,7 +3029,8 @@ def load_memory_candidate(records, *, snapshot, profile):
     for index, record in enumerate(records):
         ok = isinstance(record, dict)
         where = record.get("id") if ok and isinstance(record.get("id"), str) else "#%d" % index
-        if ok and (record.get("snapshotId") != snapshot or profile not in (record.get("profiles") or [])):
+        profiles = record.get("profiles") if ok else None
+        if ok and (record.get("snapshotId") != snapshot or (isinstance(profiles, list) and profile not in profiles)):
             problems.append({"id": where, "code": "stale", "detail": "snapshot/profile mismatch"})
         else:
             fresh.append(record)

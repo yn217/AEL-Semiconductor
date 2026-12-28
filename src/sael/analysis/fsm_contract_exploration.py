@@ -19,11 +19,19 @@ from fsm_memory_obligations import OBLIGATION, _digest, fsm_obligations
 UNKNOWN = 'unknown'
 AXES = ('reset', 'space', 'error', 'timing')
 DEFAULT_LIMIT = 5000
+# Output has no 09 obligation kind yet, so an output check unit has no obligation ref and is reported as a gap.
+ASPECT_KINDS = dict(state=('fsm_transition', 'fsm_hold'), output=(), resource=('fsm_action', 'fsm_self_loop_action'))
 
 
 def _id(*parts):
     seed = json.dumps(parts, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return 'FXT-' + sha256(seed.encode()).hexdigest()[:16].upper()
+
+
+def _check_unit(name, aspect, linked):
+    refs = sorted(o['id'] for o in linked if o['kind'] in ASPECT_KINDS[name])
+    return dict(aspect=name, expected=aspect['expected'], basis=aspect['basis'], obligationRefs=refs,
+                gap=None if refs else 'no_09_obligation_for_aspect')
 
 
 def _names(fsm, key, known):
@@ -86,7 +94,8 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         # A transition without a source anchor has no spec basis for its expectations.
         if single is not None and not single.get('sourceAnchors'):
             single = None
-        held = not found and len(event_list) == 1 and hold == 'implicit_hold'
+        # A hold rule without a source anchor is not a spec basis for keeping the state.
+        held = not found and len(event_list) == 1 and hold == 'implicit_hold' and bool(fsm.get('policyAnchors'))
         result = {}
         for name, key in (('state', 'to'), ('output', 'outputs'), ('resource', 'resources')):
             if single is not None and not axes and key in single:
@@ -106,8 +115,10 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         label = kind + ':' + json.dumps(scope, sort_keys=True, ensure_ascii=False)
         ref = excluded.get(label) or excluded.get(kind)
         obligations_linked = [o for o in linked if o['group'] == OBLIGATION]
+        expected = aspects(scope['state'], event_list)
         record = dict(id=_id(kind, scope, axis_values), kind=kind, scope=scope, axisValues=axis_values or {},
-                      status='out_of_scope' if ref else 'unexplored', aspects=aspects(scope['state'], event_list),
+                      status='out_of_scope' if ref else 'unexplored', aspects=expected,
+                      checkUnits=[_check_unit(name, expected[name], obligations_linked) for name in ASPECT_KINDS],
                       obligationRefs=sorted(o['id'] for o in obligations_linked),
                       gapRefs=sorted(o['id'] for o in linked if o['group'] != OBLIGATION),
                       sourceAnchors=sorted({a for e in event_list for m in moves.get((scope['state'], e), [])

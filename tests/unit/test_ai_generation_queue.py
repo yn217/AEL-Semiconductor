@@ -1,12 +1,13 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import exploration_queue as q
-from ai_generation_queue import counts, process_batch, start_run
+from ai_generation_queue import counts, process_reviewed_batch, start_run
 from ai_verification_generation import target_key
 from unit.test_ai_verification_generation import cand
 
@@ -22,6 +23,18 @@ ANCH = {k: {'A1'} for k in KEYS}
 
 def good(keys):
     return {k: [cand(k)] for k in keys}
+
+
+def options(**over):
+    base = dict(snapshot_id='S1', profile_id='P1', input_digest='d1', generator_id='gen', reviewer_id='rev',
+                find_duplicates=lambda c: [],
+                review=lambda c: dict(sideEffect=True, retention=True, conditionInversion=True),
+                clock=lambda: T(2), model_version='m1', prompt_version='p1')
+    return dict(base, **over)
+
+
+def process_batch(conn, run_id, token, now, lease_until, respond, anchors, **over):
+    return process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, **options(**over))
 
 
 class GenQueue(unittest.TestCase):
@@ -119,6 +132,46 @@ class GenQueue(unittest.TestCase):
         self.assertIsNone(q.acquire(conn, 'G', 'after', T(5), T(30)))
         self.assertEqual(counts(conn, 'G')['targetsProcessed'], 0)
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM exploration_item').fetchone()[0], 120)
+
+    def test_refusal_and_rejection_reasons_survive_retry(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:2], T(0))
+        k0, k1 = KEYS[:2]
+        review_fails = dict(sideEffect=False, retention=True, conditionInversion=True)
+        process_reviewed_batch(conn, 'G', 'r', T(1), T(30), lambda ks: {k0: {'refused': 'policy'}, k1: [cand(k1)]},
+                               ANCH, **options(review=lambda c: review_fails))
+        details = {r['target_key']: json.loads(r['detail_json'])
+                   for r in conn.execute('SELECT target_key, detail_json FROM exploration_attempt')}
+        self.assertEqual(details[k0]['reason'], 'refused: policy')
+        self.assertEqual(details[k1]['rejections'], [{'index': 0, 'reasons': ['independent review incomplete or rejected']}])
+        self.assertEqual((details[k1]['candidatesGenerated'], details[k1]['modelVersion'], details[k1]['promptVersion']),
+                         (1, 'm1', 'p1'))
+        self.assertEqual({r['status'] for r in conn.execute('SELECT status FROM exploration_item')}, {'queued'})
+
+    def test_undetermined_independent_check_is_unknown_not_rejected(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:1], T(0))
+        k0 = KEYS[0]
+        review_unknown = dict(sideEffect=True, retention=None, conditionInversion=True)
+        process_reviewed_batch(conn, 'G', 'u', T(1), T(30), lambda ks: {k0: [cand(k0)]}, ANCH,
+                               **options(review=lambda c: review_unknown))
+        details = {r['target_key']: json.loads(r['detail_json'])
+                   for r in conn.execute('SELECT target_key, detail_json FROM exploration_attempt')}
+        self.assertEqual(details[k0]['rejections'], [{'index': 0, 'reasons': ['independent check unknown']}])
+        self.assertEqual(counts(conn, 'G')['targetsProcessed'], 0)
+
+    def test_counts_report_generated_valid_and_approved_from_stored_data(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:1], T(0))
+        k0 = KEYS[0]
+        process_reviewed_batch(conn, 'G', 'ok', T(1), T(30),
+                               lambda ks: {k0: [cand(k0), cand(k0, observables=[])]}, ANCH, **options())
+        c = counts(conn, 'G')
+        self.assertEqual((c['candidatesGenerated'], c['candidatesValid'], c['targetsProcessed'], c['humanApproved']),
+                         (2, 1, 1, 0))
+        q.approve(conn, 'G', k0, T(3))
+        c = counts(conn, 'G')
+        self.assertEqual((c['targetsProcessed'], c['unprocessed'], c['humanApproved']), (1, 0, 1))
 
 
 if __name__ == '__main__':

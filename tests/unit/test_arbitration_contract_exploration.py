@@ -145,5 +145,59 @@ class UnknownNotGuessedTest(unittest.TestCase):
         self.assertEqual(current_status({"status": "fail", "profile": "p", "snapshot": "s"}, "p", "s"), "fail")
 
 
+class InteractionExpansionAndPlanTest(unittest.TestCase):
+    def test_declared_points_expand_to_product_without_grant_or_verification(self):
+        from arbitration_exploration import expand_interactions
+        out = {e["id"]: e for e in expand_interactions(S, P, {"grant_present": ["g0", "g1"], "stall": ["s0", "s1", "s2"]})}
+        self.assertEqual(len(out["grant_present_x_stall"]["cases"]), 6)
+        case = out["grant_present_x_stall"]["cases"][0]
+        self.assertEqual((case["timing"], case["expectedGrant"], case["verified"]), ("unknown", None, False))
+        self.assertEqual((out["lock_x_error"]["status"], out["lock_x_error"]["cases"]), ("unknown", []))
+
+    def test_undeclared_points_stay_unknown_without_cases(self):
+        from arbitration_exploration import expand_interactions
+        out = expand_interactions(S, P)
+        self.assertEqual(len(out), 5)
+        self.assertTrue(all(e["status"] == "unknown" and e["cases"] == [] for e in out))
+
+    def test_invalid_points_rejected(self):
+        from arbitration_exploration import expand_interactions
+        for points in ({"nope": ["a"]}, {"stall": []}, {"stall": ["a", "a"]}, {"stall": ["bad id"]}):
+            with self.assertRaises(ValueError):
+                expand_interactions(S, P, points)
+
+    def test_records_carry_scope_approval_and_axes(self):
+        rows = explore(S, P, {"reset": dict(state="not_applicable", basis="REQ-AWA-007", snapshotId=S, profileId=P)},
+                       instance_scope="arb0")
+        r = row(rows, "reset")
+        self.assertEqual((r["instanceScope"], r["approvalState"]), ("arb0", "candidate"))
+        self.assertEqual(r["sourceAnchors"], ["docs/43-arbitration-contract.md#9.3"])
+        self.assertEqual(r["axes"]["applicability"], "not_applicable")
+        self.assertEqual(row(rows, "lock")["axes"]["applicability"], "unknown")
+
+    def test_blank_instance_scope_rejected(self):
+        with self.assertRaises(ValueError):
+            explore(S, P, instance_scope=" ")
+
+    def test_plan_queues_candidates_and_cases(self):
+        from arbitration_exploration import expand_interactions
+        from interaction_cases import plan_arbitration_candidates
+        cases = [c for e in expand_interactions(S, P, {"stall": ["s0"], "grant_present": ["g0"], "request": ["r0"],
+                                                       "withdraw": ["w0"], "reset": ["x"]})
+                 for c in e["cases"]]
+        plan = plan_arbitration_candidates("T1", P, "snapA", explore(S, P), cases=cases)
+        self.assertEqual(len(plan["registrations"]), 9)
+        self.assertEqual(len(plan["queue"]), 9 + len(cases))
+        self.assertFalse(plan["behaviorVerified"])
+
+    def test_plan_cursor_from_other_revision_rejected(self):
+        from interaction_cases import plan_arbitration_candidates
+        rows = explore(S, P)
+        cursor = plan_arbitration_candidates("T1", P, "snapA", rows, page_size=5)["cursor"]
+        self.assertIsNotNone(cursor)
+        with self.assertRaises(ValueError):
+            plan_arbitration_candidates("T1", P, "snapB", rows, cursor=cursor, page_size=5)
+
+
 if __name__ == "__main__":
     unittest.main()

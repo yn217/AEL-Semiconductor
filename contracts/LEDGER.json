@@ -340,7 +340,7 @@
    "legacy_path": "schemas/reference-scoreboard-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "4affa21f39a17a6b4e7843e064dcec0f93a1a422b35f1585032a3c6a805daceb"
+   "sha256": "68ae4f25c7e33bae5e7c2465878e16d4baf357bcbdfd58f3cc7b31393f9d8127"
   },
   {
    "path": "contracts/schemas/register-map-candidate.schema.json",
