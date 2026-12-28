@@ -32,6 +32,9 @@ def read_endpoint(root, path):
         if key in endpoint and endpoint[key] != expected:
             raise ValueError('endpoint identity conflicts with document')
         endpoint[key] = expected
+    if 'domainRefs' in endpoint and endpoint['domainRefs'] != [identity['domain']]:
+        raise ValueError('endpoint domain conflicts with document')
+    endpoint['domainRefs'] = [identity['domain']]
     return {k: identity[k] for k in fields}, endpoint, hashlib.sha256(raw).hexdigest()
 
 
@@ -42,6 +45,13 @@ def compare(root, producer_path, consumer_path):
     p, c = dict(producer, id='producer'), dict(consumer, id='consumer')
     binding = dict(id='comparison', producerRef='producer', consumerRef='consumer')
     result = interface_contract.evaluate_binding(binding, [p, c])
+    # Equal local clock names across snapshots/profiles do not establish a shared clock.
+    if (pi['snapshotId'], pi['profileId']) != (ci['snapshotId'], ci['profileId']):
+        for finding in result['findings']:
+            if finding['check'] == 'domain' and finding['status'] == 'ok':
+                finding.update(status='unknown', reason='cross_scope_domain_unconfirmed')
+        states = {finding['status'] for finding in result['findings']}
+        result['status'] = 'mismatch' if 'mismatch' in states else 'unknown' if 'unknown' in states else 'ok'
     return dict(producer=dict(identity=pi, endpointId=producer['id'], digest=ph),
                 consumer=dict(identity=ci, endpointId=consumer['id'], digest=ch),
                 findings=result['findings'], status=result['status'],

@@ -21,6 +21,7 @@ class ScopedInterfaceCompareTest(unittest.TestCase):
             findings = {f['check']: f for f in result['findings']}
             self.assertEqual(findings['width']['status'], 'ok')
             self.assertEqual(findings['profile']['status'], 'unknown')
+            self.assertEqual(findings['domain']['reason'], 'cross_scope_domain_unconfirmed')
             self.assertFalse(result['approved'])
             with self.assertRaises((ValueError, OSError)):
                 read_endpoint(root, '../p.json')
