@@ -4034,7 +4034,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_url.query:
                 return self.error(400, "Invalid formal verification query")
             return self.send(encode(dict(state="ready",
-                **formal_verification_view.read_view(model.snapshot_id, model.profile))))
+                **formal_verification_view.project_view(self.state.project, model.snapshot_id, model.profile))))
         waiver_view = re.fullmatch(r"/api/verification-waivers/([a-f0-9]{64})", request_url.path)
         if waiver_view:
             import sael.verification.verification_waiver_view as verification_waiver_view

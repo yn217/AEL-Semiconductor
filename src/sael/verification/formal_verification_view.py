@@ -3,7 +3,25 @@
 The formal report registration contract is pending (docs/60 section 8), so the Core route passes no report and
 the GUI shows unknown. A report of another snapshot/profile is rejected, never mixed in.
 """
+import json
+from pathlib import Path
+
 import formal_report
+from sael.source.model_loader import safe_path
+
+
+def project_view(project, snapshot_id, profile_id):
+    """Load an optional already-written candidate report. Never runs a solver."""
+    path = safe_path(Path(project), "analysis/formal-report.json")
+    if not path.is_file():
+        return read_view(snapshot_id, profile_id)
+    try:
+        if path.stat().st_size > 8 * 1024 * 1024:
+            raise ValueError("report too large")
+        report = json.loads(path.read_text(encoding="utf-8"))
+        return read_view(snapshot_id, profile_id, report)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return dict(snapshotId=snapshot_id, profileId=profile_id, status="rejected", reason="invalid_report", report=None)
 
 
 def read_view(snapshot_id, profile_id, report=None):
