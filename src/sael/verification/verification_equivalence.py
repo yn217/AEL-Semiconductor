@@ -285,6 +285,9 @@ def _query(solver, name, left, right):
 def classify_pair(left, right, solver=None, snapshot_id=None):
     """Classify two signatures. `solver(task)` returns {status: sat|unsat|...}; any undecided answer gives unknown.
     Without a solver, condition inclusion is never decided (docs/82 gives no syntactic rule)."""
+    structural = classify(left, right, snapshot_id=snapshot_id)
+    if not structural['rationale'].startswith('condition difference undecided:'):
+        return structural
     results = {}
     if callable(solver):
         for name in ('leftInRight', 'rightInLeft'):

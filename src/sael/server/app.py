@@ -3330,6 +3330,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/verification-equivalence-view":
+            from sael.verification import equivalence_workbench
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            model = self.state.versions[0] if self.state.versions else None
+            if not model or params.get("snapshot") != model.snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            offset = params.get("offset", "0")
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "left", "right", "search", "offset"}
+                    or not offset.isdecimal() or len(offset) > 9 or len(params.get("search", "")) > 200):
+                return self.error(400, "Invalid comparison request")
+            try:
+                data = equivalence_workbench.page(model, left=params.get("left") or None,
+                                                  right=params.get("right") or None,
+                                                  search=params.get("search", ""), offset=int(offset))
+            except ValueError as error:
+                return self.error(400, str(error))
+            return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
         if static_path == "/api/v1/ai-generation-view":
             import sael.ai.ai_generation_view as ai_generation_view
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)

@@ -2764,6 +2764,15 @@ bindLazyButton(aiGenerationButton,async()=>{
   setupGenerationWorkbench(aiGenerationButton,{snapshot:()=>snapshot,getRequirement:()=>current?.id,
     openAnchor:id=>void openAnalysisAnchor(id),request:fetch})
 },error=>{$('notice').textContent=error.message})
+const equivalenceButton=document.createElement('button')
+equivalenceButton.id='verification-equivalence-toggle'
+equivalenceButton.textContent='検証パタン同値判定'
+aiGenerationButton.after(equivalenceButton)
+bindLazyButton(equivalenceButton,async()=>{
+  const {setupEquivalenceWorkbench}=await import('../features/verification-plan/pattern-comparison.mjs')
+  setupEquivalenceWorkbench(equivalenceButton,{snapshot:()=>snapshot,request:fetch,
+    openAnchor:id=>void openAnalysisAnchor(id)})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(specEditorButton,async()=>{
   const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
   const {createSessionSpecDrafts}=await import('../features/spec-rtl/spec-editor.mjs')

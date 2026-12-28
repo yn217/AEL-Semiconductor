@@ -167,10 +167,10 @@ class EqD(unittest.TestCase):
         def solver(inclusion_left_in_right):
             def run(task):
                 holds = inclusion_left_in_right if task["task"] == "leftInRight" else not inclusion_left_in_right
-                return dict(taskId=task["task"], status="unsat" if holds else "sat", assumptionStatus="consistent")
+                return dict(taskId=task["task"], status="unsat" if holds else "sat", assumptionStatus="consistent", snapshotId="S", profileId="P1")
             return run
-        r1 = api("classify_pair")(wide, narrow, solver=solver(True))
-        r2 = api("classify_pair")(narrow, wide, solver=solver(False))
+        r1 = api("classify_pair")(wide, narrow, solver=solver(True), snapshot_id="S")
+        r2 = api("classify_pair")(narrow, wide, solver=solver(False), snapshot_id="S")
         self.assertEqual((r1["classification"], r2["classification"]), ("left_included", "right_included"))
         self.assertNotEqual(r1["direction"], r2["direction"])
         # a syntactic subset of preconditionRefs alone is not evidence of inclusion
@@ -179,11 +179,11 @@ class EqD(unittest.TestCase):
     def test_eq_d03_fault_no_inclusion_and_identical(self):
         wide, narrow = base(), base()
         narrow["preconditionRefs"] = ["C1", "C2"]
-        both_sat = lambda task: dict(taskId=task["task"], status="sat", assumptionStatus="consistent")
-        r = api("classify_pair")(wide, narrow, solver=both_sat)
+        both_sat = lambda task: dict(taskId=task["task"], status="sat", assumptionStatus="consistent", snapshotId="S", profileId="P1")
+        r = api("classify_pair")(wide, narrow, solver=both_sat, snapshot_id="S")
         self.assertNotIn(r["classification"], ("left_included", "right_included", "exact"))
         self.assertIsNone(r["direction"])
-        same = api("classify_pair")(base(), deepcopy(base()), solver=both_sat)
+        same = api("classify_pair")(base(), deepcopy(base()), solver=both_sat, snapshot_id="S")
         self.assertEqual(same["classification"], "exact")
         self.assertIsNone(same["direction"])
 
@@ -195,16 +195,18 @@ class EqD(unittest.TestCase):
         self.assertEqual(api("classify_pair")(base(), base())["classification"], "exact")
 
     def test_eq_d05(self):
-        r = api("classify_pair")(base(), deepcopy(base()), solver=lambda task: {"status": "timeout"})
+        narrow = base()
+        narrow["preconditionRefs"] = ["C1", "C2"]
+        r = api("classify_pair")(base(), narrow, solver=lambda task: {"status": "timeout"}, snapshot_id="S")
         self.assertEqual(r["classification"], "unknown")
 
     def test_eq_d05_fault_decided_solver_is_not_unknown(self):
         narrow = base()
         narrow["preconditionRefs"] = ["C1", "C2"]
-        decided = lambda task: dict(taskId=task["task"], status="unsat", assumptionStatus="consistent")
-        self.assertEqual(api("classify_pair")(base(), narrow, solver=decided)["classification"], "equivalence_candidate")
+        decided = lambda task: dict(taskId=task["task"], status="unsat", assumptionStatus="consistent", snapshotId="S", profileId="P1")
+        self.assertEqual(api("classify_pair")(base(), narrow, solver=decided, snapshot_id="S")["classification"], "equivalence_candidate")
         timeout = lambda task: {"status": "timeout"}
-        self.assertEqual(api("classify_pair")(base(), narrow, solver=timeout)["classification"], "unknown")
+        self.assertEqual(api("classify_pair")(base(), narrow, solver=timeout, snapshot_id="S")["classification"], "unknown")
 
     def test_eq_d06_fault_unapproved_and_missing_ids(self):
         left, right = base(), base()

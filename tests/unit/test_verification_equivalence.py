@@ -226,6 +226,13 @@ class EquivalenceTests(unittest.TestCase):
         self.assertEqual(classify_pair(l, rr)['classification'], 'unknown')
         self.assertEqual(classify_pair(rr, l)['classification'], 'unknown')
 
+    def test_structural_decision_does_not_call_solver(self):
+        from verification_equivalence import classify_pair
+        def forbidden(_):
+            self.fail('structural comparison must not invoke solver')
+        self.assertEqual(classify_pair(sig('L'), sig('R'), solver=forbidden)['classification'], 'exact')
+        self.assertEqual(classify_pair(sig('L'), sig('R', profileId='q'), solver=forbidden)['classification'], 'unknown')
+
     def test_check_observation_time_and_type_differences(self):
         for change in (dict(time='t2'), dict(observationRef='x'), dict(type='ne'), dict(range=[0, 1])):
             r = classify(sig('L'), sig('R', expectedChecks=[dict(CHK, **change)]))
