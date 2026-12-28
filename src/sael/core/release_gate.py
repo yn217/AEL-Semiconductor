@@ -81,6 +81,11 @@ def reproducible_execution(record):
     def text(value):
         return isinstance(value, str) and bool(value.strip())
     environment = record.get("environment")
+    # A boolean assertion has a directly comparable outcome. A declared pass
+    # cannot override an observed contradiction.
+    if (type(record.get("expected")) is bool and type(record.get("actual")) is bool
+            and record["expected"] != record["actual"]):
+        return False
     return (text(record.get("testId")) and text(record.get("command"))
             and (text(environment) or isinstance(environment, dict) and bool(environment))
             and all(key in record and record[key] is not None
@@ -179,7 +184,13 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
         block("REQUIRED_GATE_OMITTED", missing)
     gate_map, evidence_map = {}, {}
     for rows, index, kind in ((gates, gate_map, "gate"), (evidence, evidence_map, "evidence")):
+        if not isinstance(rows, list):
+            block("INVALID_OR_DUPLICATE_ID", kind)
+            continue
         for row in rows:
+            if not isinstance(row, dict):
+                block("INVALID_OR_DUPLICATE_ID", kind)
+                continue
             key = row.get("id")
             if not isinstance(key, str) or not key or key in index:
                 block("INVALID_OR_DUPLICATE_ID", kind)
@@ -206,12 +217,13 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
             block("GATE_MISSING", gate_id)
             continue
         status = gate.get("status")
-        if status not in STATUSES:
+        if not isinstance(status, str) or status not in STATUSES:
             block("INVALID_STATUS", gate_id)
             continue
         if status == "NA":
             # Release gates themselves cannot be waived by declaring them NA.
-            approval = evidence_map.get(gate.get("approvalRef"))
+            approval_ref = gate.get("approvalRef")
+            approval = evidence_map.get(approval_ref) if isinstance(approval_ref, str) else None
             if (gate_id in REQUIRED_GATES or not gate.get("reason") or not approval
                     or approval.get("gateId") != gate_id
                     or not identified_human_approval(approval)
@@ -345,7 +357,8 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
     seen_findings = set()
     for finding in findings:
         fid = finding.get("id") if isinstance(finding, dict) else None
-        if not isinstance(fid, str) or not fid or fid in seen_findings or finding.get("kind") not in FINDING_KINDS:
+        if (not isinstance(fid, str) or not fid or fid in seen_findings
+                or not isinstance(finding.get("kind"), str) or finding["kind"] not in FINDING_KINDS):
             block("FINDING_INVALID", str(fid))
             continue
         seen_findings.add(fid)
@@ -353,7 +366,8 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
         if finding.get("status") == "open":
             block("FINDING_BLOCKING", fid)
         elif finding.get("status") == "resolved":
-            fix = evidence_map.get(finding.get("resolutionRef"))
+            resolution_ref = finding.get("resolutionRef")
+            fix = evidence_map.get(resolution_ref) if isinstance(resolution_ref, str) else None
             if (not current_passing_execution(fix, scope, identity)
                     or not isinstance(fix.get("resolvedFindingIds"), list)
                     or fid not in fix["resolvedFindingIds"]):
