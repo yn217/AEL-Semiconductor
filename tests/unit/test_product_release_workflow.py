@@ -50,3 +50,11 @@ class ReleaseWorkflowTest(unittest.TestCase):
         args = parse(["release-assess", "release.json", "--history", "history.jsonl", "--record"])
         self.assertEqual(args.command, "release-assess")
         self.assertTrue(args.record)
+
+    def test_incomplete_history_is_preserved_and_refused(self):
+        history = self.root / "history.jsonl"
+        original = b'{"decision":"not_ready","scopeDigest":"S","gateDigest":"G"}'
+        history.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "Incomplete release history"):
+            workflow._append(history, dict(decision="not_ready", scopeDigest="S", gateDigest="G"))
+        self.assertEqual(history.read_bytes(), original)

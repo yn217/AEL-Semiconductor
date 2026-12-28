@@ -1,6 +1,7 @@
 """Read-only release assessment and opt-in local decision history."""
 import json
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -95,12 +96,26 @@ def _append(path, decision):
     try:
         os.close(fd)
         rows = _read_history(path)
+        previous = path.read_bytes() if path.exists() else b""
+        if previous and not previous.endswith(b"\n"):
+            raise ValueError("Incomplete release history tail")
         if rows and all(rows[-1].get(k) == decision.get(k) for k in
                         ("scopeDigest", "gateDigest", "decision", "unresolvedRefs", "riskRefs")):
             return
-        with path.open("a", encoding="utf8") as stream:
-            stream.write(json.dumps(decision, ensure_ascii=False, sort_keys=True) + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
+        addition = (json.dumps(decision, ensure_ascii=False, sort_keys=True) + "\n").encode("utf8")
+        if len(previous) + len(addition) > 32 * 1024 * 1024:
+            raise ValueError("release history exceeds size limit")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".release-", delete=False) as stream:
+                temporary = stream.name
+                stream.write(previous + addition)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            temporary = None
+        finally:
+            if temporary is not None:
+                Path(temporary).unlink(missing_ok=True)
     finally:
         lock.unlink()
