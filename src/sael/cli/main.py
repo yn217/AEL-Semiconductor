@@ -621,7 +621,9 @@ def execute(args):
                 reports = [reports]
             if not isinstance(reports, list) or len(reports) > 100:
                 raise ValueError("Expected at most 100 report objects")
-            return register_reports(reports, m.snapshot_id, m.profile), 0
+            result = register_reports(reports, m.snapshot_id, m.profile)
+            result["reproduceCommand"] = f"sael --project {m.root} evidence normalize {args.report}"
+            return result, 0
         if args.action == "fifo-manifest":
             from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo
             receipt = inspect_fifo(m)

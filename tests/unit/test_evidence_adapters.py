@@ -41,6 +41,7 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(len(result['registered']['coverage']), 1)
             self.assertEqual(len(result['registered']['formal']), 1)
             self.assertFalse(result['merged'])
+            self.assertIn('evidence normalize reports.json', result['reproduceCommand'])
             self.assertEqual(path.read_bytes(), original)
             self.assertFalse((project / '.sael-workbench').exists())
 
@@ -80,6 +81,21 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len(out['rejected']), 5)
         with self.assertRaises(ValueError):
             normalize_coverage(FORMAL, 'S', 'default')
+
+    def test_record_keeps_input_digest_scope_and_classification_per_entry(self):
+        out = register_reports([cov(), FORMAL, dict(kind='uvm', snapshotId='S', profileId='default', runId='R',
+                                                    runState='completed', log='')], 'S', 'default')
+        c, f, u = (out['registered'][k][0]['record'] for k in ('coverage', 'formal', 'uvm'))
+        self.assertEqual(len(c['inputDigest']), 64)
+        self.assertNotEqual(c['inputDigest'], f['inputDigest'])
+        self.assertIn('checker_result', u['unsupported'])
+        self.assertFalse(c['classification']['independentAcceptance'])
+        self.assertEqual(c['classification']['realToolData'], 'not_run')
+
+    def test_rejected_report_gets_no_record(self):
+        out = register_reports([dict(cov(), snapshotId='other')], 'S', 'default')
+        self.assertEqual(out['registered']['coverage'], [])
+        self.assertEqual(len(out['rejected']), 1)
 
     def test_demo_provenance_is_not_counted(self):
         self.assertFalse(normalize_coverage(dict(cov(), provenance='DEMO'), 'S', 'default')['countable'])

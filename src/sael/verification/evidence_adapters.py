@@ -5,11 +5,21 @@ executed or merged: results of different tools/profiles stay in separate entries
 become proof or PASS, and a report for another snapshot/profile or of an unknown kind is rejected.
 The coverage report shape is a candidate (not an adopted schema).
 """
+import hashlib
+import json
+
 from formal_report import UNCOUNTED_PROVENANCE, normalize_report as normalize_formal
 from functional_coverage import aggregate
 from .uvm_report import normalize_report as normalize_uvm
 
 COVERAGE = 'coverage'
+UNSUPPORTED = {
+    COVERAGE: ['merge_across_runs', 'merge_across_definition_digests', 'tool_native_formats'],
+    'formal': ['tool_native_formats', 'independent_proof_check'],
+    'uvm': ['macro_expansion', 'checker_result', 'tool_native_log_formats'],
+}
+CLASSIFICATION = dict(product='normalizer_preview', referenceImplementation=False, independentAcceptance=False,
+                      realToolData='not_run')
 
 
 def normalize_coverage(report, snapshot_id, profile_id):
@@ -50,6 +60,11 @@ def normalize_coverage(report, snapshot_id, profile_id):
 ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal, 'uvm': normalize_uvm}
 
 
+def _record(kind, report):
+    digest = hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    return dict(inputDigest=digest, unsupported=list(UNSUPPORTED[kind]), classification=dict(CLASSIFICATION))
+
+
 def register_reports(reports, snapshot_id, profile_id):
     """Route each report to the adapter for its kind; entries are never merged across tool/profile."""
     registered = {kind: [] for kind in ADAPTERS}
@@ -61,7 +76,9 @@ def register_reports(reports, snapshot_id, profile_id):
             rejected.append(dict(index=index, kind=kind, reason='unknown_report_kind'))
             continue
         try:
-            registered[kind].append(adapter(report, snapshot_id, profile_id))
+            entry = adapter(report, snapshot_id, profile_id)
+            entry['record'] = _record(kind, report)
+            registered[kind].append(entry)
         except ValueError as error:
             rejected.append(dict(index=index, kind=kind, reason=str(error)))
     return dict(snapshotId=snapshot_id, profileId=profile_id, registered=registered, rejected=rejected,
