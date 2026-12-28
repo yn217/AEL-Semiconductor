@@ -43,6 +43,11 @@
 }
 .comparison-focus dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; }
 .comparison-focus dd { margin: 0; }
+.comparison-focus [data-pair-state] { margin: .35rem 0; overflow-wrap: anywhere; }
+.comparison-focus [data-pair-state="proposed"] { border-inline-start: 3px solid #d9a23d; padding-inline-start: .5rem; }
+.comparison-focus [data-status-summary] { padding: .45rem; border: 1px solid #64768a; border-radius: .3rem; }
+.comparison-focus [data-color="orange"] { font-weight: 600; }
+.comparison-focus [data-color="red"] { font-weight: 700; text-decoration: underline; }
 .comparison-focus button:focus-visible { outline: 2px solid #44aaf5; outline-offset: 2px; }
 @media (max-width: 700px) {
   .comparison-focus-sources { grid-template-columns: 1fr; }
