@@ -339,6 +339,8 @@ def _worker(pipe, request):
 
 def _diagnose(request):
     import z3
+    started = time.monotonic()
+    deadline = started + request.get('timeoutMs', 1000) / 1000
     c = Compiler(request["types"])
     env = c.env()
     assumptions = request.get("assumptions", [])
@@ -347,18 +349,39 @@ def _diagnose(request):
     expressions = [c.boolean(a, env) for a in assumptions]
     q = c.boolean(request["query"], env)
     s = z3.Solver()
-    s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
-    s.add(q)
+    s.set(random_seed=0)
+    if request.get('resourceLimit') is not None:
+        s.set(rlimit=request['resourceLimit'])
+
+    def check(*tags):
+        remaining = int((deadline - time.monotonic()) * 1000)
+        if remaining <= 0:
+            return 'TIMEOUT'
+        s.set(timeout=remaining)
+        result = s.check(*tags)
+        if result == z3.unknown:
+            return 'TIMEOUT' if 'timeout' in s.reason_unknown() else 'UNKNOWN'
+        return str(result).upper()
+
     tags = [z3.FreshBool("assumption") for _ in expressions]
     for tag, expr in zip(tags, expressions):
         s.add(z3.Implies(tag, expr))
-    result = s.check(*tags)
-    core = {str(x) for x in s.unsat_core()} if result == z3.unsat else set()
+    # Diagnose the background independently of the query. An inconsistent
+    # background can still have a useful core and leave-one-out diagnostics.
+    background = check(*tags)
+    status = {'SAT': 'consistent', 'UNSAT': 'inconsistent'}.get(background, 'unknown')
+    if status == 'unknown':
+        return dict(result=background, assumptionStatus=status, coreIndices=[], sensitivity=[],
+                    coreIsMinimal=False, solver=z3.get_version_string(), inputDigest=digest(request))
+    s.push()
+    s.add(q)
+    result = check(*tags)
+    core = {str(x) for x in s.unsat_core()} if result == 'UNSAT' else set()
     sensitivity = []
     for i in range(len(tags)):
-        r = s.check(*(t for j, t in enumerate(tags) if i != j))
-        sensitivity.append(str(r).upper())
-    return dict(result=str(result).upper(), coreIndices=[i for i, t in enumerate(tags) if str(t) in core],
+        sensitivity.append(check(*(t for j, t in enumerate(tags) if i != j)))
+    s.pop()
+    return dict(result=result, assumptionStatus=status, coreIndices=[i for i, t in enumerate(tags) if str(t) in core],
                 coreIsMinimal=False, sensitivity=sensitivity, solver=z3.get_version_string(),
                 inputDigest=digest(request))
 
