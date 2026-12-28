@@ -35,6 +35,20 @@ def current_file_digests(root, paths):
     return result
 
 
+def document_inventory(root):
+    """Inventory numbered project documents for REV-01, including split chapters."""
+    folder = Path(root) / "docs"
+    if not folder.is_dir():
+        return None
+    paths, numbers = [], set()
+    for path in sorted(folder.glob("*.md")):
+        match = re.match(r"^(\d{2,3})[-_]", path.name)
+        if match and 1 <= int(match.group(1)) <= 100:
+            paths.append("docs/" + path.name)
+            numbers.add(int(match.group(1)))
+    return paths if numbers == set(range(1, 101)) else None
+
+
 def _forbidden_keys(value, path=""):
     found = []
     if isinstance(value, dict):

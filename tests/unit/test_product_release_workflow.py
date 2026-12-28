@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import product_release_workflow as workflow
+from sael.core.product_integration_review import document_inventory
 from sael.cli.main import parse
 
 
@@ -58,3 +59,13 @@ class ReleaseWorkflowTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete release history"):
             workflow._append(history, dict(decision="not_ready", scopeDigest="S", gateDigest="G"))
         self.assertEqual(history.read_bytes(), original)
+
+    def test_cross_review_inventory_requires_all_chapters(self):
+        docs = self.root / "docs"
+        docs.mkdir()
+        for number in range(1, 100):
+            (docs / f"{number:02d}-chapter.md").write_text("source", encoding="utf8")
+        self.assertIsNone(document_inventory(self.root))
+        (docs / "100-chapter.md").write_text("source", encoding="utf8")
+        (docs / "34-extra.md").write_text("source", encoding="utf8")
+        self.assertEqual(len(document_inventory(self.root)), 101)

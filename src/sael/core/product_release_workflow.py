@@ -47,16 +47,33 @@ def assess(model, manifest_name, review_dir=None, history_name=None, record=Fals
                 for p in sorted(directory.glob("REV-*.json"))]
         paths = {name for row in rows if isinstance(row, dict)
                  for name in (row.get("targetDigests") or {}) if isinstance(name, str)}
+        inventory = reviews.document_inventory(root)
+        if inventory:
+            paths.update(inventory)
         digests = {}
         for name in paths:
             try:
                 digests[name] = release_gate.artifact_digest(root, name)
             except (OSError, ValueError, TypeError):
                 pass
-        # No inferred list of documents is treated as the approved review scope.
-        response["reviews"] = reviews.summarize(rows, digests)
-        response["reviews"]["allPass"] = False
-        response["reviewScopeVerified"] = False
+        evidence_records, evidence_digests = {}, {}
+        for item in data.get("reviewEvidence", []) if isinstance(data.get("reviewEvidence"), list) else []:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                continue
+            ref = item["id"]
+            if ref in evidence_records:
+                evidence_records[ref] = None
+                continue
+            evidence_records[ref] = item
+            try:
+                artifact = (manifest.parent / item["artifact"]).resolve().relative_to(root).as_posix()
+                evidence_digests[ref] = reviews.current_file_digests(root, [artifact])[artifact]
+            except (KeyError, OSError, TypeError, ValueError):
+                pass
+        response["reviews"] = reviews.summarize(rows, digests, inventory, evidence_records, evidence_digests)
+        response["reviewScopeVerified"] = inventory is not None and response["reviews"]["allPass"]
+        if not response["reviewScopeVerified"]:
+            response["reviews"]["allPass"] = False
     if record and not history_name:
         raise ValueError("--record requires a history path")
     if history_name:
