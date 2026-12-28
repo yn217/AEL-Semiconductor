@@ -22,6 +22,10 @@ def _state(member):
     return {"not_collected": "unmeasured", "unsupported": "unmeasured"}.get(member.get("status"), "unknown")
 
 
+def _obligations(member):
+    return tuple(sorted(member.get("obligationRefs") or ()))
+
+
 def _side_summary(side):
     normal = [m for m in side["members"] if m.get("kind", "normal") == "normal"]
     states = [_state(m) for m in normal]
@@ -56,7 +60,8 @@ def compare(baseline, candidate):
             (removed if candidate.get('inventoryComplete') is True else unobserved_candidate).append(mid)
         elif not o.get('definitionDigest') or not n.get('definitionDigest'):
             unresolved_definition.append(mid)
-        elif o.get("definitionDigest") != n.get("definitionDigest") or o.get("atLeast", 1) != n.get("atLeast", 1):
+        elif (o.get("definitionDigest") != n.get("definitionDigest") or o.get("atLeast", 1) != n.get("atLeast", 1)
+              or _obligations(o) != _obligations(n)):
             modified.append(mid)
         else:
             ok, nk = o.get("kind", "normal"), n.get("kind", "normal")

@@ -21,6 +21,13 @@ class DefectHistoryTest(unittest.TestCase):
                                             "rtl_fix", ["EV"], baseline=old)["state"], "unjudged")
         self.assertEqual(dh.link_regression("D1", dict(failure, logRef=None), PASS, CUR,
                                             "rtl_fix", ["EV"], baseline=old)["state"], "unjudged")
+    def test_log_digest_retained_and_shared_digest_unjudged(self):
+        r = dh.link_regression("D1", dict(FAIL, logDigest="sha256:a"), dict(PASS, logDigest="sha256:b"),
+                               CUR, "rtl_fix", ["EV"])
+        self.assertEqual((r["before"]["logDigest"], r["after"]["logDigest"]), ("sha256:a", "sha256:b"))
+        r = dh.link_regression("D1", dict(FAIL, logDigest="sha256:a"), dict(PASS, logDigest="sha256:a"),
+                               CUR, "rtl_fix", ["EV"])
+        self.assertEqual((r["state"], r["reason"]), ("unjudged", "same_log_for_before_and_after"))
     def test_fail_then_pass_separate_runs(self):
         r = dh.link_regression("D1", FAIL, PASS, CUR, "rtl_fix", ["EV-1"], "python run.py")
         self.assertEqual(r["state"], "reproduced_and_fixed")

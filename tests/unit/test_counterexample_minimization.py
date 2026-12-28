@@ -26,6 +26,9 @@ class MinimizationTests(unittest.TestCase):
                               'B': dict(status='reproduced')})
         result = reduce_case(case)
         self.assertEqual((result['best'], result['minimum']), ('AB', 'best_found'))
+        fifo_target = dict(kind='fifo', seed=0, input='WWWWWWWWB', budget=5, targetFailure=target)
+        self.assertEqual(replay(fifo_target, 'WWWWWWWWB'), 'unknown')
+        self.assertEqual(reduce_case(fifo_target)['minimum'], 'unknown')
     def test_all_vectors(self):
         refs = {r['id']: r for r in V['referenceResults']}
         for c in V['cases']:
