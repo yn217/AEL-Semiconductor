@@ -12,13 +12,19 @@ REFERENCE_DUT below is a spec-derived behavioural model used only to produce
 traces for the normal control and the fault controls. It is NOT the RTL; the
 RTL was not simulated here (Verilator is unavailable).
 """
-import json
+import hashlib
 import sys
 from collections import deque
 from pathlib import Path
 
 DEPTH = 8
 MOD = 2 * DEPTH
+ORACLE_VERSION = "async-fifo-oracle/1"
+PROFILE_ID = "async_fifo_depth8"
+STATUS_RANK = {"pass": 0, "unknown": 1, "environment_violation": 2, "fail": 3}
+CONTRACT_OBSERVATION = "docs/ip-independent-oracle-contract.md#2"
+SPEC_PATH = Path(__file__).resolve().parents[2] / "examples/async_fifo/specs/async_fifo.md"
+SPEC_DIGEST = hashlib.sha256(SPEC_PATH.read_bytes()).hexdigest()
 
 
 def gray(b):
@@ -26,26 +32,43 @@ def gray(b):
 
 
 class Oracle:
-    def __init__(self):
+    def __init__(self, case_id="", source_digest=""):
         self.queue = deque()
         self.nw = self.nr = 0           # accepted counts since last reset
         self.in_reset = False
         self.resp = None                # expected (valid, data) for next read edge
         self.last_rdata = None
-        self.findings = []              # (status, req, reason, t)
+        self.header = {"sourceDigest": source_digest, "profileId": PROFILE_ID,
+                       "oracleVersion": ORACLE_VERSION, "caseId": case_id}
+        self.findings = []              # OracleResult dicts that are not pass
+        self.results = []               # one OracleResult per checkpoint (event tick)
+        self.index = None               # trace index of the sample being judged
+        self.domain = None              # "w" or "r" while judging one domain's edge
         self.checked = {"FW": 0, "FR": 0, "reset": 0, "max_occupancy": 0,
                         "empty_read_attempts": 0, "wraps": 0, "reset_with_data": 0,
                         "full_write_attempts": 0}
 
-    def _add(self, status, req, reason, t):
-        self.findings.append((status, req, reason, t))
+    def _add(self, status, req, reason, t, expected=None, actual=None):
+        self.findings.append({**self.header, "checkpointId": f"t={t}", "requirementRefs": [req],
+                              "expected": expected, "actual": actual, "status": status,
+                              "reason": reason, "eventRef": {"index": self.index, "domain": self.domain}})
+
+    def _checkpoint(self, index, t, start):
+        found = self.findings[start:]
+        status = max((f["status"] for f in found), key=STATUS_RANK.get, default="pass")
+        self.results.append({**self.header, "checkpointId": f"t={t}",
+                             "requirementRefs": sorted({r for f in found for r in f["requirementRefs"]}),
+                             "expected": None, "actual": None, "status": status,
+                             "reason": "; ".join(f["reason"] for f in found) or "all checks passed",
+                             "eventRef": {"index": index, "domain": None}})
 
     def run(self, events):
         # A malformed or reordered trace cannot establish queue ordering.
         previous = None
         fields = {"x": ("level",), "w": ("en", "ready", "full", "accept"),
                   "r": ("en", "ready", "empty", "accept", "valid")}
-        for event in events:
+        for idx, event in enumerate(events):
+            self.index = idx
             if not isinstance(event, dict) or event.get("d") not in fields or type(event.get("t")) is not int or event["t"] < 0:
                 self._add("unknown", "REQ-AF-005", "invalid trace event", None)
                 return self.findings
@@ -58,7 +81,10 @@ class Oracle:
                 self._add("unknown", "REQ-AF-005", "invalid or unordered trace sample", t)
                 return self.findings
             previous = t
-        if events and not (events[0]["d"] == "x" and events[0]["level"] == 0):
+        self.index, self.domain = 0, None
+        if not events:
+            self._add("unknown", CONTRACT_OBSERVATION, "no events observed", None)
+        elif not (events[0]["d"] == "x" and events[0]["level"] == 0):
             self._add("unknown", "REQ-AF-006", "initial reset not observed", events[0]["t"])
         i = 0
         while i < len(events):
@@ -66,18 +92,20 @@ class Oracle:
             while j < len(events) and events[j]["t"] == events[i]["t"]:
                 j += 1
             group = events[i:j]
+            start = len(self.findings)
+            self.index, self.domain = i, None
             if any(sum(e["d"] == d for e in group) > 1 for d in ("w", "r", "x")):
                 self._add("environment_violation", "REQ-AF-005", "duplicate domain edge at the same tick", group[0]["t"])
-                i = j
-                continue
-            resets = [e for e in group if e["d"] == "x"]
-            if resets and len(group) > 1:
-                self._add("environment_violation", "REQ-AF-006",
-                          "reset and edge at the same tick is not defined", group[0]["t"])
-            for e in resets:
-                self._reset(e)
-            if not resets:
-                self._edges(group)
+            else:
+                resets = [e for e in group if e["d"] == "x"]
+                if resets and len(group) > 1:
+                    self._add("environment_violation", "REQ-AF-006",
+                              "reset and edge at the same tick is not defined", group[0]["t"])
+                for e in resets:
+                    self._reset(e)
+                if not resets:
+                    self._edges(group)
+            self._checkpoint(i, group[0]["t"], start)
             i = j
         return self.findings
 
@@ -103,11 +131,13 @@ class Oracle:
         pops, pushes = 0, []
         if w:
             self.checked["FW"] += 1
+            self.domain = "w"
             self._write(w, t, pre_len, pre_nw, both_ready)
             if w["accept"]:
                 pushes.append(w["data"])
         if r:
             self.checked["FR"] += 1
+            self.domain = "r"
             self._read(r, t, pre_len, pre_head, pre_nr)
             if r["accept"]:
                 pops = 1
@@ -139,7 +169,8 @@ class Oracle:
         local = e["ready"] and e["en"] and not e["full"]
         if e["accept"] != int(local):
             self._add("fail", "REQ-AF-001",
-                      f"wr_accept={e['accept']} but ready&&en&&!full={int(local)}", t)
+                      f"wr_accept={e['accept']} but ready&&en&&!full={int(local)}", t,
+                      expected=int(local), actual=e["accept"])
         if e["accept"] and (pre_len >= DEPTH or not e["ready"]):
             self._add("fail", "REQ-AF-004", "overflow: write accepted with pre occupancy DEPTH"
                       if e["ready"] else "write accepted while not ready", t)
@@ -147,7 +178,8 @@ class Oracle:
             self._add("fail", "REQ-AF-004", "full flag low with occupancy DEPTH", t)
         if e["ready"] and e["gray"] != gray(pre_nw % MOD):
             self._add("fail", "REQ-AF-002",
-                      f"write gray {e['gray']} != gray({pre_nw % MOD})", t)
+                      f"write gray {e['gray']} != gray({pre_nw % MOD})", t,
+                      expected=gray(pre_nw % MOD), actual=e["gray"])
 
     def _read(self, e, t, pre_len, pre_head, pre_nr):
         if e["en"] and e.get("peerReady") == 0 and not e.get("probe"):
@@ -159,7 +191,8 @@ class Oracle:
         local = e["ready"] and e["en"] and not e["empty"]
         if e["accept"] != int(local):
             self._add("fail", "REQ-AF-001",
-                      f"rd_accept={e['accept']} but ready&&en&&!empty={int(local)}", t)
+                      f"rd_accept={e['accept']} but ready&&en&&!empty={int(local)}", t,
+                      expected=int(local), actual=e["accept"])
         if e["accept"] and (pre_len == 0 or not e["ready"]):
             self._add("fail", "REQ-AF-004", "underflow: read accepted with pre queue empty"
                       if e["ready"] else "read accepted while not ready", t)
@@ -167,15 +200,18 @@ class Oracle:
             self._add("fail", "REQ-AF-004", "empty flag low with empty queue", t)
         if e["ready"] and e["gray"] != gray(pre_nr % MOD):
             self._add("fail", "REQ-AF-002",
-                      f"read gray {e['gray']} != gray({pre_nr % MOD})", t)
+                      f"read gray {e['gray']} != gray({pre_nr % MOD})", t,
+                      expected=gray(pre_nr % MOD), actual=e["gray"])
         # registered response of the previous read edge
         if self.resp is not None and e["ready"]:
             exp_valid, exp_data = self.resp
             if e["valid"] != exp_valid:
-                self._add("fail", "REQ-AF-005", f"rd_valid={e['valid']} expected {exp_valid}", t)
+                self._add("fail", "REQ-AF-005", f"rd_valid={e['valid']} expected {exp_valid}", t,
+                          expected=exp_valid, actual=e["valid"])
             elif exp_valid and e["rdata"] != exp_data:
                 self._add("fail", "REQ-AF-005",
-                          f"order/data: rd_data={e['rdata']} expected {exp_data}", t)
+                          f"order/data: rd_data={e['rdata']} expected {exp_data}", t,
+                          expected=exp_data, actual=e["rdata"])
             elif not exp_valid and self.last_rdata is not None and e["rdata"] != self.last_rdata:
                 self._add("fail", "REQ-AF-005", "rd_data not held without accepted read", t)
             if e["valid"] == exp_valid and exp_valid:
@@ -188,12 +224,16 @@ class Oracle:
             self.resp = (0, None)
 
     def verdict(self):
-        bad = [f for f in self.findings if f[0] == "fail"]
-        env = [f for f in self.findings if f[0] == "environment_violation"]
-        unk = [f for f in self.findings if f[0] == "unknown"]
-        if bad:
+        if any(f["status"] == "fail" for f in self.findings):
             return "fail"
-        return "unknown" if (unk or env or not (self.checked["FW"] or self.checked["FR"])) else "pass"
+        if self.findings or not (self.checked["FW"] and self.checked["FR"]):
+            return "unknown"
+        return "pass"
+
+
+def detects(finding, req, domain):
+    return (finding["status"] == "fail" and finding["requirementRefs"] == [req]
+            and finding["eventRef"]["domain"] == domain)
 
 
 # ---------------- reference DUT (spec-derived behavioural model) ----------------
@@ -357,12 +397,20 @@ def _norm(stim):
     return s
 
 
-FAULTS = ["no_full", "no_empty", "binary_gray", "lifo", "corrupt_data", "valid_stuck",
-          "write_ignores_ready", "reset_keeps_pointers"]
+FAULTS = {  # fault -> (requirement, domain) the fault must be detected as
+    "no_full": ("REQ-AF-004", "w"),
+    "no_empty": ("REQ-AF-004", "r"),
+    "binary_gray": ("REQ-AF-002", "w"),
+    "lifo": ("REQ-AF-005", "r"),
+    "corrupt_data": ("REQ-AF-005", "r"),
+    "valid_stuck": ("REQ-AF-005", "r"),
+    "write_ignores_ready": ("REQ-AF-001", "w"),
+    "reset_keeps_pointers": ("REQ-AF-002", "w"),
+}
 
 
-def evaluate(events):
-    o = Oracle()
+def evaluate(events, case_id="", source_digest=""):
+    o = Oracle(case_id, source_digest)
     o.run(events)
     return o
 
@@ -373,22 +421,22 @@ def main(outdir):
     normal, faults = [], []
     ok = True
     for name, stim in scenarios().items():
-        o = evaluate(simulate(_norm(stim)))
+        o = evaluate(simulate(_norm(stim)), name, SPEC_DIGEST)
         verdict = o.verdict()
-        if verdict == "pass" and not (o.checked["FW"] and o.checked["FR"]):
-            verdict = "unknown"
         normal.append(f"{name}: verdict={verdict} FW={o.checked['FW']} FR={o.checked['FR']} "
-                      f"findings={len(o.findings)} {o.findings[:2]}")
+                      f"findings={len(o.findings)} {[f['reason'] for f in o.findings[:2]]}")
         # An unknown or one-sided trace is not a successful normal control.
         ok &= verdict == "pass"
     (out / "normal_control.log").write_text("\n".join(normal) + "\n", encoding="utf8")
-    for fault in FAULTS:
+    for fault, (req, domain) in FAULTS.items():
         killed = []
         for name, stim in scenarios().items():
-            o = evaluate(simulate(_norm(stim), fault))
-            if o.verdict() == "fail":
-                killed.append(f"{name} -> {next(f for f in o.findings if f[0] == 'fail')[2]}")
-        faults.append(f"{fault}: {'KILLED' if killed else 'SURVIVED'} by {len(killed)} scenario(s)")
+            o = evaluate(simulate(_norm(stim), fault), f"{name} / {fault}", SPEC_DIGEST)
+            hit = [f for f in o.findings if detects(f, req, domain)]
+            if hit:
+                killed.append(f"{name} -> {hit[0]['reason']}")
+        faults.append(f"{fault} expects {req} at {domain}: {'KILLED' if killed else 'SURVIVED'} "
+                      f"by {len(killed)} scenario(s)")
         faults.extend("    " + k for k in killed[:2])
         ok &= bool(killed)
     (out / "fault_control.log").write_text("\n".join(faults) + "\n", encoding="utf8")

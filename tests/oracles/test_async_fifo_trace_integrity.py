@@ -26,11 +26,33 @@ class TraceIntegrityTests(unittest.TestCase):
             with self.subTest(trace=trace):
                 self.assertEqual(fifo.evaluate(trace).verdict(), 'unknown')
 
+    def test_one_sided_trace_is_unknown(self):
+        writes_only = [reset(0, 0), reset(1, 1), write(5)]
+        reads_only = [reset(0, 0), reset(1, 1), read(5, empty=1, accept=0)]
+        for trace in (writes_only, reads_only):
+            with self.subTest(trace=trace):
+                self.assertEqual(fifo.evaluate(trace).verdict(), 'unknown')
+
+    def test_checkpoint_results_carry_contract_fields(self):
+        trace = [reset(0, 0), reset(1, 1), write(5), write(8, accept=0, gray=1)]
+        result = fifo.evaluate(trace, case_id='case-1', source_digest='abc')
+        self.assertEqual([r['status'] for r in result.results], ['pass', 'pass', 'pass', 'fail'])
+        failed = result.results[3]
+        self.assertEqual(set(failed), {'sourceDigest', 'profileId', 'oracleVersion', 'caseId', 'checkpointId',
+                                       'requirementRefs', 'expected', 'actual', 'status', 'reason', 'eventRef'})
+        self.assertEqual((failed['caseId'], failed['sourceDigest'], failed['checkpointId']), ('case-1', 'abc', 't=8'))
+        self.assertEqual(failed['requirementRefs'], ['REQ-AF-001'])
+        self.assertEqual(failed['eventRef'], {'index': 3, 'domain': None})
+        finding = result.findings[0]
+        self.assertEqual((finding['expected'], finding['actual']), (1, 0))
+        self.assertEqual(finding['eventRef'], {'index': 3, 'domain': 'w'})
+        self.assertEqual(result.verdict(), 'fail')
+
     def test_traffic_before_peer_release_is_environment_violation(self):
         for event in (write(5, peerReady=0), read(5, peerReady=0, empty=1, accept=0)):
             result = fifo.evaluate([reset(0, 0), reset(1, 1), event])
             self.assertEqual(result.verdict(), 'unknown')
-            self.assertTrue(any(f[0] == 'environment_violation' for f in result.findings))
+            self.assertTrue(any(f['status'] == 'environment_violation' for f in result.findings))
 
     def test_simultaneous_read_write_uses_pre_queue_in_either_order(self):
         prefix = [reset(0, 0), reset(1, 1), write(5)]
