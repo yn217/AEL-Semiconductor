@@ -54,7 +54,8 @@ class TransactionLifecycleViewCandidateTest(unittest.TestCase):
         self.assertEqual([(m["eventId"], m["stage"]) for m in second["markers"]],
                          [("a2", "accepted"), ("x2", "cancelled"), ("r2", "released")])
         self.assertEqual(second["state"], "aborted")
-        self.assertEqual(groups["observed", None]["state"], "pre_accept")
+        unbound = [t for t in result["transactions"] if t["markers"][0]["eventId"] == "q_unbound"]
+        self.assertEqual([t["state"] for t in unbound], ["pre_accept"])
         self.assertEqual(groups["expected", 1]["state"], "accepted")
         self.assertFalse(result["behaviorVerified"])
         self.assertEqual(inputs, before)
@@ -67,6 +68,16 @@ class TransactionLifecycleViewCandidateTest(unittest.TestCase):
         self.assertEqual(transaction["state"], "unknown")
         self.assertFalse(transaction["orderComplete"])
         self.assertFalse(any(f["status"] == "fail" for f in transaction["findings"]))
+
+    def test_unaccepted_requests_with_same_key_stay_separate(self):
+        inputs = events()
+        first = next(e for e in inputs if e["id"] == "q_unbound")
+        second = dict(first, id="q_unbound2")
+        result = timeline([first, second])
+        requests = result["transactions"]
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(sorted(m["eventId"] for t in requests for m in t["markers"]), ["q_unbound", "q_unbound2"])
+        self.assertTrue(all(len(t["markers"]) == 1 for t in requests))
 
     def test_duplicate_ids_and_invalid_release_are_not_merged(self):
         inputs = events()
