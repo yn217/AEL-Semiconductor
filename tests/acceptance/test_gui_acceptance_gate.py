@@ -163,3 +163,16 @@ class GateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_overlapping_runs_cannot_pass_by_input_order(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
+        specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
+        failed = run(["O1"], result="FAIL", failureReason="mismatch",
+                     finishedAt="2026-12-01T02:00:00Z", **baseline)
+        passed = run(["O1"], finishedAt="2026-12-01T01:00:00Z", **baseline)
+        for rows in ([failed, passed], [passed, failed]):
+            report = gate.evaluate_gui_gates([ob("O1")], rows, [], specs, baseline)
+            self.assertIn("OBLIGATIONS_REMAIN", report["gates"]["G0"]["reasons"])
+        passed["finishedAt"] = failed["finishedAt"]
+        report = gate.evaluate_gui_gates([ob("O1")], [failed, passed], [], specs, baseline)
+        self.assertIn("RUN_ORDER_AMBIGUOUS", report["gates"]["G0"]["reasons"])

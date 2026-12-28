@@ -5,6 +5,7 @@ Pure data checks: nothing is executed and no result is inferred without evidence
 import re
 import hashlib
 import json
+from datetime import datetime, timezone
 
 OBLIGATION_FIELDS = ("obligationId", "specIssueId", "specRevision", "ruleId", "sourceAnchor", "workflowId",
                      "microStepId", "componentId", "precondition", "expected", "severity", "testMethod",
@@ -104,6 +105,15 @@ def effective_result(obligation, run):
     if result == "PASS" and run.get("flaky") is True:
         return "FLAKY"
     return result
+
+
+def _run_finished(run):
+    """Return a comparable UTC timestamp only for timezone-aware ISO dates."""
+    try:
+        value = datetime.fromisoformat(run["finishedAt"].replace("Z", "+00:00"))
+        return value.astimezone(timezone.utc) if value.tzinfo is not None else None
+    except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+        return None
 
 
 def coverage(obligations, runs, approvals=(), provisional=False):
@@ -217,8 +227,38 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     assigned = {oid for spec in specs.values() if isinstance(spec.get("obligationIds"), list)
                 for oid in spec["obligationIds"] if isinstance(oid, str)}
     unassigned = sorted(set(by_id) - assigned)
-    cov = coverage(obligations, current_runs, current_approvals)
-    remaining = set(cov["remaining"])
+    # A gate must not depend on the caller's list order when runs overlap.
+    # Missing timestamps or conflicting simultaneous results need adjudication.
+    runs_by_obligation = {}
+    for run in current_runs:
+        for oid in run.get("obligationIds") or []:
+            runs_by_obligation.setdefault(oid, []).append(run)
+    ambiguous_runs = set()
+    for oid, candidates in runs_by_obligation.items():
+        if len(candidates) < 2:
+            continue
+        times = [_run_finished(r) for r in candidates]
+        if any(t is None for t in times):
+            ambiguous_runs.add(oid)
+            continue
+        newest = max(times)
+        winners = [r for r, t in zip(candidates, times) if t == newest]
+        if len({(r.get("result"), r.get("specRevision"), r.get("flaky") is True) for r in winners}) > 1:
+            ambiguous_runs.add(oid)
+        else:
+            # Put the newest record last for coverage's latest-run selection.
+            winner = winners[-1]
+            runs_by_obligation[oid] = winner
+    if runs_by_obligation:
+        ordered_runs = sorted(current_runs, key=lambda r: (_run_finished(r) is not None,
+                              _run_finished(r) or datetime.min.replace(tzinfo=timezone.utc)))
+    else:
+        ordered_runs = current_runs
+    cov = coverage(obligations, ordered_runs, current_approvals)
+    remaining = set(cov["remaining"]) | ambiguous_runs
+    for oid in ambiguous_runs:
+        if oid in cov["results"]:
+            cov["results"][oid] = "UNKNOWN"
     inventory_valid = (isinstance(test_inventory, dict) and
                        all(isinstance(test_inventory.get(k), dict) and test_inventory[k]
                            for k in ("before", "after")))
@@ -245,6 +285,8 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
         missing = [i for i in ids if i not in by_id or i in remaining]
         if missing:
             reasons.append("OBLIGATIONS_REMAIN")
+        if any(i in ambiguous_runs for i in ids):
+            reasons.append("RUN_ORDER_AMBIGUOUS")
         if any(validate_obligation(by_id[i]) for i in ids if i in by_id):
             reasons.append("INVALID_OBLIGATION")
         if any(by_id[i]["specRevision"] != baseline["specRevision"] for i in ids if i in by_id):
