@@ -275,6 +275,7 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .signal-diagram rect{fill:var(--bar);stroke:var(--line)}
 .signal-diagram text{fill:var(--text)}
 #source-diff-dialog{width:min(1250px,94vw);height:85vh;max-width:none;max-height:none;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
+#source-diff-columns-dialog [data-text]{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
 #source-diff-dialog[open]{display:flex;flex-direction:column;gap:8px}
 #source-diff-dialog header,#source-diff-dialog form,#source-diff-dialog nav{display:flex;align-items:center;gap:10px;margin:0}
 #source-diff-dialog header button{margin-left:auto}

@@ -43,7 +43,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   columnsDialog.innerHTML=`<header><strong>長い行の原文</strong><button data-close>閉じる</button></header>
     <form data-jump><label>開始列 <input data-column type="number" min="1" max="9999999999" step="1" required></label>
       <button>列へ移動</button></form>
-    <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
+    <p data-status role="status"></p><pre data-text></pre>
     <nav><button data-prev>前の列</button><button data-next>次の列</button>
       <button data-retry hidden>再取得</button></nav>`
   document.body.append(columnsDialog)
