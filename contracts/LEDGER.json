@@ -1,11 +1,11 @@
 {
  "schema": "contracts-ledger/v1",
  "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
- "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。仕様の機能別配置は inventory/dir02-spec-moves.json を参照。docs/ は互換コピーとして維持し、契約の旧パスは legacy_path から本台帳で解決する。契約ファイルの内容と sha256 は DIR-05 の記録を維持する。",
+ "note": "DIR-05 contract path and status ledger. Hashes identify current content; previous_sha256 retains the prior recorded version when revised.",
  "summary": {
-  "files": 74,
+  "files": 76,
   "official": 8,
-  "candidate": 66
+  "candidate": 68
  },
  "entries": [
   {
@@ -192,7 +192,7 @@
    "legacy_path": "schemas/expression-engine-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "3305c74865cdf032b244362e13196656bc0367a75e44973a903e0221e229a43a",
+   "sha256": "3305c74865cdf032b244362e13196656bc0367a75e44973a903e0221e229a43a",
    "move_sha256": "81aa0a40c4170654e00e361a9360df5c13a9420b07d550ee4b0cd4e45df07e39",
    "amendment": "Committed contract revision bfa32e9187c143f2488d211996f571c2528534fd"
   },
@@ -390,7 +390,7 @@
    "area": "schemas",
    "status": "candidate",
    "sha256": "92fa1ad50a3c505102e7a49e2904e01842ba82cc0266a6a70e53e91c5223ac66",
-   "revised_after_move": "4472436b (#213)",
+   "revised_after_move": "4472436b (#213)",
    "move_sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc",
    "amendment": "Committed contract revision 2d5823c9b4b5e8778d3c2e1e6e9ebbab6d327df1"
   },
@@ -485,9 +485,11 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "e18e74f5321747a776d65c46c902378077b52d5eeca412e32b55fcbd489bd2bc",
+   "sha256": "38d79a24ae2f1af3923dbf60a06fc6e2709170bd7d50019131bf9f54e276fcda",
    "move_sha256": "54455af52433fe07a304d4dfb0ad225333a73e525b465f8a03b897590fb3ed5b",
-   "amendment": "Issue 120: combination read routes"
+   "amendment": "Issue 120: combination read routes",
+   "previous_sha256": "e18e74f5321747a776d65c46c902378077b52d5eeca412e32b55fcbd489bd2bc",
+   "revision_reason": "OpenAPI route documentation updated to match existing server routes after DIR-05."
   },
   {
    "path": "contracts/api/semantic-trace-openapi-candidate.json",
@@ -551,6 +553,22 @@
    "area": "db",
    "status": "candidate",
    "sha256": "b9072901b9e79a861e2560a8c3fa984a858c3979c7dd16d592dc457475122a25"
+  },
+  {
+   "path": "contracts/schemas/ai-spec-authoring-candidate.schema.json",
+   "legacy_path": "schemas/ai-spec-authoring-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "b48072e005033da71126c1f270a446a5343e3018bd224db7465eedd4fcdd0a5d",
+   "origin": "added-after-move"
+  },
+  {
+   "path": "contracts/schemas/chiplet-instance-candidate.schema.json",
+   "legacy_path": "schemas/chiplet-instance-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "d2572d894d78ae7c80abb9a6059f775f9926c4c9dc5db7b234f7cc5ab0aa103e",
+   "origin": "added-after-move"
   }
  ]
 }
