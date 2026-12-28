@@ -165,6 +165,10 @@ def _static_type(item, bindings, scope):
         return ('Bool',)
     if kind in _COMPARE:
         left, right = (_static_type(item[side], bindings, scope) for side in ('left', 'right'))
+        if kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
+            for side_type in (left, right):
+                if side_type is not None and side_type[0] in ('Bool', 'Enum'):
+                    raise _Stop('error', 'NOT_ORDERED', f'{side_type[0]} values have no order')
         if kind in ('case_eq', 'case_ne'):
             for side_type in (left, right):
                 if side_type is not None and side_type[0] != 'Bits':
@@ -180,8 +184,6 @@ def _static_type(item, bindings, scope):
                 raise _Stop('error', 'ENUM_MISMATCH', 'Enum comparison needs the same Enum type')
             if left != right:
                 raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
-            if left[0] in ('Bool', 'Enum') and kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
-                raise _Stop('error', 'NOT_ORDERED', f'{left[0]} values have no order')
         return ('Bool',)
     if kind == 'neg':
         operand = _static_type(item['operand'], bindings, scope)
@@ -498,11 +500,17 @@ def _apply(op, args):
     if op in _CMP:
         a, b = args
         if a is None or b is None:
+            known = a if a is not None else b
+            if known is not None and op in ('<', '<=', '>', '>=') and known['type'] in ('Bool', 'Enum'):
+                raise _err('NOT_ORDERED', f"{known['type']} values have no order")
             return None
         pair = _compare(op, a, b)
         return None if pair is None else dict(type='Bool', value=_CMP[op](*pair))
     if op in ('===', '!=='):
         a, b = args
+        for operand in args:
+            if operand is not None:
+                _bits(operand, op)
         if a is None or b is None:
             return None
         _bits_pair(op, a, b)
