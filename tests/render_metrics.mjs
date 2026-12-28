@@ -80,3 +80,12 @@ assert.equal(dialog.removed,true)
 assert.equal(footer.children[0].removed,true)
 assert.equal(document.documentElement.hasAttribute('data-render-metrics'),false)
 console.log('render metrics percentiles OK')
+
+import {createTrialBuffer} from '../viewer/rendering/render-metrics.mjs'
+const bounded=createTrialBuffer(3)
+for(let i=0;i<5;i++)bounded.push(i)
+assert.deepEqual(bounded.values(),[2,3,4])
+assert.equal(bounded.dropped,2)
+bounded.clear()
+assert.deepEqual(bounded.values(),[])
+assert.equal(bounded.dropped,0)

@@ -1,3 +1,19 @@
+// Fixed-size storage keeps long interactive sessions bounded.
+export function createTrialBuffer(capacity=10000){
+  if(!Number.isSafeInteger(capacity)||capacity<1)throw RangeError('positive capacity required')
+  const items=[]
+  let next=0,dropped=0
+  return {
+    push(value){
+      if(items.length<capacity)items.push(value)
+      else {items[next]=value;next=(next+1)%capacity;dropped++}
+    },
+    values(){return dropped?items.slice(next).concat(items.slice(0,next)):items.slice()},
+    get dropped(){return dropped},
+    clear(){items.length=0;next=0;dropped=0}
+  }
+}
+
 export function summarizeSamples(values) {
   if(!values.length)return null
   const sorted=values.slice().sort((a,b)=>a-b)
@@ -24,10 +40,10 @@ export function createInitialPaneReadiness(){
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
-  const trials=[], operations={}, opens=new Map()
+  const trialBuffer=createTrialBuffer(), operations={}, opens=new Map()
   let cacheMode='unknown'
   const record=(operationId,state,elapsedMs,correct,mode=cacheMode,details={})=>{
-    trials.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
+    trialBuffer.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
       outcome:state,elapsedMs,correct,cacheMode:mode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,...details})
   }
   const first={}, phases={}, limit=1000, initialReady=createInitialPaneReadiness()
@@ -59,13 +75,14 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   const append=(key,value)=>{samples[key].push(value);if(samples[key].length>limit)samples[key].shift()}
   window.addEventListener('sael:open-start',({detail})=>{
     opens.set(detail.side+':'+detail.token,cacheMode)
+    if(opens.size>100)opens.delete(opens.keys().next().value)
   },listenerOptions)
   window.addEventListener('sael:open-measured',({detail})=>{
     const key=detail.side+':'+detail.token
     if(!opens.has(key))return
     const mode=opens.get(key);opens.delete(key)
     record(detail.lineCount===10000?'open_10k_file':'open_file',detail.outcome,
-      detail.elapsedMs,detail.outcome==='completed',mode,{artifactId:detail.artifact,line:detail.line,lineCount:detail.lineCount})
+      detail.elapsedMs,detail.outcome==='completed',mode,{lineCount:detail.lineCount})
   },listenerOptions)
   function finish(kind,result){
     const pending=kind==='selection'?selection:link
@@ -152,13 +169,14 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   document.body.append(dialog)
   dialog.querySelector('[data-mode]').onchange=e=>{cacheMode=e.target.value}
   function reportData(){
+    const trials=trialBuffer.values()
     const mode=dialog.querySelector('[data-mode]').value
     return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
       fixtureDigest:dialog.querySelector('[data-fixture]').value||null,
       buildDigest:dialog.querySelector('[data-build]').value||null,cacheMode:mode,
       environment:{userAgent:navigator.userAgent,logicalCores:navigator.hardwareConcurrency||null,
         viewport:[innerWidth,innerHeight],devicePixelRatio},
-      rawTrials:trials.map(t=>({...t})),
+      rawTrials:trials.map(t=>({...t})),droppedTrialCount:trialBuffer.dropped,
       mode:initialStartup?'navigation':'enabled during session',
       viewport:[innerWidth,innerHeight],devicePixelRatio,
       firstPaneMs:first,interactiveMs,selectionToHighlight:summarizeSamples(samples.selectionToHighlight),selectionToSpec:summarizeSamples(samples.selectionToSpec),
@@ -188,7 +206,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     finishHighlight('superseded');finish('selection','superseded');finish('link','superseded')
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
     for(const values of [...Object.values(samples),...Object.values(phases),...Object.values(operations)])values.length=0
-    trials.length=0
+    trialBuffer.clear()
     refresh()
   }
   function stop(){
