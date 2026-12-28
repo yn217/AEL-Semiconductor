@@ -3,6 +3,12 @@ from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 
 
+def _combined_review_state(*states):
+    """A chain is approved only when every constituent link is approved."""
+    return next((s for s in ('rejected', 'stale', 'deferred', 'reproposed', 'proposed') if s in states),
+                'approved' if all(s == 'approved' for s in states) else 'unknown')
+
+
 def _index(records, anchors):
     incoming, sources, coverage = defaultdict(list), defaultdict(list), defaultdict(list)
     outgoing, results, requirement_coverage = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -77,8 +83,7 @@ def reverse_target_page(index, target, start=0, size=20):
             for verifier in requirements_for(src):
                 # Preserve the least trusted link in the chain.
                 states = (state, verifier['reviewState'])
-                combined = next((s for s in ('rejected', 'stale', 'deferred', 'reproposed', 'proposed')
-                                 if s in states), 'approved' if all(s == 'approved' for s in states) else 'unknown')
+                combined = _combined_review_state(*states)
                 add(verifier['from']['id'], trace['id'] + '/' + verifier['id'], rel, combined,
                     role=target_roles(trace), rationale=trace.get('rationale'))
     if record['kind'] == 'EvidenceRun':
@@ -133,8 +138,7 @@ def forward_target_page(index, requirement, start=0, size=20):
         if index.records.get(target, {}).get('kind') != 'VerificationPattern' or trace['relation'] != 'verified_by':
             continue
         def combined(other):
-            return next((s for s in ('rejected', 'stale', 'proposed')
-                         if s in (state, other)), 'approved')
+            return _combined_review_state(state, other)
         for check in outgoing.get(target, ()):
             if check['relation'] in ('observed_by', 'realized_by'):
                 artifact(check['to']['id'], trace['id'] + '/' + check['id'], combined(check['reviewState']),

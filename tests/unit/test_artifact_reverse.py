@@ -25,6 +25,8 @@ class ArtifactReverseTest(unittest.TestCase):
                 'T': {'id': 'T', 'kind': 'Trace', 'from': {'id': 'VP'}, 'to': {'id': 'RTL'},
                       'relation': 'observed_by', 'reviewState': state, 'anchors': []}}, anchors={})
             self.assertEqual(reverse_target_page(index, 'RTL')['items'][0]['state'], state)
+            forward = forward_target_page(index, 'REQ')['items']
+            self.assertEqual(next(row for row in forward if row['target'] == 'RTL')['state'], state)
 
     def test_reverse_target_preserves_trace_role_and_rationale(self):
         index = SimpleNamespace(impact_lock=Lock(), records={
