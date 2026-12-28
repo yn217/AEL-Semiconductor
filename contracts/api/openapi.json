@@ -15634,6 +15634,73 @@
         }
       }
     },
+    "/api/signal-dataflow/{snapshot}": {
+      "get": {
+        "operationId": "readSignalDataflow",
+        "description": "Read a snapshot-pinned endpoint inventory or structural path. Inventory parameters cannot be combined with query/expand.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999999
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expand",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Endpoint page or structural path"
+          },
+          "400": {
+            "description": "Invalid arguments"
+          },
+          "409": {
+            "description": "Snapshot or elaboration unavailable"
+          }
+        }
+      }
+    },
     "/api/transaction-timeline-search/{snapshot}": {
       "get": {
         "operationId": "searchTransactionTimeline",

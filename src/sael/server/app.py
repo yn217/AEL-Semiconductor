@@ -4287,19 +4287,22 @@ class Handler(BaseHTTPRequestHandler):
             if result is None:
                 return self.error(409, "Load elaboration first")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"query", "expand"}:
+                if len(params) != len(pairs) or set(params) - {"query", "expand", "offset", "limit", "search"}:
                     raise ValueError("Invalid signal flow arguments")
+                if ("query" in params and set(params) - {"query", "expand"}) or ("query" not in params and "expand" in params):
+                    raise ValueError("Mixed signal flow arguments")
                 projected = getattr(model, "signal_flow_projection", None)
                 if projected is None:
                     projected = signal_projection.project(result, model.snapshot_id, model.profile)
                     model.signal_flow_projection = projected
                 if "query" not in params:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
-                        endpoints=[dict(instanceRef=i, signalRef=s, label=projected["labels"].get(i, i))
-                                   for i, s in projected["endpoints"][:500]],
-                        total=len(projected["endpoints"]), omittedCount=len(projected["omitted"]))))
+                    offset, limit = params.get("offset", "0"), params.get("limit", "500")
+                    if not re.fullmatch(r"[0-9]{1,8}", offset) or not re.fullmatch(r"[0-9]{1,3}", limit):
+                        raise ValueError("Invalid endpoint page")
+                    return self.send(encode(signal_projection.endpoint_page(
+                        projected, params.get("search", ""), int(offset), int(limit))))
                 query = json.loads(params["query"])
                 if not isinstance(query, dict) or type(query.get("maxDepth")) is not int or not 1 <= query["maxDepth"] <= 12 \
                         or type(query.get("nodeBudget")) is not int or not 1 <= query["nodeBudget"] <= 500:

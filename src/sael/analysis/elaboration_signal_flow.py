@@ -108,10 +108,12 @@ def endpoint_page(projected, search="", offset=0, limit=100):
     endpoints = projected["endpoints"]
     labels = projected["labels"]
     if needle:
-        matches = [(i, s) for i, s in endpoints
-                   if any(needle in value.casefold() for value in (i, s, labels.get(i, i)))]
-        total = len(matches)
-        page = matches[offset:offset + limit]
+        total, page = 0, []
+        for i, s in endpoints:
+            if any(needle in value.casefold() for value in (i, s, labels.get(i, i))):
+                if offset <= total < offset + limit:
+                    page.append((i, s))
+                total += 1
     else:
         total = len(endpoints)
         page = endpoints[offset:offset + limit]
