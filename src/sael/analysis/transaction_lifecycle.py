@@ -4,6 +4,7 @@ Accept, abort (cancel), terminal completion and release are separate events. A t
 tuple (instanceRef, channel, identityScope, epoch, acceptOrdinal); an external ID alone never merges histories. Ordering
 comes only from an explicit integer 'order' within one key; input array order is never used (unknown instead).
 """
+from collections import Counter
 
 KINDS = ("request", "accept", "start", "allocate", "transfer", "complete", "response", "abort", "release", "reset")
 ORIGINS = ("expected", "observed", "solver_candidate")
@@ -58,8 +59,8 @@ def _finding(key, obligation, status, reason, refs):
 
 
 def _before(a, b):
-    """True/False when both carry an order; None (unknown) otherwise."""
-    if "order" not in a or "order" not in b:
+    """True/False when both carry distinct orders; None (unknown) when missing or tied."""
+    if "order" not in a or "order" not in b or a["order"] == b["order"]:
         return None
     return a["order"] < b["order"]
 
@@ -89,7 +90,7 @@ def evaluate_transaction(key, events):
             if b is False:
                 findings.append(_finding(key, "event_before_accept", "fail", "event_ordered_before_accept", [e["id"]]))
             elif b is None:
-                findings.append(_finding(key, "event_before_accept", "unknown", "order_missing", [e["id"]]))
+                findings.append(_finding(key, "event_before_accept", "unknown", "order_missing_or_tied", [e["id"]]))
         state = "accepted"
     if len(terminals) > 1:
         findings.append(_finding(key, "duplicate_terminal", "fail", "more_than_one_terminal", ids(terminals)))
@@ -107,7 +108,7 @@ def evaluate_transaction(key, events):
                 findings.append(_finding(key, "release_before_terminal", "fail", "release_ordered_before_terminal",
                                          [terminal["id"], releases[0]["id"]]))
             elif b is None:
-                findings.append(_finding(key, "release_before_terminal", "unknown", "order_missing",
+                findings.append(_finding(key, "release_before_terminal", "unknown", "order_missing_or_tied",
                                          [terminal["id"], releases[0]["id"]]))
     if accepts and terminal is None:
         findings.append(_finding(key, "termination", "pending", "no_terminal_in_trace", ids(accepts)))
@@ -121,14 +122,26 @@ def evaluate_transaction(key, events):
 def evaluate(events):
     """Group by structured key, evaluate each transaction separately, and check
     accepted = pending + success + aborted + error (docs sec 4). Invalid events are reported, not used."""
-    invalid, groups = [], {}
+    id_counts = Counter(e["id"] for e in events if isinstance(e, dict) and _text(e.get("id")))
+    invalid, groups, unaccepted = [], {}, []
     for e in events:
         codes = check_event(e)
+        if isinstance(e, dict) and id_counts.get(e.get("id"), 0) > 1:
+            codes.append("duplicate_event_id")
         if codes:
             invalid.append(dict(eventRef=e.get("id") if isinstance(e, dict) else None, codes=codes))
-        else:
-            groups.setdefault(key_tuple(e), []).append(e)
+            continue
+        k = key_tuple(e)
+        if k[4] is None:
+            unaccepted.append(k)
+            k = k + (e["id"],)
+        groups.setdefault(k, []).append(e)
     results = [evaluate_transaction(k, es) for k, es in sorted(groups.items(), key=lambda kv: repr(kv[0]))]
+    ambiguous = {k for k, n in Counter(unaccepted).items() if n > 1}
+    for r in results:
+        if r["transactionKey"][4] is None and tuple(r["transactionKey"][:5]) in ambiguous:
+            r["findings"].append(_finding(r["transactionKey"], "request_identity", "unknown",
+                                          "unaccepted_request_identity_ambiguous", r["events"]))
     counts = dict(pending=0, success=0, aborted=0, error=0)
     for r in results:
         if r["accepted"]:
