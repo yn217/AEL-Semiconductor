@@ -224,6 +224,21 @@ def reach(model, cancel=None):
     if (type(bound) is not int or not 0 <= bound <= 64 or not states or set(states) & set(inputs)
             or any(str(n).startswith('next_') for n in (*states, *inputs))):
         raise ValueError('Invalid reachability model')  # next_* is reserved for next-state names
+    # The condition solver's declaration gate also applies to reachability.
+    # Otherwise _size would silently enumerate only 0/1 for a four-state
+    # declaration and could report a spurious witness or bounded UNSAT.
+    from solver_target import classify_variable
+    issues = [dict(issue, variable=name, role=role)
+              for role, variables in (('state', states), ('input', inputs))
+              for name, declaration in sorted(variables.items())
+              for issue in classify_variable(declaration)]
+    if issues:
+        digest = _digest(model)
+        status = 'unsupported' if any(i['status'] == 'unsupported' for i in issues) else 'unknown'
+        return dict(taskId=model.get('id'), kind='reachability', scope='bounded', bound=bound,
+                    solverVersion=SOLVER_VERSION, inputDigest=digest, status=status,
+                    assumptionStatus='unknown', witness=None, diagnostics=issues, started=False,
+                    reproduction=_reproduction('reach', model, digest))
     names, in_names = sorted(states), sorted(inputs)
     sizes = [_size(states[n]) for n in names]
     in_sizes = [_size(inputs[n]) for n in in_names]
