@@ -25,7 +25,7 @@ UNITS = {
 }
 SCOPE_FIELDS = ("id", "snapshotId", "profileId", "catalogDigest", "partitionDigest",
                 "ruleSetDigest", "bounds", "approvalState")
-IDENTITY_FIELDS = tuple(f for f in SCOPE_FIELDS if f != "approvalState")
+IDENTITY_FIELDS = SCOPE_FIELDS
 COUNT_FIELDS = ("enumeratedCount", "evaluatedCount", "reviewedCount", "excludedCount",
                 "unknownCount", "blockedCount", "failedCount")
 _DECIMAL = re.compile(r"0|[1-9][0-9]*")
@@ -55,7 +55,63 @@ def make_dimension(src):
         for name in ("evaluatedCount", "reviewedCount"):
             if row[name] > applicable:
                 raise ValueError(f"{name} exceeds applicable targets")
+        if sum(row[name] for name in ("evaluatedCount", "unknownCount", "blockedCount", "failedCount")) > applicable:
+            raise ValueError("evaluation states exceed applicable targets")
+    if ("evaluatedCount" in src and "reviewedCount" in src and
+            row["reviewedCount"] > row["evaluatedCount"]):
+        raise ValueError("reviewedCount exceeds evaluatedCount")
+    if ("enumeratedCount" in src and "evaluatedCount" in src and
+            row["evaluatedCount"] > row["enumeratedCount"]):
+        raise ValueError("evaluatedCount exceeds enumeratedCount")
     return row
+
+
+def dimension_from_targets(scope, expected_count, targets):
+    """Count unique, scope-bound targets. Only approved exclusions reduce the denominator.
+
+    Each target has key, scope, evaluationState, reviewState and exclusionState.
+    Replayed identical records count once. Conflicting records must be resolved
+    by the caller before counting.
+    """
+    make_scope(scope, {})
+    if not isinstance(targets, (list, tuple)):
+        raise ValueError("targets must be a list or tuple")
+    identity = json.dumps({k: scope[k] for k in IDENTITY_FIELDS}, sort_keys=True, separators=(",", ":"))
+    seen = {}
+    counts = {name: 0 for name in COUNT_FIELDS}
+    for target in targets:
+        if not isinstance(target, dict) or set(target) != {
+                "key", "scope", "evaluationState", "reviewState", "exclusionState"}:
+            raise ValueError("target fields are invalid")
+        key = target["key"]
+        if not isinstance(key, str) or not key:
+            raise ValueError("target key must be a non-empty string")
+        make_scope(target["scope"], {})
+        other = json.dumps({k: target["scope"][k] for k in IDENTITY_FIELDS}, sort_keys=True, separators=(",", ":"))
+        if identity != other:
+            raise ValueError("target belongs to a different scope")
+        evaluation, review, exclusion = (target[k] for k in ("evaluationState", "reviewState", "exclusionState"))
+        if evaluation not in ("queued", "evaluated", "unknown", "blocked", "failed"):
+            raise ValueError("invalid evaluation state")
+        if review not in ("pending", "reviewed") or exclusion not in ("none", "candidate", "approved"):
+            raise ValueError("invalid review or exclusion state")
+        if review == "reviewed" and evaluation != "evaluated":
+            raise ValueError("reviewed target must be evaluated")
+        if exclusion == "approved" and evaluation != "queued":
+            raise ValueError("approved exclusion cannot also be an evaluation result")
+        state = (evaluation, review, exclusion)
+        if key in seen:
+            if seen[key] != state:
+                raise ValueError("conflicting records for target: " + key)
+            continue
+        seen[key] = state
+        counts["enumeratedCount"] += 1
+        counts["evaluatedCount"] += evaluation == "evaluated"
+        counts["reviewedCount"] += review == "reviewed"
+        counts["excludedCount"] += exclusion == "approved"
+        for state_name in ("unknown", "blocked", "failed"):
+            counts[state_name + "Count"] += evaluation == state_name
+    return make_dimension(dict(expectedCount=expected_count, **counts))
 
 
 def make_scope(scope, dimensions):
