@@ -86,12 +86,13 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   band.className='ai-decision-band'
   band.style.cssText='position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;z-index:1'
   band.setAttribute('aria-label','人間の判断')
-  root.append(body,band)
+  root.append(body)
+  if(session)root.append(band)
   const groups=evidenceGroups(results), differs=compareJudgments(results).differs
   for(const group of groups)for(const entries of group.alignments.map(([,entries])=>entries)){
     for(const {answerIndex,claim} of entries){
       const result=group.results[answerIndex], key=decisionKey(result,claim)
-      if(key===session.selected())selection={key,result,claim}
+      if(session&&key===session.selected())selection={key,result,claim}
     }
   }
   function sourceList(card,label,items,result){
@@ -157,13 +158,16 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
           sourceList(card,'根拠',claim.evidence,result)
           sourceList(card,'反証',claim.counterevidence,result)
           if(claim.unconfirmed?.length)sourceList(card,'未確認参照',claim.unconfirmed,result)
-          const key=decisionKey(result,claim), recorded=session.recorded(key)
-          if(recorded)card.append(make('p','記録済み · '+recorded.decision+' · '+recorded.reason))
-          const choose=make('button','この主張を判断');choose.type='button'
-          choose.disabled=judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
-            result.status==='rejected'||result.state==='rejected'
-          choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
-          card.append(choose);grid.append(card)
+          if(session){
+            const key=decisionKey(result,claim), recorded=session.recorded(key)
+            if(recorded)card.append(make('p','記録済み · '+recorded.decision+' · '+recorded.reason))
+            const choose=make('button','この主張を判断');choose.type='button'
+            choose.disabled=judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
+              result.status==='rejected'||result.state==='rejected'
+            choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
+            card.append(choose)
+          }
+          grid.append(card)
         }
         const present=new Set(entries.map(e=>e.answerIndex))
         for(const [index,result] of group.results.entries())if(!present.has(index)){
@@ -174,7 +178,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
         section.append(grid);body.append(section)
       }
     }
-    if(refreshBand)renderBand()
+    if(session&&refreshBand)renderBand()
   }
   renderBody()
   return root

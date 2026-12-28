@@ -9,9 +9,16 @@ import re
 def review_fifo_text(text, *, complete=True):
     if not isinstance(text, str):
         raise TypeError("specification must be text")
-    if not re.search(r"fifo", text, re.I):
-        return []
     lines = text.splitlines()
+    scope = {"kind": "provided_specification", "lineCount": len(lines), "complete": complete}
+    base = {"targetKey": "FIFO-FULL-SIMULTANEOUS", "ruleId": "AUX-PRECEDENCE",
+            "affectedRefs": ["FIFO-FULL-SIMULTANEOUS"], "searchScope": scope,
+            "missingUnits": [] if complete else ["unretrieved specification units"],
+            "alternativeInterpretations": [], "proposedDisposition": "human_review"}
+    if not re.search(r"fifo", text, re.I):
+        return [dict(base, classification="incomplete_search", sourceAnchorRefs=[],
+                     determination="unknown",
+                     rationale="FIFO の記述がないため、この規則の判定対象外です。")]
     anchors = [{"line": i, "text": line.strip()}
                for i, line in enumerate(lines, 1) if line.strip()]
     decisions = []
@@ -33,11 +40,6 @@ def review_fifo_text(text, *, complete=True):
             decisions.append(("read", anchor))
         if write_wins or (read_reject and re.search(r"write\s*(は|を)?\s*(受理する|許可|受け付け)", line)):
             decisions.append(("write", anchor))
-    scope = {"kind": "provided_specification", "lineCount": len(lines), "complete": complete}
-    base = {"targetKey": "FIFO-FULL-SIMULTANEOUS", "ruleId": "AUX-PRECEDENCE",
-            "affectedRefs": ["FIFO-FULL-SIMULTANEOUS"], "searchScope": scope,
-            "missingUnits": [] if complete else ["unretrieved specification units"],
-            "alternativeInterpretations": [], "proposedDisposition": "human_review"}
     if not complete:
         return [dict(base, classification="incomplete_search", sourceAnchorRefs=[],
                      rationale="仕様書全体を取得できていません。")]

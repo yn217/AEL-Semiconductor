@@ -580,6 +580,10 @@ def check_fsm_records(records):
                 emit("FSM-PRI", tid, "Defined priority needs priorityAnchors; priority is not inferred")
             if tr["priority"]["status"] == "unknown" and tr["priorityAnchors"]:
                 emit("FSM-PRI", tid, "priorityAnchors given while priority is unknown")
+            if isinstance(tr["guardRef"], str):
+                ref(tr, tr["guardRef"], "Guard", "guardRef")
+            for action in tr["actions"]:
+                ref(tr, action, "Action", "actionRef")
             outgoing.setdefault(tr["fromRef"], []).append(tr)
 
         if reset["status"] == "defined" and reset["stateRef"] in state_ids and not broken:

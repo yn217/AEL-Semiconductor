@@ -17,7 +17,7 @@ from fsm_contract import check_guards, guard_payloads
 from fsm_memory_obligations import fsm_obligations
 
 UNKNOWN = 'unknown'
-AXES = ('reset', 'space', 'error')
+AXES = ('reset', 'space', 'error', 'timing')
 DEFAULT_LIMIT = 5000
 
 

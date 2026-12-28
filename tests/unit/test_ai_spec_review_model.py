@@ -20,7 +20,7 @@ class ReviewModelTests(unittest.TestCase):
         self.assertEqual(r.validate_library(), [])
         ids = [x["id"] for x in r.RULES]
         self.assertEqual(ids[:12], ["SR-%02d" % n for n in range(1, 13)])
-        self.assertEqual(len([i for i in ids if i.startswith("AUX-")]), 9)
+        self.assertEqual(len([i for i in ids if i.startswith("AUX-")]), 10)
         for rule in r.RULES:
             for field in ("applicability", "requiredMaterials", "methods", "completion"):
                 self.assertTrue(rule[field])
@@ -144,6 +144,23 @@ class ReviewModelTests(unittest.TestCase):
         self.assertNotEqual(p["ruleSetVersion"], p2["ruleSetVersion"])
         self.assertFalse(r.reusable(prior, p2))
         self.assertFalse(r.reusable(dict(prior, profileId="P2"), p))
+
+    def test_budget_stop_is_partial_and_resumes_pending_keys(self):
+        keys = r.issue_target_keys(plan())
+        first = r.budget_slice(keys, [], 2)
+        self.assertEqual(first["status"], "partial")
+        self.assertEqual(first["batch"], [k["keyId"] for k in keys[:2]])
+        self.assertEqual(first["remaining"], [k["keyId"] for k in keys[2:]])
+        rest = r.budget_slice(keys, first["batch"], len(keys))
+        self.assertEqual(rest["status"], "complete")
+        self.assertEqual(rest["batch"], first["remaining"])
+        self.assertEqual(r.budget_slice(keys, [], 0)["status"], "partial")
+
+    def test_budget_errors(self):
+        keys = r.issue_target_keys(plan())
+        for bad in (-1, 1.5, True, "2"):
+            with self.assertRaises(r.ReviewError, msg=repr(bad)):
+                r.budget_slice(keys, [], bad)
 
 
 if __name__ == "__main__":

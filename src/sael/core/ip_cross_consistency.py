@@ -86,6 +86,8 @@ def compare_boundary(binding, endpoints, clauses=(), solver_context=None, revers
         return unknown("scope_unconfirmed_or_differs")
     if not all(_anchors(e) for e in pair):
         return unknown("source_unconfirmed")
+    if not all(e.get("sourceText") for e in pair):
+        return unknown("source_text_unconfirmed")
     if binding.get("adapterRef"):
         return unknown("adapter_contract_not_supported")
 
@@ -137,7 +139,9 @@ def compare_boundary(binding, endpoints, clauses=(), solver_context=None, revers
                     if not feasible:
                         semantic.update(status="unknown", reason="contract_feasibility_unconfirmed")
     findings.append(semantic)
-    result["findings"] = findings
+    source_refs = {side: {"endpointRef": e["id"], "sourceAnchors": _anchors(e)}
+                   for side, e in zip(("producer", "consumer"), pair)}
+    result["findings"] = [{**f, "sourceRefs": source_refs} for f in findings]
     result["status"] = _status(findings)
     if reverse_binding is not None:
         result["reverseCoverage"] = "requested"

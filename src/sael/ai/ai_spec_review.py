@@ -47,6 +47,7 @@ RULES = [
     _aux("TOTALITY", "条件の全域/排他", ["条件表"], ["model", "human"], "条件の対象範囲と重複・未定義領域を記録"),
     _aux("PRECEDENCE", "明示優先", ["同時条件"], ["model", "human"], "同時成立時の優先根拠または未決を記録"),
     _aux("RETENTION", "保持", ["状態・保持規則"], ["model", "human"], "更新しない条件と保持対象の根拠を記録"),
+    _aux("SIDEEFFECT", "副作用", [], [UNKNOWN], UNKNOWN),
     _aux("MULTIUPDATE", "複数更新", ["更新対象"], ["model", "human"], "同時更新の対象と競合判断を記録"),
     _aux("ORDER", "順序/overlap", ["順序規則"], ["model", "human"], "順序と重複の適用条件を記録"),
     _aux("RESOURCE", "資源同一性", ["資源定義"], ["model", "human"], "同一・異なる資源の区別と根拠を記録"),
@@ -59,7 +60,7 @@ RULES = [
 # procedures. Keep proposed procedures separate until a reviewer adopts them.
 AUXILIARY_PROPOSALS = {
     r["id"]: {k: r[k] for k in ("requiredMaterials", "methods", "completion")}
-    for r in RULES if r["origin"] == "doc80-auxiliary"
+    for r in RULES if r["origin"] == "doc80-auxiliary" and r["completion"] != UNKNOWN
 }
 RULES = [dict(r, requiredMaterials=[UNKNOWN], methods=[UNKNOWN], completion=UNKNOWN)
          if r["origin"] == "doc80-auxiliary" else r for r in RULES]
@@ -69,7 +70,8 @@ def propose_auxiliary_rule_set():
     """Return a candidate library for review. Adopting it changes the rule-set digest."""
     return [dict(r, **{k: list(v) if isinstance(v, list) else v
                        for k, v in AUXILIARY_PROPOSALS.get(r["id"], {}).items()})
-            for r in RULES]
+            for r in RULES
+            if r["origin"] != "doc80-auxiliary" or r["id"] in AUXILIARY_PROPOSALS]
 
 
 def canonical(value):
@@ -229,6 +231,11 @@ def _blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
+def _lacks_completion(rule_id, rules):
+    rule = next((x for x in rules if x['id'] == rule_id), None)
+    return rule is None or rule['completion'] == UNKNOWN
+
+
 def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES, fetched_units=None):
     """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
 
@@ -299,9 +306,13 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
         fetched = set(fetched_units)
         missing = list(dict.fromkeys(missing + [u for u in scope_units if u not in fetched]))
     state = issued['applicability'] if issued else None
+    rule = next((x for x in rules if x['id'] == raw['ruleId']), None)
     if missing:
         effective = 'incomplete_search'
         reasons.append('missingUnits not retrieved; finding is not asserted')
+    elif rule is not None and rule['completion'] == UNKNOWN and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('rule has no completion criteria in docs/80; finding is not asserted')
     elif state == UNKNOWN and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('applicability unknown; finding is not asserted')
@@ -388,10 +399,16 @@ def classify_search_result(missing_units=()):
             'missingUnits': list(missing_units)}
 
 
-def review_spec_text(text, *, complete=True):
+def review_spec_text(text, *, complete=True, rules=RULES):
     """Review supplied FIFO specification text for explicit boundary rules."""
     from ai_spec_review_text import review_fifo_text
-    return review_fifo_text(text, complete=complete)
+    out = []
+    for f in review_fifo_text(text, complete=complete):
+        if f['classification'] in _DEFINITIVE and _lacks_completion(f['ruleId'], rules):
+            f = dict(f, classification='incomplete_search', requestedClassification=f['classification'],
+                     determination=UNKNOWN)
+        out.append(f)
+    return out
 
 
 def merge_reviewer_findings(a_findings, b_findings):
@@ -408,7 +425,7 @@ def merge_reviewer_findings(a_findings, b_findings):
     return list(merged.values())
 
 
-def normalize_reviewer_finding(finding):
+def normalize_reviewer_finding(finding, rules=RULES):
     if not isinstance(finding, dict):
         raise ReviewError('finding must be an object')
     missing = [k for k in FINDING_KEYS if k not in finding]
@@ -429,14 +446,26 @@ def normalize_reviewer_finding(finding):
                                and not isinstance(a.get('line'), bool) and a['line'] > 0)
             for a in anchors):
         raise ReviewError('sourceAnchorRefs must contain reference strings or line anchors')
+    counterexample = finding.get('counterexample')
+    if counterexample is not None and (not isinstance(counterexample, dict) or any(
+            _blank(counterexample.get(k)) for k in _COUNTEREXAMPLE)):
+        raise ReviewError('counterexample must carry ' + ','.join(_COUNTEREXAMPLE))
+    requested = cls
     if finding['missingUnits'] or not finding['searchScope']:
         cls = 'incomplete_search'
     if cls in ('missing_candidate', 'conflict_candidate') and not finding['sourceAnchorRefs']:
         cls = 'incomplete_search'
-    return dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
+    if cls == 'conflict_candidate' and counterexample is None:
+        cls = 'ambiguous'
+    if cls in _DEFINITIVE and _lacks_completion(finding['ruleId'], rules):
+        cls = 'incomplete_search'
+    out = dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
+    if cls != requested:
+        out['requestedClassification'] = requested
+    return out
 
 
-def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
+def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RULES):
     """Union of A and B; same diagnosis is bundled, one-sided findings are kept.
 
     With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
@@ -445,14 +474,20 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
     bundles = {}
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:
-            f = normalize_reviewer_finding(raw)
+            f = normalize_reviewer_finding(raw, rules)
+            applicability = None
             if issued is not None:
                 key = issued.get(f['targetKey'])
                 if key is None or key['ruleId'] != f['ruleId']:
                     raise ReviewError('targetKey or ruleId not issued by Core: ' + f['targetKey'])
+                applicability = key['applicability']
+                if applicability == UNKNOWN and f['classification'] in _DEFINITIVE:
+                    f = dict(f, classification='incomplete_search',
+                             requestedClassification=f.get('requestedClassification', f['classification']))
             key = (f['targetKey'], f['ruleId'], tuple(f['affectedRefs']))
             b = bundles.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f['ruleId'],
-                                         'affectedRefs': f['affectedRefs'], 'findings': {}})
+                                         'affectedRefs': f['affectedRefs'], 'findings': {},
+                                         'applicability': applicability})
             side_findings = b['findings'].setdefault(side, [])
             if f not in side_findings:
                 side_findings.append(f)
@@ -467,7 +502,8 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
                     'reportedBy': sides, 'agreement': 'both' if len(sides) == 2 else 'one_sided',
                     'classifications': classes, 'classificationDisagreement': len(classes) > 1,
                     'sourceAnchorRefs': anchors, 'findings': b['findings'],
-                    'proposedDisposition': 'human_review', 'autoApproved': False})
+                    'proposedDisposition': UNKNOWN if b['applicability'] == UNKNOWN else 'human_review',
+                    'autoApproved': False})
     machine = [{'kind': m['kind'], 'evidence': m, 'independentEvidence': True} for m in mechanical]
     return {'bundles': out, 'mechanicalEvidence': machine}
 
@@ -519,12 +555,38 @@ def integrate_independent_reviews(plan, issued_key, source_units, allowed_materi
                 state='partial' if pending else 'awaiting_human_review', autoApproved=False)
 
 
-def save_review_queue(path, plan, keys, done=()):
-    """Persist the review queue (target key x status) with the plan identity it was issued under."""
+RUN_KEYS = ('inputDigest', 'modelVersion', 'promptVersion', 'attempt', 'outputRef', 'diagnostics')
+
+
+def run_two_stage(plan, keys, reviewer_a, reviewer_b, target_key, rule_id, source_units,
+                  allowed_materials, rules=RULES):
+    """Run A and B on the same input. Each reviewer is a callable that receives only the payload."""
+    if validate_plan(plan, rules):
+        raise ReviewError('plan does not match the rule library')
+    if not any(k['keyId'] == target_key and k['ruleId'] == rule_id and k['planId'] == plan['id']
+               for k in keys):
+        raise ReviewError('target key not issued for this plan: ' + str(target_key))
+    payload_a, manifest_a = reviewer_input('A', target_key, rule_id, source_units, allowed_materials)
+    payload_b, manifest_b = reviewer_input('B', target_key, rule_id, source_units, allowed_materials)
+    if manifest_a['inputDigest'] != manifest_b['inputDigest']:
+        raise ReviewError('A and B inputs differ')
+    a_findings = reviewer_a(dict(payload_a))
+    b_findings = reviewer_b(dict(payload_b))
+    integration = integrate(a_findings, b_findings, issued_keys=keys, rules=rules)
+    return {'inputDigest': manifest_a['inputDigest'], 'manifests': [manifest_a, manifest_b],
+            'integration': integration}
+
+
+def save_review_queue(path, plan, keys, done=(), findings=(), run=None):
+    """Persist the review queue (target key x status), findings and run metadata under the plan identity."""
     done = set(done)
+    if run is not None and set(run) != set(RUN_KEYS):
+        raise ReviewError('run metadata must carry ' + ','.join(RUN_KEYS))
     queue = {k: plan[k] for k in ('id', 'snapshotId', 'profileId', 'ruleSetVersion', 'scopeDigest')}
     queue['items'] = [{'keyId': k['keyId'], 'status': 'done' if k['keyId'] in done else 'pending'}
                       for k in keys]
+    queue['findings'] = list(findings)
+    queue['run'] = run
     path = Path(path)
     tmp = path.with_name(path.name + '.tmp')
     tmp.write_text(json.dumps(queue, ensure_ascii=False, sort_keys=True), 'utf8')
@@ -538,7 +600,19 @@ def resume_review_queue(path, plan, keys):
         raise ReviewError('saved queue was made under another snapshot/profile/rule set/scope')
     status = {i['keyId']: i['status'] for i in queue['items']}
     items = [{'keyId': k['keyId'], 'status': status.get(k['keyId'], 'pending')} for k in keys]
-    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
+    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done'],
+            'findings': queue.get('findings', []), 'run': queue.get('run')}
+
+
+def budget_slice(keys, done, budget):
+    """Take at most budget pending keys in issued order; leftovers keep the run partial."""
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
+        raise ReviewError('budget must be a non-negative integer')
+    done = set(done)
+    pending = [k['keyId'] for k in keys if k['keyId'] not in done]
+    remaining = pending[budget:]
+    return {'status': 'partial' if remaining else 'complete',
+            'batch': pending[:budget], 'remaining': remaining}
 
 
 def validate_finding_evidence(finding, spec):
@@ -564,10 +638,14 @@ def register_candidate(finding):
     return c
 
 
-def falsification_outcome(bundle, falsification_succeeded):
+def falsification_outcome(bundle, falsification_succeeded, record=None):
     """Failed falsification never rejects the candidate; it goes to human review."""
+    if record is not None and (not isinstance(record, dict) or not record
+                               or any(_blank(v) for v in record.values())):
+        raise ReviewError('falsification record must have nonblank fields')
     bundle = dict(bundle)
     bundle['falsification'] = 'succeeded' if falsification_succeeded else 'failed'
+    bundle['falsificationRecord'] = None if record is None else dict(record)
     bundle['proposedDisposition'] = 'human_review'
     bundle['autoRejected'] = False
     return bundle

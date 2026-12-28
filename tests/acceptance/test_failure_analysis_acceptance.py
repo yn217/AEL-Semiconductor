@@ -14,7 +14,7 @@ RUN = dict(runId="R1", snapshotId="S1", profileId="P", freshness="current", prov
 # fixture: read pointer mismatch observed at t=50, scoreboard FAIL reported later at t=100
 SB = dict(status="fail", checkpointRef="CP-SB", instanceRef="top.sb", eventTime=100, expected=5, actual=4,
           logAnchorRefs=["L1"], waveRefs=["W1"])
-PTR = dict(runId="R1", checkpointRef="CP-PTR", instanceRef="top.ptr", eventTime=50)
+PTR = dict(runId="R1", snapshotId="S1", profileId="P", checkpointRef="CP-PTR", instanceRef="top.ptr", eventTime=50)
 OTHER_RUN = dict(runId="R2", checkpointRef="CP-X", instanceRef="top.ptr", eventTime=10)
 GRAPH = {"top.sb": ["top.ptr"]}
 WAVE, LOG = {"W1": {100: 4}}, {"L1": {100: 4}}
