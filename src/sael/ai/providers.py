@@ -222,6 +222,26 @@ def _context(task, assignment, *, include_text=True):
             "taskContext": requirements, "assignedRanges": ranges}
 
 
+def _preamble_artifact_ids(node, found=None):
+    found = set() if found is None else found
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "artifactId" and isinstance(value, str):
+                found.add(value)
+            _preamble_artifact_ids(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            _preamble_artifact_ids(value, found)
+    return found
+
+
+def _send_manifest(assignment):
+    """Every artifact that leaves the process: assigned ranges plus spec anchors named in the preamble."""
+    artifact_ids = {ref.artifact_id for ref, _ in assignment.contexts}
+    artifact_ids |= _preamble_artifact_ids(json.loads(assignment.preamble.decode("utf-8")))
+    return [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+
+
 def _output_text(data):
     if isinstance(data.get("output_text"), str):
         return data["output_text"]
@@ -316,6 +336,8 @@ class ResponsesAdapter:
             security_confidentiality.require_send(
                 self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
         sp = self.send_policy
+        if sp is None:
+            raise security_confidentiality.SendDenied(["no-policy"])
         policy = ai_provider_adapter.Policy(
             sp.id, sp.allowed_provider_ids, sp.allowed_artifact_ids, sp.allowed_classification,
             sp.allow_external, sp.expires_at, sp.approval_ref)
@@ -553,7 +575,8 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        self._guard_send([ref.artifact_id for ref, _ in assignment.contexts], payload["input"], payload)
+        self._guard_send([ref.artifact_id for ref, _ in assignment.contexts], payload["input"], payload,
+                         required=True, manifest=_send_manifest(assignment))
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},

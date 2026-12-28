@@ -15,12 +15,13 @@ sys.path.insert(0, str(ROOT))
 
 import urllib.error
 from providers import ResponsesAdapter as RawResponsesAdapter, RequestBudget, load_provider_config
-from provider_test_policy import work_policy
+from provider_test_policy import send_policy, work_policy
 from task_router import ContextSlice, TaskRequest, TaskRouter
 from hashlib import sha256
 
 
 def ResponsesAdapter(*args, **kwargs):
+    kwargs.setdefault("send_policy", send_policy(args[0], ("ART-RTL",)))
     return RawResponsesAdapter(*args, ai_policy=work_policy(), ai_policy_external_send_enabled=True, **kwargs)
 
 
@@ -239,7 +240,8 @@ class ProviderTests(unittest.TestCase):
         with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
                 patch("providers._open_provider", return_value=Response()) as call:
             self.assertEqual(ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
-                "TEST_PROVIDER_KEY").generate(task, assignment), expected)
+                "TEST_PROVIDER_KEY", send_policy=send_policy("ASTRA", ("ART-RTL", "ART-SPEC"))).generate(
+                task, assignment), expected)
         schema = json.loads(call.call_args.args[0].data)["text"]["format"]["schema"]
         candidate = schema["properties"]["candidates"]["items"]
         self.assertEqual(schema["additionalProperties"], False)
