@@ -4,6 +4,7 @@ The report envelope is a candidate contract. UVM severity counts describe the
 log, and cannot establish that a checker compared the intended behavior.
 """
 import re
+from .uvm_messages import extract_messages
 
 SEVERITIES = ('UVM_INFO', 'UVM_WARNING', 'UVM_ERROR', 'UVM_FATAL')
 RUN_STATES = ('not_run', 'queued', 'running', 'completed', 'aborted', 'timeout', 'error')
@@ -42,8 +43,14 @@ def normalize_report(report, snapshot_id, profile_id):
     if report.get('runState') not in RUN_STATES:
         raise ValueError('invalid runState')
     counts = summary_counts(report.get('log', ''))
+    parsed = extract_messages(report.get('log', ''))
+    observed = parsed['observedCounts']
+    diagnostics = ['observed_exceeds_summary:' + severity for severity in SEVERITIES
+                   if counts is not None and observed[severity] > counts[severity]]
+    has_error = any(observed[k] or counts is not None and counts[k] for k in ('UVM_ERROR', 'UVM_FATAL'))
+    reported_error = True if has_error else False if counts is not None else None
     return dict(kind='uvm', snapshotId=snapshot_id, profileId=profile_id, runId=report['runId'],
                 tool=report.get('tool'), toolVersion=report.get('toolVersion'),
                 sourceProvenance=report.get('provenance'), runState=report['runState'],
-                severityCounts=counts, reportedError=bool(counts and (counts['UVM_ERROR'] or counts['UVM_FATAL'])),
+                severityCounts=counts, reportedError=reported_error, diagnostics=diagnostics, **parsed,
                 checkerResult='unknown', verified=False)
