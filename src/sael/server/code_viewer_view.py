@@ -7,6 +7,35 @@ KINDS = {"rtl": "RTL", "uvm": "UVM", "test": "UVM", "sva": "SVA"}
 from bisect import bisect_left, bisect_right
 
 
+def _end_tree(rows):
+    """Maximum end line per subtree of start-line-sorted anchors."""
+    size = 1
+    while size < len(rows):
+        size *= 2
+    tree = [0] * (2 * size)
+    for i, row in enumerate(rows):
+        tree[size + i] = row["endLine"]
+    for i in range(size - 1, 0, -1):
+        tree[i] = max(tree[2 * i], tree[2 * i + 1])
+    return tree
+
+
+def _overlapping_indices(tree, stop, first):
+    """Visit only subtrees that can overlap the requested line window."""
+    size = len(tree) // 2
+    stack = [(1, 0, size)]
+    while stack:
+        node, lo, hi = stack.pop()
+        if lo >= stop or tree[node] < first:
+            continue
+        if hi - lo == 1:
+            yield lo
+        else:
+            mid = (lo + hi) // 2
+            stack.append((node * 2 + 1, mid, hi))
+            stack.append((node * 2, lo, mid))
+
+
 def viewer_kind(artifact_kind):
     return KINDS.get(artifact_kind)
 
@@ -49,20 +78,17 @@ def _anchor_index(model, artifact):
         index = {}
         for art, rows in groups.items():
             rows.sort(key=lambda a: (a["startLine"], a["span"]["startColumn"], a["id"]))
-            starts, max_ends, high = [], [], 0
-            for a in rows:
-                starts.append(a["startLine"])
-                high = max(high, a["endLine"])
-                max_ends.append(high)
-            index[art] = rows, starts, max_ends
+            starts = [a["startLine"] for a in rows]
+            index[art] = rows, starts, _end_tree(rows)
         model._code_view_anchor_index = index
     return index.get(artifact, ([], [], []))
 
 
 def anchor_window(model, artifact, source_hash, first, last):
-    rows, starts, ends = _anchor_index(model, artifact)
-    lo, hi = bisect_left(ends, first), bisect_right(starts, last)
-    return [a for a in rows[lo:hi] if a["version"] == source_hash and a["endLine"] >= first]
+    rows, starts, tree = _anchor_index(model, artifact)
+    stop = bisect_right(starts, last)
+    return [rows[i] for i in _overlapping_indices(tree, stop, first)
+            if rows[i]["version"] == source_hash]
 
 
 def anchor_neighbors(model, artifact, source_hash, first, last):
