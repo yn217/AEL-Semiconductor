@@ -102,7 +102,9 @@ def main():
               dialog.id='long-preview-test';dialog.append(results);document.body.append(dialog);dialog.showModal();
               const span={startLine:1,startColumn:5001,endLine:1,endColumn:5003};
               window.previewCounts={};
-              const widget=createCandidateCompare({dialog,results,sources:[{anchorId:'a',artifact:'s',span}],
+              const other={startLine:1,startColumn:2,endLine:1,endColumn:5};
+              const widget=createCandidateCompare({dialog,results,sources:[
+                {anchorId:'a',artifact:'s',span},{anchorId:'b',artifact:'s',span:other}],
                 getArtifact:id=>({id,hash:'h'}),session:'test',signal:new AbortController().signal,
                 request:async url=>{
                   const key=new URL(url,location.href).searchParams.get('artifact');
@@ -114,6 +116,17 @@ def main():
               widget.show({artifact:'r',span});
             }''')
             long = page.locator('#long-preview-test .candidate-long-lines').first
+            expect(long.locator('mark')).to_have_text('😀乙')
+            secondary = page.locator('#long-preview-test .candidate-secondary')
+            expect(secondary).to_have_text('ref')
+            if os.environ.get('SAEL_UI_EVIDENCE'):
+                out = Path(os.environ['SAEL_UI_EVIDENCE'])
+                for theme in ('dark', 'light'):
+                    page.evaluate("(light) => document.body.classList.toggle('light', light)", theme == 'light')
+                    page.screenshot(path=str(out / f'multiple-source-{theme}.png'))
+            page.locator('#long-preview-test select[aria-label="比較する仕様範囲"]').select_option('b')
+            expect(page.locator('#long-preview-test .candidate-compare-columns section').first.locator('pre').first.locator('mark')).to_have_text('ref')
+            page.locator('#long-preview-test select[aria-label="比較する仕様範囲"]').select_option('a')
             expect(long.locator('mark')).to_have_text('😀乙')
             long.get_by_role('button', name='次の列').click()
             expect(long.get_by_text('L1 · 列 9000')).to_be_visible()

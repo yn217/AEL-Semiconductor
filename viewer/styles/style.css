@@ -416,6 +416,7 @@ dialog[aria-label="原文の列表示"] input{width:140px}
 .candidate-compare pre{overflow:auto;max-height:30vh;min-height:8em;padding:8px;background:var(--code-bg,var(--bar));font:12px/1.5 Consolas,monospace}
 .candidate-compare-columns section:first-child pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .candidate-compare small{color:var(--dim);overflow-wrap:anywhere}
+.candidate-compare .candidate-secondary{background:color-mix(in srgb,var(--accent,#4385bb) 20%,transparent);border-bottom:1px solid var(--dim)}
 .candidate-long-lines:empty{display:none}
 .candidate-long-lines select,.candidate-long-lines button{margin:2px}
 .candidate-long-lines pre{min-height:0;white-space:pre;overflow:auto}

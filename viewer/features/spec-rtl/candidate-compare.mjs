@@ -36,6 +36,39 @@ export function previewSegments(text,line,span,column=1){
   return [chars.slice(0,start).join(''),chars.slice(start,end).join(''),chars.slice(end).join('')]
 }
 
+// Render overlapping source ranges once. The selected range takes precedence
+// over the other recorded specification ranges, including on long-line pages.
+export function previewLayers(text,line,primary,secondary=[],column=1){
+  const chars=Array.from(text), events=[]
+  function add(span,layer){
+    if(!span||line<span.startLine||line>span.endLine)return
+    const first=line===span.startLine?span.startColumn-column:0
+    const last=line===span.endLine?span.endColumn-column:chars.length
+    const a=Math.max(0,Math.min(chars.length,first)), b=Math.max(0,Math.min(chars.length,last))
+    if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a>=b)return
+    events.push({at:a,layer,delta:1},{at:b,layer,delta:-1})
+  }
+  add(primary,0)
+  for(const span of secondary)add(span,1)
+  events.sort((a,b)=>a.at-b.at)
+  const counts=[0,0], parts=[]
+  let cursor=0
+  function emit(end){
+    if(end<=cursor)return
+    const layer=counts[0]?'primary':counts[1]?'secondary':'plain'
+    const value=chars.slice(cursor,end).join('')
+    if(parts.at(-1)?.layer===layer)parts.at(-1).text+=value
+    else parts.push({layer,text:value})
+    cursor=end
+  }
+  for(const event of events){
+    emit(event.at)
+    counts[event.layer]+=event.delta
+  }
+  emit(chars.length)
+  return parts
+}
+
 export function createCandidateCompare({dialog,results,sources,getArtifact,request,session,signal,requirementId}){
   const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
   const panel=make('section');panel.className='candidate-compare';panel.hidden=true
@@ -74,7 +107,8 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
     candidate=next;controller?.abort();controller=new AbortController()
     panel.hidden=false;dialog.classList.add('comparing');columns.replaceChildren()
     const owner=controller
-    function pane(label,artifact,span){
+    const source=sources.find(s=>s.anchorId===sourcePicker.value)||sources[0]
+    function pane(label,artifact,span,secondary=[]){
       const section=make('section'), heading=make('strong',label), code=make('pre'), nav=make('nav')
       const file=getArtifact(artifact)
       const longLines=make('div');longLines.className='candidate-long-lines'
@@ -87,6 +121,17 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
           search:true,relatedIds:requirementId?[requirementId]:[]}}))
       }
       section.insertBefore(open,code)
+      function appendLayers(parent,text,line,column=1){
+        for(const part of previewLayers(text,line,span,secondary,column)){
+          if(part.layer==='primary')parent.append(make('mark',part.text))
+          else if(part.layer==='secondary'){
+            const other=make('span',part.text)
+            other.className='candidate-secondary'
+            other.title='同じ要求の別の仕様範囲'
+            parent.append(other)
+          }else parent.append(document.createTextNode(part.text))
+        }
+      }
       async function load(page=0){
         const window=anchorPreviewWindow(span,page), first=window.first
         nav.replaceChildren();nav.hidden=window.count<=1
@@ -112,11 +157,11 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
           const truncated=new Set(data.truncated.filter(line=>line>=first&&line<first+12)), fragment=document.createDocumentFragment()
           longLines.replaceChildren()
           data.rows.slice(0,12).forEach((text,i)=>{
-            const line=first+i, row=make('span'), parts=previewSegments(text,line,span)
+            const line=first+i, row=make('span')
             row.dataset.sourceLine=String(line);row.dataset.sourceArtifact=artifact
-            row.append(document.createTextNode(String(line).padStart(5,' ')+'  '+parts[0]))
-            if(parts[1])row.append(make('mark',parts[1]))
-            row.append(document.createTextNode(parts[2]+(truncated.has(line)?' …（長行省略）':'')+'\n'))
+            row.append(document.createTextNode(String(line).padStart(5,' ')+'  '))
+            appendLayers(row,text,line)
+            row.append(document.createTextNode((truncated.has(line)?' …（長行省略）':'')+'\n'))
             fragment.append(row)
           })
           code.replaceChildren(fragment)
@@ -136,9 +181,8 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
                 if(!response.ok)throw Error('指定列を取得できません。')
                 const data=await response.json()
                 if(owner.signal.aborted||ticket!==sequence)return
-                const parts=previewSegments(data.text,line,span,column)
-                const mark=make('mark',parts[1])
-                excerpt.replaceChildren(document.createTextNode(parts[0]),...(parts[1]?[mark]:[]),document.createTextNode(parts[2]))
+                excerpt.replaceChildren()
+                appendLayers(excerpt,data.text,line,column)
                 const previous=make('button','前の列'), next=make('button','次の列')
                 previous.disabled=column<=1;next.disabled=!data.next
                 previous.onclick=()=>columnsAt(Math.max(1,column-4096));next.onclick=()=>columnsAt(data.next)
@@ -161,8 +205,8 @@ export function createCandidateCompare({dialog,results,sources,getArtifact,reque
       load()
       return code
     }
-    const source=sources.find(s=>s.anchorId===sourcePicker.value)||sources[0]
-    const left=pane('仕様',source?.artifact,source?.span)
+    const otherSources=sources.filter(s=>s!==source&&s.artifact===source?.artifact).map(s=>s.span)
+    const left=pane('仕様',source?.artifact,source?.span,otherSources)
     const right=pane('RTL · 未承認候補',candidate.artifact,candidate.span)
     if(left&&right){
       scrollSync=setupAnchorScrollSync(syncButton,[left,right])
