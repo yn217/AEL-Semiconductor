@@ -841,6 +841,13 @@ class Source:
         start = self.offsets[block]
         if skip:
             positions = self._cached_line_block(stream, block, build=False)
+            if positions is None and skip >= 64:
+                end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
+                # Source previews often jump repeatedly within the same block.
+                # Promote a bounded block on a deep jump; oversized blocks keep
+                # using the sparse checkpoints below.
+                if end - start <= 64 * 1024:
+                    positions = self._cached_line_block(stream, block, build=True)
             if positions is not None and skip < len(positions):
                 stream.seek(start + positions[skip])
                 return
