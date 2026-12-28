@@ -296,3 +296,21 @@ def evaluate_data_preview(before, after):
     unexpected = sorted(set(new) - set(old))
     return dict(status='BLOCKED' if quarantine or unexpected or not old else 'REQUIRES_EVIDENCE_REVIEW',
                 quarantine=quarantine, unexpected=unexpected)
+
+
+def evaluate_migration_evidence(preview, rollback_plans):
+    """Check migration evidence structure; independent evidence review remains required."""
+    if not isinstance(preview, dict) or not isinstance(rollback_plans, list) or not rollback_plans:
+        return dict(status='BLOCKED', reasons=['data preview and rollback plans required'])
+    if not isinstance(preview.get('before'), list) or not isinstance(preview.get('after'), list):
+        return dict(status='BLOCKED', reasons=['before and after inventories required'])
+    data = evaluate_data_preview(preview.get('before'), preview.get('after'))
+    if any(not isinstance(plan, dict) for plan in rollback_plans):
+        return dict(status='BLOCKED', reasons=['invalid rollback plan'], data=data)
+    plans = [evaluate_rollback(plan) for plan in rollback_plans]
+    layers = {layer for plan in rollback_plans if isinstance(plan.get('layers'), list)
+              for layer in plan['layers'] if isinstance(layer, str)}
+    missing = sorted({'ui-flag', 'frontend', 'api', 'schema-data'} - layers)
+    blocked = missing or data['status'] == 'BLOCKED' or any(p['status'] == 'BLOCKED' for p in plans)
+    return dict(status='BLOCKED' if blocked else 'REQUIRES_EVIDENCE_REVIEW',
+                data=data, rollback=plans, missingLayers=missing)

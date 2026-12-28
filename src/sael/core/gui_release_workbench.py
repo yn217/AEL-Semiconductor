@@ -126,6 +126,9 @@ def evaluate(root, context, name):
             inv = data['behaviorInventories']
             migration_summary['behavior'] = migration.compare_behavior_contracts(inv['before'], inv['after'], data['migration'])
             migration_summary['complete'] &= migration_summary['behavior']['complete']
+        migration_summary['evidence'] = migration.evaluate_migration_evidence(
+            data.get('dataPreview'), data.get('rollbackPlans'))
+        migration_summary['complete'] &= migration_summary['evidence']['status'] == 'REQUIRES_EVIDENCE_REVIEW'
     gates.pop('evidenceReport', None)  # Never return evidence contents.
     build = implementation_identity()
     build_matches = build['clean'] is True and build['commitSha'] == data['commitSha']

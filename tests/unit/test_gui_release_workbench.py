@@ -40,7 +40,14 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
         context = dict(projectId='P', snapshotId='S', profileId='F')
         manifest = dict(**context, commitSha='a'*40, obligations=[], runs=[],
                         guiGatePolicy={'G0': {}}, guiGateBaseline={'commitSha': 'a'*40},
-                        migration={}, mappingGroups=[], behaviorInventories={'before': [], 'after': []})
+                        migration={}, mappingGroups=[], behaviorInventories={'before': [], 'after': []},
+                        dataPreview={'before': [dict(id='R', sourceDigest='a'*64, references=[],
+                            approvalHistory=[], evidence=[], expectedSet=[])], 'after': []},
+                        rollbackPlans=[dict(layers=['ui-flag', 'frontend', 'api', 'schema-data'],
+                            targetCanReadCurrentSchema=True, preservationTestDigest='a'*64,
+                            backupDigest='b'*64, restoreTestDigest='c'*64,
+                            stopConditions=['corruption'], recoveryProcedure='restore backup')])
+        manifest['dataPreview']['after'] = manifest['dataPreview']['before']
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
