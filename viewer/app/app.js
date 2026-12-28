@@ -788,15 +788,16 @@ if(uvmEnvironmentSource){
     }})
   },error=>{$('notice').textContent=error.message})
 }
+let ensureCodeViewer=null
 if(files.some(f=>f.artifactKind==='rtl')){
   const codeCoverageButton=document.createElement('button')
   codeCoverageButton.textContent='Code Coverage'
   diagnosticsButton.before(codeCoverageButton)
   bindLazyButton(codeCoverageButton,async()=>{
     const {setupCodeCoverage}=await import('../features/coverage/code-coverage.mjs')
-    setupCodeCoverage(codeCoverageButton,{request:fetch,snapshot,profileId:snapshot.profileId,waivers:()=>byKind('Waiver'),jump:target=>{
-      window.dispatchEvent(new CustomEvent('sael:source-jump',{
-        detail:{artifact:target.artifactRef,span:{startLine:target.line,startColumn:1,endLine:target.line,endColumn:2},search:true}}))
+    setupCodeCoverage(codeCoverageButton,{request:fetch,snapshot,profileId:snapshot.profileId,waivers:()=>byKind('Waiver'),jump:async target=>{
+      try{const reveal=await ensureCodeViewer?.();if(!reveal?.(target))throw Error('RTL行を表示できません。')}
+      catch(error){$('notice').textContent=error.message}
     }})
   },error=>{$('notice').textContent=error.message})
 }
@@ -804,10 +805,11 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   const codeViewerButton=document.createElement('button')
   codeViewerButton.textContent='Code Viewer'
   diagnosticsButton.before(codeViewerButton)
-  bindLazyButton(codeViewerButton,async()=>{
+  ensureCodeViewer=createLazyFeature(async()=>{
     const {setupCodeViewer}=await import('../features/spec-rtl/code-viewer.mjs')
-    setupCodeViewer(codeViewerButton,{request:fetch,snapshot,files,profileId:snapshot.profileId})
-  },error=>{$('notice').textContent=error.message})
+    return setupCodeViewer(codeViewerButton,{request:fetch,snapshot,files,profileId:snapshot.profileId})
+  })
+  bindLazyButton(codeViewerButton,ensureCodeViewer,error=>{$('notice').textContent=error.message})
 }
 {
   const formalVerificationButton=document.createElement('button')
