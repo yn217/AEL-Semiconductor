@@ -89,11 +89,23 @@ def restore_failure(row, run_id):
     return event
 
 
+def restore_from_evidence(item, checkpoint_id, expected=None):
+    """Step 2 from a CheckpointEvidence row. The row carries no expected/actual/time, so those stay unknown
+    unless the row records them; expected comes from the checkpoint definition supplied by the caller."""
+    row = dict(status=item.get("status"), checkpointRef=checkpoint_id, instanceRef=item.get("instanceRef"),
+               expected=expected, actual=item.get("actual"), eventTime=item.get("eventTime"))
+    return restore_failure(row, item["runId"])
+
+
 def prior_mismatches(failure, events):
-    """Step 3: mismatches of the same run, with time relation. Other runs are excluded (DBG-D04)."""
+    """Step 3: mismatches of the same run, with time relation. Other runs are excluded (DBG-D04).
+    Only the failure's own event is dropped; the same checkpoint on another instance or time is kept."""
     out = []
     for event in events:
-        if event.get("runId") != failure["runId"] or event.get("checkpointRef") == failure["checkpointRef"]:
+        if event.get("runId") != failure["runId"] or (
+                event.get("checkpointRef") == failure["checkpointRef"]
+                and event.get("instanceRef") == failure.get("instanceRef")
+                and event.get("eventTime") == failure.get("eventTime")):
             continue
         t, f = _time(event.get("eventTime")), _time(failure.get("eventTime"))
         relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
@@ -113,6 +125,16 @@ def build_dependency_graph(edges):
         if parsed.fromEndpoint.instanceRef not in ups:
             ups.append(parsed.fromEndpoint.instanceRef)
     return graph
+
+
+def dependency_notes(edges):
+    """{(consumer, producer): [(certainty, guardRefs)]} from the same PathEdge objects."""
+    notes = {}
+    for edge in edges:
+        parsed = sdf.parse_edge(edge)
+        key = parsed.toEndpoint.instanceRef, parsed.fromEndpoint.instanceRef
+        notes.setdefault(key, []).append((parsed.certainty, list(parsed.guardRefs)))
+    return notes
 
 
 def upstream_paths(graph, start, limit=100):
@@ -154,7 +176,18 @@ def verify_values(failure, wave, log):
     return dict(checks=checks, missingEvidence=missing)
 
 
-def build_candidates(failure, mismatches, paths, verification):
+def _path_gaps(path, notes):
+    """Non-exact certainty and unresolved guards along a path are undetermined, not confirmed."""
+    gaps = []
+    for consumer, producer in zip(path, path[1:]):
+        for certainty, guards in notes.get((consumer, producer), ()):
+            if certainty != "exact":
+                gaps.append(f"dependency_certainty:{certainty}:{producer}->{consumer}")
+            gaps += [f"guard:{g}:{producer}->{consumer}" for g in guards]
+    return gaps
+
+
+def build_candidates(failure, mismatches, paths, verification, notes):
     """Step 6: candidates with counter-evidence. Never confirmed; temporal precedence alone is not causal."""
     out = []
     contradicted = any(c["result"] == "differs" for c in verification["checks"])
@@ -168,9 +201,10 @@ def build_candidates(failure, mismatches, paths, verification):
             counter.append(f"mismatch_not_earlier:{m['relation']}")
         if contradicted:
             counter.append("wave_or_log_differs_from_reported_actual")
+        missing = list(verification["missingEvidence"]) + _path_gaps(path, notes)
         out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[ref], dependencyPaths=[" -> ".join(path)],
                         observedMismatchRefs=[m["checkpointRef"]], hypothesis="upstream_mismatch",
-                        counterEvidenceRefs=counter, missingEvidenceRefs=list(verification["missingEvidence"]),
+                        counterEvidenceRefs=counter, missingEvidenceRefs=missing,
                         reviewState="candidate"))
     out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[], dependencyPaths=[], observedMismatchRefs=[],
                     hypothesis="checker_error", counterEvidenceRefs=[],
@@ -224,9 +258,10 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
     failure = restore_failure(row, run["runId"])
     mismatches = prior_mismatches(failure, [e for e in events if _in_run(e, session)])
     paths = upstream_paths(graph, failure["instanceRef"])
+    notes = {} if isinstance(graph, dict) else dependency_notes(graph)
     verification = verify_values(failure, _evidence_values(wave, session), _evidence_values(log, session))
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
-                candidates=build_candidates(failure, mismatches, paths, verification),
+                candidates=build_candidates(failure, mismatches, paths, verification, notes),
                 reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
 
 

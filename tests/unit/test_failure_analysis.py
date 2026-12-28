@@ -57,6 +57,11 @@ class FailureAnalysisTest(unittest.TestCase):
         f = fa.restore_failure(dict(ROW, eventTime=None), "R1")
         self.assertEqual({e["relation"] for e in fa.prior_mismatches(f, EVENTS)}, {"unknown"})
 
+    def test_same_checkpoint_other_instance_kept(self):
+        other = dict(EVENTS[0], checkpointRef="CP-SB", instanceRef="top.other", eventTime=10)
+        m = fa.prior_mismatches(fa.restore_failure(ROW, "R1"), [other])
+        self.assertEqual([(e["instanceRef"], e["relation"]) for e in m], [("top.other", "before")])
+
     def test_upstream_cycle_safe(self):
         self.assertEqual(fa.upstream_paths(GRAPH, "top.sb"), {"top.ptr": ["top.sb", "top.ptr"]})
         self.assertEqual(fa.upstream_paths({}, "x"), {})
@@ -127,6 +132,28 @@ class ProcedureGapTest(unittest.TestCase):
                 fa.build_dependency_graph([bad])
         self.assertEqual(fa.build_dependency_graph([path_edge("a", "b", selection="dynamic", certainty="unknown")]),
                          {"b": ["a"]})
+
+    def test_restore_from_evidence_row(self):
+        item = dict(runId="R1", status="fail", artifactId="A1", reason="mismatch", actual=4, eventTime=100)
+        f = fa.restore_from_evidence(item, "CP-SB", expected=5)
+        self.assertEqual((f["expected"], f["actual"], f["eventTime"]),
+                         ({"state": "known", "value": 5}, {"state": "known", "value": 4}, 100))
+        self.assertEqual(fm.check_failure_event(f), [])
+        bare = fa.restore_from_evidence(dict(runId="R1", status="fail", artifactId="A1"), "CP-SB")
+        self.assertEqual((bare["expected"], bare["actual"], "eventTime" in bare),
+                         ({"state": "unavailable"}, {"state": "unavailable"}, False))
+        with self.assertRaises(ValueError):
+            fa.restore_from_evidence(dict(runId="R1", status="pass"), "CP-SB")
+
+    def test_uncertain_dependency_and_guard_stay_undetermined(self):
+        def upstream(edge):
+            return [c for c in fa.analyze(SESSION, RUN, ROW, EVENTS, [edge], {"W1": {100: 4}}, {"L1": {100: 4}})["candidates"]
+                    if c["hypothesis"] == "upstream_mismatch"][0]
+        unknown = upstream(path_edge("top.ptr", "top.sb", certainty="unknown"))
+        self.assertIn("dependency_certainty:unknown:top.ptr->top.sb", unknown["missingEvidenceRefs"])
+        guarded = upstream(dict(path_edge("top.ptr", "top.sb"), guardRefs=["G1"]))
+        self.assertIn("guard:G1:top.ptr->top.sb", guarded["missingEvidenceRefs"])
+        self.assertEqual(upstream(path_edge("top.ptr", "top.sb"))["missingEvidenceRefs"], [])
 
     def test_rerun_history_and_request(self):
         r = fa.analyze(SESSION, RUN, ROW, EVENTS, GRAPH)
