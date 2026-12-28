@@ -473,6 +473,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)
     refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
+    refs.update(a for relation in relations for a in relation.get('sourceAnchorRefs', []))
     anchors = {}
     for key in refs:
         record = model.records.get(key)

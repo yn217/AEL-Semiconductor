@@ -1344,7 +1344,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(c.relations.length||c.resourceRelations.length)out.append(relations)
       if(comparison.occurrences.size>1){
         const panel=node('details',''), heading=node('summary','動作ペアの時刻・transaction・資源を比較')
-        const left=node('select',''),right=node('select',''),result=node('p','')
+        const left=node('select',''),right=node('select',''),result=node('div','')
+        result.dataset.pairResult=''
         left.setAttribute('aria-label','動作ペア A');right.setAttribute('aria-label','動作ペア B')
         for(const occurrence of comparison.occurrences.values()){
           const label=[occurrence.id,occurrence.operationId,occurrence.phaseId,
@@ -1365,14 +1366,20 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
             ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
           if(!pair)return
-          const registered=registeredTemporalRelations(left.value,right.value,c.relations,c.relatedOccurrences)
+          const registered=c.relations.filter(r=>(r.from===left.value&&r.to===right.value)||(r.from===right.value&&r.to===left.value))
           if(!registered.length){result.append(' · 登録された時間関係なし');return}
           for(const relation of registered){
-            const direction=relation.from+' → '+relation.to
-            const interval=relation.intervals.map(([begin,end])=>'E'+begin+'–E'+end).join(' / ')
-            const offset=relation.offset?' · offset '+relation.offset.join('–'):''
-            result.append(node('span',' · '+relationLabels[relation.kind]+' '+direction+' · '+relation.domain+
-              (interval?' · '+interval:'')+offset))
+            const geometry=evaluateTemporalGeometry(relation,c.relatedOccurrences)
+            const row=node('section',''), states={satisfied:'幾何条件を満たす',violated:'幾何条件に不一致',unknown:'時刻関係は未判定'}
+            row.append(node('strong',relationLabels[relation.kind]+' · '+relation.from+' → '+relation.to+' · '+relation.domainRef),
+              node('p',states[geometry.status]+' · '+geometry.reason+' · 動作の意味・実行は未確認'))
+            const interval=geometry.intervals.map(([begin,end])=>'E'+begin+'–E'+end).join(' / ')
+            if(interval)row.append(node('p','登録端点（両端を含む） · '+interval))
+            if(relation.minOffset!==undefined)row.append(node('p','許容 offset · '+relation.minOffset+'–'+relation.maxOffset))
+            for(const key of ['from','fromEnd','to','toEnd'])if(relation[key])row.append(occurrenceButton(relation[key]))
+            if(relation.sourceAnchorRefs?.length)basisLinks(row,relation.sourceAnchorRefs)
+            else row.append(node('p','関係の原文根拠は未登録です。'))
+            result.append(row)
           }
         }
         left.onchange=right.onchange=update;update();panel.append(heading,left,right,result,endpoints)
@@ -1767,5 +1774,38 @@ export function registeredTemporalRelations(a,b,relations,occurrences){
       [r.minOffset,r.maxOffset]:null
     return {kind:r.kind,from:r.from,to:r.to,domain:r.domainRef,intervals,offset}
   })
+}
+
+// Compare only the recorded endpoints on their declared clock. Geometry cannot
+// prove a semantic interruption or establish that a waveform was executed.
+export function evaluateTemporalGeometry(relation,occurrences){
+  const unknown=reason=>({status:'unknown',reason,intervals:[]})
+  const points=[relation.from,relation.to].map(id=>occurrences?.[id])
+  const interval=['during','overlap','interrupted_by'].includes(relation.kind)
+  if(interval)points.push(occurrences?.[relation.fromEnd],occurrences?.[relation.toEnd])
+  if(points.some(p=>!p||!Number.isSafeInteger(p.edge)||p.edge<0||!p.domainRef))return unknown('端点または時刻未確認')
+  if(!relation.domainRef||points.some(p=>p.domainRef!==relation.domainRef))return unknown('共通 domain 未確認')
+  const [a,b,ae,be]=points
+  if(interval){
+    const transaction=p=>p.transactionLabel??p.transactionRef
+    for(const [start,end] of [[a,ae],[b,be]]){
+      if(!start.operationId||!end.operationId||transaction(start)==null||transaction(end)==null)
+        return unknown('動作または transaction の対応未確認')
+      if(start.operationId!==end.operationId||transaction(start)!==transaction(end)||end.edge<start.edge)
+        return unknown('区間端点の対応が不正')
+    }
+    const intervals=[[a.edge,ae.edge],[b.edge,be.edge]]
+    const satisfied=relation.kind==='overlap'?Math.max(a.edge,b.edge)<=Math.min(ae.edge,be.edge):
+      a.edge<=b.edge&&b.edge<=ae.edge
+    const reason=relation.kind==='overlap'?'区間の共通 edge を確認':relation.kind==='interrupted_by'?
+      '中断候補の位置を確認。中断の意味は未確認':'第2動作の開始が第1区間内か確認'
+    return {status:satisfied?'satisfied':'violated',reason,intervals}
+  }
+  if(!['same_edge','before'].includes(relation.kind))return unknown('未対応の関係')
+  const lo=relation.minOffset,hi=relation.maxOffset
+  if(!Number.isSafeInteger(lo)||!Number.isSafeInteger(hi)||lo>hi||lo<0)return unknown('offset 未確認')
+  const delta=b.edge-a.edge
+  const satisfied=relation.kind==='same_edge'?delta===0&&lo===0&&hi===0:lo>=1&&lo<=delta&&delta<=hi
+  return {status:satisfied?'satisfied':'violated',reason:'edge 差 '+delta,intervals:[]}
 }
 

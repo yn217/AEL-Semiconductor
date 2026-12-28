@@ -48,7 +48,7 @@ def main():
                         dialog.get_by_role('button', name='OPC-FIFO-02', exact=False).first.click()
                         panel = dialog.get_by_text('動作ペアの時刻・transaction・資源を比較', exact=True)
                         panel.click()
-                        result = panel.locator('..').locator('p')
+                        result = panel.locator('..').locator('[data-pair-result]')
                         expect(result).to_contain_text('時刻 Aが先 · transaction 別 · 資源 別')
                         dialog.get_by_label('動作ペア A').select_option('W')
                         dialog.get_by_label('動作ペア B').select_option('R')

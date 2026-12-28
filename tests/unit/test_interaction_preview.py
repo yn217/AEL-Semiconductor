@@ -638,7 +638,8 @@ class InteractionPreviewTest(unittest.TestCase):
             model = SimpleNamespace(
                 root=Path(folder).resolve(), profile='default', snapshot_id='S', records={},
                 by_kind=dict(Requirement=reqs, Trace=traces,
-                             VerificationPattern=[dict(id='PAT-' + r) for r in ('X', 'Y', 'Z')],
+                             VerificationPattern=[dict(id='PAT-' + r, expected=[dict(id='CP')])
+                                                  for r in ('X', 'Y', 'Z')],
                              EvidenceRun=[run('X', 'fail'), run('Y', 'pass')]),
                 reviews={t['id']: dict(decision='approved') for t in traces},
                 valid_traces={t['id'] for t in traces}, runs={'X': 'current', 'Y': 'stale'})
