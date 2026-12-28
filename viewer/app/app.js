@@ -2394,7 +2394,12 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('popstate',event=>{
   if(accessRevoked){window.history.replaceState(null,'',location.pathname+location.search);return}
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
-  if(index>=0){if(index!==pos)restore(index)}
+  if(index>=0){
+    if(index!==pos)restore(index)
+    // Forward can return to the displayed visit while an earlier Back is
+    // still awaiting its access check. Supersede that pending restoration.
+    else if(restoreAccessController)cancelNavigation()
+  }
   else location.reload() // Recover from the URL when the in-memory history expired.
 })
 function moveHistory(index){
