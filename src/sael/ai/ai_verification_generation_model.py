@@ -32,8 +32,13 @@ def classify(obligation, expectation=None):
         return "spec_undecided", "applicability undecided"
     if not obligation.get("sourceAnchorRefs"):
         return "insufficient_material", "no source anchor"
-    if expectation is not None and expectation.get("expected") in (None, "", "TBD"):
-        return "spec_undecided", "expectation TBD"
+    if expectation is not None:
+        expected = expectation.get("expected")
+        if expected in (None, "", "TBD") or (isinstance(expected, dict)
+                and expected.get("kind") in ("undefined", "dont_care")):
+            return "spec_undecided", "expectation TBD or not observable"
+        if isinstance(expected, dict) and not expected.get("sourceAnchorRefs"):
+            return "insufficient_material", "no expectation source anchor"
     return "generatable", ""
 
 
@@ -60,17 +65,27 @@ def split_targets(obligations, cases, profile_id):
     for case in cases:
         if case.get("profileId") not in (None, profile_id):
             continue
-        ob = by_id.get(case.get("obligationRef"))
-        if ob is None:
-            proposals.append(dict(caseId=case["id"], obligationRef=case.get("obligationRef"), task="obligation_proposal"))
-            continue
-        if ob.get("profileId") != profile_id:
-            continue
+        # InteractionCase stores obligationRefs on each expectation. Keep the
+        # older single-reference input usable for callers of this library.
         expectations = case.get("expectations") or []
         if not expectations:
-            add(ob, case["id"])
+            expectations = [None]
         for exp in expectations:
-            add(ob, case["id"], exp["id"], exp)
+            refs = (exp.get("obligationRefs", []) if exp is not None and "obligationRefs" in exp
+                    else [case.get("obligationRef")])
+            if not refs:
+                refs = [None]
+            for ref in dict.fromkeys(refs):
+                ob = by_id.get(ref)
+                if ob is None:
+                    proposals.append(dict(caseId=case["id"], expectationId=exp.get("id") if exp else None,
+                                          obligationRef=ref, task="obligation_proposal"))
+                    continue
+                if ob.get("profileId") != profile_id:
+                    continue
+                # The canonical record nests the typed expectation.
+                checked = dict(exp, expected=exp.get("expectation", exp.get("expected"))) if exp else None
+                add(ob, case["id"], exp.get("id") if exp else None, checked)
 
     groups = {}
     for ob in obligations:
@@ -101,7 +116,23 @@ def split_leaf_targets(requirements, obligations, cases, profile_id):
             continue
         unresolved.append(dict(obligationId=ob.get("id"), code=code))
     broken = {u["obligationId"] for u in unresolved}
-    result = split_targets(chained, [c for c in cases if c.get("obligationRef") not in broken], profile_id)
+    eligible_cases = []
+    for case in cases:
+        if case.get("obligationRef") in broken:
+            continue
+        if "expectations" not in case:
+            eligible_cases.append(case)
+            continue
+        expectations = []
+        for exp in case["expectations"]:
+            refs = exp.get("obligationRefs")
+            if refs and all(ref in broken for ref in refs):
+                continue
+            expectations.append(dict(exp, obligationRefs=[ref for ref in refs if ref not in broken])
+                                if refs is not None else exp)
+        if expectations:
+            eligible_cases.append(dict(case, expectations=expectations))
+    result = split_targets(chained, eligible_cases, profile_id)
     for target in result["targets"]:
         target["conditionScope"] = condition_viewpoints({target["viewpoint"]} & set(VIEWPOINT_ORDER))
     result["unresolved"] = unresolved
