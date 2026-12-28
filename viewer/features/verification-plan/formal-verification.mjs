@@ -42,6 +42,32 @@ export function witnessReplayLabel(result){
     UNKNOWN:'独立再評価は未判定 · 結論は未判定'})[result?.replay]||'独立再評価は未取得'
 }
 
+// Each bounded depth has its own solver input, including shorter dead-end paths.
+export function renderSolverInputs(doc,host,result){
+  const queries=Array.isArray(result?.smtQueries)?result.smtQueries.filter(q=>q&&typeof q.smtlib==='string'):[]
+  if(result?.frontierCheck&&typeof result.frontierCheck.smtlib==='string'){
+    queries.push({...result.frontierCheck,frontier:true})
+  }
+  if(!queries.length){host.textContent=result?.smtlib||'Solver 入力は未取得です。';return}
+  const make=(tag,text)=>{const el=doc.createElement(tag);el.textContent=text;return el}
+  const selector=make('select',''),status=make('p',''),input=make('pre','')
+  selector.setAttribute('aria-label','Solver 入力の深さ')
+  status.setAttribute('role','status')
+  queries.forEach((q,i)=>{
+    const option=make('option','T'+q.depth+' · '+(q.frontier?'到達範囲':'対象条件')+' · '+q.result)
+    option.value=String(i);selector.append(option)
+  })
+  const show=i=>{
+    const q=queries[i];if(!q)return
+    status.textContent='T'+q.depth+' · '+(q.frontier?'到達範囲':'対象条件')+' · '+q.result+(q.digest?' · '+q.digest:'')
+    input.textContent=q.smtlib
+  }
+  const initial=queries.findIndex(q=>q.depth===result.depth)
+  selector.value=String(initial<0?queries.length-1:initial)
+  selector.onchange=()=>show(Number(selector.value))
+  host.replaceChildren(selector,status,input);show(Number(selector.value))
+}
+
 export function formalLane(result){
   const cx=result&&result.counterexample
   if(!cx)return {origin:'formal',available:false,steps:[],unknown:['counterexample']}
@@ -169,7 +195,7 @@ export function setupLocalFormal({request,snapshot}){
     '<section data-what-confirm hidden><pre data-what-plan style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
     '<button data-what-run>仮定を除いて検査</button> <button data-what-cancel>取消</button></section><pre data-what-result style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
-    '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
+    '<details><summary>Solver 入力（SMT-LIB）</summary><div data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></div></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
     '<button data-export disabled>選択義務の証跡 JSON を保存</button> '+
     '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
@@ -240,8 +266,8 @@ export function setupLocalFormal({request,snapshot}){
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
       ' · Solver '+(r.solver||'未取得')+' · 元 RTL 全体の証明ではありません。'
-    const {smtlib,...result}=r
-    $('smtlib').textContent=smtlib||'Solver 入力は未取得です。'
+    const {smtlib,smtQueries,frontierCheck,...result}=r
+    renderSolverInputs(document,$('smtlib'),r)
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))

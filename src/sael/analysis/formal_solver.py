@@ -261,7 +261,9 @@ def _solve_query(request, deadline=None, started_at=None):
                 return dict(result="BLOCKED" if i == 0 else "UNSAT", bound=bound,
                             reason="initial frontier unsatisfiable" if i == 0 else "reachable frontier ends",
                             firstUnreachableDepth=i, exploredThrough=i-1, solver=z3.get_version_string(),
-                            inputDigest=digest(request), smtlib=s.sexpr(), smtQueries=queries)
+                            inputDigest=digest(request), smtlib=s.sexpr(), smtQueries=queries,
+                            frontierCheck=dict(depth=i, result='UNSAT', smtlib=s.sexpr(),
+                                               digest=hashlib.sha256(s.sexpr().encode('utf-8')).hexdigest()))
             s.push()
             s.add(c.boolean(request["bad"], frames[i]))
             smt = s.sexpr()
