@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createCommandRegistry} from '../viewer/state/command-registry.mjs'
-import {createEditorSession,registerPatternEditorCommands,buildReviewModel,diffPatterns,relatedObligations}
+import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,diffPatterns,relatedObligations,validateEditorSession,setEditorTypedField}
   from '../viewer/features/verification-plan/pattern-editor-commands.mjs'
 
 const pattern=JSON.parse(readFileSync(new URL('../examples/sync_fifo/.sael/patterns/VP-FIFO-003-01.json',import.meta.url),'utf8'))
@@ -78,7 +78,7 @@ const ids=(s,l)=>s.draft[l].map(x=>x.id)
   s.selected={kind:'checkpoint',id:'CP-01'}
   const a=await r.run('pattern.row.add')
   const cp=s.draft.expected.find(c=>c.id===a.result.id)
-  assert.equal(cp.expected,'TBD');assert.equal(cp.stimulusRef,'ST-01')
+  assert.equal(cp.expected,undefined);assert.deepEqual(s.tbd[cp.id],['expected']);assert.equal(cp.stimulusRef,'ST-01')
   s.draft.expected.find(c=>c.id==='CP-01').stimulusRef='ST-99'
   s.selected={kind:'checkpoint',id:'CP-01'}
   assert.equal((await r.run('pattern.row.add')).result.reason,'stimulus-required')
@@ -116,3 +116,22 @@ const ids=(s,l)=>s.draft[l].map(x=>x.id)
   assert.throws(()=>createEditorSession({kind:'X'}))
 }
 console.log('pattern editor commands: PASS')
+
+// Core issuance, separate draft metadata, and explicit reference validation.
+{
+  const s=createEditorFromCase(pattern,{caseId:'CASE-1',expectationId:'EXP-1',sourceRefs:['ANC-1']})
+  assert.deepEqual(s.origin,{caseId:'CASE-1',expectationId:'EXP-1',sourceRefs:['ANC-1']})
+  assert.throws(()=>createEditorFromCase(pattern,{caseId:'CASE-1'}))
+  const r=createCommandRegistry(),issued=[]
+  registerPatternEditorCommands(r,s,{issueCoreId:async(kind,used)=>{issued.push([kind,used]);return 'CP-99'}})
+  s.selected={kind:'step',id:'ST-01'}
+  const added=await r.run('pattern.checkpoint.add')
+  assert.equal(added.result.id,'CP-99');assert.equal(issued[0][0],'expected')
+  assert.equal(s.draft.expected.at(-1).expected,undefined)
+  assert.ok(validateEditorSession(s,{revision:2,obligations:{},requirements:new Set()}).some(d=>d.ruleId==='REV-001'))
+  assert.ok(validateEditorSession(s,{revision:1,obligations:{},requirements:new Set()}).some(d=>d.ruleId==='EXPECTED-TBD'))
+  setEditorTypedField(s,'reset',{freeText:'active low'})
+  setEditorTypedField(s,'domain',{typed:{clock:'clk'}})
+  assert.equal(s.typedFields.reset.mode,'free');assert.equal(s.typedFields.domain.mode,'typed')
+  assert.throws(()=>setEditorTypedField(s,'post',{freeText:'x',typed:{}}))
+}

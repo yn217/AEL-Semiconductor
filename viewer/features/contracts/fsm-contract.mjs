@@ -120,7 +120,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
   document.body.append(dialog)
   const $ = s => dialog.querySelector(s)
   let result = null, active = null, selected = null
-  const layouts = new Map(), drafts=new Map(), modes=new Map()
+  const layouts = new Map(), drafts=new Map(), modes=new Map(), draftChecks=new Map()
   const layoutKey=id=>`sael:fsm-layout:${snapshot.snapshotId}:${snapshot.profileId}:${id}`
   const saveLayout=(id,layout)=>{layouts.set(id,layout);try{localStorage.setItem(layoutKey(id),JSON.stringify(layout))}catch{};render()}
   const cell = (tr, value, attrs = {}) => { const td = document.createElement('td'); td.textContent = value; Object.assign(td.dataset, attrs); tr.append(td); return td }
@@ -150,7 +150,20 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       buttonFor('縮小',()=>update({type:'zoom',zoom:layout.viewport.zoom/1.25}))
       buttonFor('整列',()=>saveLayout(entry.id,{...layout,nodePositions:graphPositions(entry.fsm,{}),layoutRevision:(layout.layoutRevision||0)+1}))
       const draftButton=buttonFor(drafts.has(entry.id)?'draftを破棄':'draft編集',()=>{
-        if(drafts.has(entry.id))drafts.delete(entry.id);else drafts.set(entry.id,structuredClone(entry.fsm));render()
+        if(drafts.has(entry.id)){drafts.delete(entry.id);draftChecks.delete(entry.id)}else drafts.set(entry.id,structuredClone(entry.fsm));render()
+      })
+      if(drafts.has(entry.id))buttonFor('draftを再検査',async()=>{
+        const draft=drafts.get(entry.id),digest=semanticDigest(draft)
+        try{
+          const response=await request('/api/v1/fsm-draft-preview',{method:'POST',
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||''},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,fsm:draft})})
+          if(!response.ok)throw Error('draftを検査できません。')
+          const checked=await response.json()
+          if(checked.snapshotId!==currentSnapshot()||checked.profileId!==snapshot.profileId||
+              !drafts.has(entry.id)||semanticDigest(drafts.get(entry.id))!==digest)return
+          draftChecks.set(entry.id,{digest,diagnostics:checked.coreDiagnostics});render()
+        }catch(error){$('[data-fsm-status]').textContent=error.message}
       })
       section.append(toolbar)
       const localSelection=selectionFor(selected,entry.id)
@@ -230,7 +243,14 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         section.append(panel)
       }else if(mode==='source')section.append(document.createTextNode('状態または遷移を選択してください。'))
       if(!drafts.has(entry.id))section.append(diag)
-      else{const note=document.createElement('p');note.textContent='draft · 診断は再検査まで未判定';section.append(note)}
+      else{
+        const check=draftChecks.get(entry.id)
+        if(check?.digest===semanticDigest(entry.fsm)){
+          for(const d of diagnosticsView(check.diagnostics)){
+            const note=document.createElement('p');note.textContent=d.kind+' · '+STATE_TEXT[d.state]+' '+d.refs.join(', ');section.append(note)
+          }
+        }else{const note=document.createElement('p');note.textContent='draft · 診断は再検査まで未判定';section.append(note)}
+      }
       body.append(section)
     }
     if (result.excluded) { const p = document.createElement('p'); p.dataset.fsmExcluded = result.excluded; p.textContent = '別profile/版の記録 ' + result.excluded + ' 件を除外'; body.append(p) }

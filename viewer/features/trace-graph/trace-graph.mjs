@@ -3,7 +3,9 @@ export const DEFAULT_MAX_DEPTH=1
 export const DEFAULT_NODE_BUDGET=100
 export const LANES=['spec','rtl','verification','evidence']
 const KIND_LANE={spec:'spec',requirement:'spec',rtl:'rtl',verification:'verification',
-  verificationpattern:'verification',evidence:'evidence'}
+  verificationpattern:'verification',pattern:'verification',sva:'verification',checker:'verification',
+  test:'verification',uvm:'verification',coverage:'evidence',log:'evidence',evidence:'evidence',
+  evidencerun:'evidence'}
 const DIRECTIONS=['out','in','both']
 
 export function nodeKey(ref){
@@ -188,6 +190,7 @@ export function nodeReference(node){
 
 export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
   const nodes=new Map(), edges=new Map(), expanded=new Set()
+  const cursors=new Map(), pending=new Map()
   let selection=null, view={panX:0,panY:0,zoom:1}, partial=null
   let filter={relationKinds:null,reviewStates:null}, collapsed=new Set()
   const log=[], saved=[]
@@ -258,13 +261,21 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     async expand(id){
       if(!nodes.has(id))return {ok:false,state:'unknown'}
       if(expanded.has(id))return {ok:true,state:'ready',unchanged:true}
-      let response
-      try{response=await host.neighbors(nodeReference(nodes.get(id)))}
-      catch{note('expand-failed',{id});return {ok:false,state:'error',retry:true}}
-      const result=merge(response)
-      if(result.accepted)expanded.add(id)
-      note('expand',{id,accepted:result.accepted})
-      return {ok:result.accepted,...result}
+      if(pending.has(id))return pending.get(id)
+      const work=(async()=>{
+        let response
+        try{response=await host.neighbors(nodeReference(nodes.get(id)),{cursor:cursors.get(id)??0})}
+        catch{note('expand-failed',{id});return {ok:false,state:'error',retry:true}}
+        const result=merge(response)
+        if(result.accepted){
+          if(Number.isSafeInteger(response.nextCursor)&&response.nextCursor>(cursors.get(id)??0))cursors.set(id,response.nextCursor)
+          else{cursors.delete(id);expanded.add(id)}
+        }
+        note('expand',{id,accepted:result.accepted})
+        return {ok:result.accepted,...result}
+      })()
+      pending.set(id,work)
+      try{return await work}finally{pending.delete(id)}
     },
     setFilter(next){
       filter={...filter,...next}
@@ -284,7 +295,7 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     collapsedIds:()=>[...collapsed],
     selectionNotice:hiddenNotice,
     leave(){
-      saved.push({expanded:new Set(expanded),selection,view:{...view},collapsed:new Set(collapsed),
+      saved.push({expanded:new Set(expanded),cursors:new Map(cursors),selection,view:{...view},collapsed:new Set(collapsed),
         filter:{...filter},snapshotId,profileId})
       note('leave',{})
     },
@@ -296,6 +307,7 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
         return {ok:false,state:'stale'}
       }
       expanded.clear();s.expanded.forEach(x=>expanded.add(x))
+      cursors.clear();s.cursors.forEach((v,k)=>cursors.set(k,v))
       selection=s.selection;view=s.view;collapsed=s.collapsed;filter=s.filter
       note('back',{})
       return {ok:true,view:{...view},selection,...hiddenNotice()}

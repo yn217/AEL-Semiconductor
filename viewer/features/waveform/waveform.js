@@ -1,11 +1,12 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge,withUnobservedCutoff} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
 import {declaredRange,parseWaveSlice,projectWaveSlices} from './wave-slices.mjs'
+import {buildHierarchy} from './waveform-analysis.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -105,6 +106,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const activeRequests=new Map(), timers=new Map()
   let activeSeek=null
   function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+  function appendScopes(parent,scope,labels){
+    for(const child of scope.children.values()){
+      const group=node('details');group.open=true
+      group.append(node('summary',child.name));appendScopes(group,child,labels);parent.append(group)
+    }
+    for(const signal of scope.signals)parent.append(labels.get(signal.id))
+  }
   for(const file of artifacts){const option=node('option',file.path);option.value=file.id;select.append(option)}
   function stopPolling(){
     generation++;seekGeneration++
@@ -137,6 +145,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         updateWindowControls()
         const box=$('signals');box.replaceChildren()
         let selectedPending=false
+        const labels=new Map()
         for(const signal of data.signals){
           if(signal.id===pendingSignalId&&signal.name===pendingSignalName){
             chosen.set(signal.id,signal);pendingSignalId=null;pendingSignalName=null;selectedPending=true
@@ -150,8 +159,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
             }else chosen.delete(signal.id)
             loadWave(true)
           }
-          label.append(check,node('span',signal.name+' ['+signal.width+']'));box.append(label)
+          label.append(check,node('span',signal.name+' ['+signal.width+']'));labels.set(signal.id,label)
         }
+        appendScopes(box,buildHierarchy(data.signals),labels)
         $('more').hidden=data.nextAfter==null
         $('more').onclick=()=>{offset=data.nextAfter;request({search,after:offset},'signals')}
         const freshnessLabels={current:'現行入力版',stale:'旧入力版',demo:'DEMO',blocked:'無効',
@@ -166,7 +176,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           else{pendingSignalId=null;pendingSignalName=null;$('status').textContent='指定された信号は現在の索引にありません。'}
         }
       }else{
-        rawWave=data;wave=projectWaveSlices(data,slices);draw()
+        rawWave=withUnobservedCutoff(data);wave=projectWaveSlices(rawWave,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }

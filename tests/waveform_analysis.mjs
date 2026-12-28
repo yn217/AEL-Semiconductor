@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes,decimateChanges,snapshotState} from '../viewer/features/waveform/waveform-analysis.mjs'
+import {createWaveRenderCache} from '../viewer/rendering/wave-pixels.mjs'
 
 const h=buildHierarchy([{id:1,name:'top.u.clk'},{id:2,name:'top.u.d'},{id:3,name:'top.rst'},{id:4,name:'solo'}])
 assert.equal([...h.children.keys()].join(),'top')
@@ -59,4 +60,13 @@ assert.equal(snapshotState(null,cur),'unknown')
 
 // Expected lane never carries a confirmed verdict from the GUI helper.
 for(const l of buildLanes([],[{id:'e',name:'x'}]))assert.notEqual(l.verdict,'match')
+
+// Real render path (wave-pixels): a dense pixel keeps its changes; a quiet signal gets no marks.
+const renderSignal=createWaveRenderCache()
+const burst=Array.from({length:20},(_,i)=>[String(i+1),i%2===0?'1':'0'])
+const busy=renderSignal({initial:'0',changes:[...burst,['900','1']]},0n,1000n,4).buckets
+assert.deepEqual(busy.map(b=>[b.x,b.count,b.min!==b.max]),[[0,20,true],[3,1,true]])
+const quiet=renderSignal({initial:'1',changes:[]},0n,1000n,4)
+assert.equal(quiet.buckets,null)
+assert.equal(quiet.events.length,2)
 console.log('Waveform analysis helpers: PASS')

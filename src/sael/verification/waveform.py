@@ -231,6 +231,7 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
         raise ValueError("Invalid waveform window")
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
         meta = dict(db.execute("SELECT key,value FROM meta"))
+        record_end = int(meta["end"])
         if not signals:
             # Escape LIKE metacharacters in user input.
             pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -264,7 +265,7 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
             prior = db.execute("""SELECT value FROM changes WHERE code=? AND t<?
                 AND epoch=COALESCE((SELECT epoch FROM epochs WHERE t<? ORDER BY t DESC,epoch DESC LIMIT 1),0)
                 ORDER BY t DESC,rowid DESC LIMIT 1""", (code, start, start)).fetchone()
-            initial = prior[0] if prior else None
+            initial = prior[0] if prior and start <= record_end else None
             if initial:
                 if len(initial) > lane_bytes:
                     initial, truncated = None, True
@@ -293,9 +294,10 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
                 budget -= size
                 lane_bytes -= size
             remaining -= len(changes)
+            unobserved_from = max(start, record_end + 1) if upper > record_end else None
             result.append(dict(id=sid, name=name, width=width, initial=initial,
-                               changes=changes, validBefore=valid_before))
-        return dict(meta=meta, signals=result, start=start, end=end, truncated=truncated)
+                               changes=changes, validBefore=valid_before, unobservedFrom=unobserved_from))
+        return dict(meta=meta, signals=result, start=start, end=end, truncated=truncated, recordEnd=record_end)
 
 
 class Jobs:

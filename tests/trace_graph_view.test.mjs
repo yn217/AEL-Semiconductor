@@ -197,3 +197,12 @@ test('table rows expose a focusable button per edge',async()=>{
   assert.equal(rows.length,3)
   for(const row of rows)assert.equal(row.all('button[data-edge-id]').length,1)
 })
+
+test('review styling never presents stale or proposed edges as approved',async()=>{
+  const {root}=await expanded({neighbors:async()=>({snapshotId:'S1',profileId:'P',
+    nodes:[node('RTL1','rtl')],edges:[edge('A','REQ','RTL1',{reviewState:'approved',resolutionState:'stale'}),
+      edge('B','REQ','RTL1',{reviewState:'proposed'}),edge('C','REQ','RTL1',{reviewState:'approved'})]})})
+  assert.equal(root.one('tr[data-trace-id="A"]').getAttribute('data-graph-review-class'),'stale')
+  assert.equal(root.one('tr[data-trace-id="B"]').getAttribute('data-graph-review-class'),'candidate')
+  assert.equal(root.one('tr[data-trace-id="C"]').getAttribute('data-graph-review-class'),'approved')
+})

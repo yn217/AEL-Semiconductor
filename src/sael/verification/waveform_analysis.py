@@ -84,7 +84,7 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
         return {**base, **unknown("dump-gap")}
     limit = (lambda e: e["tick"] < tick) if mode == "pre" else (lambda e: e["tick"] <= tick)
     # 直前値は同じcovered range内に限る。dump gapを跨いで値を持ち越さない
-    start = next(a for a, b in covered_ranges if a <= ref < b)
+    own = start = next(a for a, b in covered_ranges if a <= ref < b)
     for a, b in reversed(covered_ranges):
         if b == start:
             start = a
@@ -92,6 +92,9 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     if not prior:
         return {**base, **unknown("uninitialized")}
     last_tick = prior[-1]["tick"]
+    # docs/61 9.1 gives no rule for carrying a value across adjacent ranges.
+    if last_tick < own:
+        return {**base, **unknown("unverified-carry")}
     known, value = _last_value([e for e in prior if e["tick"] == last_tick])
     if not known:
         return {**base, **unknown("ambiguous-order")}
