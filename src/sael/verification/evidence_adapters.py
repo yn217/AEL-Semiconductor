@@ -36,19 +36,21 @@ def normalize_coverage(report, snapshot_id, profile_id):
         if not isinstance(report.get(name), str) or not report[name]:
             raise ValueError(name + ' is required')
     provenance = report.get('provenance')
-    countable = (isinstance(provenance, str) and bool(provenance.strip())
-                 and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
+    countable = _countable(provenance)
     kept, rejected = [], []
     for measurement in measurements:
+        if (not isinstance(measurement.get('binRef'), str) or not measurement['binRef']
+                or measurement.get('status') is not None and not isinstance(measurement['status'], str)):
+            raise ValueError('measurements need a binRef and a string status')
         if (any(measurement.get(key) is not None and report.get(key) is not None
                 and measurement[key] != report[key] for key in ('tool', 'toolVersion'))
                 or measurement.get('profileId', profile_id) != profile_id):
             rejected.append(dict(binRef=measurement.get('binRef'), runId=measurement.get('runId'),
                                  reason='tool_or_profile_mismatch'))
         else:
-            kept.append(measurement)
+            kept.append(measurement if countable else dict(measurement, provenance='synthetic'))
     result = aggregate(bins, kept, definition_digest=report['definitionDigest'],
-                       instance_ref=report['instanceRef'], profile=profile_id,
+                       instance_ref=report['instanceRef'], profile=profile_id, snapshot_id=snapshot_id,
                        tool_reported=report.get('toolReported'))
     result['rejectedMeasurements'].extend(rejected)
     return dict(kind=COVERAGE, snapshotId=snapshot_id, profileId=profile_id, tool=report.get('tool'),
@@ -65,7 +67,8 @@ def _digest(report):
 
 
 def _countable(provenance):
-    return isinstance(provenance, str) and bool(provenance.strip()) and provenance.strip().lower() not in UNCOUNTED_PROVENANCE
+    return (isinstance(provenance, str) and bool(provenance.strip())
+            and provenance.strip().lower() not in (*UNCOUNTED_PROVENANCE, 'not_implemented'))
 
 
 def _record(kind, report, digest, run_id, runs):
