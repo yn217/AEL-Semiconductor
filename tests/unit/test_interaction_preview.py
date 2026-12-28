@@ -118,6 +118,8 @@ class InteractionPreviewTest(unittest.TestCase):
                 page = interaction_page(model, case_id=case['id'], start=start, size=1)['case']
                 self.assertEqual(page['relations'], [relation])
                 self.assertEqual(set(page['relatedOccurrences']), {'R', 'W', 'RE', 'WE'})
+                self.assertEqual(page['relatedOccurrences']['RE']['edge'], 2)
+                self.assertEqual(page['relatedOccurrences']['RE']['domainRef'], 'CLK')
 
     def test_preview_reuses_version_and_reloads_replaced_file(self):
         raw = (self.model.root / 'analysis/interaction-preview.json').read_bytes()

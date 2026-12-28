@@ -1293,7 +1293,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const relations=node('details','')
       relations.append(node('summary','時間関係・資源関係'))
       function occurrenceButton(key){
-        const occurrence=c.relatedOccurrences[key]
+        const occurrence=comparison.occurrences.get(key)
         if(!occurrence)return node('span',key+' · 未解決')
         const label=[occurrence.operationId,occurrence.phaseId,'E'+occurrence.edge,
           occurrence.transactionRef,occurrence.transactionLabel,occurrence.resourceLabel].filter(Boolean).join(' · ')
@@ -1306,6 +1306,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           }
         })
       }
+      const comparison=occurrenceComparisonData(c)
       for(const relation of c.relations){
         const row=node('p',relationLabels[relation.kind]||relation.kind)
         row.append(' ',occurrenceButton(relation.from),' → ',occurrenceButton(relation.to))
@@ -1317,11 +1318,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       for(const relation of c.resourceRelations)
         relations.append(node('p',relation.leftLabel+' / '+relation.rightLabel+' · '+relation.kind))
       if(c.relations.length||c.resourceRelations.length)out.append(relations)
-      if(c.occurrences.length>1){
+      if(comparison.occurrences.size>1){
         const panel=node('details',''), heading=node('summary','動作ペアの時刻・transaction・資源を比較')
         const left=node('select',''),right=node('select',''),result=node('p','')
         left.setAttribute('aria-label','動作ペア A');right.setAttribute('aria-label','動作ペア B')
-        for(const occurrence of c.occurrences){
+        for(const occurrence of comparison.occurrences.values()){
           const label=[occurrence.id,occurrence.operationId,occurrence.phaseId,
             occurrence.transactionLabel??occurrence.transactionRef??'transaction 未指定'].join(' · ')
           for(const select of [left,right]){
@@ -1329,12 +1330,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           }
         }
         right.selectedIndex=1
-        const steps=new Map(c.steps.map(step=>[step.id,step]))
-        const occurrences=new Map(c.occurrences.map(o=>[o.id,o]))
+        const {steps,occurrences}=comparison
+        const endpoints=node('p','')
         const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
           cross_domain_unexpanded:'別domain・時刻未展開',unknown:'不明',unbound:'未指定'}
         function update(){
           const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
+          endpoints.replaceChildren()
+          if(pair)endpoints.append(occurrenceButton(left.value),' / ',occurrenceButton(right.value))
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
             ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
           if(!pair)return
@@ -1348,8 +1351,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               (interval?' · '+interval:'')+offset))
           }
         }
-        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result)
-        if(c.occurrences.length>2)panel.append(node('p','3動作以上の組合せは未展開です。選択した2動作を比較します。'))
+        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result,endpoints)
+        if(comparison.occurrences.size>2)panel.append(node('p','表示範囲と登録済み関係の端点から2動作を比較します。3動作以上の組合せは未展開です。'))
         out.append(panel)
       }
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
@@ -1683,10 +1686,22 @@ function timingFocus(root,items,position,selected){
     if(target){event.preventDefault();target.focus()}
   }
 }
+// The timeline is paged. Include registered relation endpoints outside the
+// visible page using their version-fixed edge and domain, without fetching all steps.
+export function occurrenceComparisonData(caseData){
+  const steps=new Map((caseData.steps||[]).map(step=>[step.id,step]))
+  const occurrences=new Map((caseData.occurrences||[]).map(o=>[o.id,o]))
+  for(const [id,o] of Object.entries(caseData.relatedOccurrences||{})){
+    if(!occurrences.has(id))occurrences.set(id,o)
+    if(!steps.has(o.stepRef)&&Number.isSafeInteger(o.edge)&&o.domainRef)
+      steps.set(o.stepRef,{id:o.stepRef,edge:o.edge,domainRef:o.domainRef})
+  }
+  return {steps,occurrences}
+}
 export function compareOccurrencePair(a,b,steps,relations){
   if(!a||!b||a.id===b.id)return null
   const sa=steps.get(a.stepRef),sb=steps.get(b.stepRef)
-  const timing=!sa||!sb?'unknown':sa.domainRef!==sb.domainRef?'cross_domain_unexpanded':
+  const timing=!sa?.domainRef||!sb?.domainRef||!Number.isSafeInteger(sa.edge)||!Number.isSafeInteger(sb.edge)?'unknown':sa.domainRef!==sb.domainRef?'cross_domain_unexpanded':
     sa.edge===sb.edge?'same_edge':sa.edge<sb.edge?'before':'after'
   const ta=a.transactionLabel??a.transactionRef,tb=b.transactionLabel??b.transactionRef
   const transaction=ta==null||tb==null?'unknown':ta===tb?'same':'distinct'

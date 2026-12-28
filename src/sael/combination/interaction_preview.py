@@ -458,9 +458,11 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     relations = [case['relations'][i] for i in sorted(relation_ids)]
     endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
     related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
-                                     edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
+                                     edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'],
+                                     domainRef=steps[step_positions[by_occurrence[key]['stepRef']]]['domainRef'])
                            for key in endpoints}
-    labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
+    labels = {label for occurrence in [*occurrences, *related_occurrences.values()]
+              for label in occurrence_labels(occurrence)}
     resources = resource_relation_window(case['resourceRelations'], resource_index, labels)
     cross_domain = None
     if _cross_domain(steps):

@@ -16,6 +16,18 @@ def rule(rid, expected, origin='direct', **kw):
 
 
 class GapQuestionsTest(unittest.TestCase):
+    def test_unbacked_expectations_and_typed_values_never_resolve(self):
+        missing = classify(PROBE, [rule('A', 1, sourceRefs=[])], search_complete=True)
+        self.assertEqual(missing['classification'], 'incomplete_search')
+        self.assertIn('A', missing['evidence']['missingUnits'])
+        self.assertIsNone(missing['expected'])
+        unknown = classify(PROBE, [rule('A', None)], search_complete=True)
+        self.assertEqual(unknown['classification'], 'incomplete_search')
+        for first, second in ((True, 1), ({'value': False}, {'value': 0})):
+            conflict = classify(PROBE, [rule('A', first), rule('B', second)], search_complete=True)
+            self.assertEqual(conflict['classification'], 'conflict_candidate')
+            self.assertIsNone(conflict['expected'])
+
     def test_contract_vectors(self):
         path = ROOT / 'tests/contracts/implicit-specification-gap-vectors.json'
         vectors = json.loads(path.read_text('utf-8'))['vectors']
