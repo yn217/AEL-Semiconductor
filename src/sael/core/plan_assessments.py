@@ -12,6 +12,18 @@ class Conflict(ValueError):
     pass
 
 
+def viewpoint_gate(counts, denominator):
+    """Readiness of the viewpoint axis only; other discovery axes remain separate."""
+    if type(denominator) is not int or denominator <= 0:
+        return dict(ready=False, status='unknown', remaining=None)
+    assessed = counts.get('applicable', 0) + counts.get('NA', 0)
+    if assessed < 0 or assessed > denominator:
+        return dict(ready=False, status='invalid', remaining=None)
+    remaining = denominator - assessed
+    return dict(ready=remaining == 0, status='complete' if remaining == 0 else 'incomplete',
+                remaining=remaining)
+
+
 def _path(root):
     for suffix in ("", "-journal", "-wal", "-shm"):
         safe_path(root, ".sael-workbench/plan-assessments.sqlite" + suffix)

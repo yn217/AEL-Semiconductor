@@ -253,19 +253,57 @@ def completion_gate(*, queue_counts, assessments, unreviewed_targets, source_blo
         reasons.append('scope not fixed')
     if queue_counts['registered'] == 0:
         reasons.append('no targets')
-    if queue_counts['unprocessed']:
+    if queue_counts.get('unprocessed') is None or queue_counts['unprocessed']:
         reasons.append('unprocessed targets')
-    if queue_counts['partial']:
+    if queue_counts.get('partial') is not False:
         reasons.append('stopped by budget')
-    if any(a in ('undecided', 'not_assessed') for a in assessments):
+    if not assessments or any(a not in ('applicable', 'not_applicable') for a in assessments):
         reasons.append('undecided or not assessed viewpoints')
-    if unreviewed_targets:
+    if unreviewed_targets is None or unreviewed_targets:
         reasons.append('unreviewed targets')
-    if source_blocked:
+    if source_blocked is None or source_blocked:
         reasons.append('blocked source artifacts')
-    if source_unclassified:
+    if source_unclassified is None or source_unclassified:
         reasons.append('unclassified source units')
     return {'complete': not reasons, 'label': '固定scope内完了' if not reasons else '未完了', 'reasons': reasons}
+
+
+def fixed_scope_gate(*, leaf_acceptances, profiles, assessments, queue_counts, expected_targets,
+                     enumeration_complete, unreviewed_targets, source_blocked, source_unclassified,
+                     scope_fixed):
+    """Check the actual fixed denominator before evaluating completion.
+
+    Missing assessments and duplicate/out-of-scope rows cannot shrink the
+    denominator. Unknown target totals and unfinished enumeration block completion.
+    """
+    pairs = set(leaf_acceptances) if leaf_acceptances is not None else None
+    profile_set = set(profiles) if profiles is not None else None
+    seen, states, invalid = set(), [], False
+    for row in assessments or ():
+        key = (row.get('requirementId'), row.get('acceptanceId'),
+               row.get('profileId'), row.get('viewpointId'))
+        if (key in seen or pairs is None or profile_set is None or key[:2] not in pairs
+                or key[2] not in profile_set or key[3] not in VIEWPOINTS):
+            invalid = True
+            continue
+        seen.add(key)
+        states.append(viewpoint_assessment(row.get('state'), row.get('reason'),
+                                            row.get('reviewValid') is True))
+    expected = None if pairs is None or profile_set is None else len(pairs) * len(profile_set) * len(VIEWPOINTS)
+    result = completion_gate(queue_counts=queue_counts, assessments=states,
+                             unreviewed_targets=unreviewed_targets, source_blocked=source_blocked,
+                             source_unclassified=source_unclassified, scope_fixed=scope_fixed)
+    reasons = result['reasons']
+    if invalid:
+        reasons.append('duplicate or out-of-scope assessments')
+    if expected is None or len(seen) != expected:
+        reasons.append('assessment denominator incomplete')
+    if (type(expected_targets) is not int or expected_targets <= 0 or
+            queue_counts.get('registered') != expected_targets or enumeration_complete is not True):
+        reasons.append('target denominator or enumeration incomplete')
+    result['complete'] = not reasons
+    result['label'] = '固定scope内完了' if not reasons else '未完了'
+    return result
 
 
 def assessment_matrix(leaf_acceptances, profiles, assessments):

@@ -702,7 +702,9 @@ class View:
                     cell["assessmentState"] = assessments.get(
                         (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
             data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows", "acceptance")},
-                        rows=rows, assessmentCounts=counts, filteredTotal=len(selected_rows), filter=scope)
+                        rows=rows, assessmentCounts=counts,
+                        viewpointGate=plan_assessments.viewpoint_gate(counts, len(plan["keys"]) * len(plan["viewpoints"])),
+                        filteredTotal=len(selected_rows), filter=scope)
         elif route == "plan-assessment":
             import plan_assessments
             require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))

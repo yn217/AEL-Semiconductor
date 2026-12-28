@@ -13,7 +13,28 @@ def page(model, requirement_id, offset=0, limit=100):
     obligations = [dict(o, sourceAnchorRefs=anchors) for o in model.by_kind.get("VerificationObligation", [])
                    if o.get("requirementId") == requirement_id and o.get("profileId") == model.profile
                    and o.get("lifecycle") != "deprecated"]
-    split = split_leaf_targets([req], obligations, [], model.profile)
+    obligation_ids = {o["id"] for o in obligations}
+    cases = []
+    for case in model.by_kind.get("InteractionCase", []):
+        if case.get("profileId") != model.profile or case.get("lifecycle") == "deprecated":
+            continue
+        # A case may contain expectations for several requirements. Only
+        # explicit obligation links join a target to this requirement.
+        linked = []
+        for exp in case.get("expectations", []):
+            refs = exp.get("obligationRefs", [])
+            value = exp.get("expectation", {})
+            resolved = [a for a in value.get("sourceAnchorRefs", [])
+                        if model.records.get(a, {}).get("kind") == "Anchor"]
+            exp = dict(exp, expectation=dict(value, sourceAnchorRefs=resolved))
+            if any(ref in obligation_ids for ref in refs):
+                linked.append(dict(exp, obligationRefs=[ref for ref in refs if ref in obligation_ids]))
+            elif not refs and set(anchors).intersection(
+                    resolved):
+                linked.append(exp)
+        if linked:
+            cases.append(dict(case, expectations=linked))
+    split = split_leaf_targets([req], obligations, cases, model.profile)
     targets = []
     for row in split["targets"]:
         ob, profile, case, expectation, version = row["key"]
@@ -23,4 +44,5 @@ def page(model, requirement_id, offset=0, limit=100):
                             specAnchors=anchors, specText=req.get("statement", "")))
     return dict(targets=targets[offset:offset + limit], total=len(targets),
                 nextOffset=offset + limit if offset + limit < len(targets) else None,
-                unresolved=split["unresolved"], results=[], executionAvailable=False)
+                unresolved=split["unresolved"], proposals=split["proposals"],
+                mergeCandidates=split["mergeCandidates"], results=[], executionAvailable=False)

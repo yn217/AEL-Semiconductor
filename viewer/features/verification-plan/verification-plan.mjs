@@ -47,6 +47,8 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       const data=result.data
       $('[role=status]').textContent='受入条件 '+data.filteredTotal+' / '+data.total+' · パタン未参照適用義務 '+data.unplannedCount+' · 分母 '+data.denominator+' 観点セル · '+
         Object.entries(data.assessmentCounts).map(([key,n])=>(labels[key]||key)+' '+n).join(' / ')
+      if(data.viewpointGate)$('[role=status]').textContent+=' · 観点判定 '+(
+        data.viewpointGate.status==='unknown'?'未判定':data.viewpointGate.ready?'完了':'残り '+data.viewpointGate.remaining)
       const header=document.createElement('tr')
       for(const name of ['要求 / 受入条件',...data.viewpoints]){
         const th=document.createElement('th');th.textContent=name;header.append(th)

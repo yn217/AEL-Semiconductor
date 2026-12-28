@@ -12,7 +12,7 @@ from verification_discovery_ledger import (assessment_matrix, review_matrix, cov
                                             split_range, LedgerError)
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from unit.test_ai_verification_generation import cand
+from unit.test_generation_persistence import structured_candidate as cand
 from unit.test_ai_generation_queue import RUN, T
 
 

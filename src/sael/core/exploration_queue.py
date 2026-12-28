@@ -205,7 +205,7 @@ def acquire(conn, run_id, token, now, lease_until):
         raise
 
 
-def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
+def commit_item(conn, run_id, target_key, token, status, now, output_json=None, detail_json=None):
     """Record a worker's result. Refused unless the caller holds the live lease for the target."""
     if status not in FINAL:
         raise QueueError('Invalid result status')
@@ -215,6 +215,11 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
             json.loads(output_json)
         except (TypeError, ValueError):
             raise QueueError('output_json must be valid JSON') from None
+    if detail_json is not None:
+        try:
+            json.loads(detail_json)
+        except (TypeError, ValueError):
+            raise QueueError('detail_json must be valid JSON') from None
     conn.execute('BEGIN IMMEDIATE')
     try:
         row = conn.execute('SELECT status, lease_token, lease_until FROM exploration_item WHERE run_id=? AND target_key=?',
@@ -225,8 +230,8 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
                      'evaluation_status=? WHERE run_id=? AND target_key=?',
                      (status, output_json, 'failed' if status == 'failed' else 'unknown' if status == 'blocked' else 'valid',
                       run_id, target_key))
-        conn.execute('UPDATE exploration_attempt SET ended_at=?, result=? WHERE run_id=? AND lease_token=?',
-                     (now, status, run_id, token))
+        conn.execute('UPDATE exploration_attempt SET ended_at=?, result=?, detail_json=? WHERE run_id=? AND lease_token=?',
+                     (now, status, detail_json, run_id, token))
         _propagate_blocks(conn, run_id)
         conn.execute("UPDATE exploration_run SET state='paused', updated_at=? WHERE run_id=? AND state='pausing' "
                      "AND NOT EXISTS (SELECT 1 FROM exploration_item WHERE run_id=? AND status='running')", (now, run_id, run_id))
