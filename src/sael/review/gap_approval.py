@@ -39,6 +39,8 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
     whose limited-scope acknowledgement is missing is stored as pending."""
     if not isinstance(actor_id, str) or not 1 <= len(actor_id.strip()) <= 100:
         raise ValueError("Actor required")
+    if snapshot_id != model.snapshot_id:
+        raise GapConflict("Review snapshot differs from the loaded model")
     issues = gap_action_issues(model, action, record, digest, registered=registered)
     if issues:
         if issues[0] in ("gap_version_mismatch", "gap_expired"):

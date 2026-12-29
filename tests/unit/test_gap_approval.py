@@ -46,6 +46,11 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(self.approve(), (state, True))
         self.assertEqual(len(self.journal.history("GAP-1")), 1)
 
+    def test_approval_rejects_a_different_snapshot_before_writing(self):
+        with self.assertRaisesRegex(GapConflict, 'snapshot'):
+            self.approve(snapshot_id='older')
+        self.assertFalse(self.path.exists())
+
     def test_cli_applies_only_registered_authorized_canonical_action(self):
         from unittest.mock import patch
         from gap_policy_fixture import install_gap_policy
