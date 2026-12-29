@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {ledgerGroups,ledgerPage,ledgerDetail,queueActions,queueSummary,attemptInspection} from '../viewer/services/run-ledger-view.mjs'
+import {ledgerGroups,ledgerPage,ledgerDetail,queueActions,queueSummary,attemptInspection,inspectionLists} from '../viewer/services/run-ledger-view.mjs'
 
 test('attempts, staged output and committed results stay separate',()=>{
   const groups=ledgerGroups({attempts:[{state:'DONE'}],staged:[{key:'A'}],committed:[],remaining:['A']})
@@ -39,4 +39,15 @@ test('attempt inspection keeps missing and quarantined IDs separate without expo
   assert.equal(view.checks[0].semanticReview,'PENDING')
   assert.ok(!JSON.stringify(view).includes('secret'))
   assert.equal(attemptInspection(data,'T1').checks.length,0)
+})
+
+test('all quarantined and diagnostic entries remain pageable across checks',()=>{
+  const checks=[0,1].map(index=>({missing:[],quarantined:Array.from({length:20},(_,i)=>({line:i,code:'Q'+index})),
+    diagnostics:[{code:'D'+index}]}))
+  const lists=inspectionLists({checks,diagnostics:[{kind:'failure'}]})
+  const quarantine=lists.find(list=>list.key==='quarantined').items
+  assert.equal(quarantine.length,40)
+  assert.deepEqual(ledgerPage(quarantine,25).items.at(-1),{check:2,value:{line:19,code:'Q1'}})
+  assert.equal(lists.find(list=>list.key==='diagnostics').items.length,2)
+  assert.equal(lists.find(list=>list.key==='attemptDiagnostics').items.length,1)
 })

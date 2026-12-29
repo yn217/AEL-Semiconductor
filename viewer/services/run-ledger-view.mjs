@@ -40,6 +40,15 @@ export function attemptInspection(data,attemptId) {
     diagnostics:diagnostics.map(d=>fields(d,['diagnostic_id','kind','certainty','obligation_key','resolution_state']))}
 }
 
+// Every diagnostic remains reachable even when the summary is bounded.
+export function inspectionLists(inspection){
+  const lists=['missing','quarantined','diagnostics'].map(key=>({
+    key,items:inspection.checks.flatMap((check,index)=>check[key].map(value=>({check:index+1,value})))
+  }))
+  lists.push({key:'attemptDiagnostics',items:inspection.diagnostics.map(value=>({value}))})
+  return lists.filter(list=>list.items.length)
+}
+
 // Read-only view. Staged output and finished attempts never count as committed results.
 export function queueActions(data={}) {
   if(!data.initialized)return []
@@ -89,6 +98,7 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
           item.state??item.digest??''].filter(Boolean).join(' · ')
       const button=make('button',label)
       button.onclick=()=>{
+        detail._missingNav?.remove();detail._missingNav=null
         const attemptId=item?.attempt_id??item?.attempt
         if(!attemptId){detail.textContent=JSON.stringify(ledgerDetail(item),null,2);return}
         const inspection=attemptInspection(data,attemptId)
@@ -97,19 +107,26 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
           missingTotal:c.missing.length,quarantinedTotal:c.quarantined.length,diagnosticTotal:c.diagnostics.length}))
         detail.textContent=JSON.stringify({...ledgerDetail(item),inspection:{...inspection,checks,
           diagnostics:inspection.diagnostics.slice(0,25),diagnosticTotal:inspection.diagnostics.length}},null,2)
-        if(checks.some(c=>c.missingTotal>25)){
-          const nav=make('div'), missing=checks.flatMap((_,i)=>inspection.checks[i].missing)
-          function missingPage(offset=0){
-            const p=ledgerPage(missing,offset),prev=make('button','前へ'),next=make('button','次へ')
-            prev.disabled=p.previous===null;next.disabled=p.next===null
-            prev.onclick=()=>missingPage(p.previous);next.onclick=()=>missingPage(p.next)
-            nav.replaceChildren(make('p','欠落義務 '+(p.start+1)+'–'+(p.start+p.items.length)+' / '+p.total),
-              make('pre',p.items.join('\n')),prev,next)
+        const lists=inspectionLists(inspection)
+        if(lists.some(list=>list.items.length>25)){
+          const nav=make('div'),category=make('select'),body=make('div')
+          const names={missing:'欠落義務',quarantined:'隔離結果',diagnostics:'構造化診断',attemptDiagnostics:'Attempt 診断'}
+          category.setAttribute('aria-label','検証診断の種類')
+          for(const list of lists){
+            const option=make('option',names[list.key]+' ('+list.items.length+')')
+            option.value=list.key;category.append(option)
           }
-          detail.after(nav);missingPage()
-          // Remove the previous selection's navigation before showing another.
-          detail._missingNav?.remove();detail._missingNav=nav
-        }else{detail._missingNav?.remove();detail._missingNav=null}
+          function detailPage(offset=0){
+            const items=lists.find(list=>list.key===category.value)?.items||[]
+            const p=ledgerPage(items,offset),prev=make('button','前へ'),next=make('button','次へ')
+            prev.disabled=p.previous===null;next.disabled=p.next===null
+            prev.onclick=()=>detailPage(p.previous);next.onclick=()=>detailPage(p.next)
+            body.replaceChildren(make('p',(p.start+1)+'–'+(p.start+p.items.length)+' / '+p.total),
+              make('pre',p.items.map(item=>JSON.stringify(item)).join('\n')),prev,next)
+          }
+          category.onchange=()=>detailPage()
+          nav.append(category,body);detail.after(nav);detailPage();detail._missingNav=nav
+        }
       }
       list.append(button)
     }
