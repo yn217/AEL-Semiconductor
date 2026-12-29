@@ -110,7 +110,11 @@ export function setupSourceLocations(panes,getView,reveal){
   document.addEventListener('selectionchange',onSelection)
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-measure',schedule)
-  return {set(id,anchor){if(anchor)selected.set(id,anchor);else selected.delete(id);schedulePane(id)},schedule,
+  return {set(id,anchor){
+      if((selected.get(id)||null)===(anchor||null))return
+      if(anchor)selected.set(id,anchor);else selected.delete(id)
+      schedulePane(id)
+    },schedule(id){if(id&&panes[id])schedulePane(id);else schedule()},
     dispose(){if(frame)cancelAnimationFrame(frame);window.removeEventListener('resize',schedule)
       if(selectionFrame)cancelAnimationFrame(selectionFrame)
       document.removeEventListener('selectionchange',onSelection)

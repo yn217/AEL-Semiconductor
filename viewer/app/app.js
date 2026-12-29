@@ -3618,7 +3618,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,primary,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
-  sourceLocations.schedule()
+  sourceLocations.schedule(id)
   if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
   if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
   if(id==='rtl'||id==='spec')queueRemoteEdges()
