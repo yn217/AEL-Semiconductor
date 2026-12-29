@@ -153,9 +153,11 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     style.href=new URL('./code-viewer.css',import.meta.url).href;document.head.append(style)
   }
   const list=viewerFiles(files)
+  const fileIndex=new Map(list.map((file,index)=>[file.id,{file,index}]))
   const dialog=document.createElement('dialog')
   dialog.id='code-viewer';dialog.className='decision-preview';dialog.setAttribute('aria-label','Code Viewer')
   dialog.innerHTML='<header><strong>Code Viewer</strong><select data-cv-file aria-label="ファイル"></select>'+
+    '<span data-cv-picker hidden><input type="search" data-cv-file-query aria-label="ファイルを絞り込む"><button data-cv-file-prev>前の一覧</button><span data-cv-file-count></span><button data-cv-file-next>次の一覧</button></span>'+
     '<button data-cv-mode="full">全文</button><button data-cv-mode="focus">集中</button>'+
     '<button data-cv-back>戻る</button><button data-cv-forward>進む</button>'+
     '<button data-cv-fold aria-pressed="false">折り畳み</button><label><input type="checkbox" data-cv-follow>追従</label>'+
@@ -173,7 +175,44 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const q=s=>dialog.querySelector(s)
   const select=q('[data-cv-file]'),toolbar=q('[data-cv-toolbar]'),status=q('[data-cv-status]'),location=q('[data-cv-location]')
   const body=q('[data-cv-body]'),popupHost=q('[data-cv-popup]'),focusBox=q('[data-cv-focus]')
-  for(const f of list){const o=document.createElement('option');o.value=f.id;o.textContent=`[${f.kind}] ${f.path}`;select.append(o)}
+  // Keep the DOM bounded even for projects with thousands of source files.
+  const pickerSize=100, largePicker=list.length>pickerSize
+  const fileQuery=q('[data-cv-file-query]'), normalized=largePicker?list.map(f=>(f.path+' '+f.id).toLocaleLowerCase()):[]
+  let pickerPage=0, pickerMatches=list, pickerTimer=null
+  q('[data-cv-picker]').hidden=!largePicker
+  function renderPicker(selected=select.value||list[0]?.id){
+    select.replaceChildren()
+    const visible=pickerMatches.slice(pickerPage*pickerSize,(pickerPage+1)*pickerSize)
+    const selectedFile=fileIndex.get(selected)?.file
+    const options=selectedFile&&!visible.some(f=>f.id===selected)?[selectedFile,...visible]:visible
+    for(const f of options){
+      const o=document.createElement('option');o.value=f.id;o.textContent=`[${f.kind}] ${f.path}`;select.append(o)
+    }
+    if(selectedFile)select.value=selected
+    q('[data-cv-file-prev]').disabled=pickerPage===0
+    q('[data-cv-file-next]').disabled=(pickerPage+1)*pickerSize>=pickerMatches.length
+    q('[data-cv-file-count]').textContent=pickerMatches.length?
+      `${pickerPage*pickerSize+1}–${Math.min((pickerPage+1)*pickerSize,pickerMatches.length)} / ${pickerMatches.length}`:'0 件'
+  }
+  function filterPicker(){
+    const needle=fileQuery.value.trim().toLocaleLowerCase()
+    pickerMatches=needle?list.filter((f,i)=>normalized[i].includes(needle)):list
+    pickerPage=0;renderPicker()
+  }
+  function selectFile(id){
+    const entry=fileIndex.get(id)
+    if(!entry)return false
+    if(largePicker){
+      clearTimeout(pickerTimer)
+      if(fileQuery.value){fileQuery.value='';pickerMatches=list}
+      pickerPage=Math.floor(entry.index/pickerSize);renderPicker(id)
+    }else select.value=id
+    return true
+  }
+  renderPicker()
+  fileQuery.oninput=()=>{clearTimeout(pickerTimer);pickerTimer=setTimeout(filterPicker,150)}
+  q('[data-cv-file-prev]').onclick=()=>{if(pickerPage>0){pickerPage--;renderPicker()}}
+  q('[data-cv-file-next]').onclick=()=>{if((pickerPage+1)*pickerSize<pickerMatches.length){pickerPage++;renderPicker()}}
   const log=[]
   const record=entry=>{log.push(entry);if(log.length>200)log.shift();dialog.dataset.cvLog=JSON.stringify(log)}
   dialog.dataset.cvLog='[]'
@@ -279,12 +318,12 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     return expand.length>0
   }
   const goTo=(target,recordHistory=true)=>{
-    if(!list.some(f=>f.id===target?.artifactRef)||!Number.isSafeInteger(target.line)||target.line<1)return false
+    if(!fileIndex.has(target?.artifactRef)||!Number.isSafeInteger(target.line)||target.line<1)return false
     const data=st.data, same=data?.artifact===target.artifactRef&&currentSnapshot()===data.snapshotId
     if(same&&target.line>data.totalLines)return false
     if(!same){searchRequest?.abort();searchCursor=null;results.replaceChildren();nextSearch.disabled=true}
     if(recordHistory)remember(target)
-    select.value=target.artifactRef;st.mode='full';focusBox.hidden=true
+    selectFile(target.artifactRef);st.mode='full';focusBox.hidden=true
     st.cursor={line:target.line,column:target.column||1};st.selectedAnchor=null;extraAnchor=null
     if(same&&target.line>=data.window.first&&target.line<=data.window.last){
       if(unfold(target))paint()
@@ -401,7 +440,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(model.callSite)add(document,popupHost,'p',`呼出 L${model.callSite.startLine}:${model.callSite.startColumn}`,{field:'call-site'})
       const go=t=>{
         const target=t.artifactId||data.artifact
-        if(!list.some(f=>f.id===target)){popupHost.textContent=`${UNKNOWN}: 定義ファイルが表示対象にありません。`;return}
+        if(!fileIndex.has(target)){popupHost.textContent=`${UNKNOWN}: 定義ファイルが表示対象にありません。`;return}
         popupHost.hidden=true;goTo({artifactRef:target,line:t.span.startLine,column:t.span.startColumn})
       }
       for(const t of model.targets)add(document,popupHost,'button',`${model.name||'定義'} / ${t.label} / ${t.artifactId||data.artifact} L${t.span.startLine}`).onclick=()=>go(t)
@@ -714,7 +753,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   q('[data-close]').onclick=()=>dialog.close()
   window.addEventListener('sael:coverage-gutter',()=>{if(st.data&&dialog.open)paint()})
   const reveal=target=>{
-    if(!list.some(f=>f.id===target?.artifactRef&&f.kind==='RTL'))return false
+    if(fileIndex.get(target?.artifactRef)?.file.kind!=='RTL')return false
     if(!dialog.open)dialog.showModal()
     return goTo(target)
   }
@@ -726,7 +765,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(d?.sourceContext&&(d.sourceContext.snapshotId!==currentSnapshot()||
       d.sourceContext.profileId!==(profileId??snapshot.profileId)||
       (d.sourceContext.projectId&&d.sourceContext.projectId!==snapshot.projectId)))return
-    if(!sourceJumpMatchesArtifact(d,list.find(f=>f.id===d?.artifact)))return
+    if(!sourceJumpMatchesArtifact(d,fileIndex.get(d?.artifact)?.file))return
     if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
   })
   dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();anchorRequest?.abort();candidateRequest?.abort();closeColumns()})
