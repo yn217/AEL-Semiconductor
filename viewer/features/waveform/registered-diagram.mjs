@@ -37,9 +37,9 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   plus.onclick=()=>zoom(.75);minus.onclick=()=>zoom(1/.75)
   reset.onclick=()=>{if(original&&valid()){box=[...original];setBox()}}
   function clearTrace(){traceController?.abort();traceLayer?.remove();traceLayer=null}
-  function highlightTrace(items){
-    clearTrace()
-    if(!valid()||!svg||!path)return
+  async function highlightTrace(items,signal,selectedPath){
+    traceLayer?.remove();traceLayer=null
+    if(signal.aborted||!valid()||!svg||!path)return
     const spans=[]
     for(const edge of path.edges||[])for(const s of edge.sourceSpans||[])
       if(Number.isSafeInteger(s.start)&&Number.isSafeInteger(s.end)&&s.start<s.end)spans.push(s)
@@ -66,9 +66,15 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
     }
     const layer=doc.createElementNS(ns,'g')
     layer.setAttribute('pointer-events','none')
-    const base=svg.getScreenCTM()
+    let base=svg.getScreenCTM()
     let count=0,matched=0
-    for(const item of items){
+    for(let i=0;i<items.length;i++){
+      if(i&&i%250===0){
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        if(signal.aborted||!valid()||path!==selectedPath)return
+        base=svg.getScreenCTM()
+      }
+      const item=items[i]
       if(!item.ranges.some(overlaps))continue
       matched++
       if(count>=500)continue
@@ -92,7 +98,7 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
     try{
       const data=await json('/api/v1/diagram/'+ctx.snapshotId+'/'+ctx.id+'?anchors=all',owner.signal,ctx)
       if(owner.signal.aborted||!valid()||path!==selectedPath)return
-      highlightTrace(data.items||[])
+      await highlightTrace(data.items||[],owner.signal,selectedPath)
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
   async function select(id){
