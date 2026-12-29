@@ -106,9 +106,19 @@ def main():
                         separator.press("ArrowRight")
                         expect(separator).to_have_attribute("aria-orientation", "vertical")
                         assert separator.get_attribute("aria-valuenow") != before
+                        box = separator.bounding_box()
+                        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + min(20, box["height"] / 2))
+                        page.mouse.down()
+                        page.mouse.move(box["x"] + box["width"] / 2 + 35, box["y"] + min(20, box["height"] / 2), steps=4)
+                        page.mouse.up()
                         resized = separator.get_attribute("aria-valuenow")
                         review.get_by_role("button", name="上下分割").first.click()
                         expect(separator).to_have_attribute("aria-orientation", "horizontal")
+                        vertical_before = separator.get_attribute("aria-valuenow")
+                        separator.focus()
+                        separator.press("ArrowDown")
+                        assert separator.get_attribute("aria-valuenow") != vertical_before, separator.evaluate(
+                            "e => [e.previousElementSibling?.getBoundingClientRect().height,e.nextElementSibling?.getBoundingClientRect().height,e.getAttribute('aria-valuenow')]")
                         review.get_by_role("button", name="左右分割").first.click()
                         expect(separator).to_have_attribute("aria-valuenow", resized)
                         if os.environ.get("SAEL_SPLIT_SCREENSHOT_DIR"):

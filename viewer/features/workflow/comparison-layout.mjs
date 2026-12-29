@@ -35,12 +35,13 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
       host.style.gridTemplateColumns=sizes?sizes.map(n=>'minmax(0,'+n+'fr)').join(' 8px '):
         panes.map(()=> 'minmax(0,1fr)').join(' 8px ')
       host.style.gridTemplateRows=''
-      for(const pane of panes){pane.style.height='';pane.style.maxHeight='55vh'}
+      for(const pane of panes){pane.style.height='';pane.style.minHeight='';pane.style.maxHeight='55vh'}
     }else{
       host.style.gridTemplateColumns='minmax(0,1fr)'
       host.style.gridTemplateRows=sizes?sizes.map(n=>n+'px').join(' 8px '):''
       for(const [i,pane] of panes.entries()){
         pane.style.height=sizes?sizes[i]+'px':''
+        pane.style.minHeight=sizes?'80px':'160px'
         pane.style.maxHeight=sizes?sizes[i]+'px':'55vh'
       }
     }
@@ -51,7 +52,7 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
     }
   }
   function resize(index,start,delta){
-    const sizes=resizeAdjacent(start,index,delta,split==='horizontal'?280:120)
+    const sizes=resizeAdjacent(start,index,delta,split==='horizontal'?280:80)
     if(!sizes||sizes.some(n=>!Number.isFinite(n)||n<=0))return
     dimensions[split]=sizes;applySizes()
     if(storageKey)try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(dimensions))}catch{}
