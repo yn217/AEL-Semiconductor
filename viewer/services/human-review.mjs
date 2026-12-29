@@ -56,6 +56,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<label>範囲 <select data-scope></select></label> <label>指標 <select data-metric></select></label> '+
     '<button data-load>取得</button> <button data-summary-read>全義務の集計</button>'+
     '<p data-summary role="status"></p><p role="status" data-status></p>'+
+    '<details data-receipt hidden><summary>直前の記録結果</summary><p data-receipt-state></p><div data-receipt-evidence></div></details>'+
     '<div data-review-layout style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
@@ -203,6 +204,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       !confirmedBulkTargets(bulkToken.targets,bulkChecked,$('[data-bulk-confirm]').checked)
   }
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
+  function showReceipt(target,result,refs){
+    const receipt=$('[data-receipt]')
+    receipt.hidden=false
+    $('[data-receipt-state]').textContent=target+' · 版 '+result.version+' · '+result.state
+    evidenceLinks($('[data-receipt-evidence]'),refs)
+  }
   function remember(){
     if(!revoked&&chosenKey){
       const value=draftValue()
@@ -389,6 +396,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(scope!==sc.value||m!==metric.value||page!==queuePage)throw Error('対象範囲が変更されました。')
       const result=await post('commit',p)
       committed=true
+      showReceipt(target,result,chosen.refs)
       $('[data-summary]').textContent=''
       summarySeq++
       chosen.version=result.version;chosen.state=result.state
@@ -513,6 +521,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     revoked=true;seq++;metricSeq++;summarySeq++;window.removeEventListener('pagehide',flushDrafts)
     window.removeEventListener('storage',onWorkChange)
     drafts.clear();history.clearAll();selected.clear()
+    $('[data-receipt-state]').textContent='';$('[data-receipt-evidence]').replaceChildren()
     chosen=null;chosenKey=null;queuePage=null;clearExcerpt();clear()
     for(const input of d.querySelectorAll('input,textarea'))input.value=''
     if(d.open)d.close()

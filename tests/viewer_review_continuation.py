@@ -70,6 +70,8 @@ def main():
                 expect(advance).to_be_enabled()
                 advance.click()
                 expect(dialog.locator('[data-list] button[aria-current="true"]')).to_contain_text("T2")
+                dialog.locator('[data-receipt] summary').click()
+                expect(dialog.locator('[data-receipt-state]')).to_contain_text('T1 · 版 1 · APPROVED')
                 assert len(commits) == 2 and commits[0] == commits[1]
             finally:
                 browser.close()
