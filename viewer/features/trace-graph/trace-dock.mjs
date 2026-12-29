@@ -141,11 +141,14 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       if(item.owner&&item.owner!==owner?.id)name.append(node('small','下位要求 · '+item.owner))
       const loc=node('td',''), go=node('button',item.anchor?.valid?'L'+item.anchor.snapshot.span.startLine:'未解決')
       go.disabled=!item.anchor?.valid;go.onclick=()=>jump(item.anchor,{id:item.owner});loc.append(go)
-      tr.append(name,loc,node('td',item.ref.role||'未登録'),node('td',label[item.trace.reviewState]||item.trace.reviewState))
+      const reason=node('td',item.trace.rationale?.trim()||'未登録')
+      reason.className='trace-reason-cell'
+      reason.title=reason.textContent
+      tr.append(name,loc,node('td',item.ref.role||'未登録'),reason,node('td',label[item.trace.reviewState]||item.trace.reviewState))
       tbody.append(tr)
     }
     if(!items.length){const tr=node('tr',''), td=node('td','該当する関連付けはありません。')
-      td.colSpan=4;tr.append(td);tbody.append(tr)}
+      td.colSpan=5;tr.append(td);tbody.append(tr)}
     dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 項目'+
       (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+(counts[key]??0)).join(' / '):'')
     statusLinks.hidden=!counts

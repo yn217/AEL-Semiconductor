@@ -53,6 +53,8 @@ test('dock requests global state pages and discards obsolete responses',async()=
   assert.match(get('[data-trace-count]').textContent,/失効 101/)
   pending[0].resolve({items:[],total:0});await Promise.resolve()
   const row=get('tbody').children[0]
+  assert.equal(row.children[3].textContent,'changed')
+  assert.equal(row.children[4].textContent,'失効')
   row.children[1].children[0].onclick()
   assert.equal(jumped[1].id,'REQ-1')
   const selected=row.children[0].children[0]

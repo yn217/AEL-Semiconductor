@@ -168,6 +168,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px 
 #trace-dock table{border-collapse:collapse;width:100%;text-align:left}
 #trace-dock th{position:sticky;top:0;background:var(--bar);z-index:1}
 #trace-dock th,#trace-dock td{padding:3px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+#trace-dock .trace-reason-cell{max-width:24rem;overflow:hidden;text-overflow:ellipsis}
 #trace-dock button{padding:2px 7px}
 #trace-dock button[aria-pressed="true"]{border-color:var(--a);color:var(--a)}
 #trace-dock .trace-inspector{border-left:1px solid var(--line);padding:5px 10px}
