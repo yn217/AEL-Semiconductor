@@ -449,6 +449,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const paint=()=>{
     const data=st.data
+    body.dataset.folding=String(foldEnabled)
     const restoreFocus=paintedData===data?captureKeyedFocus(body):()=>false
     paintedData=data
     const scrollTop=body.scrollTop,scrollLeft=body.scrollLeft
@@ -459,6 +460,23 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     let foldIndex=0,hiddenThrough=0
     const fileCoverage=data.kind==='RTL'?currentCoverageGutter(currentSnapshot(),profileId??snapshot.profileId)[data.artifact]:null
     const suppliedByLine=indexDecorations(currentDecorations(data),data.window.first,data.window.last)
+    // Count distinct loaded ranges inside a folded block without expanding it.
+    // Anchor pages may be incomplete, so keep that uncertainty visible.
+    const foldRanges=new Map()
+    if(foldEnabled){
+      for(const a of anchors())if(a.span)foldRanges.set(a.id,a.span)
+      for(const r of currentDecorations(data))if(r.span)foldRanges.set(r.id,r.span)
+    }
+    const hiddenRanges=fold=>{
+      let count=0,selected=false
+      for(const [id,span] of foldRanges){
+        if(span.startLine<=fold.endLine&&span.endLine>fold.line){
+          count++;selected||=id===st.selectedAnchor
+        }
+      }
+      return {count,selected,partial:data.anchors==null||data.anchorNext!=null||
+        fold.endLine>data.window.last||anchorPages.length>1}
+    }
     const byLine=new Map()
     for(const a of anchors())for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
       if(!byLine.has(n))byLine.set(n,[])
@@ -489,6 +507,16 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
             if(folded.size>32)folded.delete(folded.keys().next().value)}
           if(ranges.has(line))ranges.delete(line);else ranges.set(line,fold.endLine)
           paint()
+        }
+        if(closed.has(line)){
+          const info=hiddenRanges(fold)
+          if(info.count||info.partial){
+            const badge=add(document,lineNo,'button',`関連 ${info.count}${info.partial?'+':''}`,{foldRelated:String(line)})
+            badge.dataset.focusKey='fold-related:'+line
+            badge.title='読み込み済みの折り畳み内関連範囲。クリックして展開'
+            if(info.selected)badge.dataset.selected='true'
+            badge.onclick=()=>toggle.click()
+          }
         }
       }
       if(fileCoverage){
