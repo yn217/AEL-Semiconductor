@@ -119,6 +119,49 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
   }
 }
 
+function checkpointHistory(host,target,draft,request,session,signal,add){
+  const grid=add('div','',host)
+  grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px'
+  for(const [label,version] of [['変更前',draft.baselineSnapshotId],['変更後',draft.snapshotId]]){
+    const pane=add('section','',grid)
+    add('strong',label+' · '+version.slice(0,12),pane)
+    const body=add('div','',pane)
+    async function read(start){
+      body.replaceChildren()
+      const status=add('p','記録を取得中…',body)
+      try{
+        const query=new URLSearchParams({checkpoint:target.checkpointId,start:String(start),size:'5'})
+        const response=await request('/api/browse/'+encodeURIComponent(version)+'/checkpoint-evidence/'+
+          encodeURIComponent(target.patternId)+'?'+query,{signal,headers:{'X-SAEL-Session':session||''}})
+        if(!response.ok)throw Error(response.status===409?'比較版を再取得してください。':
+          response.status===404?'この版では対象を確認できません。':'証跡を取得できません。')
+        const data=await response.json()
+        if(signal.aborted)return
+        status.textContent='全 '+data.total+' 件 · この版で有効な記録 '+data.currentCount+' 件 · '+data.auditState
+        if(data.conflictCount)add('p','PASS / FAIL が矛盾する Run '+data.conflictCount+' 件',body)
+        for(const item of data.items){
+          const detail=add('details','',body)
+          add('summary',[item.runId,item.status,item.freshness,item.provenance].join(' · '),detail)
+          add('p',item.reason||'理由未記録',detail)
+          add('p','コマンド照合 · '+item.commandCheck,detail)
+          if(item.resultAudit?.reasons?.length)add('p','要確認 · '+item.resultAudit.reasons.join(' / '),detail)
+          if(item.artifactId&&item.span)add('p',item.artifactId+' L'+item.span.startLine+'–'+item.span.endLine,detail)
+        }
+        for(const [text,pos] of [['前の5件',start-5],['次の5件',start+5]]){
+          if(pos<0||pos>=data.total)continue
+          const button=add('button',text,body)
+          button.type='button';button.onclick=()=>read(pos)
+        }
+      }catch(error){
+        if(signal.aborted)return
+        status.textContent=error.message
+        const retry=add('button','再取得',body);retry.type='button';retry.onclick=()=>read(start)
+      }
+    }
+    read(0)
+  }
+}
+
 export function createRetestDraftPanel({snapshot,request}){
   const state=createRetestDraftState(), root=document.createElement('section')
   root.hidden=true
@@ -138,12 +181,13 @@ export function createRetestDraftPanel({snapshot,request}){
     wrapper.append(document.createTextNode(label+' '),input);$('context').append(wrapper)
     input.dataset.field=key
   }
-  let controller=null
+  let controller=null,historyRequest=null
   $('stop').onclick=()=>{
     controller?.abort()
     $('message').textContent='取得を中断しました。取得済みの候補と編集内容を保持しています。'
   }
   $('preview').onclick=()=>{
+    historyRequest?.abort()
     const area=$('scope')
     area.replaceChildren();area.hidden=false
     let draft
@@ -165,6 +209,7 @@ export function createRetestDraftPanel({snapshot,request}){
     prev.type=next.type='button'
     let offset=0
     function draw(){
+      historyRequest?.abort()
       const rows=draft[filter.value]
       list.replaceChildren();prev.disabled=!offset;next.disabled=offset+25>=rows.length
       count.textContent=rows.length?' '+(offset+1)+'–'+Math.min(offset+25,rows.length)+' / '+rows.length+' ':' 0 件 '
@@ -175,7 +220,24 @@ export function createRetestDraftPanel({snapshot,request}){
           row.conditions?.configuration,row.reason||row.exclusionReason].filter(Boolean).join(' · '),section)
         if(!item.obligationId)continue
         add('p','影響元 · '+(item.reasons?.join(' / ')||'未確認'),section)
-        add('p','パタン / チェックポイント · '+(item.targets?.map(t=>t.patternId+' / '+t.checkpointId).join('、')||'未特定'),section)
+        if(!item.targets?.length)add('p','パタン / チェックポイント · 未特定',section)
+        else{
+          const output=document.createElement('div')
+          for(const target of item.targets){
+            const name=target.patternId+' / '+target.checkpointId
+            const button=add('button',name+' · 新旧証跡',section)
+            button.type='button'
+            button.onclick=()=>{
+              historyRequest?.abort()
+              const owner=historyRequest=new AbortController()
+              output.replaceChildren()
+              owner.signal.addEventListener('abort',()=>output.replaceChildren(),{once:true})
+              add('p',name+' · 各版の登録記録です。再実行の有無と影響の解消は別途確認してください。',output)
+              checkpointHistory(output,target,draft,request,snapshot.session,owner.signal,add)
+            }
+          }
+          section.append(output)
+        }
         if(item.detailsTruncated||item.targetCount>(item.targets?.length??0))add('p','詳細の一部を省略',section)
         if(row.priorityReason)add('p','優先度の理由 · '+row.priorityReason,section)
         if(row.conditions)for(const [key,label] of Object.entries(fields))
@@ -185,7 +247,7 @@ export function createRetestDraftPanel({snapshot,request}){
     prev.onclick=()=>{offset-=25;draw()};next.onclick=()=>{offset+=25;draw()}
     filter.onchange=()=>{offset=0;draw()};draw()
   }
-  function invalidate(){ $('scope').hidden=true;$('scope').replaceChildren() }
+  function invalidate(){historyRequest?.abort();historyRequest=null;$('scope').hidden=true;$('scope').replaceChildren()}
   root.addEventListener('input',event=>{if($('context').contains(event.target))invalidate()})
   function update(){
     invalidate()
@@ -199,7 +261,7 @@ export function createRetestDraftPanel({snapshot,request}){
     $('collect').disabled=state.complete||state.limited||!!controller
     $('export').disabled=!state.loaded||!!controller
   }
-  function hide(){root.hidden=true;controller?.abort();controller=null}
+  function hide(){invalidate();root.hidden=true;controller?.abort();controller=null}
   function show(page){
     const previous=state.identity
     state.accept(page)
