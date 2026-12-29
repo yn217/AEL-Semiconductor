@@ -16,6 +16,17 @@ def store():
 
 
 class Kinds(unittest.TestCase):  # SEL-T01-19, T22, T23
+    def test_old_reply_cannot_consume_reused_request_id(self):
+        s = store()
+        s.select("e1", "A", sel(), "click")
+        old = s.request_relations("r")
+        with self.assertRaises(sc.SelectionError):
+            s.request_relations("r")
+        s.select("e2", "B", sel(sid="REQ-2"), "click")
+        new = s.request_relations("r")
+        self.assertIsNone(s.accept_relations("r", old["contextRevision"], [], "complete"))
+        self.assertIsNotNone(s.accept_relations("r", new["contextRevision"], [], "complete"))
+
     def test_composite_identity_is_scoped_and_canonical(self):
         scope = dict(projectId="P", snapshotId="S", profileId="F",
                      assignments=[dict(signalId="b", value=1), dict(signalId="a", value=0)])

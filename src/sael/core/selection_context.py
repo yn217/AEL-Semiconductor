@@ -146,19 +146,24 @@ class SelectionStore:
             c["relatedSelections"] = [r for r in related]
         c["originPaneId"] = origin_pane
         c["selectionRevision"] += 1
+        # In-flight relation requests belong to the previous selection.
+        self.pending.clear()
         self.hover = None
         return dict(type="SelectionChanged", eventId=event_id, originPaneId=origin_pane,
                     contextRevision=c["selectionRevision"], target=target, interactionKind=interaction)
 
     def request_relations(self, request_id):
         rev = self.ctx["selectionRevision"]
+        if request_id in self.pending:
+            raise SelectionError("duplicate pending request")
         self.pending[request_id] = rev
         return dict(requestId=request_id, contextRevision=rev)
 
     def accept_relations(self, request_id, context_revision, relations, completeness):
         """A->B->A: a reply for an older revision or unknown request is discarded."""
-        if self.pending.pop(request_id, None) != context_revision or context_revision != self.ctx["selectionRevision"]:
+        if self.pending.get(request_id) != context_revision or context_revision != self.ctx["selectionRevision"]:
             return None
+        self.pending.pop(request_id)
         if completeness not in ("complete", "partial"):
             raise SelectionError("completeness must be complete or partial")
         marked = [dict(r, status="candidate") if r.get("status") not in ("approved", "stale", "unresolved")
