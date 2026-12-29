@@ -7,7 +7,7 @@ const source=readFileSync(new URL('./browser_scale.py',import.meta.url),'utf8')
 const matches=[...source.matchAll(/selection = page\.evaluate\("""([\s\S]*?)""", (?:samples|\{"samples")/g)]
 assert.equal(matches.length,2)
 const listeners=new Set()
-const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false,hydrated:true,linked:true}})}
+const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false,hydrated:true,linked:true,painted:true}})}
 const select={
   value:'REQ-SCALE-000000',
   options:['REQ-SCALE-000000','REQ-SCALE-000001','REQ-SCALE-000002','REQ-SCALE-000003'].map(value=>({value})),

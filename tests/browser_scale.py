@@ -56,9 +56,11 @@ def follow_breakdown(entries, start, now):
     wait = union_ms((first(e.get("requestStart"), e["startTime"]), first(e.get("responseStart"), e["responseEnd"])) for e in api)
     transfer = union_ms((first(e.get("responseStart"), e["responseEnd"]), e["responseEnd"]) for e in api)
     everything = union_ms((e["startTime"], e["responseEnd"]) for e in api)
-    cores = [t["duration"] for e in api for t in e.get("serverTiming", []) if t["name"] == "window-core"]
+    timings = [t for e in api for t in e.get("serverTiming", []) if t["name"] == "window-core"]
+    cores = [t["duration"] for t in timings if t.get("description") != "wire-cache-hit"]
     return {"httpWait": wait, "httpTransfer": transfer, "render": max(0.0, now - start - everything),
-            "windowCoreMs": sum(cores) if cores else None}
+            "windowCoreMs": sum(cores) if cores else None,
+            "windowWireCacheHits": sum(t.get("description") == "wire-cache-hit" for t in timings)}
 
 
 def window_core_summary(values):
@@ -81,6 +83,11 @@ def selection_report(selection, auto_follow, warm_selection=False):
             "windowCore": window_core_summary(selection["windowCoreMs"]) if "windowCoreMs" in selection else None,
             "windowCoreMissingSamples": (sum(1 for v in selection["windowCoreMs"] if not isinstance(v, (int, float)))
                                          if "windowCoreMs" in selection else None),
+            "windowWireCacheHits": selection.get("windowWireCacheHits"),
+            "firstPassWindowCore": (window_core_summary(selection["firstPass"]["windowCoreMs"])
+                                    if warm_selection else None),
+            "firstPassWindowWireCacheHits": (selection["firstPass"].get("windowWireCacheHits")
+                                             if warm_selection else None),
             "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
                           if warm_selection else None)}
         report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}
@@ -175,7 +182,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         throw Error('Not enough scale requirements for the requested samples and warmups')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
-                      const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs']
+                      const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs','windowWireCacheHits']
                       const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
                       const times=make(), first=make()
                       const union=spans=>{
@@ -193,9 +200,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         const wait=union(api.map(e=>[e.requestStart||e.startTime,e.responseStart||e.responseEnd]))
                         const transfer=union(api.map(e=>[e.responseStart||e.responseEnd,e.responseEnd]))
                         const all=union(api.map(e=>[e.startTime,e.responseEnd]))
-                        const core=api.flatMap(e=>(e.serverTiming||[]).filter(t=>t.name==='window-core').map(t=>t.duration))
+                        const timings=api.flatMap(e=>(e.serverTiming||[]).filter(t=>t.name==='window-core'))
+                        const core=timings.filter(t=>t.description!=='wire-cache-hit').map(t=>t.duration)
                         return {httpWait:wait,httpTransfer:transfer,render:Math.max(0,now-start-all),
-                          windowCoreMs:core.length?core.reduce((a,b)=>a+b,0):null}
+                          windowCoreMs:core.length?core.reduce((a,b)=>a+b,0):null,
+                          windowWireCacheHits:timings.filter(t=>t.description==='wire-cache-hit').length}
                       }
                       const chosen=warm?ids.slice(0,samples):ids
                       const iterations=warm?chosen.length*2:samples+2

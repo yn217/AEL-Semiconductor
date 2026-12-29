@@ -30,6 +30,15 @@ class SharedBreakdownCases(unittest.TestCase):
 
 
 class FollowBreakdownOracle(unittest.TestCase):
+    def test_wire_cache_hit_is_not_core_computation(self):
+        cached = entry(10, 11, 14, 20, core=[0])
+        cached["serverTiming"][0]["description"] = "wire-cache-hit"
+        computed = entry(12, 13, 15, 21, core=[2])
+        result = follow_breakdown([cached, computed], 0, 30)
+        self.assertEqual(result["windowCoreMs"], 2)
+        self.assertEqual(result["windowWireCacheHits"], 1)
+        self.assertIsNone(follow_breakdown([cached], 0, 30)["windowCoreMs"])
+
     def test_zero_request_start_is_treated_as_missing(self):
         entries = [entry(10, 0, 0, 12)]
         result = follow_breakdown(entries, 0, 30)
