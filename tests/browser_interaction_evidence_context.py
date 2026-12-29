@@ -25,6 +25,7 @@ def main():
                 if source.count():
                     break
             expect(source.first).to_be_attached()
+            selected_id = dialog.locator("[data-expectation][aria-pressed=true]").first.get_attribute("data-expectation")
             source.first.locator("summary").click()
             source.first.get_by_role("button", name="原文へ移動").click()
             expect(dialog).to_be_hidden()
@@ -33,6 +34,7 @@ def main():
             page.get_by_role("button", name="動作組合の観測点へ戻る").click()
             expect(dialog).to_be_visible()
             expect(dialog.locator("[data-expectation][aria-pressed=true]").first).to_be_visible()
+            assert dialog.locator("[data-expectation][aria-pressed=true]").first.get_attribute("data-expectation") == selected_id
         finally:
             browser.close()
 

@@ -1061,7 +1061,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-cancel').onclick=()=>exportController?.abort()
   function offerCaseReturn(){
     if(!caseResume||gapPos.group!==null)return
-    const saved={...caseResume,context:{...evidenceContext,previewDigest:digest},digest}
+    const saved={...caseResume,...caseResume.capture?.(),context:{...evidenceContext,previewDigest:digest},digest}
     returnToCase?.remove()
     returnToCase=action('動作組合の観測点へ戻る',()=>{
       returnToCase?.remove();returnToCase=null
@@ -1069,7 +1069,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         status.textContent='元の版を確認できません。';return
       }
       dialog.showModal()
-      detail(saved.id,saved.start,null,saved.expectation,saved.digest)
+      detail(saved.id,saved.start,null,saved,saved.digest)
     })
     const notice=document.getElementById('notice')
     if(notice)notice.after(returnToCase)
@@ -1403,7 +1403,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
   let timelineZoom=56
-  async function detail(id,start=0,focusStep=null,restoreExpectation=null,restoreDigest=null){
+  async function detail(id,start=0,focusStep=null,restore=null,restoreDigest=null){
     const signal=begin();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
@@ -1453,6 +1453,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           }
         }
         right.selectedIndex=1
+        if(restore?.pair&&comparison.occurrences.has(restore.pair[0])&&comparison.occurrences.has(restore.pair[1])){
+          left.value=restore.pair[0];right.value=restore.pair[1]
+        }
+        panel.open=!!restore?.pairOpen
+        caseResume.pairState=()=>({pair:[left.value,right.value],pairOpen:panel.open})
         const {steps,occurrences}=comparison
         const endpoints=node('p','')
         const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
@@ -1523,7 +1528,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       })
       function inspect(e){
         selectedExpectation=e.id
-        caseResume={id,start,expectation:e.id}
+        caseResume.expectation=e.id
         const rowIndex=expectationRows.get(e.id)??-1
         const laneIndex=expectationLanes.get(e.id)??-1
         const moveRow=rowIndex>=0&&rowPage!==Math.floor(rowIndex/40)
@@ -1598,7 +1603,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       function inspectCell(row,label){
         selectedExpectation=null
-        caseResume={id,start,expectation:null}
+        caseResume.expectation=null
         selectionBar.textContent=row.label+' · '+label+' · 入力刺激または動作'
         for(const control of out.querySelectorAll('[data-expectation]'))control.setAttribute('aria-pressed','false')
         const panel=el('detail')
@@ -1749,6 +1754,17 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(point.expectation&&!expectationLanes.has(point.expectation.id))expectationLanes.set(point.expectation.id,index)})
       }
       indexMatching()
+      const pairState=caseResume.pairState
+      caseResume.capture=()=>({...pairState?.(),search:search.value,rowPage,wavePage})
+      if(restore?.search){
+        search.value=restore.search
+        matching=grid.rows.filter(row=>row.label.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()))
+        indexMatching()
+      }
+      if(restore){
+        rowPage=Math.min(restore.rowPage||0,Math.max(0,Math.ceil(matching.length/40)-1))
+        wavePage=Math.min(restore.wavePage||0,Math.max(0,Math.ceil(matchingWaves.length/24)-1))
+      }
       const previous=action('前の信号',()=>{rowPage--;showRows()})
       const next=action('次の信号',()=>{rowPage++;showRows()})
       function showRows(){
@@ -1770,8 +1786,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       controls.append(search,previous,count,next);out.append(controls,waveBox)
       showRows()
       out.append(selectionBar,table)
-      if(restoreExpectation){
-        const restored=c.expectations.find(e=>e.id===restoreExpectation)
+      if(restore?.expectation){
+        const restored=c.expectations.find(e=>e.id===restore.expectation)
         if(restored)inspect(restored)
         else status.textContent='選択した期待はこの範囲にありません。'
       }
