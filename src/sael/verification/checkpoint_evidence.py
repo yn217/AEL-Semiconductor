@@ -11,6 +11,7 @@ class CheckpointEvidence:
         self.states = {}
         self.audit_states = {}
         self.conflicts = {}
+        self.conflict_rows = {}
         self.failures = {}
         self.failure_group_cache = {}
         self.failure_group_lookup = {}
@@ -58,8 +59,10 @@ class CheckpointEvidence:
                     audit = item["resultAudit"]
                     item["resultAudit"] = dict(status="SUSPECT", reasons=["contradictory_run_verdicts", *audit["reasons"]])
                 self.conflicts[key] = positions
+                self.conflict_rows[key] = []
                 for item in current:
                     if item["runId"] in positions and item["status"] in ("pass", "fail"):
+                        self.conflict_rows[key].append(item)
                         other = "fail" if item["status"] == "pass" else "pass"
                         item["oppositeVerdictIndex"] = positions[item["runId"]][other]
             state = ("multiple" if len(current) > 1 else current[0]["status"] if current else
@@ -73,13 +76,15 @@ class CheckpointEvidence:
             self.failures[key] = [item for item in items if item["status"] == "fail"]
 
     def page(self, pattern, checkpoint, start=0, size=20, status_filter=None, compact=False):
-        if not 0 <= start <= 10**9 or not 1 <= size <= 100 or status_filter not in (None, "fail"):
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100 or status_filter not in (None, "fail", "conflict"):
             raise ValueError("Invalid evidence page")
         items = self.rows.get((pattern, checkpoint), ())
         failures = self.failures.get((pattern, checkpoint), ())
         total = len(items)
         if status_filter == "fail":
             items = failures
+        elif status_filter == "conflict":
+            items = self.conflict_rows.get((pattern, checkpoint), ())
         state, count = self.states.get((pattern, checkpoint), ("not_run", 0))
         result = dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
                       auditState=self.audit_states.get((pattern, checkpoint), "NO_CURRENT"),
@@ -88,6 +93,7 @@ class CheckpointEvidence:
         if conflicts:
             first = next(iter(conflicts))
             result["conflictCount"] = len(conflicts)
+            result["conflictRecordCount"] = len(self.conflict_rows[(pattern, checkpoint)])
             result["conflictExample"] = dict(runId=first, **conflicts[first])
         if status_filter == "fail":
             key = pattern, checkpoint

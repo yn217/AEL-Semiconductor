@@ -4363,6 +4363,22 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     container.append(pageSummary)
     const filter=document.createElement('button');filter.type='button';filter.textContent='FAIL のみ'
     filter.setAttribute('aria-pressed',String(statusFilter==='fail'));container.append(filter)
+    if(data.conflictRecordCount){
+      const conflicts=document.createElement('button')
+      conflicts.type='button'
+      conflicts.textContent='矛盾した記録のみ（'+data.conflictRecordCount+' 件）'
+      conflicts.setAttribute('aria-pressed',String(statusFilter==='conflict'))
+      conflicts.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,0,dedicated,inline,
+        statusFilter==='conflict'?null:'conflict')
+      container.append(conflicts)
+    }
+    if(statusFilter){
+      const all=document.createElement('button')
+      all.type='button';all.textContent='全件に戻す'
+      all.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,0,dedicated,inline)
+      container.append(all)
+    }
+    if(data.total)pageSummary.textContent+=' 表示 '+(start+1)+'–'+(start+data.items.length)+' / '+data.total+' 件'
     for(const item of data.items){
       const row=document.createElement('div')
       row.className='checkpoint-evidence-row'
@@ -4430,10 +4446,10 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       container.append(row)
     }
     filter.onclick=()=>{
-      loadCompareEvidence(container,pattern,checkpoint,0,dedicated,inline,statusFilter?null:'fail')
+      loadCompareEvidence(container,pattern,checkpoint,0,dedicated,inline,statusFilter==='fail'?null:'fail')
     }
-    if(data.total>20){
-      for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
+    if(data.total>20||start>0){
+      for(const [label,next] of [['前へ',start?Math.max(0,start-20):-1],['次へ',start+20]]){
         const b=document.createElement('button')
         b.textContent=label;b.disabled=next<0||next>=data.total
         b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated,inline,statusFilter)
