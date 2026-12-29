@@ -48,6 +48,15 @@ export function renderSignalCompare(host, {snapshotId,profileId,session,artifact
           const detail=element('details')
           detail.append(element('summary',link.requirementId+' · '+link.traceId+' · '+link.reviewState),
             element('p',link.title||'名称未記録'),element('pre',link.statement||'要求本文未記録'))
+          for(const anchor of link.anchors||[]){
+            const source=element('button','仕様原文 · '+anchor.artifactId+' L'+anchor.span.startLine)
+            source.type='button'
+            source.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+              artifact:anchor.artifactId,hash:anchor.hash,span:anchor.span,search:true,
+              sourceContext:{snapshotId,profileId}}}))
+            detail.append(source)
+          }
+          if(link.anchorsTruncated)detail.append(element('small','仕様原文の一部を省略しています。'))
           if(link.statementTruncated)detail.append(element('small','要求本文の一部を省略しています。'))
           section.append(detail)
         }

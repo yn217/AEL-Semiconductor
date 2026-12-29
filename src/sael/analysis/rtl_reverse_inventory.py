@@ -111,17 +111,28 @@ class Inventory:
         entries = self.by_module.get((symbol, "write", self.module), ())
         if type(offset) is not int or not 0 <= offset <= len(entries) or not 1 <= limit <= 50:
             raise ValueError("Invalid signal cursor")
-        rows = []
+        rows, requirements = [], {}
         coverage = search_coverage(self.level, getattr(self, 'diagnostics', ()), getattr(self, 'module_resolved', False))
         for _, item in entries[offset:offset + limit]:
             keys, truncated = overlaps(self.trace_index, item["span"])
             links = []
             for key in keys:
                 trace = model.records[key]
-                req = model.records.get(trace["from"]["id"], {})
-                statement = req.get("statement") or ""
-                links.append(dict(traceId=key, requirementId=req.get("id"), title=req.get("title"),
-                                  statement=statement[:4096], statementTruncated=len(statement) > 4096,
+                rid = trace["from"]["id"]
+                if rid not in requirements:
+                    req = model.records.get(rid, {})
+                    statement = req.get("statement") or ""
+                    anchors = []
+                    for aid in req.get("sourceAnchors", ()):
+                        anchor = model.records.get(aid, {})
+                        artifact = model.sources.get(anchor.get("artifact"))
+                        if aid in model.resolved and artifact and aid in model.anchor_spans:
+                            anchors.append(dict(artifactId=anchor["artifact"], hash=artifact.hash,
+                                                span=model.anchor_spans[aid]))
+                    requirements[rid] = dict(requirementId=rid, title=req.get("title"),
+                        statement=statement[:4096], statementTruncated=len(statement) > 4096,
+                        anchors=anchors[:4], anchorsTruncated=len(anchors) > 4)
+                links.append(dict(traceId=key, **requirements[rid],
                                   reviewState=reviews.describe(
                                       model, trace, include_digest=False)["reviewState"]))
             rows.append(dict(symbol=item["symbol"], span=item["span"], links=links, linksTruncated=truncated,
