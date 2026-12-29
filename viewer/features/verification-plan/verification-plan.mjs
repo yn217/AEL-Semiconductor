@@ -39,6 +39,44 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   let controller=null,detailController=null,history=[],cursor=null,following=null
   let unplanned=[],chosenUnplanned=-1,seekRevision=0
   const proposals=new Map()
+  const draftTools=document.createElement('details'),draftList=document.createElement('div')
+  const draftSummary=document.createElement('summary'),importFile=document.createElement('input')
+  const exportAll=document.createElement('button'),draftStatus=document.createElement('p')
+  draftSummary.textContent='パタン下書き一覧・復元'
+  importFile.type='file';importFile.accept='.json,application/json'
+  importFile.setAttribute('aria-label','パタン下書き JSON を復元')
+  exportAll.type='button';exportAll.textContent='下書きをまとめて出力';exportAll.disabled=true
+  draftStatus.setAttribute('role','status')
+  draftTools.append(draftSummary,importFile,exportAll,draftStatus,draftList)
+  dialog.insertBefore(draftTools,dialog.querySelector('[data-plan-coverage]'))
+  function refreshDrafts(){
+    draftList.replaceChildren();exportAll.disabled=!proposals.size
+    draftSummary.textContent='パタン下書き一覧・復元 ('+proposals.size+')'
+    for(const [id,p] of proposals){
+      const row=document.createElement('p'),edit=document.createElement('button'),remove=document.createElement('button')
+      edit.type=remove.type='button';edit.textContent='編集 '+id;remove.textContent='削除'
+      edit.onclick=()=>openProposalEditor({snapshot,row:{requirementId:p.requirements[0]},
+        ob:{id,condition:p.precondition,requirementSourceAnchors:p.requirementSourceAnchors},
+        cell:{obligations:p.obligationRefs.map(ref=>({id:ref,applicability:'applicable'}))},
+        proposals,onSaved:refreshDrafts})
+      remove.onclick=()=>{if(window.confirm('この下書きを削除しますか？')){proposals.delete(id);refreshDrafts()}}
+      row.append(edit,remove);draftList.append(row)
+    }
+  }
+  exportAll.onclick=()=>downloadProposal({kind:'VerificationPatternProposalBundle',version:1,
+    snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,proposals:[...proposals.values()]},'pattern-drafts.json')
+  importFile.onchange=async()=>{
+    const file=importFile.files[0];if(!file)return
+    try{
+      if(file.size>2_000_000)throw Error('下書きファイルが大きすぎます。')
+      const data=JSON.parse(await file.text())
+      const restored=readProposals(data,snapshot)
+      if(restored.some(p=>proposals.has(p.proposalId)))throw Error('同じ義務の下書きがあります。既存の下書きを確認してください。')
+      for(const p of restored)proposals.set(p.proposalId,p)
+      refreshDrafts();draftStatus.textContent=restored.length+' 件を未承認の下書きとして復元しました。'
+    }catch(error){draftStatus.textContent=error.message}
+    finally{importFile.value=''}
+  }
   async function page(token){
     controller?.abort()
     detailController?.abort()
@@ -141,7 +179,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
                 const draft=document.createElement('button');draft.type='button'
                 draft.textContent=proposals.has(ob.id)?'パタン下書きを編集':'パタン下書きを作成'
                 draft.onclick=()=>openProposalEditor({snapshot,row,ob,cell,proposals,onSaved:()=>{
-                  draft.textContent='パタン下書きを編集'
+                  draft.textContent='パタン下書きを編集';refreshDrafts()
                 }})
                 detail.append(draft)
               }
@@ -223,11 +261,48 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   button.onclick=()=>{++seekRevision;history=[];dialog.showModal();page(null)}
 }
 
+function downloadProposal(data,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+  const link=document.createElement('a');link.href=url;link.download=name;link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+
+// Imported proposals are editable data only. They never establish an approved
+// link or change the plan coverage denominator.
+export function readProposals(data,snapshot){
+  if(!data||data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)
+    throw Error('下書きの snapshot / profile が現在の画面と一致しません。')
+  const list=data.kind==='VerificationPatternProposalBundle'&&data.version===1?data.proposals:
+    data.kind==='VerificationPatternProposal'?[data]:null
+  if(!Array.isArray(list)||!list.length||list.length>500)throw Error('下書き一覧の形式が不正です。')
+  const ids=new Set(),validId=v=>typeof v==='string'&&/^[A-Za-z0-9_:.\-]{1,160}$/.test(v)
+  return list.map(p=>{
+    if(!p||p.kind!=='VerificationPatternProposal'||p.status!=='draft'||
+      p.snapshotId!==snapshot.snapshotId||p.profileId!==snapshot.profileId||
+      !Array.isArray(p.requirements)||p.requirements.length!==1||!p.requirements.every(validId)||
+      !Array.isArray(p.obligationRefs)||!p.obligationRefs.length||p.obligationRefs.length>500||!p.obligationRefs.every(validId)||
+      !Array.isArray(p.requirementSourceAnchors)||p.requirementSourceAnchors.length>500||!p.requirementSourceAnchors.every(validId))
+      throw Error('下書きの参照情報が不正です。')
+    const proposalId=p.proposalId||p.obligationRefs[0]
+    if(!validId(proposalId)||ids.has(proposalId))throw Error('下書きIDが不正または重複しています。')
+    ids.add(proposalId)
+    const clean={kind:'VerificationPatternProposal',status:'draft',reviewState:'unreviewed',
+      proposalId,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      requirements:[...p.requirements],obligationRefs:[...new Set(p.obligationRefs)],
+      requirementSourceAnchors:[...p.requirementSourceAnchors]}
+    for(const key of ['precondition','stimulus','expected','observables','timing','termination','checker']){
+      if(p[key]!=null&&(typeof p[key]!=='string'||p[key].length>4000))throw Error('下書きの入力が不正です。')
+      clean[key]=p[key]??''
+    }
+    return clean
+  })
+}
+
 // Proposals remain separate from registered patterns and approvals. The plan
 // session retains them across page changes; export provides an explicit handoff.
 function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
   const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
-  const initial={kind:'VerificationPatternProposal',status:'draft',snapshotId:snapshot.snapshotId,
+  const initial={kind:'VerificationPatternProposal',status:'draft',proposalId:ob.id,snapshotId:snapshot.snapshotId,
     profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
     requirementSourceAnchors:ob.requirementSourceAnchors||[],precondition:ob.condition||'',
     stimulus:'',expected:'',observables:'',timing:'',termination:'',checker:'',reviewState:'unreviewed'}
@@ -279,11 +354,8 @@ function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
   }
   reset.onclick=()=>{restore();baseline=fingerprint();status.textContent='保存済みの入力に戻しました。'}
   exportButton.onclick=()=>{
-    try{
-      const draft=collect(),url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}))
-      const a=make('a');a.href=url;a.download='pattern-proposal.json';a.click()
-      setTimeout(()=>URL.revokeObjectURL(url),1000)
-    }catch(error){status.textContent=error.message}
+    try{downloadProposal(collect(),'pattern-proposal.json')}
+    catch(error){status.textContent=error.message}
   }
   const mayClose=()=>fingerprint()===baseline||window.confirm('未保存の入力を破棄して閉じますか？')
   close.onclick=()=>{if(mayClose())dialog.close()}
