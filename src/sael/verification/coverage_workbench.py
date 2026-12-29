@@ -78,10 +78,13 @@ def _stats(db, binding, sid, axis, state, blockers, recompute=False, expected_di
         h.update(b"]")
         expected_digest = "sha256-" + h.hexdigest()
     measured = "SYMBOLIC_REGION_MEASURE_UNDEFINED" not in blockers
+    resolved = db.execute("SELECT COUNT(*) FROM members WHERE binding=? AND snapshot=? AND (approved OR excluded)",
+                          (binding, sid)).fetchone()[0] if known else None
     return dict(expectedSetDigest=expected_digest, aggregationRevision=VERSION,
         denominator=den if known else None, numerator=num if known else None, knownMembers=den,
         processed=processed, approved=approved, approvedOfProcessed=approved_processed, excludedApproved=excluded,
         remaining=den-num if known else None, ratio=metrics.ratio_of(num, den, state) if known and measured else None,
+        completionRemaining=den-resolved if known else None,
         display=metrics.display_percent(num, den) if known and measured else None,
         approvedRatio=metrics.ratio_of(approved, den, state) if measured else None,
         approvedOfProcessedRatio=metrics.ratio_of(approved_processed, processed, state) if measured else None,

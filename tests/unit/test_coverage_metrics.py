@@ -15,6 +15,14 @@ def ids(n, p="I"):
 
 
 class T(unittest.TestCase):
+    def test_completion_residual_uses_union_of_approval_and_exclusion(self):
+        exclusion = dict(id="b", reason="out_of_scope", sourceRef="S", rule="R", revision="1", approver="reviewer")
+        snap = metric_snapshot(D, ["a", "b", "c"], ["a", "b"], approved=["a", "b"], exclusions=[exclusion])
+        self.assertEqual(snap["remaining"], 1)
+        self.assertEqual(snap["completionRemaining"], 1)
+        snap = metric_snapshot(D, ["a", "b", "c"], ["a"], approved=["a"], exclusions=[exclusion])
+        self.assertEqual((snap["remaining"], snap["completionRemaining"]), (2, 1))
+
     def test_rollup_does_not_credit_another_groups_unexpected_result(self):
         groups = {
             "one": dict(scope="S", policyRevision="P", expected=["a"], valid=["b"], approved=["a"]),
