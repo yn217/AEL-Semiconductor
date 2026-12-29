@@ -1,0 +1,429 @@
+{
+  "issue": 22,
+  "scope": "Real RTL baseline and isolated data-order fault, behavioral checker; SVA disabled",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9",
+    "gitHead": "68c6d1a52578d74691581383b6c14e8e3465ed8f",
+    "trackedChanges": true
+  },
+  "tools": {
+    "verilatorWheel": "5.48.0",
+    "verilatorBinary": "rev vUNKNOWN-built20260516-4e853d8",
+    "versionComparison": {
+      "referenceValidatedVersion": "5.052",
+      "actualVersion": null,
+      "comparison": "unknown",
+      "compatibility": "requires execution evidence"
+    },
+    "zig": "0.13.0"
+  },
+  "inputSha256": {
+    "tests/run_fifo_decisions.py": "ea9c5c4c6e8633e09a3c9694d04db800455218886be070c6c4ad1e35a8ce03eb",
+    "tests/build_verilator_fifo.py": "af38eb003410a5eeaf31becbd1f9f7558fee84c44f2d88d1ccd9b439708d3a98",
+    "tests/contracts/fifo-decision-oracle.json": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+    "tests/rtl/fifo_decision.cpp": "f5685933e8e0fc82fa4b6e0aedf3f88b8757f0524bba0318e0369c2575cfc378",
+    "tests/rtl/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0",
+    "reference_scoreboard.py": "0adc6ff9c97249140b5a6e932c595d91cce2e35dd59e846c4a8007320dd1cf36",
+    "src/sael/verification/reference_scoreboard.py": "b9914f337ce9b604a81a201d803b4bcc9e7f042d3219213e3393c6e56875af54",
+    "tests/fifo_oracle_audit.py": "8099afd6ab7ac5bd2a427e0997717a3cccac1c4ac5439061e0254a64ddf74234",
+    "tests/fifo_data_order_assessment.py": "b1211cd02b4f070541f37d713b2d6fca714383eea9309a80c3a3a057f2b1bb38"
+  },
+  "reportSha256": "5c414d2120726fab1f1a67b33609ba0026919db2c496cd5a3ad252639fc21d8c",
+  "decisionRows": 24,
+  "decisionMatches": 24,
+  "results": [
+    {
+      "mode": "baseline",
+      "passed": true,
+      "exitCode": 0,
+      "compiledRtlSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+      "dataOrderAssessment": {
+        "status": "conformant",
+        "observedCycles": 12,
+        "evidence": [
+          {
+            "cycle": 0,
+            "input": {
+              "rst_n": 0,
+              "wr_en": 0,
+              "rd_en": 0,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 1,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 17
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 2,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 34
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 3,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 51
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 4,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 1,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 17
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 17
+            }
+          },
+          {
+            "cycle": 5,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 1,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 34
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 34
+            }
+          },
+          {
+            "cycle": 6,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 1,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 51
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 51
+            }
+          },
+          {
+            "cycle": 7,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 0,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 51
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 51
+            }
+          },
+          {
+            "cycle": 8,
+            "input": {
+              "rst_n": 0,
+              "wr_en": 1,
+              "rd_en": 1,
+              "wr_data": 68
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 9,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 0,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 10,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 85
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 11,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 1,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 85
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 85
+            }
+          }
+        ]
+      }
+    },
+    {
+      "mode": "data-order-mutant",
+      "passed": true,
+      "exitCode": 1,
+      "compiledRtlSha256": "44602252c83fe1411779548fe289a567e1874542be8b38ead1d183b1ff44db1b",
+      "dataOrderAssessment": {
+        "status": "violating",
+        "cycle": 4,
+        "signal": "rd_data",
+        "expected": 17,
+        "observed": 34,
+        "observedCycles": 5,
+        "evidence": [
+          {
+            "cycle": 0,
+            "input": {
+              "rst_n": 0,
+              "wr_en": 0,
+              "rd_en": 0,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 1,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 17
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 2,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 34
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 3,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 1,
+              "rd_en": 0,
+              "wr_data": 51
+            },
+            "observed": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            },
+            "expected": {
+              "wr_accept": 1,
+              "rd_accept": 0,
+              "rd_valid": 0,
+              "rd_data": 0
+            }
+          },
+          {
+            "cycle": 4,
+            "input": {
+              "rst_n": 1,
+              "wr_en": 0,
+              "rd_en": 1,
+              "wr_data": 0
+            },
+            "observed": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 34
+            },
+            "expected": {
+              "wr_accept": 0,
+              "rd_accept": 1,
+              "rd_valid": 1,
+              "rd_data": 17
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "reproduce": "python tests/run_fifo_decisions.py --verilator <verilator_bin> --cxx <zig> --cxx-arg=c++ --verilator-root <root> --mutation DATA-ORDER --report <report> (set VERILATOR_ROOT=<root>)",
+  "limitations": [
+    "Reference Verilator 5.052 compatibility remains unverified.",
+    "Independent human oracle review pending.",
+    "Tracked worktree changes existed; input hashes identify the tested files."
+  ]
+}
