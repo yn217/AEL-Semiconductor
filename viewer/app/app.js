@@ -16,6 +16,7 @@ import {createSourceActionSelection} from '../features/spec-rtl/source-window.mj
 import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
 import {setupSourceLocations} from '../features/spec-rtl/source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
+import {samePackedHighlightWindow} from '../features/spec-rtl/source-window.mjs'
 import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
 import {setupPatternCatalog} from '../features/verification-plan/pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
@@ -3556,9 +3557,12 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(prior.active!==active||prior.highlightIndex!==selectedIndex){
       const before=prior.highlightIndex||buildHighlightIndex(art,prior.active.filter(a=>a.valid))
       const after=selectedIndex||buildHighlightIndex(art,active.filter(a=>a.valid))
-      const candidates=highlightLinesInWindow(before,first,first+rows.length-1)
-      for(const line of highlightLinesInWindow(after,first,first+rows.length-1))candidates.add(line)
-      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
+      const last=first+rows.length-1
+      if(!samePackedHighlightWindow(before,after,first,last)){
+        const candidates=highlightLinesInWindow(before,first,last)
+        for(const line of highlightLinesInWindow(after,first,last))candidates.add(line)
+        dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
+      }
     }
     if(prior.primary?.id!==primary?.id){
       for(const anchor of [prior.primary,primary]){

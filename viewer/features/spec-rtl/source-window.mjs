@@ -195,6 +195,27 @@ export function dirtyRowRuns(lines,first,count){
 
 // Compare packed paint intervals in place. Expanding every visible interval
 // into an anchor object can dominate a dense line even in a small viewport.
+export function samePackedHighlightWindow(before,after,first,last){
+  if(!before?.packed||!after?.packed||last<first)return false
+  if(before===after)return true
+  const a=before.packed,b=after.packed
+  function seek(p){
+    let lo=0,hi=p.length/4
+    while(lo<hi){
+      const mid=(lo+hi)>>>1,i=mid*4
+      if(p[i+2]<first||(p[i+2]===first&&p[i+3]<=1))lo=mid+1
+      else hi=mid
+    }
+    return lo*4
+  }
+  let i=seek(a),j=seek(b)
+  while(i<a.length&&a[i]<=last&&j<b.length&&b[j]<=last){
+    if(a[i]!==b[j]||a[i+1]!==b[j+1]||a[i+2]!==b[j+2]||a[i+3]!==b[j+3])return false
+    i+=4;j+=4
+  }
+  return !(i<a.length&&a[i]<=last)&&!(j<b.length&&b[j]<=last)
+}
+
 export function samePackedHighlightLine(before,after,line,columns){
   if(!before?.packed||!after?.packed)return null
   const a=before.packed,b=after.packed
