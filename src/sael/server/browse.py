@@ -142,6 +142,10 @@ class BrowseIndex:
         self.selection_match_weight = 0
         self.selection_jobs = {}
         self.impact_cache = OrderedDict()
+        # Dock counts are reused by every review-state page. Keep the base
+        # index separate from searches and unrelated verification queries.
+        self.dock_count_cache = OrderedDict()
+        self.dock_search_cache = OrderedDict()
         self.dock_cursors = OrderedDict()
         self.verification_cache = OrderedDict()
         self.trace_edge_cache = OrderedDict()
@@ -2247,7 +2251,9 @@ class BrowseIndex:
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = (self.source_locations_cache if verification and rid[0] == "source-locations" else
+        cache = (self.dock_search_cache if verification and rid[0] == "trace-dock-count" and rid[2] else
+                 self.dock_count_cache if verification and rid[0] == "trace-dock-count" else
+                 self.source_locations_cache if verification and rid[0] == "source-locations" else
                  self.source_files_cache if verification and rid[0] == "source-files" else
                  self.source_paint_cache if verification and rid[0] == "source-paint" else
                  self.trace_edge_cache if verification and rid[0] == "trace-edges" else
