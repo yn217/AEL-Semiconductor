@@ -1,5 +1,6 @@
 import {mountSignalDataflowView} from './signal-dataflow-view.mjs'
 import {createPathSession} from './signal-dataflow.mjs'
+import {mountRegisteredDiagram} from './registered-diagram.mjs'
 
 // The host supplies the existing elaboration loader and source navigation.
 export function setupSignalDataflow({button,context,request,openSource}){
@@ -27,7 +28,9 @@ export function setupSignalDataflow({button,context,request,openSource}){
   const frontier=make('select');frontier.setAttribute('aria-label','展開する境界')
   const pathSelect=make('select');pathSelect.setAttribute('aria-label','強調する依存経路')
   const history=make('button','前の経路へ');history.disabled=true
-  dialog.append(heading,close,status,form,frontier,expand,history,pathSelect,body);doc.body.append(dialog)
+  const diagram=make('details');diagram.append(make('summary','回路図と登録根拠を確認'))
+  const disposeDiagram=mountRegisteredDiagram(diagram,{request,context,openSource})
+  dialog.append(heading,close,status,form,frontier,expand,history,pathSelect,body,diagram);doc.body.append(dialog)
   const session=createPathSession(), previous=[]
   let query=null, expanded=new Set(), last=null, generation=0, selected='', log=[]
   let inventorySeq=0, offset=0, nextOffset=null, searchTimer, pathRequest, inventoryRequest
@@ -139,6 +142,6 @@ export function setupSignalDataflow({button,context,request,openSource}){
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()
-  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);button.focus()}
+  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);disposeDiagram();button.focus()}
   return dialog
 }

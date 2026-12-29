@@ -591,6 +591,12 @@ profileHierarchy.after(signalFlowButton)
 bindLazyButton(signalFlowButton,async()=>{
   const {setupSignalDataflow}=await import('../features/waveform/signal-dataflow-workbench.mjs')
   setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,openSource:async span=>{
+    if(span.span){
+      const file=files.find(f=>f.id===span.artifactId)
+      if(!file?.hash)throw Error('原文の版を確認できません。')
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,span:span.span}}))
+      return
+    }
     const file=files.find(f=>f.id===span.artifactId)
     if(!file?.hash)throw Error('原文の版を確認できません。')
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,offset:String(span.start),version:file.hash})
