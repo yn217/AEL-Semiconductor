@@ -27,7 +27,8 @@ def measurements(model, requirement_ids=None, run_id=None):
                        percent=round(100 * item["covered"] / total, 2) if total else None)
 
 
-def report(model, by="requirement", run_id=None, *, summary_only=False, requirement_ids=None, row_sink=None):
+def report(model, by="requirement", run_id=None, *, summary_only=False, requirement_ids=None, row_sink=None,
+           dashboard_only=False):
     if by not in {"requirement", "obligation", "pattern"}:
         raise ValueError("invalid coverage grouping")
     records, profile = model.records, model.profile
@@ -138,6 +139,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                    if a.get("artifactKind") in ("sva", "checker")
                    and a.get("lifecycle") != "deprecated" and profile in a.get("profiles", [])}
     rows, pattern_groups = [], defaultdict(list)
+    requirement_counts = defaultdict(empty_counts)
     summary_counts, summary_gaps = empty_counts(), gap_counts()
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if (requirement_ids is None or r["id"] in requirement_ids) and r["verificationScope"] == "leaf"
@@ -153,8 +155,15 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     state = "NA"
                 else:
                     reasons.append("applicability_unresolved")
+                candidates_for_obligation = patterns.get(ob["id"] if ob else "", ())
+                if dashboard_only and (state != "applicable" or not candidates_for_obligation):
+                    # No downstream metric can be met without an applicable, linked pattern.
+                    bucket = "na" if state == "NA" else state
+                    requirement_counts[req["id"]][bucket] += 1
+                    summary_counts[bucket] += 1
+                    continue
                 mapped, candidate_ids, expected_counts = [], set(), defaultdict(int)
-                for pattern, cp in patterns.get(ob["id"] if ob else "", ()):
+                for pattern, cp in candidates_for_obligation:
                     candidate_ids.add(pattern["id"])
                     if not approved(pattern["id"]):
                         continue
@@ -198,6 +207,11 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         applicability=state, plan=bool(plan), implementation=bool(implementation),
                         evaluated=bool(evaluated), passed=bool(passed), reasons=issues)
                 row = classify(mapped)
+                if dashboard_only:
+                    # Retain one counter per requirement, never the individual obligation rows.
+                    add_count(requirement_counts[req["id"]], row)
+                    add_count(summary_counts, row)
+                    continue
                 dimension_patterns.update(candidate_ids)
                 if state == "applicable" and approved(req["id"]):
                     linked_patterns.update(p["id"] for p, _ in mapped)
@@ -221,6 +235,14 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     for pid in sorted(candidate_ids):
                         pattern_groups[pid].append(classify(per_pattern[pid]))
     measured = measurements(model, requirement_ids, run_id)
+    if dashboard_only:
+        preview = []
+        count = 0
+        for count, item in enumerate(measured, 1):
+            if count <= 100:
+                preview.append(item)
+        return dict(counts=summary_counts, requirements=requirement_counts,
+                    measurementCount=count, preview=preview)
     measured_rows = None if summary_only else list(measured)
     count = sum(1 for _ in measured) if summary_only else len(measured_rows)
     summary_result = count_metrics(summary_counts, summary_gaps)
@@ -612,7 +634,7 @@ def _cell(numerator, denominator, reason):
 def dashboard(model, run_id=None):
     """Hierarchy table for the Coverage screen; measured coverage stays a separate count."""
     from coverage_drilldown import scope_digest
-    data = report(model, by="requirement", run_id=run_id)
+    data = report(model, run_id=run_id, dashboard_only=True)
     unresolved = "適用判断が未決のため分母不明"
 
     def cells(counts):
@@ -627,11 +649,11 @@ def dashboard(model, run_id=None):
             undecided=dict(count=undecided, state="count"),
             excluded=dict(count=na, state="count"))
 
-    measured = data["measuredFunctionalCoverage"] or []
-    measured_view = dict(count=len(measured), state="measured" if measured else "not_measured")
-    if measured:
-        measured_view["items"] = measured[:100]
-        measured_view["truncated"] = len(measured) > 100
+    count = data["measurementCount"]
+    measured_view = dict(count=count, state="measured" if count else "not_measured")
+    if count:
+        measured_view["items"] = data["preview"]
+        measured_view["truncated"] = count > len(data["preview"])
     return dict(
         snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
         scopeDigest=scope_digest(model, run_id),
@@ -641,7 +663,7 @@ def dashboard(model, run_id=None):
         aggregation="適用義務を分母に計画・実装リンク・実行・PASSを独立集計。profile・runは合算しない。DEMO(synthetic)と旧版の証跡は除外。",
         freshness=dict(snapshotId=model.snapshot_id, state="current"),
         ip=dict(id=None, reason="仕様にIP階層の定義がないため未判定"),
-        total=cells(data["summary"]["counts"]),
-        rows=[dict(id=g["id"], scopeDigest=scope_digest(model, run_id, [g["id"]]), **cells(g["counts"]))
-              for g in data["groups"]],
+        total=cells(data["counts"]),
+        rows=[dict(id=rid, scopeDigest=scope_digest(model, run_id, [rid]), **cells(counts))
+              for rid, counts in data["requirements"].items()],
         measured=measured_view)

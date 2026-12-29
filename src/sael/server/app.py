@@ -5058,7 +5058,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid coverage arguments")
             try:
                 with model.matrix_coverage_lock:
-                    return self.send(encode(dashboard(model, params.get("run") or None)))
+                    result = dashboard(model, params.get("run") or None)
+                return self.send(encode(result))
             except ValueError:
                 return self.error(400, "Unknown run for this profile")
         coverage = re.fullmatch(r"/api/browse/([a-f0-9]{64})/matrix-coverage", request_url.path)
