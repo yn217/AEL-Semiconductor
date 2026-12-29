@@ -18,6 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import serve
+from fifo_decision_comparison import rtl_rows
 
 ORACLE = json.loads((ROOT / "tests/contracts/fifo-decision-oracle.json").read_text(encoding="utf-8"))
 PRE_BY_OCC = {"empty": 0, "middle": 4, "full": 8}
@@ -38,14 +39,20 @@ def read_rows(dialog):
     trs = dialog.locator("tbody tr")
     for i in range(trs.count()):
         tr = trs.nth(i)
-        rows[tr.get_attribute("data-case-id")] = dict(zip(headers, tr.locator("td").all_inner_texts()))
+        case_id = tr.get_attribute("data-case-id")
+        if not case_id or case_id in rows:
+            raise ValueError('Missing or duplicate UI case ID')
+        rows[case_id] = dict(zip(headers, tr.locator("td").all_inner_texts()))
     return rows
 
 
 def collect_all_pages(dialog):
     seen = {}
     while True:
-        seen.update(read_rows(dialog))
+        page_rows = read_rows(dialog)
+        if seen.keys() & page_rows.keys():
+            raise ValueError('Duplicate UI case ID across pages')
+        seen.update(page_rows)
         following = dialog.locator("[data-next]")
         if following.is_disabled():
             return seen
@@ -70,32 +77,12 @@ def shown_value(text, pre):
     return EXPRESSIONS[value](pre)
 
 
-def rtl_rows(report, project):
-    """Reject stale reports before comparing displayed values with measurements."""
-    if report.get('passed') is not True:
-        raise ValueError('A successful RTL run is required')
-    paths = {'examples/sync_fifo/specs/fifo.md': project / 'specs/fifo.md',
-             'examples/sync_fifo/analysis/decision-table-preview.json': project / 'analysis/decision-table-preview.json',
-             'examples/sync_fifo/rtl/sync_fifo.sv': project / 'rtl/sync_fifo.sv',
-             'tests/contracts/fifo-decision-oracle.json': ROOT / 'tests/contracts/fifo-decision-oracle.json'}
-    if report.get('decisionBasis') != {key: sha256(path.read_bytes()).hexdigest() for key, path in paths.items()}:
-        raise ValueError('RTL report input versions differ')
-    rows = report['decisionRows']
-    measured = {row['id']: row for row in rows}
-    if len(rows) != len(measured) or len(measured) != len(ORACLE['rows']):
-        raise ValueError('Incomplete or duplicate RTL rows')
-    for ref in ORACLE['rows']:
-        row = measured.get(ref['id'])
-        if not row or any(row[k] != ref[k] for k in ('input', 'expected', 'requirementRefs')):
-            raise ValueError('RTL row basis differs: ' + ref['id'])
-        if row['observed'] != ref['expected']:
-            raise ValueError('RTL observation differs: ' + ref['id'])
-    return measured
-
 
 def check_fifo_rows(page, dialog, measured=None):
     rows = collect_all_pages(dialog)
     assert len(rows) == len(ORACLE["rows"]) == 24, (len(rows), len(ORACLE["rows"]))
+    assert sum(int(row['rst']) == 1 for row in rows.values()) == 12
+    assert sum(int(row['rst']) == 0 for row in rows.values()) == 12
     by_input = {}
     for ref in ORACLE["rows"]:
         i = ref["input"]
@@ -110,7 +97,8 @@ def check_fifo_rows(page, dialog, measured=None):
         matched.add(ref["id"])
         if measured is not None:
             comparison.append(dict(uiCaseId=ui_id, oracleId=ref['id'], input=ref['input'],
-                                   expected=ref['expected'], rtlObserved=measured[ref['id']]['observed'],
+                                   requirementRefs=ref['requirementRefs'], expected=ref['expected'],
+                                   rtlObserved=measured[ref['id']]['observed'],
                                    uiText={output: row[output] for output in ref['expected']}))
         for output, expected in ref["expected"].items():
             text = row[output]
@@ -209,6 +197,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rtl-report', type=Path, help='Compare the UI with a fresh Verilator decision report')
     parser.add_argument('--comparison-report', type=Path, help='Write the row-by-row UI and RTL comparison')
+    parser.add_argument('--decision-only', action='store_true', help='Check the 12/24 rows and the changed-value control only')
     args = parser.parse_args()
     if args.comparison_report and not args.rtl_report:
         parser.error('--comparison-report requires --rtl-report')
@@ -225,7 +214,9 @@ def main():
             if report:
                 if args.comparison_report:
                     args.comparison_report.write_text(json.dumps(dict(tool=report['tool'],
-                        decisionBasis=report['decisionBasis'], rows=comparison), ensure_ascii=False, indent=2) + '\n',
+                        rtlReportSha256=sha256(args.rtl_report.read_bytes()).hexdigest(),
+                        decisionBasis=report['decisionBasis'], runnerInputs=report['inputSha256'],
+                        rows=comparison), ensure_ascii=False, indent=2) + '\n',
                         encoding='utf8')
                 print('PASS: UI 24 rows match the pinned RTL observations and specification oracle')
                 return
@@ -244,6 +235,9 @@ def main():
                     print("negative: mutated UI value detected by oracle comparison")
                 else:
                     raise SystemExit("mutated decision table was not detected")
+            if args.decision_only:
+                print('PASS: UI 12/24-row specification comparison and changed-value control')
+                return
             with TemporaryDirectory() as folder:
                 project = Path(folder) / "kinds"
                 shutil.copytree(ROOT / "examples/sync_fifo", project,
