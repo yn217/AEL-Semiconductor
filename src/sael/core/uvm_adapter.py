@@ -3,9 +3,12 @@ from array import array
 from bisect import bisect_left, bisect_right
 import argparse
 from collections import OrderedDict
+from operator import itemgetter
 import json
 import re
 import threading
+
+from sael.core.interval_index import IntervalIndex
 
 MAX_BYTES = 8 * 1024**2
 MAX_NODES = 30000
@@ -221,6 +224,11 @@ def inspect(source):
                 level="syntax_only", macrosExpanded=False)
 
 
+def _point(span, end=False):
+    prefix = "end" if end else "start"
+    return span[prefix + "Line"], span[prefix + "Column"]
+
+
 class SyntaxResult(dict):
     """Keep derived indexes out of JSON and expire them with the source job."""
     def __init__(self, result):
@@ -228,29 +236,67 @@ class SyntaxResult(dict):
         self.ranges = OrderedDict()
         self.lock = threading.Lock()
         self.declarations = None
+        self.intervals = None
+
+    def _build_intervals(self):
+        ordered = []
+        for row in self["items"]:
+            span = row["span"]
+            start, end = _point(span), _point(span, True)
+            # Preserve parser order and exact overlap semantics for recovery
+            # nodes that do not have a normal, nonempty source interval.
+            if end <= start or (ordered and start < ordered[-1][0]):
+                return None
+            ordered.append((start, end, row))
+        return IntervalIndex(ordered)
+
+    def range_window(self, start, end):
+        key = start, end
+        with self.lock:
+            if key in self.ranges:
+                self.ranges.move_to_end(key)
+                return self.ranges[key]
+            if self.intervals is None:
+                self.intervals = self._build_intervals() or False
+            index = self.intervals
+        if not index:
+            prefix = [row for row in self["items"] if _point(row["span"]) < end
+                      and start < _point(row["span"], True)]
+            window = prefix, 0, 0
+        else:
+            # Rows starting inside the selection are one contiguous slice.
+            # Only enclosing syntax needs an overlap query, even on a huge
+            # selection. Equal starts belong exclusively to the slice.
+            first = bisect_left(index.rows, start, key=itemgetter(0))
+            stop = bisect_left(index.rows, end, lo=first, key=itemgetter(0))
+            prefix = []
+            if first:
+                for begin, _, row in index.overlap(start, end):
+                    if begin >= start:
+                        break
+                    prefix.append(row)
+            window = prefix, first, stop
+        with self.lock:
+            self.ranges[key] = window
+            while len(self.ranges) > 8:
+                self.ranges.popitem(last=False)
+        return window
 
 
 def syntax_range(result, span, offset, cap):
-    def point(s, end=False):
-        prefix = "end" if end else "start"
-        return s[prefix + "Line"], s[prefix + "Column"]
-    start, end = point(span), point(span, True)
+    start, end = _point(span), _point(span, True)
     if end <= start:
         raise ValueError("Invalid anchor span")
-    key = start, end
     if isinstance(result, SyntaxResult):
-        with result.lock:
-            matches = result.ranges.get(key)
-            if matches is not None:
-                result.ranges.move_to_end(key)
-                return matches[offset:offset+cap], len(matches)
+        prefix, first, stop = result.range_window(start, end)
+        total = len(prefix) + stop - first
+        page = prefix[offset:offset+cap]
+        begin = first + max(0, offset - len(prefix))
+        if len(page) < cap and begin < stop:
+            page.extend(result["items"][begin:min(stop, begin + cap - len(page))])
+        return page, total
     matches = [row for row in result["items"]
-               if point(row["span"]) < end and start < point(row["span"], True)]
-    if isinstance(result, SyntaxResult):
-        with result.lock:
-            result.ranges[key] = matches
-            while len(result.ranges) > 8:
-                result.ranges.popitem(last=False)
+               if _point(row["span"]) < end and start < _point(row["span"], True)]
     return matches[offset:offset+cap], len(matches)
 
 
