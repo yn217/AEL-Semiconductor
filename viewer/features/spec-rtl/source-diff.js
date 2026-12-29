@@ -286,6 +286,14 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       const data=result.data
       first=data.start;next=data.next;pinned=data.commit;artifact=id;traceOldPath=oldPath
       const rows=document.createDocumentFragment()
+      const currentTrace=snapshot.records.find(record=>record.kind==='Trace'&&record.id===id)
+      if(currentTrace){
+        const context=document.createElement('div')
+        context.className='spec-diff-traces'
+        context.textContent='現行対象 '+(currentTrace.from?.id||'?')+' → '+(currentTrace.to?.id||'?')+
+          ' · '+(currentTrace.reviewState||currentTrace.lifecycle||'状態不明')+' · rev '+(currentTrace.revision??'?')
+        rows.append(context)
+      }
       for(const change of data.changes){
         const value=v=>v===null?'':typeof v==='string'?v:JSON.stringify(v,null,2)
         rows.append(cell(change.path||id,value(change.old),change.kind==='add'?'empty':'removed'),

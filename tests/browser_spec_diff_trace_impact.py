@@ -54,6 +54,7 @@ def main():
                     page.screenshot(path=str(output / ('light.png' if light else 'dark.png')))
                     link.click()
                     expect(dialog.locator('[data-status]')).to_contain_text('TR-ALLOC-FIFO-003', timeout=30000)
+                    expect(dialog.locator('[data-rows]')).to_contain_text('REQ-FIFO-003 → CMP-FIFO')
                     page.close()
             finally:
                 browser.close()
