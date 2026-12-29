@@ -1,0 +1,9 @@
+{
+  "browser": "msedge 159.0.4402.55",
+  "rows": 24,
+  "outputsChecked": 96,
+  "pages": 2,
+  "symbolicOutputs": 4,
+  "state": "candidate",
+  "oracle": "fifo-decision-oracle.json"
+}
