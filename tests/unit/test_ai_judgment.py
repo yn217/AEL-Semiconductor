@@ -62,6 +62,9 @@ class JudgmentTests(unittest.TestCase):
         r = check(json.dumps(raw, ensure_ascii=False))
         self.assertFalse(r["claims"][0]["quoteMatches"])
         self.assertEqual(r["claims"][0]["semanticSupport"], "UNREVIEWED")
+        self.assertNotEqual(r["validationState"], "VALIDATED")
+        with self.assertRaises(ValueError):
+            aj.partial_adoption(r, ["c1"])
 
     def test_unmatched_quote_cannot_be_approved(self):
         raw = json.loads(answer())

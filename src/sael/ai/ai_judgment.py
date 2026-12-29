@@ -84,6 +84,9 @@ def validate(raw, expected, sources):
         if not claims_out[-1]["anchorExists"]:
             _error(errors, "ANCHOR_MISSING", where)
             claim_errors += 1
+        elif not claims_out[-1]["quoteMatches"]:
+            _error(errors, "QUOTE_MISMATCH", where)
+            claim_errors += 1
     if not data["counterevidence"] and not any(c["counterevidence"] for c in claims_out):
         result["warnings"].append("COUNTEREVIDENCE_NOT_SEARCHED")
     if data["assumptions"]:
@@ -166,6 +169,9 @@ def partial_adoption(result, claim_ids):
     """Build a draft from selected claims only; the draft is never committed here."""
     if result.get("validationState") not in ("VALIDATED", "PARTIAL") or not result.get("judgment"):
         raise ValueError("Only validated answers can be used for a draft")
+    eligible = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
+    if not set(claim_ids) <= eligible:
+        raise ValueError("Claim evidence does not match")
     chosen = [c for c in result["judgment"]["claims"] if c["stableId"] in set(claim_ids)]
     if not chosen or len(chosen) != len(set(claim_ids)):
         raise ValueError("Unknown or empty claim selection")
