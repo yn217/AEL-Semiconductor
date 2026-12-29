@@ -274,6 +274,16 @@ def main():
                 expect(review.get_by_label("確認項目", exact=True)).to_be_visible()
                 review.get_by_label("確認項目", exact=True).select_option("vacuity")
                 expect(review.get_by_label("判断の根拠")).to_have_value("再読み込み後の下書き")
+                page.evaluate("""() => {
+                  const original=Storage.prototype.setItem
+                  Storage.prototype.setItem=function(key,value){
+                    if(key.startsWith('sael:verification-drafts:'))throw new DOMException('quota','QuotaExceededError')
+                    return original.call(this,key,value)
+                  }
+                }""")
+                review.get_by_label("判断の根拠").fill("容量超過時の入力")
+                expect(dialog).to_contain_text("セッション保存に失敗")
+                expect(review.get_by_label("判断の根拠")).to_have_value("容量超過時の入力")
             finally:
                 browser.close()
                 server.shutdown()
