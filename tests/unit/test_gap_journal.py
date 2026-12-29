@@ -84,6 +84,17 @@ class GapJournalTest(unittest.TestCase):
                 read()
         self.assertFalse(missing.exists())
 
+    def test_empty_legacy_database_reads_do_not_initialize_tables(self):
+        empty = Path(self.temp.name) / 'empty.sqlite'
+        sqlite3.connect(empty).close()
+        journal = GapJournal(empty)
+        for read in (lambda: journal.read('G'), lambda: journal.read_version('G', 1),
+                     lambda: journal.basis('G', 1)):
+            with self.assertRaises(KeyError):
+                read()
+        with closing(sqlite3.connect(empty)) as db:
+            self.assertEqual(db.execute('SELECT name FROM sqlite_master').fetchall(), [])
+
     def test_concurrent_heads_do_not_branch(self):
         def attempt(identity):
             try:

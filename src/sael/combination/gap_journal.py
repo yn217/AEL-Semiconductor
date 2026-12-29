@@ -156,11 +156,8 @@ class GapJournal:
         if not Path(self.path).exists():
             raise KeyError((gap_id, revision))
         with closing(self._read_connect()) as db:
-            try:
-                row = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
-                                 (gap_id, revision)).fetchone()
-            except sqlite3.OperationalError:
-                row = None
+            row = (db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
+                              (gap_id, revision)).fetchone() if _has_table(db, 'gap_basis') else None)
         if not row:
             raise KeyError((gap_id, revision))
         return json.loads(row[0])
@@ -237,8 +234,8 @@ class GapJournal:
         if not Path(self.path).exists():
             raise KeyError((gap_id, revision))
         with closing(self._read_connect()) as db:
-            row = db.execute('SELECT state FROM gap_version WHERE gap_id=? AND revision=?',
-                             (gap_id, revision)).fetchone()
+            row = (db.execute('SELECT state FROM gap_version WHERE gap_id=? AND revision=?',
+                              (gap_id, revision)).fetchone() if _has_table(db, 'gap_version') else None)
         if not row:
             raise KeyError((gap_id, revision))
         return _state(row[0])
