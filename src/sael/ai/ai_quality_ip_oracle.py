@@ -44,6 +44,19 @@ def quality_inventory():
                 rtlExecution="not_run", independentGold="unapproved", integration="not_integrated")
 
 
+def _catalog_vectors():
+    document = json.loads((ROOT / "tests/contracts/ip-oracle-local-vectors.json").read_text(encoding="utf8"))
+    if document.get("version") != LOCAL_VERSION:
+        raise ValueError("unsupported vector version")
+    return document["vectors"]
+
+
+def _local_request(sid, ip, digest, part, observed):
+    return dict(caseId=sid, fixtureId=ip, profileId="default", sourceDigest=digest,
+                oracleVersion=LOCAL_VERSION, initialState=dict(kind="local", state=part["state"]),
+                event=dict(domain="clk", edge=0, phase="post", inputs=part["inputs"], observed=observed))
+
+
 def evaluate_catalog_vectors(vectors=None):
     """Check manually specified local vectors against the source-pinned oracle.
 
@@ -52,10 +65,7 @@ def evaluate_catalog_vectors(vectors=None):
     """
     catalog = {row["id"]: row for row in scenario_inventory()}
     if vectors is None:
-        document = json.loads((ROOT / "tests/contracts/ip-oracle-local-vectors.json").read_text(encoding="utf8"))
-        if document.get("version") != LOCAL_VERSION:
-            raise ValueError("unsupported vector version")
-        vectors = document["vectors"]
+        vectors = _catalog_vectors()
     if not isinstance(vectors, list):
         raise ValueError("vectors must be a list")
     results, seen = [], set()
@@ -76,19 +86,14 @@ def evaluate_catalog_vectors(vectors=None):
             results.append(dict(scenarioId=sid, status="unknown", reason="local transition not modeled",
                                 unassessed=vector.get("unassessed", [])))
             continue
-        request = dict(caseId=sid, fixtureId=ip, profileId="default", sourceDigest=vector["sourceDigest"],
-                       oracleVersion=LOCAL_VERSION, initialState=dict(kind="local", state=vector.get("state")),
-                       event=dict(domain="clk", edge=0, phase="post", inputs=vector.get("inputs"),
-                                  observed=vector.get("expected")))
+        request = _local_request(sid, ip, vector["sourceDigest"], vector, vector["expected"])
         check = evaluate_local(request)
         unassessed = vector.get("unassessed", [])
         additional = []
         for part in vector.get("additionalChecks", []):
             if not isinstance(part, dict) or not all(k in part for k in ("state", "inputs", "expected")):
                 raise ValueError("invalid additional check: " + sid)
-            extra = dict(request, initialState=dict(kind="local", state=part["state"]),
-                         event=dict(domain="clk", edge=0, phase="post", inputs=part["inputs"],
-                                    observed=part["expected"]))
+            extra = _local_request(sid, ip, vector["sourceDigest"], part, part["expected"])
             additional.append(evaluate_local(extra))
         states = {c["status"] for c in [check, *additional]}
         status = "fail" if "fail" in states else "unknown" if "unknown" in states or unassessed else "pass"
@@ -96,6 +101,43 @@ def evaluate_catalog_vectors(vectors=None):
                             additionalComparisons=additional, unassessed=unassessed))
     return dict(results=results, missingScenarios=sorted(set(catalog) - seen),
                 rtlExecution="not_run", independentGold="unapproved", reachability="not_established")
+
+
+def assess_catalog_observations(scenario_id, observations, *, snapshot_id, profile_id, source_digest_ref):
+    """Compare supplied observations with a pinned draft scenario's local checks.
+
+    Observation objects follow the primary check then additionalChecks order.
+    This does not execute RTL or establish the provenance of supplied observations.
+    """
+    def unknown(reason):
+        return dict(status="unknown", reason=reason, comparisons=[], rtlExecution="not_run")
+
+    if not snapshot_id or profile_id != "default" or not source_digest_ref:
+        return unknown("snapshot, default profile and source digest required")
+    matches = [v for v in _catalog_vectors() if v["scenarioId"] == scenario_id]
+    if len(matches) != 1:
+        return unknown("unknown or duplicate scenario")
+    vector = matches[0]
+    if vector["sourceDigest"] != source_digest_ref or source_digest(vector["ip"]) != source_digest_ref:
+        return unknown("source digest mismatch")
+    if not all(k in vector for k in ("state", "inputs", "expected")):
+        return unknown("local transition not modeled")
+    parts = [vector, *vector.get("additionalChecks", [])]
+    if not isinstance(observations, list) or len(observations) != len(parts):
+        return unknown("observation count differs from local checks")
+    # Establish that the independent draft control agrees with the local rule first.
+    control = evaluate_catalog_vectors([vector])["results"][0]
+    controls = [control["localComparison"], *control["additionalComparisons"]]
+    if any(c["status"] != "pass" for c in controls):
+        return unknown("draft control not established")
+    comparisons = [evaluate_local(_local_request(scenario_id, vector["ip"], source_digest_ref, part, observed))
+                   for part, observed in zip(parts, observations)]
+    states = {c["status"] for c in comparisons}
+    unassessed = vector.get("unassessed", [])
+    status = "fail" if "fail" in states else "unknown" if "unknown" in states or unassessed else "pass"
+    return dict(status=status, comparisons=comparisons, unassessed=unassessed, snapshotId=snapshot_id,
+                profileId=profile_id, sourceDigest=source_digest_ref, rtlExecution="not_run",
+                independentGold="unapproved")
 
 
 def assess_local_pair(control, fault, intended_checkpoint):

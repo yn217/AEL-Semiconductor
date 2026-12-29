@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from sael.ai.ai_quality_ip_oracle import evaluate_catalog_vectors
+from sael.ai.ai_quality_ip_oracle import assess_catalog_observations, evaluate_catalog_vectors
 from sael.project.resources import RESOURCE_ROOT
 
 
@@ -55,6 +55,21 @@ class CatalogVectors(unittest.TestCase):
         selected[2]['additionalChecks'][0]['expected']['bValid'] = [False, True]
         selected[3]['additionalChecks'][0]['expected']['awReady'] = [True, False]
         self.assertEqual([r['status'] for r in evaluate_catalog_vectors(selected)['results']], ['fail'] * 4)
+
+    def test_supplied_observations_are_pinned_and_complete(self):
+        vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
+            encoding='utf8'))['vectors']
+        vector = next(v for v in vectors if v['scenarioId'] == 'MS-07')
+        args = dict(snapshot_id='S1', profile_id='default', source_digest_ref=vector['sourceDigest'])
+        observations = [vector['expected'], vector['additionalChecks'][0]['expected']]
+        assess = lambda obs, **kw: assess_catalog_observations('MS-07', obs, **(args | kw))
+        self.assertEqual(assess(observations)['status'], 'pass')
+        self.assertEqual(assess(observations[:1])['status'], 'unknown')
+        self.assertEqual(assess(observations, source_digest_ref='stale')['status'], 'unknown')
+        self.assertEqual(assess(observations, profile_id='other')['status'], 'unknown')
+        bad = [observations[0], dict(observations[1], payload=[0])]
+        self.assertEqual(assess(bad)['status'], 'fail')
+        self.assertEqual(assess([observations[0], {}])['status'], 'unknown')
 
     def test_fault_and_stale_source(self):
         vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
