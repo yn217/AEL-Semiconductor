@@ -46,7 +46,7 @@ export function expectationValueLabel(value){
 // Execution state is separate from specification gaps. Only approved verified_by links plus current runs count.
 export const executionLabels={not_run:'未実施',stale:'旧版',fail:'FAIL',pass:'PASS',partial:'一部のみ',inconclusive:'判定不能'}
 export function executionOptions(){
-  return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
+  return '<option value="">全て（実行状態を表示しない）</option><option value="all" selected>全て（実行状態を表示）</option>'+
     ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
 }
 // A missing plan is shown apart from specification gaps (不足) and execution results.
@@ -973,6 +973,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const active=exportController=new AbortController(), signal=active.signal
     const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null, execution=el('execution').value
     const scope=interactionExportScope({pair:selectedPair,kind,multiOps:multiMode?multiSelection:null})
+    const exportScope={...scope.params,execution:execution||'all',...(gaps?{gaps:'1'}:{}),
+      snapshot:snapshot.snapshotId,...(draft?{draft:String(draft)}:{})}
     let expectedDigest=digest, writable=null
     el('export-csv').disabled=el('export-json').disabled=true
     el('export-cancel').hidden=false
@@ -980,7 +982,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const fetchPage=async(start,size)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
-          ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),...(execution?{execution}:{})})
+          ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),execution:execution||'all'})
         const response=await request('/api/v1/interaction-preview?'+query,{signal,
           headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('出力ページを取得できません。')
@@ -997,7 +999,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(signal.aborted)return
         writable=await handle.createWritable()
         const result=await streamInteractionExport(fetchPage,chunk=>writable.write(chunk),type,gaps,signal,
-          ({count,total})=>{status.textContent=scope.label+' · 出力中 · '+count+' / '+total+' 件'},Boolean(execution),scope.params)
+          ({count,total})=>{status.textContent=scope.label+' · 出力中 · '+count+' / '+total+' 件'},true,exportScope)
         if(signal.aborted)throw Error('出力を中止しました。')
         await writable.close();writable=null
         status.textContent=scope.label+' · '+result.count+' 件を出力しました。'
@@ -1014,7 +1016,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(page===19){truncated=true;status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
       }
       if(signal.aborted)return
-      const text=interactionExport(all,type,gaps,truncated,Boolean(execution),scope.params)
+      const text=interactionExport(all,type,gaps,truncated,true,exportScope)
       const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
       const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -1389,6 +1391,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
+      const observationGroups=new Map()
+      const observationKey=e=>JSON.stringify([e.stepRef,e.phase,e.observable])
+      for(const e of c.expectations){
+        const key=observationKey(e)
+        if(!observationGroups.has(key))observationGroups.set(key,[])
+        observationGroups.get(key).push(e)
+      }
       let selectedExpectation=null
       const selectionBar=node('p','期待を選択してください。')
       selectionBar.setAttribute('role','status')
@@ -1436,6 +1445,21 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
+        if(e.value==null||(typeof e.value==='string'&&!e.value.trim()))
+          panel.append(node('p','未定義候補 · 期待値は未記載です。0として扱いません。'))
+        const alternatives=observationGroups.get(observationKey(e))||[]
+        if(alternatives.length>1){
+          const comparison=node('section','')
+          comparison.dataset.expectationComparison=''
+          comparison.append(node('strong','同じ観測点の期待候補 · '+alternatives.length+' 件'),
+            node('p','候補を個別に確認してください。優先順位や採用値は自動決定しません。'))
+          for(const candidate of alternatives){
+            const choose=action(candidate.id+' · '+expectationValueLabel(candidate.value)+' · 根拠を確認',()=>inspect(candidate))
+            choose.setAttribute('aria-pressed',String(candidate.id===e.id))
+            comparison.append(choose)
+          }
+          panel.append(comparison)
+        }
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         basisLinks(panel,e.sourceAnchorRefs,e.id)
         const refs=e.sourceAnchorRefs.filter(ref=>data.anchors[ref])
@@ -1591,12 +1615,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           for(const item of values){
             if(item.expectation){
               const findings=expectationFindings(data.diagnostics,item.expectation.id)
-              const b=action(item.value+(findings.length?' · '+findings.join(' / '):''),()=>{
+              const b=action(expectationValueLabel(item.value)+(findings.length?' · '+findings.join(' / '):''),()=>{
                 inspect(item.expectation)
               })
               b.dataset.expectation=item.expectation.id
               b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
-              b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
+              b.setAttribute('aria-label',row.label+' = '+expectationValueLabel(item.value)+' · '+item.expectation.phase)
               td.append(b)
             }else{
               const step=grid.steps[Math.floor(column/4)]
