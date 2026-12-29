@@ -118,7 +118,7 @@ def preview(root, scope, sid, ids):
             if m["excluded"] or m["approved"]:
                 skipped.append(dict(id=m["id"], reason="excluded" if m["excluded"] else "approved"))
             else:
-                targets.append(dict(id=m["id"], refs=m["refs"], states=m["states"]))
+                targets.append(dict(id=m["id"], refs=m["refs"], refCount=m["refCount"], states=m["states"]))
         return dict(snapshotId=sid, family=snap["family"], axis=snap["axis"], denominatorState=snap["state"],
                     targets=targets, skipped=skipped, duplicateSelections=len(ids)-len(selected),
                     execution="NOT_STARTED", approval="NOT_APPLIED")

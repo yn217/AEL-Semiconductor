@@ -4,16 +4,16 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   const button=(text,fn)=>{const n=el('button',text);n.type='button';n.onclick=fn;return n}
   const root=el('section'), heading=el('h3','残件解消と版比較'), status=el('p'), controls=el('nav')
   status.setAttribute('role','status')
-  const body=el('div'), actions=el('nav'), detail=el('section')
+  const body=el('div'), actions=el('nav'), detail=el('section'), context=el('div')
   body.style.cssText='max-height:48vh;overflow:auto'
-  root.append(heading,status,controls,body,actions,detail);host.replaceChildren(root)
+  root.append(heading,status,context,controls,body,actions,detail);host.replaceChildren(root)
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
   let residualReady=false,residualIndex=-1
   function clearSelection(){
     selected.clear()
     controller?.abort()
-    detail.replaceChildren()
+    detail.replaceChildren();context.replaceChildren()
   }
   const choose=el('select');choose.setAttribute('aria-label','残件の分類')
   for(const [v,label] of Object.entries({remaining:'承認・除外の残件',unprocessed:'未処理',unmet:'指標未達',
@@ -36,8 +36,15 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   const prev=button('前へ',()=>{offset=Math.max(0,offset-50);load()})
   const following=button('次へ',()=>{if(next!=null){offset=next;load()}})
   const previewButton=button('選択対象の再処理をプレビュー',()=>preview())
-  const nextResidual=button('ページ内の次の残件',()=>{
+  const nextResidual=button('次の残件',async()=>{
     const targets=[...body.querySelectorAll('[data-residual-target]')]
+    if(residualIndex+1>=targets.length&&next!=null){
+      offset=next
+      await load()
+      const first=body.querySelector('[data-residual-target]')
+      if(first){residualIndex=0;first.focus();first.scrollIntoView({block:'nearest'})}
+      return
+    }
     if(!targets.length)return
     residualIndex=(residualIndex+1)%targets.length
     const target=targets[residualIndex]
@@ -65,12 +72,19 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     previewButton.textContent='再処理プレビュー ('+selected.size+'/200)'
     clear.disabled=!selected.size
     csv.hidden=!downloadCsv||mode!=='residual'
-    nextResidual.disabled=mode!=='residual'||!body.querySelector('[data-residual-target]')
+    nextResidual.disabled=mode!=='residual'||(!next&&!body.querySelector('[data-residual-target]'))
   }
   function begin(){controller?.abort();downloadController?.abort();csv.disabled=false
     controller=new AbortController();return controller.signal}
   function cell(tr,content,tag='td'){
     const c=el(tag);if(content instanceof Node)c.append(content);else c.textContent=content??'—';tr.append(c)
+  }
+  function references(id,refs=[],count=refs.length){
+    const box=el('span')
+    if(!refs.length){box.textContent='参照なし';return box}
+    for(const ref of refs)box.append(button(String(ref),()=>openTarget(id,[ref])))
+    if(count>refs.length)box.append(el('small',' 他 '+(count-refs.length)+' 件'))
+    return box
   }
   function table(headers){
     const t=el('table'),h=el('thead'),r=el('tr'),b=el('tbody')
@@ -133,6 +147,12 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
           ' · 表示対象 '+data.filteredCount+(group?' · グループ '+group:'')+
           (data.processed!=null?' · 処理済み '+data.processed:'')+
           (data.approvedOfProcessed!=null?' · 処理済みの承認 '+data.approvedOfProcessed:'')
+        if(Array.isArray(data.blockers)&&data.blockers.length){
+          const blockers=el('details'),summary=el('summary','分母・集計の阻害要因 ('+data.blockers.length+')')
+          blockers.append(summary)
+          for(const blocker of data.blockers)blockers.append(el('p',String(blocker)))
+          context.append(blockers)
+        }
         const b=table(['選択','ID','状態','根拠'])
         for(const x of data.items){const r=el('tr'),check=el('input');check.type='checkbox'
           check.setAttribute('aria-label',x.id+' を選択');check.checked=selected.has(x.id)
@@ -144,7 +164,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
           const target=button(x.id,()=>openTarget(x.id,x.refs))
           if(!x.approved&&!x.excluded)target.dataset.residualTarget=''
           cell(r,check);cell(r,target)
-          cell(r,JSON.stringify(x.states));cell(r,x.refs.join(', ')+(x.refCount>x.refs.length?' …':'')||'—');b.append(r)
+          cell(r,JSON.stringify(x.states));cell(r,references(x.id,x.refs,x.refCount));b.append(r)
         }
         updateActions()
       }
@@ -157,7 +177,11 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
       const data=await api('preview',{snapshotId:metricId,ids:[...selected]},signal)
       if(signal.aborted||dead)return
       detail.replaceChildren(el('h4','再処理候補 · 未実行'),el('p','実行・承認は行いません。'))
-      for(const x of data.targets)detail.append(el('p',x.id+' · '+(x.refs||[]).join(', ')))
+      for(const x of data.targets){
+        const item=el('p')
+        item.append(el('strong',x.id+' · '),references(x.id,x.refs,x.refCount))
+        detail.append(item)
+      }
       for(const x of data.skipped)detail.append(el('p',x.id+' · 対象外 '+x.reason))
     }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
   }
