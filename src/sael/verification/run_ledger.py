@@ -565,16 +565,20 @@ class RunLedger:
             self._checkpoint(task_id, attempt_id, "CANCELLED", "USER_CANCEL_CONFIRMED")
             self._event(task_id, "CANCEL_CONFIRMED", dict(attempt=attempt_id, actor=actor, reason=reason), now)
 
-    def request_plan_pause(self, plan_id):
+    def request_plan_pause(self, plan_id, *, actor=None, reason=None, now=None):
         """Stops new leases for the whole plan; running attempts finish to a safe checkpoint."""
         with self._tx():
-            self.db.execute("UPDATE plans SET state='PAUSED' WHERE plan_id=? AND state='ACTIVE'", (plan_id,))
-            self._event(None, "PLAN_PAUSED", {"plan": plan_id})
+            changed = self.db.execute("UPDATE plans SET state='PAUSED' WHERE plan_id=? AND state='ACTIVE'", (plan_id,))
+            if changed.rowcount != 1:
+                raise LedgerError("plan is not active")
+            self._event(None, "PLAN_PAUSED", dict(plan=plan_id, actor=actor, reason=reason), now)
 
-    def resume_plan(self, plan_id):
+    def resume_plan(self, plan_id, *, actor=None, reason=None, now=None):
         with self._tx():
-            self.db.execute("UPDATE plans SET state='ACTIVE' WHERE plan_id=? AND state='PAUSED'", (plan_id,))
-            self._event(None, "PLAN_RESUMED", {"plan": plan_id})
+            changed = self.db.execute("UPDATE plans SET state='ACTIVE' WHERE plan_id=? AND state='PAUSED'", (plan_id,))
+            if changed.rowcount != 1:
+                raise LedgerError("plan is not paused")
+            self._event(None, "PLAN_RESUMED", dict(plan=plan_id, actor=actor, reason=reason), now)
 
     def requeue(self, task_id, now=0.0, reason="RESUME"):
         with self._tx():

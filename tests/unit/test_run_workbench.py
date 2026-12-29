@@ -24,6 +24,14 @@ class RunWorkbenchTest(unittest.TestCase):
             act('T2', 'claim')
             with self.assertRaises(LedgerError):
                 act('T2', 'priority-apply', dict(priority=-10, digest=preview['digest']))
+            self.assertEqual(act('T1', 'plan-pause')['planState'], 'PAUSED')
+            self.assertEqual(rw.page(root, 'snap', 'profile', 'T2')['state'], 'RUNNING')
+            with self.assertRaises(ValueError):
+                act('T1', 'claim')
+            with self.assertRaises(LedgerError):
+                act('T1', 'plan-pause')
+            self.assertEqual(act('T1', 'plan-resume')['planState'], 'ACTIVE')
+            self.assertEqual(act('T1', 'claim')['state'], 'RUNNING')
 
     def test_cancel_requires_current_state_and_exact_stop_confirmation(self):
         entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)

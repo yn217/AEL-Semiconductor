@@ -88,6 +88,8 @@ def page(root, snapshot, profile, task_id):
         if row is None:
             return dict(initialized=True, plannerStatus=task['status'], state='SUPERSEDED', shardDigest=dg)
         priority_row = ledger.db.execute('SELECT priority FROM task_priorities WHERE task_id=?', (task_id,)).fetchone()
+        plan_state = ledger.db.execute('SELECT state FROM plans WHERE plan_id=?',
+                                      (shard['plan']['planId'] + '-' + dg,)).fetchone()[0]
         def rows(sql):
             return [dict(r) for r in ledger.db.execute(sql, (task_id,))]
         has_output = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='output_diagnostics'").fetchone()
@@ -100,7 +102,7 @@ def page(root, snapshot, profile, task_id):
                 r = json.loads(c['result'])
                 checks.append(dict(attempt=c['attempt'], **{k: r[k] for k in
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
-        return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0,
+        return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
             plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
             remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest,attempt_id FROM results WHERE task_id=?'),
@@ -286,6 +288,12 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             ledger.start(att, gen)
         elif operation == 'pause':
             ledger.request_pause(task_id, now)
+        elif operation in ('plan-pause', 'plan-resume'):
+            plan_id = shard['plan']['planId'] + '-' + dg
+            if operation == 'plan-pause':
+                ledger.request_plan_pause(plan_id, actor=actor, reason=reason, now=now)
+            else:
+                ledger.resume_plan(plan_id, actor=actor, reason=reason, now=now)
         elif operation == 'priority-preview':
             if not isinstance(payload, dict) or set(payload) != {'priority'}:
                 raise ValueError('priority required')

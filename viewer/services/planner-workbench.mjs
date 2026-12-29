@@ -81,6 +81,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div><label>待機優先度（小さい値が先） <input data-priority type="number" min="-1000" max="1000" value="0"></label> '+
     '<button data-priority-preview disabled>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
     '<pre data-priority-result role="status"></pre></div>'+
+    '<div><span data-plan-state></span> <button data-plan-control disabled>計画の新規取得を停止</button></div>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
     '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
@@ -1333,7 +1334,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     $('[data-priority-result]').textContent=''
   }
   $('[data-priority]').oninput=resetPriority
-  async function priorityAction(operation,payload){
+  async function runControlAction(operation,payload){
     const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
     if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
     const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
@@ -1348,7 +1349,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const seq=prioritySeq,selected=task,priority=Number($('[data-priority]').value)
     try{
       if(!$('[data-priority]').value||!Number.isInteger(priority))throw Error('整数を入力してください')
-      const result=await priorityAction('priority-preview',{priority})
+      const result=await runControlAction('priority-preview',{priority})
       if(seq!==prioritySeq||selected!==task)return
       priorityPreview={priority,digest:result.digest,task:selected}
       $('[data-priority-result]').textContent='対象 '+result.total+' 件 · 選択行 '+result.oldPosition+' → '+result.newPosition+
@@ -1361,9 +1362,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     if(!preview||preview.task!==task||!window.confirm('待機タスクの優先度を保存しますか？'))return
     resetPriority()
     try{
-      await priorityAction('priority-apply',{priority:preview.priority,digest:preview.digest})
+      await runControlAction('priority-apply',{priority:preview.priority,digest:preview.digest})
       await runRead()
     }catch(e){$('[data-priority-result]').textContent=e.message}
+  }
+  $('[data-plan-control]').onclick=async()=>{
+    const state=runView?.planState
+    if(!['ACTIVE','PAUSED'].includes(state))return
+    const op=state==='ACTIVE'?'plan-pause':'plan-resume'
+    const message=state==='ACTIVE'?'この台帳の shard 内で新規取得を停止しますか？ 実行中の処理は継続します。':
+      'この台帳の shard 内で新規取得を再開しますか？'
+    if(!window.confirm(message))return
+    try{await runControlAction(op,null);await runRead()}
+    catch(e){$('[data-plan-state]').textContent=e.message}
   }
   function runImpact(){
     const op=$('[data-run-op]').value, d=runView
@@ -1382,6 +1393,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const selected=task,seq=++runReadSeq
     runDigest=null;runView=null
     resetPriority()
+    $('[data-plan-control]').disabled=true
+    $('[data-plan-state]').textContent=''
     $('[data-run-apply]').disabled=true
     $('[data-run-ledger]').replaceChildren()
     $('[data-run-diagnostics]').replaceChildren()
@@ -1395,6 +1408,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const d=body.data
       runView=d
       runDigest=d.shardDigest
+      $('[data-plan-state]').textContent='台帳計画（shard） '+(d.planState||'不明')
+      $('[data-plan-control]').disabled=!['ACTIVE','PAUSED'].includes(d.planState)
+      $('[data-plan-control]').textContent=d.planState==='PAUSED'?'計画の新規取得を再開':'計画の新規取得を停止'
       $('[data-priority]').value=String(d.priority??0)
       resetPriority()
       const summary=$('[data-run-summary]');summary.replaceChildren()
