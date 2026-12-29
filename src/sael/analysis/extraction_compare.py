@@ -109,15 +109,24 @@ def _check_guards(left, right, assumptions):
     """Guard relation under assumptions C. Statuses: EQUIVALENT, DIFFERENT, VACUOUS, UNSUPPORTED."""
     a, b = _guard_tree(left), _guard_tree(right)
     cs = [_guard_tree(c) for c in assumptions]
-    models = list(_models([a, b], cs))
-    if not models:
+    count, reachable = 0, False
+    a_not_b = b_not_a = None
+    # Keep only the first witness in each direction. At the signal bound a
+    # materialized model list is large, especially across many extracted pairs.
+    for model, env in _models([a, b], cs):
+        count += 1
+        left, right = _eval(a, env), _eval(b, env)
+        reachable |= left or right
+        if left and not right and a_not_b is None:
+            a_not_b = model
+        if right and not left and b_not_a is None:
+            b_not_a = model
+    if not count:
         return dict(status='VACUOUS', reason='assumptions are unsatisfiable', assumptions=list(assumptions))
-    if not any(_eval(a, env) or _eval(b, env) for _, env in models):
+    if not reachable:
         return dict(status='VACUOUS', reason='neither guard is reachable under assumptions',
                     assumptions=list(assumptions))
-    a_not_b = next((m for m, env in models if _eval(a, env) and not _eval(b, env)), None)
-    b_not_a = next((m for m, env in models if _eval(b, env) and not _eval(a, env)), None)
-    result = dict(kind='GUARD_XOR', assumptions=list(assumptions), models=len(models),
+    result = dict(kind='GUARD_XOR', assumptions=list(assumptions), models=count,
                   structural=_canonical(a) == _canonical(b))
     if a_not_b is None and b_not_a is None:
         return dict(result, status='EQUIVALENT', direction='SAME', counterexample=None)
@@ -196,26 +205,28 @@ def compare_one_to_many(left, rights, assumptions=()):
         a = _guard_tree(left['guard'])
         parts = [_guard_tree(r['guard']) for r in rights]
         cs = [_guard_tree(c) for c in assumptions]
-        models = list(_models([a] + parts, cs))
-        # Validate all operators even when a later short-circuit would skip a part.
-        if models:
-            for tree in [a] + parts:
-                _eval(tree, models[0][1])
+        any_model = left_reachable = False
+        part_reachable = [False] * len(parts)
+        outside = covered_gap = None
+        for model, env in _models([a] + parts, cs):
+            any_model = True
+            left_value = _eval(a, env)
+            inside = [_eval(part, env) for part in parts]
+            left_reachable |= left_value
+            for i, value in enumerate(inside):
+                part_reachable[i] |= value
+            if any(inside) and not left_value and outside is None:
+                outside = model
+            if left_value and not any(inside) and covered_gap is None:
+                covered_gap = model
     except Unsupported as exc:
         return dict(status='UNSUPPORTED', reason=str(exc), differences=[DIF['incomparable']])
-    if not rights or not models or not any(_eval(a, env) for _, env in models):
+    if not rights or not any_model or not left_reachable:
         return dict(status='VACUOUS', reason='no reachable left guard or no parts',
                     differences=[DIF['incomparable']], reviewState='PENDING')
-    if any(not any(_eval(part, env) for _, env in models) for part in parts):
+    if not all(part_reachable):
         return dict(status='UNRESOLVED', reason='a part guard is unreachable',
                     differences=[DIF['granularity'], DIF['incomparable']], reviewState='PENDING')
-    outside = covered_gap = None
-    for model, env in models:
-        inside = [_eval(p, env) for p in parts]
-        if any(inside) and not _eval(a, env) and outside is None:
-            outside = model
-        if _eval(a, env) and not any(inside) and covered_gap is None:
-            covered_gap = model
     mismatched = [r['id'] for r in rights if not _same(r.get('action'), left.get('action'))]
     facet_diffs = set()
     for r in rights:
