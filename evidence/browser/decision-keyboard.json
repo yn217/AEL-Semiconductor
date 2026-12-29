@@ -1,0 +1,11 @@
+{
+  "browser": "msedge 159.0.4402.55",
+  "fixture": "examples/sync_fifo",
+  "checks": [
+    "gap filter",
+    "grid arrows and Enter",
+    "Escape",
+    "matrix arrows and Enter",
+    "matrix Escape focus"
+  ]
+}
