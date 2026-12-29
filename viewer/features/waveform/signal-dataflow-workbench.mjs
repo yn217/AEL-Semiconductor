@@ -17,16 +17,21 @@ export function setupSignalDataflow({button,context,request,openSource}){
   msb.type=lsb.type='number';msb.placeholder='msb';lsb.placeholder='lsb'
   msb.setAttribute('aria-label','slice msb');lsb.setAttribute('aria-label','slice lsb')
   control.type=stop.type='checkbox';stop.checked=true
+  const depth=make('input'),budget=make('input')
+  depth.type=budget.type='number';depth.min='1';depth.max='12';depth.value='4'
+  budget.min='1';budget.max='500';budget.value='100'
+  depth.setAttribute('aria-label','最大追跡深度');budget.setAttribute('aria-label','信号数上限')
   const label=(text,input)=>{const n=make('label',text+' ');n.append(input);return n}
-  form.append(search,select,prevPage,nextPage,pageInfo,direction,msb,lsb,label('制御依存',control),label('FF/CDCで停止',stop),run)
+  form.append(search,select,prevPage,nextPage,pageInfo,direction,msb,lsb,label('深度',depth),label('信号数上限',budget),label('制御依存',control),label('FF/CDCで停止',stop),run)
   const body=make('section'), expand=make('button','境界の次段を展開');expand.disabled=true
+  const frontier=make('select');frontier.setAttribute('aria-label','展開する境界')
   const pathSelect=make('select');pathSelect.setAttribute('aria-label','強調する依存経路')
   const history=make('button','前の経路へ');history.disabled=true
-  dialog.append(heading,close,status,form,expand,history,pathSelect,body);doc.body.append(dialog)
+  dialog.append(heading,close,status,form,frontier,expand,history,pathSelect,body);doc.body.append(dialog)
   const session=createPathSession(), previous=[]
   let query=null, expanded=new Set(), last=null, generation=0, selected='', log=[]
-  let inventorySeq=0, offset=0, nextOffset=null, searchTimer
-  const fetchJson=async(url)=>{const r=await request(url);if(!r.ok)throw Error('信号フローを取得できません。再試行してください。');return r.json()}
+  let inventorySeq=0, offset=0, nextOffset=null, searchTimer, pathRequest, inventoryRequest
+  const fetchJson=async(url,signal)=>{const r=await request(url,{signal});if(!r.ok)throw Error('信号フローを取得できません。再試行してください。');return r.json()}
   const base=id=>'/api/signal-dataflow/'+encodeURIComponent(id)
   const draw=path=>{
     // No fixed diagram is supplied by the elaboration result. Unmatched paths
@@ -48,26 +53,39 @@ export function setupSignalDataflow({button,context,request,openSource}){
         try{await openSource(span);log.push('原文へ '+span.artifactId);dialog.close()}
         catch(error){status.textContent=error.message}
       }})
-    expand.disabled=!(path.frontier||[]).some(f=>!expanded.has(f.dependencyRef))
+    frontier.replaceChildren()
+    const byRef=new Map((path.edges||[]).map(e=>[e.dependencyRef,e]))
+    for(const f of path.frontier||[]){
+      if(expanded.has(f.dependencyRef))continue
+      const edge=byRef.get(f.dependencyRef),endpoint=f.direction==='up'?edge?.fromEndpoint:edge?.toEndpoint
+      const option=make('option',f.boundary+' · '+(endpoint?.signalRef||f.dependencyRef))
+      option.value=f.dependencyRef;frontier.append(option)
+    }
+    expand.disabled=frontier.options.length===0
     history.disabled=!previous.length
   }
   async function load(q,open,saveHistory){
+    pathRequest?.abort();const controller=pathRequest=new AbortController()
     const c=context(), ticket=session.begin(c.snapshotId,c.profileId), seq=++generation
     status.textContent='構造依存を取得中…'
     try{
       const params=new URLSearchParams({query:JSON.stringify(q),expand:JSON.stringify([...open])})
-      const path=await fetchJson(base(c.snapshotId)+'?'+params)
+      const path=await fetchJson(base(c.snapshotId)+'?'+params,controller.signal)
       if(seq!==generation||context().snapshotId!==c.snapshotId||context().profileId!==c.profileId||!session.accept(ticket,path))return
-      if(saveHistory&&last)previous.push({path:last,query,expanded:new Set(expanded)})
+      if(saveHistory&&last){
+        previous.push({path:last,query,expanded:new Set(expanded)})
+        if(previous.length>50)previous.shift()
+      }
       query=q;expanded=open;last=path;selected='';log.push('構造依存を取得');draw(path)
       status.textContent='構造依存の候補 · 未対応解析 '+path.omittedCount+' 件'+(path.status==='partial'?' · 部分表示 '+path.reason:'')
-    }catch(error){if(seq===generation)status.textContent=error.message+(last?' · 前の経路を保持':'')}
+    }catch(error){if(!controller.signal.aborted&&seq===generation)status.textContent=error.message+(last?' · 前の経路を保持':'')}
   }
   async function inventoryPage(start=0){
+    inventoryRequest?.abort();const controller=inventoryRequest=new AbortController()
     const seq=++inventorySeq,c=context(),params=new URLSearchParams({offset:String(start),limit:'100',search:search.value})
     run.disabled=prevPage.disabled=nextPage.disabled=true
     try{
-      const inventory=await fetchJson(base(c.snapshotId)+'?'+params)
+      const inventory=await fetchJson(base(c.snapshotId)+'?'+params,controller.signal)
       const now=context()
       if(seq!==inventorySeq||now.snapshotId!==c.snapshotId||now.profileId!==c.profileId||
         inventory.snapshotId!==c.snapshotId||inventory.profileId!==c.profileId)return
@@ -78,10 +96,10 @@ export function setupSignalDataflow({button,context,request,openSource}){
       run.disabled=!inventory.endpoints.length
       pageInfo.textContent=inventory.total?(offset+1)+'–'+(offset+inventory.endpoints.length)+' / '+inventory.total:'0 / 0'
       status.textContent='信号候補 · 未対応解析 '+inventory.omittedCount+' 件'
-    }catch(error){if(seq===inventorySeq)status.textContent=error.message}
+    }catch(error){if(!controller.signal.aborted&&seq===inventorySeq)status.textContent=error.message}
   }
   search.oninput=()=>{
-    ++inventorySeq;run.disabled=true;clearTimeout(searchTimer)
+    ++inventorySeq;inventoryRequest?.abort();run.disabled=true;clearTimeout(searchTimer)
     searchTimer=setTimeout(()=>void inventoryPage(0),200)
   }
   prevPage.onclick=()=>void inventoryPage(Math.max(0,offset-100))
@@ -101,23 +119,26 @@ export function setupSignalDataflow({button,context,request,openSource}){
       const ep=JSON.parse(select.value), c=context()
       if((msb.value==='')!==(lsb.value===''))throw Error('slice の両端を入力してください。')
       const selection=msb.value===''?{kind:'whole'}:{kind:'packed_slice',msb:Number(msb.value),lsb:Number(lsb.value)}
+      const maxDepth=Number(depth.value),nodeBudget=Number(budget.value)
+      if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>12||!Number.isInteger(nodeBudget)||nodeBudget<1||nodeBudget>500)
+        throw Error('深度は1〜12、信号数上限は1〜500で指定してください。')
       void load({snapshotId:c.snapshotId,profileId:c.profileId,instanceRef:ep.instanceRef,signalRef:ep.signalRef,
-        selection,direction:direction.value,maxDepth:4,nodeBudget:100,includeControl:control.checked,
+        selection,direction:direction.value,maxDepth,nodeBudget,includeControl:control.checked,
         stopAtSequential:stop.checked},new Set(),true)
     }catch(error){status.textContent=error.message}
   }
   expand.onclick=()=>{
-    if(!query||!last)return
+    if(!query||!last||!frontier.value)return
     const open=new Set(expanded)
-    for(const f of last.frontier||[])open.add(f.dependencyRef)
+    open.add(frontier.value)
     void load(query,open,true)
   }
   history.onclick=()=>{
     const item=previous.pop();if(!item)return
-    ++generation;last=item.path;query=item.query;expanded=item.expanded;draw(last);status.textContent='前の経路を表示しています。'
+    ++generation;pathRequest?.abort();last=item.path;query=item.query;expanded=item.expanded;draw(last);status.textContent='前の経路を表示しています。'
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()
-  dialog.onclose=()=>{++generation;++inventorySeq;clearTimeout(searchTimer);button.focus()}
+  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);button.focus()}
   return dialog
 }
