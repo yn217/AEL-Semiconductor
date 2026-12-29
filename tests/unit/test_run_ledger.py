@@ -76,6 +76,17 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_priority_preview_dispatch_and_stale_change(self):
+        self.plan(n=1, tasks=3)
+        preview = self.led.priority_preview("T2", -10)
+        self.assertEqual((preview["oldPosition"], preview["newPosition"]), (3, 1))
+        self.led.set_priority("T2", -10, preview["digest"], "operator", "urgent")
+        self.assertEqual(self.led.lease("worker", 1, 10)[0], "T2")
+        with self.assertRaisesRegex(LedgerError, "queue changed"):
+            self.led.set_priority("T1", -20, preview["digest"], "operator", "stale")
+        with self.assertRaisesRegex(LedgerError, "only ready"):
+            self.led.priority_preview("T2", 0)
+
     def test_cancel_fences_live_attempt_until_explicit_stop_confirmation(self):
         self.plan(2)
         tid, att, gen = self.run_attempt()

@@ -78,6 +78,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
     '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button>'+
+    '<div><label>待機優先度（小さい値が先） <input data-priority type="number" min="-1000" max="1000" value="0"></label> '+
+    '<button data-priority-preview>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
+    '<pre data-priority-result role="status"></pre></div>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
     '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
@@ -1322,7 +1325,45 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-ev-manual]').value=JSON.stringify({requirementDraftId:'',fieldPath:'/statement',
     documentRevisionId:'',occurrenceId:'',start:0,end:0,role:'PRIMARY'},null,2)
   $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
-  let runView=null,runReadSeq=0
+  let runView=null,runReadSeq=0,priorityPreview=null,prioritySeq=0
+  function resetPriority(){
+    priorityPreview=null;prioritySeq++
+    $('[data-priority-apply]').disabled=true
+    $('[data-priority-result]').textContent=''
+  }
+  $('[data-priority]').oninput=resetPriority
+  async function priorityAction(operation,payload){
+    const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+    if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
+    const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+      'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+      body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+    const body=await res.json()
+    if(!res.ok)throw Error(body.message||'操作できません')
+    return body.data
+  }
+  $('[data-priority-preview]').onclick=async()=>{
+    resetPriority()
+    const seq=prioritySeq,selected=task,priority=Number($('[data-priority]').value)
+    try{
+      if(!$('[data-priority]').value||!Number.isInteger(priority))throw Error('整数を入力してください')
+      const result=await priorityAction('priority-preview',{priority})
+      if(seq!==prioritySeq||selected!==task)return
+      priorityPreview={priority,digest:result.digest,task:selected}
+      $('[data-priority-result]').textContent='対象 '+result.total+' 件 · 選択行 '+result.oldPosition+' → '+result.newPosition+
+        '\n変更前 '+JSON.stringify(result.before)+'\n変更後 '+JSON.stringify(result.after)
+      $('[data-priority-apply]').disabled=false
+    }catch(e){if(seq===prioritySeq)$('[data-priority-result]').textContent=e.message}
+  }
+  $('[data-priority-apply]').onclick=async()=>{
+    const preview=priorityPreview
+    if(!preview||preview.task!==task||!window.confirm('待機タスクの優先度を保存しますか？'))return
+    resetPriority()
+    try{
+      await priorityAction('priority-apply',{priority:preview.priority,digest:preview.digest})
+      await runRead()
+    }catch(e){$('[data-priority-result]').textContent=e.message}
+  }
   function runImpact(){
     const op=$('[data-run-op]').value, d=runView
     const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
@@ -1337,6 +1378,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-run-op]').onchange=runImpact
   async function runRead(pkg=false){
     if(!task)return
+    resetPriority()
     const selected=task,seq=++runReadSeq
     runDigest=null;runView=null
     $('[data-run-apply]').disabled=true

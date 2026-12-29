@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS plan_context(plan_id TEXT PRIMARY KEY, project TEXT, 
 CREATE TABLE IF NOT EXISTS task_inputs(task_id TEXT PRIMARY KEY, input_manifest TEXT NOT NULL, input_digest TEXT NOT NULL,
   source_version TEXT, viewpoint_version TEXT, contract_version TEXT);
 CREATE TABLE IF NOT EXISTS task_deps(task_id TEXT NOT NULL, depends_on TEXT NOT NULL, PRIMARY KEY(task_id,depends_on));
+CREATE TABLE IF NOT EXISTS task_priorities(task_id TEXT PRIMARY KEY, priority INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS task_policy(task_id TEXT PRIMARY KEY, max_retries INTEGER, wait_seconds REAL,
   shrink_policy TEXT, manual_intervention TEXT, manual_deadline_policy TEXT);
 CREATE TABLE IF NOT EXISTS errors(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, task_id TEXT, attempt_id TEXT,
@@ -205,14 +206,46 @@ class RunLedger:
                 "manual_deadline_policy": json.loads(r["manual_deadline_policy"])}
 
     # ---- lease ----
+    def priority_preview(self, task_id, priority):
+        """Preview dispatch order for the selected plan without interrupting workers."""
+        if type(priority) is not int or not -1000 <= priority <= 1000:
+            raise LedgerError("priority must be an integer between -1000 and 1000")
+        task = self.db.execute("SELECT plan_id,state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        if not task or task["state"] != "READY":
+            raise LedgerError("only ready tasks can be reprioritized")
+        rows = self.db.execute("""SELECT t.task_id,coalesce(p.priority,0) priority
+            FROM tasks t LEFT JOIN task_priorities p USING(task_id)
+            WHERE t.plan_id=? AND t.state='READY' AND NOT EXISTS (
+              SELECT 1 FROM task_deps d JOIN tasks u ON u.task_id=d.depends_on
+              WHERE d.task_id=t.task_id AND u.state!='COMPLETE')
+            ORDER BY priority,t.task_id""", (task["plan_id"],)).fetchall()
+        before = [(r["task_id"], r["priority"]) for r in rows]
+        if task_id not in {tid for tid, _ in before}:
+            raise LedgerError("task dependencies are not complete")
+        after = sorted(((tid, priority if tid == task_id else p) for tid, p in before),
+                       key=lambda item: (item[1], item[0]))
+        token = digest_of(json.dumps([task["plan_id"], task_id, priority, before], separators=(",", ":")))
+        return dict(task=task_id, priority=priority, before=before, after=after, digest=token,
+                    oldPosition=next(i + 1 for i, (tid, _) in enumerate(before) if tid == task_id),
+                    newPosition=next(i + 1 for i, (tid, _) in enumerate(after) if tid == task_id))
+
+    def set_priority(self, task_id, priority, expected_digest, actor, reason, now=0.0):
+        with self._tx():
+            preview = self.priority_preview(task_id, priority)
+            if preview["digest"] != expected_digest:
+                raise LedgerError("queue changed; preview priority again")
+            self.db.execute("INSERT OR REPLACE INTO task_priorities VALUES(?,?)", (task_id, priority))
+            self._event(task_id, "PRIORITY_CHANGED", dict(priority=priority, actor=actor, reason=reason), now)
+
     def lease(self, worker, now, ttl, task_id=None):
         """Atomically lease one READY task with all dependencies COMPLETE; returns (task_id, attempt_id, generation) or None."""
         with self._tx():
             row = self.db.execute("""SELECT t.task_id, t.lease_gen FROM tasks t JOIN plans p USING(plan_id)
+                LEFT JOIN task_priorities priority ON priority.task_id=t.task_id
                 WHERE t.state='READY' AND p.state='ACTIVE' AND (? IS NULL OR t.task_id=?) AND NOT EXISTS (
                   SELECT 1 FROM task_deps d JOIN tasks u ON u.task_id=d.depends_on
                   WHERE d.task_id=t.task_id AND u.state!='COMPLETE')
-                ORDER BY t.task_id LIMIT 1""", (task_id, task_id)).fetchone()
+                ORDER BY coalesce(priority.priority,0),t.task_id LIMIT 1""", (task_id, task_id)).fetchone()
             if row is None:
                 return None
             gen = row["lease_gen"] + 1

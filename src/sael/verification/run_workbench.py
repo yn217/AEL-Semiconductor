@@ -284,6 +284,16 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             ledger.start(att, gen)
         elif operation == 'pause':
             ledger.request_pause(task_id, now)
+        elif operation == 'priority-preview':
+            if not isinstance(payload, dict) or set(payload) != {'priority'}:
+                raise ValueError('priority required')
+            preview = ledger.priority_preview(task_id, payload['priority'])
+            return dict(preview, before=preview['before'][:100], after=preview['after'][:100],
+                        total=len(preview['before']))
+        elif operation == 'priority-apply':
+            if not isinstance(payload, dict) or set(payload) != {'priority', 'digest'}:
+                raise ValueError('priority preview required')
+            ledger.set_priority(task_id, payload['priority'], payload['digest'], actor, reason, now)
         elif operation == 'cancel':
             if (not isinstance(payload, dict) or set(payload) != {'state', 'generation'}
                     or not isinstance(payload['state'], str) or type(payload['generation']) is not int):
