@@ -13,6 +13,51 @@ export function executionStatus(a){
   return EXEC.includes(a?.executionStatus)?a.executionStatus:'unknown'
 }
 
+// Recorded checkpoint outcomes and the evidence for non-vacuous checking
+// are independent. Never infer zero from a missing counter or a clean exit.
+const comparisonFields=[
+  ['comparedCount','比較件数','positive'],
+  ['uncomparedAtEnd','終了時の未比較','zero'],
+  ['checkersEvaluated','Checker 判定あり',true],
+  ['disabledChecks','無効化された検査あり',false],
+  ['timedOut','タイムアウト',false]
+]
+export function comparisonAudit(attempt){
+  const checks=comparisonFields.map(([key,label,expected])=>{
+    const value=attempt?.[key]
+    const valid=typeof expected==='boolean'?typeof value==='boolean':Number.isSafeInteger(value)&&value>=0
+    const ok=valid&&(expected==='positive'?value>0:expected==='zero'?value===0:value===expected)
+    return {key,label,value:valid?value:null,state:value==null?'missing':!valid?'invalid':ok?'recorded':'warning'}
+  })
+  const state=checks.some(c=>c.state==='warning'||c.state==='invalid')?'要確認':
+    checks.some(c=>c.state==='missing')?'記録不足':'確認項目の記録あり'
+  return {state,checks}
+}
+
+function comparisonAuditPanel(attempt,node){
+  const audit=comparisonAudit(attempt)
+  const section=node('section',''),table=node('table','')
+  section.dataset.attemptDetail=''
+  table.append(node('caption','比較の実施状況 · '+audit.state))
+  for(const check of audit.checks){
+    const row=node('tr','')
+    const value=check.state==='missing'?'未記録':check.state==='invalid'?'記録形式不正':
+      typeof check.value==='boolean'?(check.value?'はい':'いいえ'):String(check.value)
+    row.append(node('th',check.label),node('td',value),
+      node('td',check.state==='recorded'?'記録あり':check.state==='missing'?'未確認':'要確認'))
+    table.append(row)
+  }
+  section.append(table,node('small','各試行の記録を個別に表示しています。刺激受理・観測・マスクの適用と検証義務の充足は別途確認してください。'))
+  return section
+}
+
+function attemptLabel(attempt,status){
+  const label=displayVerdict(status)
+  if(status!=='pass'&&status!=='incomplete')return label
+  const audit=comparisonAudit(attempt)
+  return status==='pass'||audit.state==='要確認'?label+' · 比較証跡 '+audit.state:label
+}
+
 export function verdict(a){
   const st=executionStatus(a)
   if(st==='unknown')return 'unknown'
@@ -29,6 +74,8 @@ export function verdict(a){
     const seen=new Set(cps.map(c=>c.id))
     if(a.requiredCheckpointIds.some(id=>!seen.has(id)))return 'incomplete'
   }
+  if(a.timedOut===true)return 'timeout'
+  if(comparisonAudit(a).checks.some(c=>c.state==='warning'||c.state==='invalid'))return 'incomplete'
   return a.exitCode===0?'pass':'unknown'
 }
 
@@ -90,7 +137,7 @@ export function resultHandoff(attempt,{snapshotId,profileId}={}){
   return {available:true,package:{kind:'VerificationResultHandoff',runId:attempt.runId,
     attemptId:attempt.attemptId,testRef:attempt.testRef??null,seed:attempt.seed??null,
     snapshotId,profileId,versions,executionStatus:executionStatus(attempt),
-    derivedVerdict:verdict(attempt),provenance:attempt.provenance??'unknown',
+    derivedVerdict:verdict(attempt),comparisonAudit:comparisonAudit(attempt),provenance:attempt.provenance??'unknown',
     checkpoints,logRef:attempt.logRef??null,waveRef:attempt.waveRef??null,
     missingVersions:missing,approval:'unreviewed'}}
 }
@@ -221,7 +268,7 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
       function showRows(start){
       $('rows').replaceChildren()
       for(const row of view.rows.slice(start,start+100)){
-        const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · 最新: ${displayVerdict(row.latestVerdict)}`)
+        const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · 最新: ${attemptLabel(row.attempts.at(-1),row.latestVerdict)}`)
         b.style.display='block';b.onclick=()=>{
           $('detail').replaceChildren(node('h3','Attempt 履歴'))
           const latest=row.attempts.find(a=>a.attemptId===row.latestAttemptId)
@@ -239,14 +286,14 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
           $('detail').append(baseline,comparison)
           for(const a of row.attempts){
             const current=a.attemptId===row.latestAttemptId?'[最新] ':''
-            const entry=node('button',`${current}${a.attemptId} / ${a.runId??'run なし'} / ${displayVerdict(verdict(a))}`)
+            const entry=node('button',`${current}${a.attemptId} / ${a.runId??'run なし'} / ${attemptLabel(a,verdict(a))}`)
             entry.onclick=()=>{
               const details=checkpointDetail(a),command=reproCommand(a)
               const panel=node('pre',JSON.stringify({attemptId:a.attemptId,retryOf:a.retryOf??null,
                 checkpoints:details.checkpoints,log:details.log,waveform:details.waveform,command},null,2))
               $('detail').querySelectorAll('[data-attempt-detail]').forEach(el=>el.remove())
               const repro=node('pre',reproText(a));repro.dataset.attemptDetail='';repro.dataset.repro=''
-              panel.dataset.attemptDetail='';$('detail').append(repro,panel)
+              panel.dataset.attemptDetail='';$('detail').append(comparisonAuditPanel(a,node),repro,panel)
               const transfer=resultHandoff(a,{snapshotId:currentSnapshot(),profileId:snapshot.profileId})
               const exportButton=node('button','結果画面への引継ぎを出力')
               exportButton.disabled=!transfer.available
