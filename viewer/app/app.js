@@ -4820,10 +4820,17 @@ function mountStimulusPreview(links,field){
   nav.className='pattern-section-pages'
   open.textContent='テスト画面で開く'
   close.textContent='原文を閉じる'
-  panel.append(title,code,nav,open,close)
+  const inspect=document.createElement('button'),syntax=document.createElement('section')
+  inspect.textContent='UVM の刺激・構成を確認'
+  syntax.setAttribute('aria-live','polite')
+  panel.append(title,code,nav,open,inspect,close,syntax)
   links.append(panel)
   let selected=null
   function dismiss(){
+    comparePreviews.get('uvm-analysis')?.abort()
+    comparePreviews.delete('uvm-analysis')
+    syntax.replaceChildren()
+    inspect.disabled=false
     comparePreviews.get('stimulus')?.abort()
     comparePreviews.delete('stimulus')
     panel.hidden=true
@@ -4837,7 +4844,24 @@ function mountStimulusPreview(links,field){
     const anchor=db.get(button.dataset.id),file=db.get(anchor?.artifact)
     if(!anchor?.valid||!['test','uvm'].includes(file?.artifactKind))return
     event.stopPropagation()
-    selected?.removeAttribute('aria-current')
+    dismiss()
+    inspect.hidden=!/\.svh?$/i.test(file.path||'')
+    inspect.onclick=async()=>{
+      comparePreviews.get('uvm-analysis')?.abort()
+      const controller=new AbortController()
+      comparePreviews.set('uvm-analysis',controller)
+      const {signal}=controller
+      inspect.disabled=true
+      try{
+        const {inspectComparisonUvm}=await import('../features/verification-plan/compare-sva.mjs')
+        if(!signal.aborted)await inspectComparisonUvm(syntax,anchor,snapshot,signal,(span,label)=>{
+          if(signal.aborted||!syntax.isConnected)return
+          loadCompareSource(code,anchor,nav,0,{span,label,origin:Number(nav.dataset.origin)||0},'stimulus')
+        })
+      }catch{
+        if(!signal.aborted)syntax.textContent='UVM 解析画面を読み込めません。'
+      }finally{if(!signal.aborted)inspect.disabled=false}
+    }
     selected=button
     selected.setAttribute('aria-current','true')
     title.textContent=button.textContent+' · '+(file.path||file.id)+' · 実行未確認'

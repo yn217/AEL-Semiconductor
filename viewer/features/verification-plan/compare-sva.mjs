@@ -1,3 +1,4 @@
+import {uvmAspectEvidence} from './verification-aspect-evidence.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {expectedTiming} from '../waveform/sva-assertion.mjs'
 
@@ -117,28 +118,69 @@ function describe(row,onLocate){
   return item
 }
 
-export async function inspectComparisonSva(host,anchor,snapshot,signal,request=fetch,onLocate=null){
+function describeUvm(rows,host,onLocate){
+  const aspects={stimulus:'刺激',constraint:'制約',ordering:'順序',handshake:'受け渡し',
+    observation:'観測',sample_phase:'サンプル時点',oracle:'期待値・比較',configuration:'構成',termination:'終了条件'}
+  const bySpan=new Map()
+  for(const [aspect,label] of Object.entries(aspects)){
+    for(const lead of uvmAspectEvidence(rows,aspect)){
+      if(!bySpan.has(lead.span))bySpan.set(lead.span,{labels:[],note:lead.note})
+      bySpan.get(lead.span).labels.push(label)
+    }
+  }
+  host.append(node('p','静的な記述のみ · 実際の起動、制約の充足、DUT への駆動、接続先は未確認'))
+  for(const row of rows){
+    const lead=bySpan.get(row.span)
+    const label=lead?.labels.join('・')||row.role||row.category||row.kind
+    const line=node('div','')
+    const jump=node('button',label+' · L'+row.span.startLine+' · '+(row.name||row.kind))
+    jump.type='button'
+    jump.onclick=()=>onLocate(row.span,label)
+    line.append(jump)
+    const detail=[row.scope,row.role,row.base,row.callArguments||row.arguments].filter(Boolean)
+    if(detail.length)line.append(node('code',detail.join(' · ')))
+    if(lead)line.append(node('small',lead.note))
+    host.append(line)
+  }
+}
+
+export function inspectComparisonSva(host,anchor,snapshot,signal,request=fetch,onLocate=null){
+  return inspectSyntax('sva',host,anchor,snapshot,signal,request,onLocate)
+}
+
+export function inspectComparisonUvm(host,anchor,snapshot,signal,onLocate,request=fetch){
+  return inspectSyntax('uvm',host,anchor,snapshot,signal,request,onLocate)
+}
+
+async function inspectSyntax(kind,host,anchor,snapshot,signal,request,onLocate){
+  const name=kind.toUpperCase()
   let ticket=0
   const current=id=>id===ticket&&!signal.aborted&&host.isConnected
   async function show(offset){
     const id=++ticket
-    host.replaceChildren(node('p','SVA 構文を取得中…'))
+    host.replaceChildren(node('p',name+' 構文を取得中…'))
     try{
       const query=new URLSearchParams({anchor:anchor.id,offset:String(offset)})
       const result=await pollAnalysis(async requestSignal=>{
-        const response=await request('/api/v1/sva/'+snapshot.snapshotId+'/'+anchor.artifact+'?'+query,
+        const response=await request('/api/v1/'+kind+'/'+snapshot.snapshotId+'/'+anchor.artifact+'?'+query,
           {signal:requestSignal,headers:{'X-SAEL-Session':snapshot.session||''}})
-        if(!response.ok)throw Error('SVA 構文を取得できません。')
+        if(!response.ok)throw Error(name+' 構文を取得できません。')
         return response.json()
       },{signal,isCurrent:()=>current(id)})
       if(!current(id)||!result)return
-      if(result.state!=='ready'||result.stale)throw Error(result.stale?'原文が失効しています。':'SVA 解析が完了していません。')
+      if(result.state!=='ready'||result.stale)throw Error(result.stale?'原文が失効しています。':name+' 解析が完了していません。')
       host.replaceChildren(node('small','静的な構文候補 · 意味一致と実行成功は未判定'))
       if(result.conditional||result.parseDiagnostics)host.append(node('p','条件付き構文または構文診断あり'))
       if(result.attemptImportError)host.append(node('p','実行統計の読み込みに失敗しました。'))
       if(!result.items.length)host.append(node('p','この範囲に構文候補はありません。'))
-      for(const row of result.items)host.append(describe(row,onLocate))
-      if(result.items.length===1)host.querySelector('details').open=true
+      else{
+        host.append(node('small',' · '+(offset+1)+'–'+(offset+result.items.length)+' / '+result.total))
+        if(kind==='uvm')describeUvm(result.items,host,onLocate)
+        else{
+          for(const row of result.items)host.append(describe(row,onLocate))
+          if(result.items.length===1)host.querySelector('details').open=true
+        }
+      }
       for(const [label,start] of [['前の構文候補',result.previousOffset],['次の構文候補',result.nextOffset]]){
         if(start==null)continue
         const button=node('button',label)

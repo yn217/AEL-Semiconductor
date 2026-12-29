@@ -508,7 +508,7 @@ section:has(> #compare-patterns:not([hidden])) > #rtl{flex:1 1 0;min-height:0}
 #compare-patterns button{font:inherit;padding:2px 6px}
 #compare-patterns select{width:auto;max-width:95%;margin:4px 8px}
 #compare-patterns summary{cursor:pointer;color:var(--dim)}
-#compare-patterns .compare-stimulus strong{display:block;overflow-wrap:anywhere}
+#compare-patterns .compare-stimulus :is(strong,code,small){display:block;overflow-wrap:anywhere}
 #compare-patterns .compare-stimulus [aria-current="true"]{text-decoration:underline}
 #compare-patterns .compare-stimulus,#compare-patterns .compare-sva{border:1px solid var(--line);border-radius:5px;margin:6px 0;padding:5px;min-width:0}
 #compare-patterns .sva-syntax-checks{width:100%;table-layout:fixed;border-collapse:collapse}
