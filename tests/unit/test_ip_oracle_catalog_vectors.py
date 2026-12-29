@@ -1,5 +1,8 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from sael.ai.ai_quality_ip_oracle import assess_catalog_observations, evaluate_catalog_vectors
@@ -70,6 +73,32 @@ class CatalogVectors(unittest.TestCase):
         bad = [observations[0], dict(observations[1], payload=[0])]
         self.assertEqual(assess(bad)['status'], 'fail')
         self.assertEqual(assess([observations[0], {}])['status'], 'unknown')
+
+    def test_cli_assess_exit_codes(self):
+        vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
+            encoding='utf8'))['vectors']
+        vector = vectors[0]
+        payload = dict(scenarioId=vector['scenarioId'], snapshotId='S1', profileId='default',
+                       sourceDigest=vector['sourceDigest'], observations=[vector['expected']])
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'input.json'
+            for observations, code in (([vector['expected']], 0), ([dict(vector['expected'], rdData=99)], 1),
+                                       ([{}], 2)):
+                path.write_text(json.dumps(dict(payload, observations=observations)), encoding='utf8')
+                run = subprocess.run([sys.executable, '-m', 'sael.ai.ai_quality_ip_oracle', 'assess', str(path)],
+                                     capture_output=True, text=True, check=False)
+                self.assertEqual(run.returncode, code, run.stderr)
+                self.assertIn('status', json.loads(run.stdout))
+
+    def test_cli_controls_preserves_unverified_scope(self):
+        run = subprocess.run([sys.executable, '-m', 'sael.ai.ai_quality_ip_oracle', 'controls'],
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual(len(report['results']), 33)
+        self.assertTrue(all(row['controlVerified'] for row in report['results']))
+        self.assertTrue(any(row['status'] == 'unknown' for row in report['results']))
+        self.assertEqual(report['rtlExecution'], 'not_run')
 
     def test_fault_and_stale_source(self):
         vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(

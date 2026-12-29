@@ -97,8 +97,11 @@ def evaluate_catalog_vectors(vectors=None):
             additional.append(evaluate_local(extra))
         states = {c["status"] for c in [check, *additional]}
         status = "fail" if "fail" in states else "unknown" if "unknown" in states or unassessed else "pass"
+        expected_violation = vector.get("expectedEnvironmentViolation") is True
+        verified = (bool(check["environmentViolations"]) if expected_violation else
+                    all(c["status"] == "pass" for c in [check, *additional]))
         results.append(dict(scenarioId=sid, status=status, localComparison=check,
-                            additionalComparisons=additional, unassessed=unassessed))
+                            additionalComparisons=additional, unassessed=unassessed, controlVerified=verified))
     return dict(results=results, missingScenarios=sorted(set(catalog) - seen),
                 rtlExecution="not_run", independentGold="unapproved", reachability="not_established")
 
@@ -177,3 +180,42 @@ def assess_local_pair(control, fault, intended_checkpoint):
     if intended_checkpoint in failed:
         return outcome("detected", "intended local checkpoint failed", normal, mutant)
     return outcome("not_detected", "intended local checkpoint did not fail", normal, mutant)
+
+
+def main(argv=None):
+    """Read-only command line entry for draft oracle controls and observations."""
+    import argparse
+    from pathlib import Path
+    import sys
+
+    parser = argparse.ArgumentParser(description="Inspect or compare source-pinned IP oracle drafts")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("inventory", help="show candidate catalog and source anchors")
+    commands.add_parser("controls", help="check the draft local control vectors")
+    assess = commands.add_parser("assess", help="compare supplied observations from a JSON file")
+    assess.add_argument("file", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "inventory":
+            report, code = quality_inventory(), 0
+        elif args.command == "controls":
+            report = evaluate_catalog_vectors()
+            failed = any(row["status"] == "fail" for row in report["results"])
+            code = 1 if failed else 2 if (report["missingScenarios"] or
+                any(not row.get("controlVerified") for row in report["results"])) else 0
+        else:
+            payload = json.loads(args.file.read_text(encoding="utf8"))
+            if not isinstance(payload, dict):
+                raise ValueError("assessment input must be an object")
+            report = assess_catalog_observations(payload.get("scenarioId"), payload.get("observations"),
+                snapshot_id=payload.get("snapshotId"), profile_id=payload.get("profileId"),
+                source_digest_ref=payload.get("sourceDigest"))
+            code = {"pass": 0, "fail": 1}.get(report["status"], 2)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        report, code = dict(status="unknown", reason=str(error)), 2
+    print(json.dumps(report, ensure_ascii=True, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
