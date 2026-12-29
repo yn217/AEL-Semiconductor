@@ -1,0 +1,5769 @@
+{
+  "snapshotId": "b3c7a84831e1298626a5dcb3e280db359e03c2d39d10c873614551dfaa1dd3e1",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "scaleWindowProbe": null,
+  "sourceFingerprint": "6b7bb0cebd59ef8a9be58ca8332448f4c91038d4499e12265adfb3ee6338c12c",
+  "sourceUnchanged": true,
+  "implementationBaseCommit": "7f81207ff6f019a37540ce1a7431ec6a5c016155",
+  "interactiveReadyMs": 3253.2999999523163,
+  "startupBenchmark": null,
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "httpErrors": [],
+  "selectionPhaseSamples": [
+    {
+      "id": "REQ-SCALE-000001",
+      "epoch": 1,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.10000014305114746
+        },
+        "render": {
+          "count": 1,
+          "ms": 17.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9.400000095367432
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9.400000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9.400000095367432
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 5.8999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 5.8999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10.5
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 50
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 51.200000047683716
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 48.299999952316284
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 46.799999952316284
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 54.19999980926514
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000002",
+      "epoch": 2,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 13.599999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.900000095367432
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 6.900000095367432
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 6.900000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 7
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.200000047683716
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 7.5
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.2000000476837158
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 8.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 81.5
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 84.09999990463257
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 82.90000009536743
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 82
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1.0999999046325684
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 87.59999990463257
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.4000000953674316
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000003",
+      "epoch": 3,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 11.699999809265137
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 7.099999904632568
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 7
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 7
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 7.1000001430511475
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 7.799999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8000001907348633
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 9.899999856948853
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 96.89999985694885
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 96.90000009536743
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 95.40000009536743
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 94.5
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 99.79999995231628
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.700000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000004",
+      "epoch": 4,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "render": {
+          "count": 1,
+          "ms": 9.400000095367432
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.900000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 14.100000143051147
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 58.200000047683716
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 62.5
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 62
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 61.299999952316284
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 65.09999990463257
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000005",
+      "epoch": 5,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 10.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 5.900000095367432
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 5.900000095367432
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 5.900000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.5
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 9.499999761581421
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 62.200000047683716
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 61.799999952316284
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 61.200000047683716
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 60.299999952316284
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 64.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000006",
+      "epoch": 6,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 8.400000095367432
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 9.599999904632568
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 51.700000047683716
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 51.19999980926514
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 50.59999990463257
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 50
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 53.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000007",
+      "epoch": 7,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.6000001430511475
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 6.699999809265137
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 71.20000004768372
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 70.59999990463257
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 70.10000014305115
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 69.40000009536743
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 73.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.1999998092651367
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000008",
+      "epoch": 8,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "render": {
+          "count": 1,
+          "ms": 14.400000095367432
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.899999856948853
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.799999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.900000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8999998569488525
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 14.400000095367432
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 88.09999990463257
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 223.79999995231628
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 223.10000014305115
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 221.70000004768372
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1.4000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 229.20000004768372
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 5.799999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000009",
+      "epoch": 9,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "render": {
+          "count": 1,
+          "ms": 15.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.599999904632568
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 8.599999904632568
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.599999904632568
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1
+        },
+        "link-overlay": {
+          "count": 3,
+          "ms": 17.800000190734863
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 76.59999990463257
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 75.30000019073486
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 74.5
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 73.09999990463257
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.8000001907348633
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 79.79999995231628
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000010",
+      "epoch": 10,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 14.899999856948853
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 9.199999809265137
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8000001907348633
+        },
+        "link-overlay": {
+          "count": 3,
+          "ms": 18.299999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 73.59999990463257
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 71.89999985694885
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 71.29999995231628
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 69.60000014305115
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 77
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.299999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000011",
+      "epoch": 11,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 15.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 9.799999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9.799999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9.799999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9.899999856948853
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 5.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 5.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10.800000190734863
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8999998569488525
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 10.100000143051147
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 88.5
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 87.29999995231628
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 85.20000004768372
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 83.70000004768372
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 92.09999990463257
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.299999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000012",
+      "epoch": 12,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 19.59999990463257
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 12.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 12.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 12.399999856948853
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 12.399999856948853
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 6.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 6.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 13.600000143051147
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.2000000476837158
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 17.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 115.20000004768372
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 237.40000009536743
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 236.09999990463257
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 233.90000009536743
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 243.20000004768372
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.799999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000013",
+      "epoch": 13,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.799999952316284
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.9000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 13.999999761581421
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000014",
+      "epoch": 14,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 13
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 8.400000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.400000095367432
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.800000190734863
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.800000190734863
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.099999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "link-overlay": {
+          "count": 3,
+          "ms": 4.200000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 83.10000014305115
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 81.80000019073486
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 80.40000009536743
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 79
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 85.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000015",
+      "epoch": 15,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 12
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 7.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 7.300000190734863
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 7.300000190734863
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 7.300000190734863
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 7.900000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8999998569488525
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 7.799999713897705
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 103.59999990463257
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 110.39999985694885
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 109.70000004768372
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 108.5
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 114.60000014305115
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.1999998092651367
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000016",
+      "epoch": 16,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 11.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 7.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 7.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 7.299999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 7.3999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.8999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.8999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 7.8999998569488525
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 15.699999809265137
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 102.20000004768372
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 212.09999990463257
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 211.40000009536743
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 210
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 215.90000009536743
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.4000000953674316
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000017",
+      "epoch": 17,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "render": {
+          "count": 1,
+          "ms": 10.299999952316284
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 6.5
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 6.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.6999998092651367
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.6999998092651367
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 7.099999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "link-overlay": {
+          "count": 3,
+          "ms": 12.800000190734863
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 58.799999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 57.799999952316284
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 57.09999990463257
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 55.89999985694885
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.39999985694885254
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 60.799999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.1000001430511475
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000018",
+      "epoch": 18,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "render": {
+          "count": 1,
+          "ms": 10
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 6.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 6.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6.200000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.3000001907348633
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.3000001907348633
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.799999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 6.799999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 51.90000009536743
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 51.40000009536743
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 50.799999952316284
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 49.799999952316284
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 54.700000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000019",
+      "epoch": 19,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 10
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.099999904632568
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 6.099999904632568
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 6.099999904632568
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6.099999904632568
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 6.200000286102295
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 52.799999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 51.90000009536743
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 51.30000019073486
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 50
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 54.700000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000020",
+      "epoch": 20,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 9.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.199999809265137
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 6.199999809265137
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 6.199999809265137
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6.199999809265137
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.3000001907348633
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.3000001907348633
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 8.899999618530273
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 71.60000014305115
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 70.70000004768372
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 70.09999990463257
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 69.10000014305115
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 73.79999995231628
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000021",
+      "epoch": 21,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 9.399999856948853
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 5.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 5.800000190734863
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 5.800000190734863
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 5.900000095367432
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.6000001430511475
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 9.299999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 82.29999995231628
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 185
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 184.5
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 183.5
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 188
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.1000001430511475
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000022",
+      "epoch": 22,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 9.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 5.599999904632568
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 5.599999904632568
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 5.599999904632568
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 5.599999904632568
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 6.200000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8999998569488525
+        },
+        "link-overlay": {
+          "count": 3,
+          "ms": 13.200000286102295
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 47.69999980926514
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 46.69999980926514
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 46.200000047683716
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 45.10000014305115
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 49.700000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.299999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000023",
+      "epoch": 23,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 13.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.600000143051147
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 12.600000143051147
+        },
+        "source-queue-prefetch-started": {
+          "count": 1,
+          "ms": 0.09999990463256836
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 88.89999985694885
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 88
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 87.10000014305115
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 85.5
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 92.39999985694885
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.5
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000024",
+      "epoch": 24,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 15
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.600000143051147
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 8.600000143051147
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.700000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.599999904632568
+        },
+        "source-transport-prefetch-cancelled": {
+          "count": 1,
+          "ms": 64.60000014305115
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10.099999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8000001907348633
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 14.399999856948853
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 97.59999990463257
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 96
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 95.20000004768372
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 93.69999980926514
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 100.89999985694885
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000025",
+      "epoch": 25,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 14.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 8.799999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.799999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.899999856948853
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.2000000476837158
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 14.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 145.20000004768372
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 296.80000019073486
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 297.7000000476837
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 296.40000009536743
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 303.2999999523163
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.299999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000026",
+      "epoch": 26,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0.10000014305114746
+        },
+        "render": {
+          "count": 1,
+          "ms": 16
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 10.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 10.799999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 10.799999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 10.799999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 6.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 6.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 11.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 9.799999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 85.29999995231628
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 85.60000014305115
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 85
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 82.89999985694885
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 91.40000009536743
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 5.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000027",
+      "epoch": 27,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 16.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.799999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.900000095367432
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10.300000190734863
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8999998569488525
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 17.200000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 97.90000009536743
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 96.09999990463257
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 95.09999990463257
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 93.5
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.6000001430511475
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 100.80000019073486
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000028",
+      "epoch": 28,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 15.400000095367432
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 9.299999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 5.199999809265137
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 10.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 11.40000033378601
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 91
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 100.5
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 99.69999980926514
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 97.89999985694885
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 105.09999990463257
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.700000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000029",
+      "epoch": 29,
+      "phases": {
+        "source-queue-foreground-started": {
+          "count": 1,
+          "ms": 0
+        },
+        "render": {
+          "count": 1,
+          "ms": 14.399999856948853
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 8.899999856948853
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 8.899999856948853
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 9
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 8.900000095367432
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 9.699999809265137
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "link-overlay": {
+          "count": 4,
+          "ms": 14.099999904632568
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 127.70000004768372
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 283.5
+        },
+        "source-transport-foreground-completed": {
+          "count": 1,
+          "ms": 282.7999999523163
+        },
+        "rtl-source-read": {
+          "count": 1,
+          "ms": 281.2000000476837
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 288.19999980926514
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.8000001907348633
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000000",
+      "epoch": 30,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.3999998569488525
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 5.200000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 17.600000143051147
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000001",
+      "epoch": 31,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.100000143051147
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.8999998569488525
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.4000000953674316
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000002",
+      "epoch": 32,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000003",
+      "epoch": 33,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.300000190734863
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.6000001430511475
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 13.5
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000004",
+      "epoch": 34,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000005",
+      "epoch": 35,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.799999952316284
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.199999809265137
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.8000001907348633
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000006",
+      "epoch": 36,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9.599999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 3.3000001907348633
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 5.200000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000007",
+      "epoch": 37,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 10.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 4.6000001430511475
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 4
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.8999998569488525
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.1000001430511475
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 5.700000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 6.400000095367432
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 4.700000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000008",
+      "epoch": 38,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.6000001430511475
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.199999809265137
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000009",
+      "epoch": 39,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.700000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.6000001430511475
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.6000001430511475
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.6000001430511475
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.699999809265137
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.3999998569488525
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.800000190734863
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 16.399999856948853
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 38.799999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000010",
+      "epoch": 40,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.900000095367432
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000011",
+      "epoch": 41,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.599999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.9000000953674316
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.3000001907348633
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.19999980926513672
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000012",
+      "epoch": 42,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 6.699999809265137
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1.2000000476837158
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.400000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.3000001907348633
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000013",
+      "epoch": 43,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.3999998569488525
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.8000001907348633
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.6999998092651367
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000014",
+      "epoch": 44,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9.699999809265137
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.5
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000015",
+      "epoch": 45,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9.100000143051147
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 4.1000001430511475
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 4.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 4.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.099999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.599999904632568
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 5.200000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 13.799999952316284
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000016",
+      "epoch": 46,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.4000000953674316
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.300000190734863
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.200000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.39999985694885254
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000017",
+      "epoch": 47,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 9.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.4000000953674316
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.3999998569488525
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.9000000953674316
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4.200000047683716
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.6000001430511475
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.1999998092651367
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000018",
+      "epoch": 48,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 14.099999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 6.900000095367432
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 7
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 7
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 6.900000095367432
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 5.400000095367432
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 5.400000095367432
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 5.5
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 5.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 8.200000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 7.299999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 8.100000143051147
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000019",
+      "epoch": 49,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.899999856948853
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.6000001430511475
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.599999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.8999998569488525
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.5
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.8000001907348633
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000020",
+      "epoch": 50,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.599999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000021",
+      "epoch": 51,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 1.7999999523162842
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 1.7999999523162842
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6999998092651367
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.5
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000022",
+      "epoch": 52,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.5
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.1999998092651367
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6000001430511475
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.1999998092651367
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000023",
+      "epoch": 53,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.700000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.8999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.400000095367432
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.2999999523162842
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000024",
+      "epoch": 54,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.6000001430511475
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.5999999046325684
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.1999998092651367
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.3000001907348633
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 15.800000190734863
+        },
+        "source-queue-prefetch-started": {
+          "count": 1,
+          "ms": 0.10000014305114746
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000025",
+      "epoch": 55,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.300000190734863
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.0999999046325684
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "source-transport-prefetch-cancelled": {
+          "count": 1,
+          "ms": 59.59999990463257
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7000000476837158
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.3000001907348633
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000026",
+      "epoch": 56,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 1.9000000953674316
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 3.3999998569488525
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6000001430511475
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 3.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.20000004768371582
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000027",
+      "epoch": 57,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.5999999046325684
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.5
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.799999952316284
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.9000000953674316
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.3999998569488525
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.6000001430511475
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.9000000953674316
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.200000047683716
+        },
+        "link-overlay": {
+          "count": 2,
+          "ms": 11.200000047683716
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000028",
+      "epoch": 58,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.099999904632568
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 3.200000047683716
+        },
+        "rtl-lex-context": {
+          "count": 1,
+          "ms": 2.299999952316284
+        },
+        "rtl-map": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-ranges": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "rtl-fence": {
+          "count": 1,
+          "ms": 2.3999998569488525
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 4.099999904632568
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 0.7999999523162842
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 3.799999952316284
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 4.299999952316284
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.3000001907348633
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000029",
+      "epoch": 59,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 8.200000047683716
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.5999999046325684
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1.5
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 2.0999999046325684
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 1.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.299999952316284
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.3000001907348633
+        },
+        "link-overlay": {
+          "count": 1,
+          "ms": 0.40000009536743164
+        }
+      }
+    },
+    {
+      "id": "REQ-SCALE-000000",
+      "epoch": 60,
+      "phases": {
+        "render": {
+          "count": 1,
+          "ms": 7.6000001430511475
+        },
+        "spec-map": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-ranges": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-fence": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "spec-syntax": {
+          "count": 1,
+          "ms": 2.700000047683716
+        },
+        "rtl-syntax": {
+          "count": 1,
+          "ms": 1.6000001430511475
+        },
+        "rtl-prepare": {
+          "count": 1,
+          "ms": 2.1999998092651367
+        },
+        "rtl-dom": {
+          "count": 1,
+          "ms": 1.5
+        },
+        "spec-prepare": {
+          "count": 1,
+          "ms": 5.5
+        },
+        "spec-dom": {
+          "count": 1,
+          "ms": 1.0999999046325684
+        },
+        "link-overlay": {
+          "count": 8,
+          "ms": 30.09999990463257
+        }
+      }
+    }
+  ],
+  "lexContextResources": [
+    {
+      "durationMs": 26.100000143051147,
+      "queueMs": 2.8000001907348633,
+      "coreMs": 9.975
+    },
+    {
+      "durationMs": 18.700000047683716,
+      "queueMs": 4.599999904632568,
+      "coreMs": 7.786
+    },
+    {
+      "durationMs": 16.90000009536743,
+      "queueMs": 3.299999952316284,
+      "coreMs": 8.252
+    },
+    {
+      "durationMs": 13.5,
+      "queueMs": 3,
+      "coreMs": 6.678
+    },
+    {
+      "durationMs": 16.300000190734863,
+      "queueMs": 3.200000047683716,
+      "coreMs": 9.25
+    },
+    {
+      "durationMs": 11.200000047683716,
+      "queueMs": 2.5999999046325684,
+      "coreMs": 5.193
+    },
+    {
+      "durationMs": 16.90000009536743,
+      "queueMs": 3,
+      "coreMs": 5.692
+    },
+    {
+      "durationMs": 8.299999952316284,
+      "queueMs": 2.3999998569488525,
+      "coreMs": 3.022
+    },
+    {
+      "durationMs": 10.799999952316284,
+      "queueMs": 2.3999998569488525,
+      "coreMs": 4.936
+    },
+    {
+      "durationMs": 17.200000047683716,
+      "queueMs": 3.6000001430511475,
+      "coreMs": 8.515
+    },
+    {
+      "durationMs": 18.700000047683716,
+      "queueMs": 3.700000047683716,
+      "coreMs": 10.09
+    },
+    {
+      "durationMs": 14.099999904632568,
+      "queueMs": 3.700000047683716,
+      "coreMs": 5.761
+    },
+    {
+      "durationMs": 16.40000009536743,
+      "queueMs": 3.6000001430511475,
+      "coreMs": 7.544
+    },
+    {
+      "durationMs": 15.600000143051147,
+      "queueMs": 3.4000000953674316,
+      "coreMs": 7.611
+    },
+    {
+      "durationMs": 13.700000047683716,
+      "queueMs": 3.200000047683716,
+      "coreMs": 6.225
+    },
+    {
+      "durationMs": 15.799999952316284,
+      "queueMs": 3.5,
+      "coreMs": 7.982
+    },
+    {
+      "durationMs": 15.599999904632568,
+      "queueMs": 3.3999998569488525,
+      "coreMs": 7.612
+    },
+    {
+      "durationMs": 12.900000095367432,
+      "queueMs": 2.9000000953674316,
+      "coreMs": 6.409
+    },
+    {
+      "durationMs": 11.099999904632568,
+      "queueMs": 3.299999952316284,
+      "coreMs": 3.741
+    },
+    {
+      "durationMs": 10.799999952316284,
+      "queueMs": 3,
+      "coreMs": 3.999
+    },
+    {
+      "durationMs": 11.199999809265137,
+      "queueMs": 2.799999952316284,
+      "coreMs": 4.837
+    },
+    {
+      "durationMs": 13,
+      "queueMs": 3.799999952316284,
+      "coreMs": 4.989
+    },
+    {
+      "durationMs": 11.799999952316284,
+      "queueMs": 2.6000001430511475,
+      "coreMs": 4.93
+    },
+    {
+      "durationMs": 15.400000095367432,
+      "queueMs": 2.700000047683716,
+      "coreMs": 4.957
+    },
+    {
+      "durationMs": 17.5,
+      "queueMs": 3.799999952316284,
+      "coreMs": 7.561
+    },
+    {
+      "durationMs": 17.699999809265137,
+      "queueMs": 3.8999998569488525,
+      "coreMs": 7.462
+    },
+    {
+      "durationMs": 16.5,
+      "queueMs": 4.5,
+      "coreMs": 6.859
+    },
+    {
+      "durationMs": 28.90000009536743,
+      "queueMs": 4.299999952316284,
+      "coreMs": 19.669
+    },
+    {
+      "durationMs": 18.5,
+      "queueMs": 4.299999952316284,
+      "coreMs": 8.506
+    },
+    {
+      "durationMs": 17.5,
+      "queueMs": 3.9000000953674316,
+      "coreMs": 7.658
+    }
+  ],
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 72.79999995231628,
+    "p95Ms": 135.59999990463257,
+    "maxMs": 142.19999980926514,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 72.79999995231628,
+      "p95Ms": 135.59999990463257,
+      "p99Ms": 142.19999980926514,
+      "maxMs": 142.19999980926514,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 30,
+    "p50Ms": 72.89999985694885,
+    "p95Ms": 135.5,
+    "maxMs": 142.39999985694885,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 72.89999985694885,
+      "p95Ms": 135.5,
+      "p99Ms": 142.39999985694885,
+      "maxMs": 142.39999985694885,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToBothPanesPaint": {
+    "samples": 30,
+    "p50Ms": 72.89999985694885,
+    "p95Ms": 135.59999990463257,
+    "maxMs": 142.39999985694885,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 72.89999985694885,
+      "p95Ms": 135.59999990463257,
+      "p99Ms": 142.39999985694885,
+      "maxMs": 142.39999985694885,
+      "verdict": "no_goal"
+    }
+  },
+  "domOracle": {
+    "verifiedSamples": 30,
+    "scope": "Generated requirement identity and visible source ranges",
+    "firstPassVerifiedSamples": 30
+  },
+  "approvedFollowBreakdown": {
+    "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
+    "reuse": {
+      "httpWait": {
+        "samples": 30,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "maxMs": 0,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "httpTransfer": {
+        "samples": 30,
+        "p50Ms": 0,
+        "p95Ms": 0,
+        "maxMs": 0,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "render": {
+        "samples": 30,
+        "p50Ms": 72.89999985694885,
+        "p95Ms": 135.59999990463257,
+        "maxMs": 142.39999985694885,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      }
+    },
+    "windowCore": null,
+    "windowCoreMissingSamples": 30,
+    "windowWireCacheHits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "firstPassWindowCore": null,
+    "firstPassWindowWireCacheHits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "firstPass": {
+      "httpWait": {
+        "samples": 30,
+        "p50Ms": 14,
+        "p95Ms": 20.200000047683716,
+        "maxMs": 27.200000047683716,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "httpTransfer": {
+        "samples": 30,
+        "p50Ms": 3.5999999046325684,
+        "p95Ms": 5.699999809265137,
+        "maxMs": 6.800000190734863,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "render": {
+        "samples": 30,
+        "p50Ms": 108.5,
+        "p95Ms": 319.39999985694885,
+        "maxMs": 458.2000000476837,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      }
+    }
+  },
+  "firstPass": {
+    "spec": {
+      "samples": 30,
+      "p50Ms": 64.89999985694885,
+      "p95Ms": 145,
+      "maxMs": 479.89999985694885,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "rtl": {
+      "samples": 30,
+      "p50Ms": 130.30000019073486,
+      "p95Ms": 344,
+      "maxMs": 483.2999999523163,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "total": {
+      "samples": 30,
+      "p50Ms": 130.30000019073486,
+      "p95Ms": 344,
+      "maxMs": 483.2999999523163,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "httpWait": {
+      "samples": 30,
+      "p50Ms": 14,
+      "p95Ms": 20.200000047683716,
+      "maxMs": 27.200000047683716,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "httpTransfer": {
+      "samples": 30,
+      "p50Ms": 3.5999999046325684,
+      "p95Ms": 5.699999809265137,
+      "maxMs": 6.800000190734863,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "render": {
+      "samples": 30,
+      "p50Ms": 108.5,
+      "p95Ms": 319.39999985694885,
+      "maxMs": 458.2000000476837,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "windowCoreMs": null,
+    "windowWireCacheHits": {
+      "samples": 30,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    }
+  },
+  "windowRequestOrigins": {
+    "selection-request": 0,
+    "prefetch": 0,
+    "previous-selection": 1,
+    "missing": 29
+  },
+  "windowOriginCore": {
+    "samples": 1,
+    "p50Ms": 2.013,
+    "p95Ms": 2.013,
+    "maxMs": 2.013,
+    "assessment": {
+      "samples": 1,
+      "requiredSamples": 1,
+      "counts": {
+        "success": 0,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 1
+      },
+      "p50Ms": null,
+      "p95Ms": null,
+      "p99Ms": null,
+      "maxMs": null,
+      "verdict": "incomplete",
+      "verifiedSuccessStatistics": {
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null
+      }
+    }
+  },
+  "revisitTargetComparison": {
+    "goalMs": 150,
+    "observedP95Ms": 135.5,
+    "withinTarget": true,
+    "scope": "Revisit comparison only; cache residency and reference hardware are not certified"
+  },
+  "selectionScope": "First pass and revisit of the same selectable scale IDs; cache residency not guaranteed",
+  "scope": "Approved automatic follow; two animation frames after DOM commit; local HTTP included",
+  "scrollWindowToPaint": null,
+  "rawMs": {
+    "selection": {
+      "spec": [
+        63,
+        105.89999985694885,
+        59.09999990463257,
+        64.09999990463257,
+        106.40000009536743,
+        75.89999985694885,
+        72.79999995231628,
+        81.70000004768372,
+        142.19999980926514,
+        86.40000009536743,
+        100.19999980926514,
+        61.299999952316284,
+        71,
+        96.69999980926514,
+        71.29999995231628,
+        68.20000004768372,
+        103.90000009536743,
+        70.40000009536743,
+        105.20000004768372,
+        53,
+        52.200000047683716,
+        94,
+        55.19999980926514,
+        73.69999980926514,
+        53.700000047683716,
+        87.20000004768372,
+        59,
+        66.59999990463257,
+        100.70000004768372,
+        135.59999990463257
+      ],
+      "rtl": [
+        63.09999990463257,
+        109.79999995231628,
+        59.299999952316284,
+        64.29999995231628,
+        106.59999990463257,
+        76.09999990463257,
+        72.89999985694885,
+        86.29999995231628,
+        142.39999985694885,
+        86.5,
+        100.5,
+        61.19999980926514,
+        71.29999995231628,
+        101.19999980926514,
+        71.5,
+        68.40000009536743,
+        104.10000014305115,
+        70.60000014305115,
+        105.29999995231628,
+        53.09999990463257,
+        52.299999952316284,
+        94.20000004768372,
+        55.299999952316284,
+        73.79999995231628,
+        53.89999985694885,
+        91.5,
+        59.09999990463257,
+        66.90000009536743,
+        100.60000014305115,
+        135.5
+      ],
+      "total": [
+        63.09999990463257,
+        109.79999995231628,
+        59.299999952316284,
+        64.29999995231628,
+        106.70000004768372,
+        76.09999990463257,
+        72.89999985694885,
+        86.29999995231628,
+        142.39999985694885,
+        86.5,
+        100.5,
+        61.299999952316284,
+        71.29999995231628,
+        101.19999980926514,
+        71.5,
+        68.40000009536743,
+        104.10000014305115,
+        70.60000014305115,
+        105.29999995231628,
+        53.09999990463257,
+        52.299999952316284,
+        94.20000004768372,
+        55.299999952316284,
+        73.79999995231628,
+        53.89999985694885,
+        91.5,
+        59.200000047683716,
+        66.90000009536743,
+        100.70000004768372,
+        135.59999990463257
+      ],
+      "httpWait": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "httpTransfer": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "render": [
+        63.09999990463257,
+        109.79999995231628,
+        59.299999952316284,
+        64.29999995231628,
+        106.70000004768372,
+        76.09999990463257,
+        72.89999985694885,
+        86.29999995231628,
+        142.39999985694885,
+        86.5,
+        100.5,
+        61.299999952316284,
+        71.29999995231628,
+        101.19999980926514,
+        71.5,
+        68.40000009536743,
+        104.10000014305115,
+        70.60000014305115,
+        105.29999995231628,
+        53.09999990463257,
+        52.299999952316284,
+        94.20000004768372,
+        55.299999952316284,
+        73.79999995231628,
+        53.89999985694885,
+        91.5,
+        59.200000047683716,
+        66.90000009536743,
+        100.70000004768372,
+        135.59999990463257
+      ],
+      "windowCoreMs": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "windowWireCacheHits": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "windowOrigin": [
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "previous-selection"
+      ],
+      "windowOriginCoreMs": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        2.013
+      ],
+      "domOracleVerified": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "firstPass": {
+        "spec": [
+          145,
+          479.89999985694885,
+          56.700000047683716,
+          50.09999990463257,
+          65.59999990463257,
+          42.5,
+          46.700000047683716,
+          64.89999985694885,
+          89.20000004768372,
+          84.09999990463257,
+          68.29999995231628,
+          89.70000004768372,
+          97.5,
+          59.59999990463257,
+          52.19999980926514,
+          57.5,
+          66.29999995231628,
+          57.59999990463257,
+          57.200000047683716,
+          43.5,
+          42.799999952316284,
+          55.200000047683716,
+          90.09999990463257,
+          73.30000019073486,
+          65.79999995231628,
+          95.10000014305115,
+          97.39999985694885,
+          64.89999985694885,
+          62.299999952316284,
+          105.09999990463257
+        ],
+        "rtl": [
+          148.70000004768372,
+          483.2999999523163,
+          134.5,
+          104.59999990463257,
+          94.29999995231628,
+          81.70000004768372,
+          108.79999995231628,
+          273.59999990463257,
+          126.40000009536743,
+          146.29999995231628,
+          129.79999995231628,
+          282.90000009536743,
+          97.5,
+          117.5,
+          147.09999990463257,
+          250.40000009536743,
+          99.69999980926514,
+          91.69999980926514,
+          92.40000009536743,
+          99.5,
+          215.59999990463257,
+          84.90000009536743,
+          130.70000004768372,
+          140.90000009536743,
+          344,
+          130.30000019073486,
+          141.79999995231628,
+          140.39999985694885,
+          339.5,
+          105.20000004768372
+        ],
+        "total": [
+          148.70000004768372,
+          483.2999999523163,
+          134.5,
+          104.59999990463257,
+          94.29999995231628,
+          81.70000004768372,
+          108.79999995231628,
+          273.59999990463257,
+          126.40000009536743,
+          146.29999995231628,
+          129.79999995231628,
+          282.90000009536743,
+          97.5,
+          117.5,
+          147.09999990463257,
+          250.40000009536743,
+          99.69999980926514,
+          91.69999980926514,
+          92.40000009536743,
+          99.5,
+          215.59999990463257,
+          84.90000009536743,
+          130.70000004768372,
+          140.90000009536743,
+          344,
+          130.30000019073486,
+          141.79999995231628,
+          140.39999985694885,
+          339.5,
+          105.20000004768372
+        ],
+        "httpWait": [
+          14.200000047683716,
+          16.899999856948853,
+          14.900000095367432,
+          9.600000143051147,
+          15.5,
+          8.200000047683716,
+          9.700000047683716,
+          16,
+          18.200000047683716,
+          16.299999952316284,
+          13.200000047683716,
+          14.400000095367432,
+          0,
+          12.799999952316284,
+          12.600000143051147,
+          14,
+          12.099999904632568,
+          10.5,
+          10.100000143051147,
+          10.299999952316284,
+          11,
+          10.599999904632568,
+          14.200000047683716,
+          16,
+          20.200000047683716,
+          19.200000047683716,
+          27.200000047683716,
+          17.200000047683716,
+          14.899999856948853,
+          0
+        ],
+        "httpTransfer": [
+          4.400000095367432,
+          4.599999904632568,
+          4,
+          2.500000238418579,
+          6.800000190734863,
+          2.299999952316284,
+          2.6000001430511475,
+          3.799999952316284,
+          4.699999809265137,
+          5.099999904632568,
+          3.5999999046325684,
+          4.200000047683716,
+          0,
+          3.9000000953674316,
+          3,
+          3.3999998569488525,
+          2.9000000953674316,
+          2.799999952316284,
+          3.1999998092651367,
+          2.5999999046325684,
+          2.8999998569488525,
+          3.0999999046325684,
+          3.3999998569488525,
+          4.300000190734863,
+          5.699999809265137,
+          5.099999904632568,
+          4.699999809265137,
+          4.3999998569488525,
+          4,
+          0
+        ],
+        "render": [
+          129.70000004768372,
+          458.2000000476837,
+          115.09999990463257,
+          91.69999980926514,
+          74.69999980926514,
+          70.30000019073486,
+          95.90000009536743,
+          252.79999995231628,
+          102.70000004768372,
+          124.79999995231628,
+          111.79999995231628,
+          263.7000000476837,
+          97.5,
+          100.09999990463257,
+          129.99999976158142,
+          232.00000023841858,
+          83.69999980926514,
+          75.5,
+          78.40000009536743,
+          85.60000014305115,
+          199.90000009536743,
+          70.60000014305115,
+          112.79999995231628,
+          119.5,
+          313.5000002384186,
+          105.20000004768372,
+          108.5,
+          117.39999985694885,
+          319.39999985694885,
+          105.20000004768372
+        ],
+        "windowCoreMs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "windowWireCacheHits": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "windowOrigin": [
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "prefetch"
+        ],
+        "windowOriginCoreMs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          2.013
+        ],
+        "domOracleVerified": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "scrollWindow": []
+  },
+  "jsHeapBefore": {
+    "usedSize": 12624200,
+    "totalSize": 26116096,
+    "embedderHeapUsedSize": 10977416,
+    "backingStorageSize": 1256126
+  },
+  "jsHeapAfter": {
+    "usedSize": 17412148,
+    "totalSize": 26447872,
+    "embedderHeapUsedSize": 52041496,
+    "backingStorageSize": 1085280
+  },
+  "domCounters": {
+    "documents": 2,
+    "nodes": 26959,
+    "jsEventListeners": 3972
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 507.5625,
+      "clientHeight": 508,
+      "scrollHeight": 1481
+    },
+    "#links": {
+      "height": 49,
+      "clientHeight": 48,
+      "scrollHeight": 48
+    },
+    "#workspace": {
+      "height": 726.5625,
+      "clientHeight": 727,
+      "scrollHeight": 727
+    },
+    "#trace-dock": {
+      "height": 36,
+      "clientHeight": 34,
+      "scrollHeight": 34
+    },
+    "#work-area": {
+      "height": 726.5625,
+      "clientHeight": 727,
+      "scrollHeight": 727
+    },
+    "body>header": {
+      "height": 44,
+      "clientHeight": 43,
+      "scrollHeight": 43
+    },
+    "#work-guide": {
+      "height": 44,
+      "clientHeight": 42,
+      "scrollHeight": 42
+    },
+    "#work-commands": {
+      "height": 36,
+      "clientHeight": 35,
+      "scrollHeight": 35
+    },
+    "body>footer": {
+      "height": 26,
+      "clientHeight": 26,
+      "scrollHeight": 29
+    }
+  },
+  "longTasks": {
+    "count": 24,
+    "maxMs": 176
+  }
+}
