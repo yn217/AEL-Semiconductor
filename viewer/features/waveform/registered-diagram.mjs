@@ -10,7 +10,7 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   for(const b of [plus,minus,reset,trace])b.type='button'
   surface.style.cssText='overflow:hidden;min-height:160px;height:300px;background:#17212b;position:relative'
   host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,trace,status,surface,links)
-  let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer
+  let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer,panFrame=null
   const valid=()=>pin&&context().snapshotId===pin.snapshotId&&context().profileId===pin.profileId
   async function json(url,signal,ctx){
     const r=await request(url,{signal,headers:{'X-SAEL-Session':ctx.session||''}})
@@ -19,6 +19,14 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   }
   function setBox(){
     if(svg&&box)svg.setAttribute('viewBox',box.join(' '))
+  }
+  function schedulePan(){
+    if(panFrame!==null)return
+    panFrame=requestAnimationFrame(()=>{panFrame=null;setBox()})
+  }
+  function finishPan(){
+    if(panFrame===null)return
+    cancelAnimationFrame(panFrame);panFrame=null;setBox()
   }
   function zoom(factor){
     if(!valid()||!box)return
@@ -149,9 +157,9 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
         if(!moved){moved=true;svg.setPointerCapture(e.pointerId)}
         const m=drag.inverse
         box=[drag.box[0]-m.a*dx-m.c*dy,drag.box[1]-m.b*dx-m.d*dy,drag.box[2],drag.box[3]]
-        setBox()
+        schedulePan()
       }
-      svg.onpointerup=svg.onpointercancel=()=>{drag=null}
+      svg.onpointerup=svg.onpointercancel=()=>{drag=null;finishPan()}
       svg.onpointerleave=()=>{if(!moved)drag=null}
       svg.onclick=e=>{
         if(moved){moved=false;return}
@@ -163,6 +171,6 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
   return {setPath(value){if(path!==value){path=value;clearTrace()}},dispose(){
-    controller?.abort();linkController?.abort();clearTrace();pin=null;surface.replaceChildren();links.replaceChildren()
+    controller?.abort();linkController?.abort();finishPan();clearTrace();pin=null;surface.replaceChildren();links.replaceChildren()
   }}
 }

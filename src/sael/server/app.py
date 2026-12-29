@@ -4431,25 +4431,35 @@ class Handler(BaseHTTPRequestHandler):
                     if mode == "anchors":
                         if value != "all":
                             raise ValueError()
-                        items = []
+                        # Resolve all anchors against one checked stream per source.
+                        # Shared anchors are converted once even when many elements use them.
+                        elements, grouped = [], {}
                         for item in diagram.links(model, drawing[2]):
                             if item["elementId"] not in valid_ids:
                                 continue
                             ranges = []
+                            elements.append(dict(elementId=item["elementId"], ranges=ranges))
                             for anchor in item["anchors"]:
-                                artifact = model.sources.get(anchor["artifactId"])
-                                if artifact is None:
-                                    continue
-                                span = anchor["span"]
-                                try:
-                                    start = artifact.byte_offset(span["startLine"], span["startColumn"])
-                                    end = artifact.byte_offset(span["endLine"], span["endColumn"])
-                                except (ValueError, OSError, source_index.Changed):
-                                    continue
-                                if start < end:
-                                    ranges.append(dict(artifactId=anchor["artifactId"], start=start, end=end))
-                            if ranges:
-                                items.append(dict(elementId=item["elementId"], ranges=ranges))
+                                aid = anchor["artifactId"]
+                                if aid in model.sources:
+                                    grouped.setdefault(aid, {}).setdefault(
+                                        tuple(anchor["span"][k] for k in
+                                              ("startLine", "startColumn", "endLine", "endColumn")), []).append(ranges)
+                        for aid, spans in grouped.items():
+                            try:
+                                with source_index.ValidationReader(model.sources[aid]) as reader:
+                                    for span, destinations in spans.items():
+                                        try:
+                                            start = reader.byte_offset(*span[:2])
+                                            end = reader.byte_offset(*span[2:])
+                                        except ValueError:
+                                            continue
+                                        if start < end:
+                                            for destination in destinations:
+                                                destination.append(dict(artifactId=aid, start=start, end=end))
+                            except (OSError, source_index.Changed):
+                                return self.error(409, "Diagram anchor source changed")
+                        items = [item for item in elements if item["ranges"]]
                         return self.send(encode(dict(stale=False, items=items)))
                     if mode == "element":
                         items = diagram.links(model, drawing[2], value) if value in valid_ids else []
