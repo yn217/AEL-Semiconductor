@@ -474,6 +474,20 @@ class InteractionPreviewTest(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=repr(bad)):
                     interaction_page(model, size=5)
 
+    def test_pair_keeps_all_occurrences_in_one_case(self):
+        from sael.combination.interaction_preview import relation_pairs
+        case = dict(id='CASE', occurrences=[
+            dict(id='A', operationId='WRITE', transactionRef='T', phaseId='request', stepRef='S0'),
+            dict(id='B', operationId='WRITE', transactionRef='T', phaseId='accept', stepRef='S1'),
+            dict(id='C', operationId='WRITE', transactionRef='T', phaseId='complete', stepRef='S2')],
+            relations=[dict(kind='before', **{'from': 'A', 'to': 'B'}),
+                       dict(kind='before', **{'from': 'B', 'to': 'C'})])
+        pairs = relation_pairs(case)
+        self.assertEqual(len(pairs), 1)
+        self.assertEqual([(m['fromOccurrence']['id'], m['toOccurrence']['id']) for m in pairs[0]['members']],
+                         [('A', 'B'), ('B', 'C')])
+        self.assertEqual(pairs[0]['members'][1]['toOccurrence']['phaseId'], 'complete')
+
     def test_same_and_distinct_resources_are_exposed_per_case(self):
         """OPC-AT-05: same vs distinct resource relations are returned, never inferred."""
         base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))

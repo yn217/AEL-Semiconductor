@@ -173,8 +173,8 @@ def relation_pairs(case, kind=None, left=None, right=None):
             parent[root(r['leftLabel'])] = root(r['rightLabel'])
     distinct = {frozenset((root(r['leftLabel']), root(r['rightLabel'])))
                 for r in case.get('resourceRelations', []) if r['kind'] == 'distinct'}
-    result, seen = [], set()
-    for relation in case['relations']:
+    result, grouped = [], {}
+    for relation_index, relation in enumerate(case['relations']):
         def endpoint(occurrence):
             labels = occurrence_labels(occurrence)
             return dict(operationId=occurrence['operationId'],
@@ -197,9 +197,14 @@ def relation_pairs(case, kind=None, left=None, right=None):
             pair_id = f"{current}:{label(ends[0])}>{label(ends[1])}"
             if resource is not None:
                 pair_id += '@' + resource
-            if pair_id not in seen:
-                seen.add(pair_id)
-                result.append(dict(id=pair_id, kind=current, left=ends[0], right=ends[1], resource=resource))
+            if pair_id not in grouped:
+                grouped[pair_id] = dict(id=pair_id, kind=current, left=ends[0], right=ends[1],
+                                        resource=resource, members=[])
+                result.append(grouped[pair_id])
+            # The matrix key groups semantic pairs. Keep every original relation and
+            # occurrence, including direction, phases, offsets and resource bindings.
+            grouped[pair_id]['members'].append(dict(caseId=case['id'], relationIndex=relation_index,
+                relation=dict(relation), fromOccurrence=dict(left_occ), toOccurrence=dict(right_occ)))
     return sorted(result, key=lambda p: p['id'])
 
 
