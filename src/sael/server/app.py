@@ -6251,7 +6251,10 @@ class Handler(BaseHTTPRequestHandler):
                 first = int(params["first"])
                 if not 1 <= first <= src.lines:
                     return self.error(400, "Invalid source line")
-                return self.send(encode(src.sv_context(first)))
+                started = time.perf_counter()
+                context = src.sv_context(first)
+                elapsed = (time.perf_counter() - started) * 1000
+                return self.send(encode(context), server_timing=f"sv-context;dur={elapsed:.3f}")
             if url.path in {"/api/v1/source-preview", "/api/v1/source-columns", "/api/v1/markdown-context"}:
                 allowed = ({"artifact", "hash", "first", "blocks", "math"} if url.path.endswith("context") else
                            {"artifact", "hash", "first", "count"} if url.path.endswith("preview") else {
@@ -7764,6 +7767,10 @@ def open_workbench_browser(url):
 
 class WorkbenchHTTPServer(ThreadingHTTPServer):
     """Keep a second local Workbench from sharing a Windows listener."""
+    # A viewer opens several concurrent requests while changing selections.
+    # The default TCP listen backlog of five can delay connections under bursts.
+    request_queue_size = 128
+
     def server_bind(self):
         import socket
         if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):

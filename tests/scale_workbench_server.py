@@ -126,7 +126,7 @@ def main():
     config = model_loader.read_object(project / "sael.project.yaml")
     if config.get("projectId") != "SCALE-BENCH":
         parser.error("Expected a generated SCALE-BENCH project")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), ReadOnlyHandler) as server:
+    with serve.WorkbenchHTTPServer(("127.0.0.1", args.port), ReadOnlyHandler) as server:
         server.project, server.profile = project, None
         server.report_path = args.report
         server.state = ScaleState(server)

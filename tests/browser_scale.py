@@ -145,7 +145,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 http_errors.append(dict(status=code, path=urlsplit(self.path).path))
             return super().send_response(code, message)
 
-    with serve.ThreadingHTTPServer(("127.0.0.1", 0), BenchmarkHandler) as server, sync_playwright() as pw:
+    with serve.WorkbenchHTTPServer(("127.0.0.1", 0), BenchmarkHandler) as server, sync_playwright() as pw:
         thread = None
         if url:
             from urllib.parse import urlsplit
@@ -403,6 +403,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 dom = cdp.send("Memory.getDOMCounters")
                 long_tasks = page.evaluate("window.__saelLongTasks || []")
                 phase_samples = page.evaluate("window.__saelPhaseSamples || []") if auto_follow else None
+                context_resources = page.evaluate("""() => performance.getEntriesByType('resource')
+                  .filter(e=>new URL(e.name,location.href).pathname==='/api/v1/sv-context')
+                  .slice(-500).map(e=>({durationMs:e.duration,
+                    queueMs:Math.max(0,e.requestStart-e.startTime),
+                    coreMs:e.serverTiming?.find(t=>t.name==='sv-context')?.duration??null}))""") if auto_follow else None
                 revision_info = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                     capture_output=True, text=True, check=False)
                 if source_fingerprint and evidence_fingerprint() != source_fingerprint:
@@ -418,6 +423,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "os": platform.platform(), "viewport": [1920, 1080],
                         "httpErrors": http_errors,
                         "selectionPhaseSamples": phase_samples,
+                        "lexContextResources": context_resources,
                         **selection_report(selection, auto_follow, warm_selection),
                         "scrollWindowToPaint": summarize(scrolling) if scrolling else None,
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},

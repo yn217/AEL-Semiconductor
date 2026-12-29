@@ -98,6 +98,10 @@ class SourceReadResponses(unittest.TestCase):
         h = self.src('ART-RTL')
         ctx = self.check('/api/v1/sv-context', f'?artifact=ART-RTL&hash={h}&first=1')
         self.assertEqual(set(ctx), {'block', 'string'})
+        request = Request(self.base + f'/api/v1/sv-context?artifact=ART-RTL&hash={h}&first=1',
+                          headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=10) as response:
+            self.assertRegex(response.headers['Server-Timing'], r'^sv-context;dur=\d+(\.\d+)?$')
         found = self.check('/api/v1/sv-definition', f'?artifact=ART-RTL&hash={h}&line=26&column=10')
         self.assertIsNotNone(found)
         self.assertEqual(self.check('/api/v1/sv-definition', f'?artifact=ART-RTL&hash={h}&line=1&column=1'), None)
