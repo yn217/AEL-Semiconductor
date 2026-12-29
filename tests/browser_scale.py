@@ -127,7 +127,7 @@ def selection_report(selection, auto_follow, warm_selection=False):
 
 def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
         startup_samples=0, core_probe=False, selection_only=False):
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     if samples < 1:
         raise ValueError("samples must be positive")
     if warm_selection and samples < 2:
@@ -137,7 +137,15 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
     oracle = follow_oracle(project, samples if warm_selection else samples + 2) if auto_follow else None
     # Hash outside the timed operations. A reused server may run different code.
     source_fingerprint = evidence_fingerprint() if not url else None
-    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
+    from urllib.parse import urlsplit
+    http_errors = []
+    class BenchmarkHandler(serve.Handler):
+        def send_response(self, code, message=None):
+            if code >= 400 and len(http_errors) < 100:
+                http_errors.append(dict(status=code, path=urlsplit(self.path).path))
+            return super().send_response(code, message)
+
+    with serve.ThreadingHTTPServer(("127.0.0.1", 0), BenchmarkHandler) as server, sync_playwright() as pw:
         thread = None
         if url:
             from urllib.parse import urlsplit
@@ -169,6 +177,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
             try:
                 page = browser.new_page(viewport={"width": 1920, "height": 1080})
                 errors = []
+                def record_http_error(response):
+                    if url and response.status >= 400 and len(http_errors) < 100:
+                        # Do not retain query strings, which may contain source text.
+                        http_errors.append(dict(status=response.status, path=urlsplit(response.url).path))
+                page.on("response", record_http_error)
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.add_init_script("""(() => {
                   performance.setResourceTimingBufferSize(20000)
@@ -182,8 +195,12 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 page.add_init_script("(() => {" + timing_module.replace('export function', 'function') +
                                      "; window.__saelWindowTiming=windowTiming})()")
                 page.goto(base + '/?metrics=1', wait_until="domcontentloaded")
-                page.locator("#spec .raw").first.wait_for(timeout=120000)
-                page.locator("#rtl .row").first.wait_for(timeout=120000)
+                try:
+                    page.locator("#spec .raw").first.wait_for(timeout=120000)
+                    page.locator("#rtl .row").first.wait_for(timeout=120000)
+                except PlaywrightTimeoutError as error:
+                    raise RuntimeError(f"Viewer startup timed out; page errors={errors[:5]}; "
+                                       f"HTTP errors={http_errors[:5]}") from error
                 # A visible preview can precede the hydrated two-pane startup.
                 # Measure selection after the same readiness condition as B01.
                 deadline = monotonic() + 120
@@ -383,6 +400,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "interactiveReadyMs": ready_ms,
                         "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
+                        "httpErrors": http_errors,
                         **selection_report(selection, auto_follow, warm_selection),
                         "scrollWindowToPaint": summarize(scrolling) if scrolling else None,
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},

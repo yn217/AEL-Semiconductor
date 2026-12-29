@@ -33,6 +33,11 @@ from task_router import ProviderSpec
 
 
 class BrowseHTTPTest(unittest.TestCase):
+    def test_browser_favicon_has_no_missing_resource_error(self):
+        with urlopen(self.base_url + "/favicon.ico", timeout=5) as response:
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.read(), b"")
+
     def test_window_reports_core_time_and_wire_cache_hit(self):
         path = self.base_url + "/api/browse/" + self.revision + "/window/REQ-FIFO-003-A?compact=1"
         with urlopen(path, timeout=5) as response:

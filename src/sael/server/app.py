@@ -3371,6 +3371,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         if static_path == "/api/v1/verification-equivalence-view":
             from sael.verification import equivalence_workbench
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
