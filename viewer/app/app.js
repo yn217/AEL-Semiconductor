@@ -6898,15 +6898,16 @@ const splitKey='sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'
 const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),splitKey,$('split-orientation'))
 window.addEventListener('pagehide',splitLayout.flushSave)
 {
-  const context={projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId}
-  const key=workspaceStorageKey(context.projectId,context.profileId)
+  const context={projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId,
+    ...(snapshot.instanceId?{instanceId:snapshot.instanceId}:{})}
+  const key=workspaceStorageKey(context.projectId,context.profileId,context.instanceId)
   let raw=null,stored
   try{
     raw=JSON.parse(localStorage.getItem(key)||'null')
     if(!raw)stored={status:'missing'}
     else if(raw.panes?.some(p=>Array.isArray(p?.tabs))||raw.updatedAt!==undefined){
       const restored=restoreWorkspaceState(raw,context,[context.snapshotId])
-      stored={status:restored.diagnostics.some(d=>['corrupt','project-mismatch','profile-mismatch','format-version','context-unknown'].includes(d.code))?'invalid':'ok',
+      stored={status:restored.diagnostics.some(d=>['corrupt','project-mismatch','profile-mismatch','instance-mismatch','format-version','context-unknown'].includes(d.code))?'invalid':'ok',
         state:restored.state,diagnostics:restored.diagnostics}
     }else{
       const legacy=readWorkspaceMetadata(localStorage,context)
@@ -6953,6 +6954,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     let tabSnapshot=context.snapshotId,profile=context.profileId
     try{const scope=JSON.parse(tab.id);tabSnapshot=scope[0];profile=scope[1]}catch{}
     return {id:tab.file.id,snapshotId:tabSnapshot,profileId:profile,
+      ...(context.instanceId?{instanceId:context.instanceId}:{}),
       viewState:sourceTabViewState(tab.line,tab.scroll)}
   }
   document.documentElement.dataset.snapshotId=context.snapshotId

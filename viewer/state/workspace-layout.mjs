@@ -208,8 +208,9 @@ export function switchWorkspaceTabToCurrent(tab,context,confirmed=false){
   return {id:tab.id,snapshotId:context.snapshotId,profileId:context.profileId,
     ...(identifier(context.instanceId)?{instanceId:context.instanceId}:{}),viewState:{},status:'ready'}
 }
-export const workspaceStorageKey=(project,profile)=>
-  'sael:workspace:v1:'+encodeURIComponent(project)+':'+encodeURIComponent(profile)
+export const workspaceStorageKey=(project,profile,instance=null)=>
+  'sael:workspace:v1:'+encodeURIComponent(project)+':'+encodeURIComponent(profile)+
+    (instance?':instance:'+encodeURIComponent(instance):'')
 
 // Persist only navigation metadata. Source text and arbitrary settings are never included.
 export function workspaceMetadata(input,context){
@@ -237,7 +238,7 @@ export function workspaceMetadata(input,context){
 
 export function readWorkspaceMetadata(storage,context){
   try{
-    const raw=storage.getItem(workspaceStorageKey(context.projectId,context.profileId))
+    const raw=storage.getItem(workspaceStorageKey(context.projectId,context.profileId,context.instanceId))
     return raw===null?{status:'missing'}:workspaceMetadata(JSON.parse(raw),context)
   }catch{return {status:'invalid'}}
 }
