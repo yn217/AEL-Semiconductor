@@ -87,7 +87,7 @@ class Oracle:
                     any(type(event.get(k)) is not int or not 0 <= event[k] <
                         (MOD if k == "gray" else 1 << DATA_WIDTH) for k in numeric) or
                     ("probe" in event and (type(event["probe"]) is not int or event["probe"] not in (0, 1))) or
-                    ("peerReady" in event and (type(event["peerReady"]) is not int or event["peerReady"] not in (0, 1)))):
+                    (d in ('w', 'r') and (type(event.get("peerReady")) is not int or event["peerReady"] not in (0, 1)))):
                 self._add("unknown", "REQ-AF-005", "invalid or unordered trace sample", t)
                 return self.findings
             previous = t
@@ -118,6 +118,10 @@ class Oracle:
                     self._edges(group)
             self._checkpoint(i, group[0]["t"], start)
             i = j
+        if self.resp is not None and self.resp[0]:
+            self.domain = 'r'
+            self._add('unknown', 'REQ-AF-005', 'final accepted read response not observed', events[-1]['t'])
+            self.domain = None
         return self.findings
 
     def _reset(self, e):
@@ -284,9 +288,11 @@ def simulate(stim, fault=None):
     """stim: dict with wperiod, rperiod, woff, roff, horizon, wen(i), ren(i), resets=[(assert_t, release_t)]."""
     dut = RefDut(fault)
     events, edges = [], []
-    for k in range(stim["horizon"] // stim["wperiod"] + 1):
+    # Continue clocks with traffic disabled to observe the last read response.
+    drain_horizon = stim['horizon'] + 2 * max(stim['wperiod'], stim['rperiod'])
+    for k in range(drain_horizon // stim["wperiod"] + 1):
         edges.append((stim["woff"] + k * stim["wperiod"], "w", k))
-    for k in range(stim["horizon"] // stim["rperiod"] + 1):
+    for k in range(drain_horizon // stim["rperiod"] + 1):
         edges.append((stim["roff"] + k * stim["rperiod"], "r", k))
     for a, b in stim.get("resets", []):
         edges.append((a, "xa", 0))
@@ -323,7 +329,7 @@ def simulate(stim, fault=None):
         wacc = racc = 0
         for _, kind, k in grp:
             if kind == "w":
-                en = stim["wen"](k, t) and (env_go or probe)
+                en = t <= stim['horizon'] and stim["wen"](k, t) and (env_go or probe)
                 ready = pre["wrs"][1]
                 wq1 = pre["wq"][1]
                 full = 0 if fault == "no_full" else int(
@@ -337,7 +343,7 @@ def simulate(stim, fault=None):
                 wacc = acc
                 wdata = data
             elif kind == "r":
-                en = stim["ren"](k, t) and (env_go or probe)
+                en = t <= stim['horizon'] and stim["ren"](k, t) and (env_go or probe)
                 ready = pre["rrs"][1]
                 empty = 0 if fault == "no_empty" else int(pre["rgray"] == pre["rq"][1])
                 acc = int(ready and en and not empty)

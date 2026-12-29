@@ -35,7 +35,7 @@ SCENARIOS = {
 
 # Recorded baseline digests: a mutation is only meaningful against this RTL and bench.
 RTL_SHA256 = "d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0"
-TB_SHA256 = "80c16b237d62df393473de5cafdcc3482c01bd44315072fd064093061578de3e"
+TB_SHA256 = "5d9071a33e5a465ac383169533eb5e425a1cf908471d16f0f05baf3d9cca7ded"
 
 # name -> (old text, new text, intended requirement, intended domain).
 # Each old text must occur exactly once in the RTL.
@@ -55,15 +55,32 @@ FAULTS = {
 }
 
 LINE = re.compile(r"^EV (\w) (.*)$")
+TRACE_FIELDS = {'x': {'t', 'level'}, 'w': {'t', 'en', 'data', 'ready', 'peerReady', 'full', 'accept', 'gray'},
+                'r': {'t', 'en', 'ready', 'peerReady', 'empty', 'accept', 'valid', 'rdata', 'gray'}}
 
 
 def parse_trace(text):
     events = []
     for line in text.splitlines():
-        m = LINE.match(line.strip())
+        line = line.strip()
+        m = LINE.fullmatch(line)
         if not m:
+            if re.match(r'^EV(?:\s|$)', line):
+                events.append({'d': 'invalid'})
             continue
-        fields = {k: int(v) for k, v in (p.split("=") for p in m.group(2).split())}
+        fields = {}
+        try:
+            for part in m.group(2).split():
+                key, value = part.split('=')
+                if not key or key in fields:
+                    raise ValueError('duplicate field')
+                fields[key] = int(value)
+            required = TRACE_FIELDS.get(m.group(1))
+            if required is None or not required <= fields.keys() or fields.keys() - required - {'probe'}:
+                raise ValueError('invalid event fields')
+        except ValueError:
+            events.append({'d': 'invalid'})
+            continue
         events.append({"d": m.group(1), **fields})
     return events
 
@@ -92,10 +109,10 @@ def run_rtl(rtl_text, plusargs, workdir):
 
 class TraceParserTest(unittest.TestCase):
     GOOD = ("EV x t=0 level=0\nEV x t=21 level=1\n"
-            "EV w t=22 en=0 data=0 ready=1 full=0 accept=0 gray=0\n"
-            "EV r t=24 en=0 ready=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n"
-            "EV w t=32 en=1 data=5 ready=1 full=0 accept=1 gray=0\n"
-            "EV r t=34 en=1 ready=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n")
+            "EV w t=22 en=0 data=0 ready=1 peerReady=1 full=0 accept=0 gray=0\n"
+            "EV r t=24 en=0 ready=1 peerReady=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n"
+            "EV w t=32 en=1 data=5 ready=1 peerReady=1 full=0 accept=1 gray=0\n"
+            "EV r t=34 en=1 ready=1 peerReady=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n")
 
     def test_parses_events_and_ignores_other_lines(self):
         events = parse_trace("DONE\n" + self.GOOD)
@@ -119,6 +136,15 @@ class TraceParserTest(unittest.TestCase):
         o = oracle.evaluate(parse_trace(""))
         self.assertEqual((o.checked["FW"], o.checked["FR"]), (0, 0))
         self.assertEqual(o.verdict(), "unknown")
+
+    def test_corrupt_events_missing_peer_and_final_response_are_unknown(self):
+        for text in (self.GOOD + 'EV w broken\n',
+                     self.GOOD + 'EV w t=40 t=41\n',
+                     self.GOOD.replace('peerReady=1 ', '', 1),
+                     self.GOOD.replace('t=34 en=1 ready=1 peerReady=1 empty=1 accept=0',
+                                       't=34 en=1 ready=1 peerReady=1 empty=0 accept=1')):
+            with self.subTest(text=text):
+                self.assertEqual(oracle.evaluate(parse_trace(text)).verdict(), 'unknown')
 
 
 class BaselineDigestTest(unittest.TestCase):

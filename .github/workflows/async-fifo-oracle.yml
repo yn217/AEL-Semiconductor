@@ -1,0 +1,54 @@
+name: Async FIFO RTL oracle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'examples/async_fifo/rtl/**'
+      - 'tests/async_fifo_trace_tb.sv'
+      - 'tests/reference/async_fifo_oracle.py'
+      - 'tests/oracles/test_async_fifo_*.py'
+      - 'tests/contracts/async-fifo-oracle-gold.json'
+      - '.github/workflows/async-fifo-oracle.yml'
+  pull_request:
+    paths:
+      - 'examples/async_fifo/rtl/**'
+      - 'tests/async_fifo_trace_tb.sv'
+      - 'tests/reference/async_fifo_oracle.py'
+      - 'tests/oracles/test_async_fifo_*.py'
+      - 'tests/contracts/async-fifo-oracle-gold.json'
+      - '.github/workflows/async-fifo-oracle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  async-fifo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install simulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator g++ make
+          verilator --version
+      - name: Run focused oracle and RTL controls
+        env:
+          SAEL_RTL_LOG_DIR: ${{ github.workspace }}/async-fifo-logs
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 -c 'import shutil; assert shutil.which("verilator"), "Verilator required"'
+          python3 -m unittest discover -s tests/oracles -p test_async_fifo_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_async_fifo_trace_integrity.py -v
+          python3 -m unittest discover -s tests/oracles -p test_async_fifo_rtl_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_async_fifo_bound_sva.py -v
+      - name: Upload separate normal and fault evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: async-fifo-oracle-controls
+          path: async-fifo-logs/
+          if-no-files-found: error
+          retention-days: 14

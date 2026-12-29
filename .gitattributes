@@ -27,4 +27,5 @@ examples/noc_credit/specs/*.md text eol=crlf
 examples/noc_credit/verif/* text eol=crlf
 examples/noc_credit/oracles/* text eol=crlf
 tests/contracts/fifo-decision-oracle.json text eol=crlf
+tests/async_fifo_trace_tb.sv text eol=lf
 tests/fixtures/fake_plugin/fake_plugin.py text eol=crlf

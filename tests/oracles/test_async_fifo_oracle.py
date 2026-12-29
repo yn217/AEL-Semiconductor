@@ -22,10 +22,12 @@ def to_events(rows):
             out.append({"t": row[1], "d": "x", "level": row[2]})
         elif kind == "w":
             e = dict(zip(keys_w, row[2:8]), t=row[1], d="w")
+            e['peerReady'] = 1  # Independent gold assumes the peer is released.
             e["probe"] = int(len(row) > 8)
             out.append(e)
         else:
             e = dict(zip(keys_r, row[2:9]), t=row[1], d="r")
+            e['peerReady'] = 1
             e["probe"] = int(len(row) > 9)
             out.append(e)
     return out
@@ -34,7 +36,7 @@ def to_events(rows):
 class GoldVectorTest(unittest.TestCase):
     def test_read_valid_is_clear_until_read_domain_is_ready(self):
         events = [dict(t=0, d='x', level=0), dict(t=1, d='x', level=1),
-                  dict(t=2, d='r', en=0, ready=0, empty=1, accept=0, valid=1, rdata=0, gray=0)]
+                  dict(t=2, d='r', en=0, ready=0, peerReady=0, empty=1, accept=0, valid=1, rdata=0, gray=0)]
         oracle = af.evaluate(events)
         self.assertEqual(oracle.verdict(), 'fail')
         self.assertTrue(any(f['requirementRefs'] == ['REQ-AF-006'] and 'valid' in f['reason']
