@@ -1532,6 +1532,7 @@ class Model:
             raise error
 
         duplicates = set()
+        record_sources = {}
         worker_count, batch_limit = 4, 512
         collected = 0
 
@@ -1633,14 +1634,17 @@ class Model:
                 accept_record(member, entity)
 
         def accept_record(record, entity):
+            source_path = entity
             if isinstance(record.get("id"), str):
                 entity = record["id"]
             if entity in self.records or entity in duplicates:
                 duplicates.add(entity)
                 self.records.pop(entity, None)
-                self.report("ID-001", entity, "Duplicate record ID", partial=True)
+                self.report("ID-001", entity, "Duplicate record ID", partial=True,
+                            sourcePaths=sorted({record_sources.get(entity, source_path), source_path}))
                 return
             self.records[entity] = record
+            record_sources[entity] = source_path
 
         def flush_batch():
             nonlocal pool, schema_pool

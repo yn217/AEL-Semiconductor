@@ -52,6 +52,9 @@ export function setupDiagnostics(button,{request,snapshot,canOpen,open}){
           target.append(jump)
         }else target.textContent=id||'—'
         const message=document.createElement('td');message.textContent=diagnostic.message||'—'
+        if(Array.isArray(diagnostic.sourcePaths))for(const path of diagnostic.sourcePaths){
+          const source=document.createElement('div');source.textContent=path;message.append(source)
+        }
         row.append(target,message);body.append(row)
       }
       $('[data-next]').disabled=!next

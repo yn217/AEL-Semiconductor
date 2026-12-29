@@ -803,6 +803,8 @@ def main(argv=None):
                 for d in value:
                     if "severity" in d:
                         print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+                        for path in d.get("sourcePaths", []):
+                            print(f"  {path}")
                     else:           # evaluator diagnostics: {code, message?, ...}
                         print(f"{d.get('code', 'DIAGNOSTIC')}: " + json.dumps({k: v for k, v in d.items() if k != 'code'},
                                                                                 ensure_ascii=False, sort_keys=True))
