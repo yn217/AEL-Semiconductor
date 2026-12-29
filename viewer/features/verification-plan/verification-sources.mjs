@@ -25,8 +25,16 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
     if(entry?.type==='semantic')drafts.set(key,entry.value)
     if(entry?.type==='decision')decisionDrafts.set(key,entry.value)
   }
+  const unsavedLocally=new Set()
   function persistDraft(type,key,value){
-    if(!persisted.put(key,{type,value}))draftStatus.textContent='下書きのセッション保存容量を超えました。'
+    if(persisted.put(key,{type,value}))unsavedLocally.delete(key)
+    else unsavedLocally.add(key)
+    updateDraftStatus()
+  }
+  function removePersistedDraft(key){
+    if(persisted.remove(key))unsavedLocally.delete(key)
+    else unsavedLocally.add(key)
+    updateDraftStatus()
   }
   let coverageController=null
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
@@ -35,7 +43,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
   dialog.querySelector('header').after(draftStatus)
   function updateDraftStatus(){
     const count=drafts.size+decisionDrafts.size
-    draftStatus.textContent=count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':''
+    draftStatus.textContent=(count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':'')+
+      (unsavedLocally.size?' セッション保存に失敗した下書きがあります。再読み込み前に判断を保存してください。':'')
   }
   updateDraftStatus()
   window.addEventListener('sael:permission-revoked',()=>{
@@ -43,7 +52,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
     revokeReviewAccess($('review'),false)
   })
   window.addEventListener('beforeunload',event=>{
-    if(drafts.size||decisionDrafts.size){event.preventDefault();event.returnValue=''}
+    if(drafts.size||decisionDrafts.size||unsavedLocally.size){event.preventDefault();event.returnValue=''}
   })
   let pageItems=[], split='horizontal'
   const selectedAspects=new Map()
@@ -97,7 +106,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             if(reason.value){
               const value={reason:reason.value,basis:row.basis,version:row.decisionVersion}
               decisionDrafts.set(draftId,value);persistDraft('decision',draftId,value)
-            }else{decisionDrafts.delete(draftId);persisted.remove(draftId)}
+            }else{decisionDrafts.delete(draftId);removePersistedDraft(draftId)}
             status.textContent=''
             updateDraftStatus()
           }
@@ -176,7 +185,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
                 if(result.key!==draft.key||result.basis!==row.basis||result.version!==row.decisionVersion+1||
                    result.decision!==decision||result.obligationId!==row.obligationId)throw Error('保存結果を確認できません。')
                 if(decisionDrafts.get(draftId)===draft)decisionDrafts.delete(draftId)
-                persisted.remove(draftId)
+                removePersistedDraft(draftId)
                 updateDraftStatus()
                 if(!signal.aborted)loadCoverage(start)
               }catch(error){status.textContent=error.message;controls.forEach(control=>{control.disabled=false})}
@@ -272,6 +281,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
     drafts.clear()
     decisionDrafts.clear()
     persisted.clear()
+    unsavedLocally.clear()
     selectedAspects.clear()
     coverageController?.abort();roleController?.abort();$('roles').replaceChildren()
     histories.clear()
@@ -538,14 +548,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         const old=drafts.get(recoveryKey)
         if(!old||drafts.has(draftKey()))return
         state.value=old.state;reason.value=old.reason
-        drafts.delete(recoveryKey);persisted.remove(recoveryKey);remember();display()
+        drafts.delete(recoveryKey);removePersistedDraft(recoveryKey);remember();display()
       }
       const discard=node('button','この項目の下書きを破棄')
       let discardArmed=false
       discard.onclick=()=>{
         if(!drafts.has(draftKey()))return
         if(!discardArmed){discardArmed=true;discard.textContent='破棄を確定';return}
-        drafts.delete(draftKey());persisted.remove(draftKey());updateDraftStatus();display()
+        drafts.delete(draftKey());removePersistedDraft(draftKey());updateDraftStatus();display()
       }
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
@@ -672,7 +682,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           const result=await semantic('write',{judgment:payload},signal)
           timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(savedDraftKey);persisted.remove(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
+          drafts.delete(savedDraftKey);removePersistedDraft(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
         }catch(error){
           if(error.status===401||error.status===403){revokeReviewAccess(host);return}
           timing('commit',signal.aborted?'interrupted':'failed')
@@ -683,7 +693,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
               const judgment=receipt.judgments[payload.aspect]
               if(signal.aborted)return
               if(matchesJudgmentReceipt(judgment,payload)){
-                drafts.delete(savedDraftKey);persisted.remove(savedDraftKey);updateDraftStatus()
+                drafts.delete(savedDraftKey);removePersistedDraft(savedDraftKey);updateDraftStatus()
                 data.judgments[payload.aspect]=judgment;display()
                 status.textContent='保存済みを確認しました · version '+judgment.version
                 channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,
