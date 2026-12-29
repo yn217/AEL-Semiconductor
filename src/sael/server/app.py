@@ -4084,7 +4084,7 @@ class Handler(BaseHTTPRequestHandler):
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
-                page = (sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor])
+                page = (sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor], offset=int(params.get("offset", "0")))
                         if anchor else sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))
                 if sva[2] not in model.stale:
                     from sael.verification.sva_project_view import attach
@@ -4125,7 +4125,7 @@ class Handler(BaseHTTPRequestHandler):
                                      202 if entry["state"] in ("running", "busy") else 200)
                 if anchor:
                     return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
-                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
+                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor], offset=offset))))
                 return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
                     **uvm_adapter.page(entry["result"], offset, kind, search))))
             except ValueError:

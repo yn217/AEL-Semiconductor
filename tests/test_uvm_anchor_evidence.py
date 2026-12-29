@@ -8,6 +8,21 @@ def span(a, b):
 
 
 class AnchorEvidenceTest(unittest.TestCase):
+    def test_bounded_pages_for_both_parsers(self):
+        from sael.verification.sva_adapter import anchor_evidence as sva
+        result = dict(items=[dict(kind="call", name=str(i), span=span(i, i+1)) for i in range(1, 90)],
+                      conditional=False, parseDiagnostics=0, unexpandedMacros=0)
+        for read in (anchor_evidence, sva):
+            offset, names = 0, []
+            while offset is not None:
+                page = read(result, span(5, 87), offset=offset)
+                names.extend(r["name"] for r in page["items"])
+                self.assertEqual(page["total"], 82)
+                offset = page["nextOffset"]
+            self.assertEqual(names, list(map(str, range(5, 87))))
+            with self.assertRaises(ValueError):
+                read(result, span(5, 87), offset=-1)
+
     def test_intersection_and_bounded_static_context(self):
         result = dict(items=[
             dict(kind="class", name="driver", span=span(1, 20), role="uvm_driver"),

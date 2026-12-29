@@ -222,7 +222,7 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-def anchor_evidence(result, span, limit=30):
+def anchor_evidence(result, span, limit=30, *, offset=0):
     """Return overlapping SVA syntax without asserting semantic or runtime success."""
     def point(s, end=False):
         prefix = "end" if end else "start"
@@ -230,10 +230,18 @@ def anchor_evidence(result, span, limit=30):
     start, end = point(span), point(span, True)
     if end <= start:
         raise ValueError("Invalid anchor span")
-    matches = [row for row in result["items"]
-               if point(row["span"]) < end and start < point(row["span"], True)]
+    if type(offset) is not int or not 0 <= offset <= 99999:
+        raise ValueError("Invalid anchor offset")
     cap = max(1, min(50, limit))
-    return dict(items=_with_references(result, matches[:cap]), total=len(matches), truncated=len(matches) > cap,
+    matches, total = [], 0
+    for row in result["items"]:
+        if point(row["span"]) < end and start < point(row["span"], True):
+            if offset <= total < offset+cap:
+                matches.append(row)
+            total += 1
+    return dict(items=_with_references(result, matches), total=total, truncated=total > offset+cap,
+                offset=offset, nextOffset=offset+cap if total > offset+cap else None,
+                previousOffset=max(0, offset-cap) if offset else None,
                 level="syntax_only", conditional=result["conditional"],
                 parseDiagnostics=result["parseDiagnostics"], unexpandedMacros=result["unexpandedMacros"])
 

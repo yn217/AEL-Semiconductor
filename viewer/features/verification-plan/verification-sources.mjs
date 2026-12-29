@@ -317,14 +317,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       inspectSva.disabled=!['sva','checker','coverage'].includes(ctx.artifactKind)||!ctx.anchors.length
       inspectSyntax.onclick=()=>inspectStatic('uvm')
       inspectSva.onclick=()=>inspectStatic('sva')
-      async function inspectStatic(kind){
+      async function inspectStatic(kind,start=0){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
         selectedSva=null;uvmRows=null;renderAspectEvidence()
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
           const result=await pollAnalysis(async requestSignal=>{
             const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
-              '?anchor='+encodeURIComponent(anchor.id),{signal:requestSignal,
+              '?anchor='+encodeURIComponent(anchor.id)+'&offset='+start,{signal:requestSignal,
                 headers:{'X-SAEL-Session':snapshot.session||''}})
             if(!response.ok)throw Error('静的構文を取得できません。')
             return response.json()
@@ -382,7 +382,13 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             }
             syntax.append(item)
           }
-          if(result.truncated)syntax.append(node('p','表示上限に達しました。'))
+          if(result.previousOffset!=null||result.nextOffset!=null){
+            const prev=node('button','前の構文候補'),next=node('button','次の構文候補')
+            prev.disabled=result.previousOffset==null;next.disabled=result.nextOffset==null
+            prev.onclick=()=>inspectStatic(kind,result.previousOffset)
+            next.onclick=()=>inspectStatic(kind,result.nextOffset)
+            syntax.append(prev,node('span',(start+1)+'–'+(start+result.items.length)+' / '+result.total),next)
+          }
           if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
         }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
       }
@@ -431,7 +437,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
         if(uvmRows){
           const leads=uvmAspectEvidence(uvmRows,aspect.value)
-          evidence.append(node('strong','選択範囲の UVM 構文候補 · '+leads.length+' 件'))
+          evidence.append(node('strong','表示中の UVM 構文候補 · '+leads.length+' 件'))
           for(const lead of leads){
             const jump=node('button','L'+lead.span.startLine+' · '+lead.text)
             jump.onclick=()=>{

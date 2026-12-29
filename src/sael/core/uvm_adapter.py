@@ -205,7 +205,7 @@ def inspect(source):
                 level="syntax_only", macrosExpanded=False)
 
 
-def anchor_evidence(result, anchor_span, limit=40):
+def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
     """Select syntax intersecting a registered anchor; enclosing classes supply static context."""
     def point(span, end=False):
         prefix = "end" if end else "start"
@@ -213,7 +213,10 @@ def anchor_evidence(result, anchor_span, limit=40):
     start, end = point(anchor_span), point(anchor_span, True)
     if end <= start:
         raise ValueError("Invalid anchor span")
+    if type(offset) is not int or not 0 <= offset <= MAX_NODES:
+        raise ValueError("Invalid anchor offset")
     rows, total = [], 0
+    cap = max(1, min(100, limit))
     for row in result["items"]:
         a, b = point(row["span"]), point(row["span"], True)
         intersects = a < end and start < b
@@ -221,9 +224,11 @@ def anchor_evidence(result, anchor_span, limit=40):
         if not intersects and not enclosing_class:
             continue
         total += 1
-        if len(rows) < max(1, min(100, limit)):
+        if total > offset and len(rows) < cap:
             rows.append(row)
-    return dict(items=rows, total=total, truncated=total > len(rows),
+    return dict(items=rows, total=total, truncated=total > offset+cap,
+                offset=offset, nextOffset=offset+cap if total > offset+cap else None,
+                previousOffset=max(0, offset-cap) if offset else None,
                 level="syntax_only", conditional=result["conditional"],
                 parseDiagnostics=result["parseDiagnostics"], macrosExpanded=False)
 

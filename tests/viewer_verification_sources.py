@@ -36,7 +36,8 @@ def main():
             tid = f"TR-Z-MONITOR-{i:03}"
             (trace_path.parent / (tid + ".json")).write_text(
                 json.dumps(dict(trace, id=tid, title=tid, role="MONITOR")), encoding="utf-8")
-        code = "class seq extends uvm_sequence; task body(); start_item(req); finish_item(req); endtask endclass"
+        code = ("class seq extends uvm_sequence; task body(); start_item(req); finish_item(req); "
+                + "tick(); " * 40 + "start_item(last_req); endtask endclass")
         (project / "verif/fixture_seq.sv").write_bytes(code.encode())
         register(project, "ART-SEQ", "uvm", "verif/fixture_seq.sv")
         digest = hashlib.sha256(code.encode()).hexdigest()
@@ -161,6 +162,11 @@ def main():
                 review.get_by_role("button", name="選択範囲の静的UVM根拠").click()
                 facts = review.get_by_label("計画の確認根拠")
                 expect(facts).to_contain_text("start_item(req)", timeout=15000)
+                expect(facts).to_contain_text("finish_item(req)")
+                review.get_by_role("button", name="次の構文候補").click()
+                expect(facts).to_contain_text("start_item(last_req)")
+                expect(facts).not_to_contain_text("finish_item(req)")
+                review.get_by_role("button", name="前の構文候補").click()
                 expect(facts).to_contain_text("finish_item(req)")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-uvm-aspects")
