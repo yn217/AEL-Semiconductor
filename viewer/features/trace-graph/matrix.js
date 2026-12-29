@@ -32,7 +32,7 @@ function rowElement(body, row, compare) {
   add(tr, 'td', count('rtl') || '—')
   const implementation = add(tr, 'td', implementationState(row.implementation || []))
   if (row.implementation?.length) implementation.title = row.implementation.map(link =>
-    link.traceId + ' → ' + link.artifactId + ' · ' + link.state).join('\n')
+    link.traceId + ' → ' + link.artifactId + ' · ' + link.state + ' · ' + link.reviewState).join('\n')
   add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
   const measurement=add(tr,'td'), measured=row.measuredCoverage

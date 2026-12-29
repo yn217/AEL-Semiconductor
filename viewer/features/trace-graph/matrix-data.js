@@ -107,7 +107,7 @@ function inspect(records, profile) {
           if (!kind) continue
           const current = resolved(trace)
           if (kind === 'rtl' && trace.relation === 'implemented_by' && direct.includes(trace)) {
-            implementation.push({traceId: trace.id, artifactId: trace.to.id,
+            implementation.push({traceId: trace.id, artifactId: trace.to.id, reviewState: trace.reviewState || 'proposed',
               state: current && approved(trace) ? 'confirmed' : !current ? 'unresolved' : 'candidate'})
           }
           if (!approvedNA && !current) flags.add('範囲未解決')

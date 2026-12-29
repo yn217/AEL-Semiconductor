@@ -241,6 +241,7 @@ class MatrixIndex:
             current = resolved_link(trace, entities)
             if kind == "rtl" and trace["relation"] == "implemented_by" and trace in direct:
                 implementation.append({"traceId": trace["id"], "artifactId": trace["to"]["id"],
+                                       "reviewState": trace.get("reviewState", "proposed"),
                                        "state": "confirmed" if current and approved_link(trace, entities)
                                        else "unresolved" if not current else "candidate"})
             if not approved_na and not current:

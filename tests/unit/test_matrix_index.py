@@ -136,6 +136,18 @@ class MatrixIndexTest(unittest.TestCase):
             self.assertEqual(browser['implementation'], row['implementation'])
             self.assertFalse(dict(browser['counts']).get('rtl'))
 
+    @unittest.skipUnless(shutil.which('node'), 'Node is required for viewer state checks')
+    def test_implementation_state_labels_distinguish_review_and_missing(self):
+        module = (ROOT / 'viewer/features/trace-graph/matrix-evidence.mjs').as_uri()
+        script = """import assert from 'node:assert/strict';
+          const {implementationState:f}=await import(process.argv[1]);
+          assert.equal(f([]),'未リンク');
+          assert.equal(f([{state:'candidate',reviewState:'proposed'}]),'候補');
+          assert.equal(f([{state:'confirmed',reviewState:'approved'}]),'関連承認済み');
+          assert.equal(f([{state:'unresolved',reviewState:'stale'}]),'変更後要レビュー');
+          assert.equal(f([{state:'unresolved',reviewState:'approved'}]),'範囲未解決（欠損）');"""
+        subprocess.run(['node', '--input-type=module', '-e', script, module], check=True, timeout=30)
+
     def test_approved_but_unresolved_verification_links_do_not_cover(self):
         profile, records = fixture(1, 0)
         req = next(r for r in records if r['kind'] == 'Requirement')
