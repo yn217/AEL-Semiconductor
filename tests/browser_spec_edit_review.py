@@ -79,6 +79,13 @@ def main():
                         editor.get_by_label("要求 IDの状態").select_option("value")
                         editor.get_by_label("要求 IDの値").fill("REQ-DRAFT")
                         editor.get_by_role("button", name="変換内容を確認").click()
+                        expect(editor.locator('pre').filter(has_text='変更項目').first).to_contain_text('REQ-DRAFT')
+                        if os.environ.get("SAEL_STRUCTURED_SCREENSHOT_DIR"):
+                            directory = Path(os.environ["SAEL_STRUCTURED_SCREENSHOT_DIR"])
+                            directory.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(directory / "structured-preview-dark.png"))
+                            page.locator('#theme').evaluate('e => e.click()')
+                            page.screenshot(path=str(directory / "structured-preview-light.png"))
                         editor.get_by_role("button", name="編集欄に反映").click()
                         expect(editor.get_by_label("選択した原文の置換候補")).to_have_value(
                             __import__("re").compile("REQ-DRAFT"))
