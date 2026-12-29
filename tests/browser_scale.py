@@ -15,6 +15,7 @@ from workbench_scale import summarize
 import serve
 from acceptance_audit import evidence_fingerprint
 from browser_follow_oracle import follow_oracle
+from performance_summary import P0_OPERATION_GOALS_MS
 
 
 def probe_scale_windows(base, snapshot, samples=30):
@@ -102,6 +103,12 @@ def selection_report(selection, auto_follow, warm_selection=False):
         report["windowRequestOrigins"] = {origin: selection.get("windowOrigin", []).count(origin)
             for origin in ("selection-request", "prefetch", "previous-selection", "missing")}
         report["windowOriginCore"] = window_core_summary(selection.get("windowOriginCoreMs", []))
+        if warm_selection:
+            goal = dict(P0_OPERATION_GOALS_MS)["select_counterpart"]
+            p95 = report["selectionToApprovedRTLPaint"]["p95Ms"]
+            report["revisitTargetComparison"] = dict(goalMs=goal, observedP95Ms=p95,
+                withinTarget=(p95 <= goal if verified else None),
+                scope="Revisit comparison only; cache residency and reference hardware are not certified")
         if warm_selection:
             report["firstPass"] = {key: value for key, value in report["firstPass"].items()
                                    if key not in ("windowOrigin", "windowOriginCoreMs")}

@@ -23,6 +23,18 @@ def explicit_selection():
 
 
 class SelectionReportSeparation(unittest.TestCase):
+    def test_revisit_target_requires_verified_display(self):
+        sel = follow_selection(True)
+        sel['firstPass']['windowCoreMs'] = [None, None, None]
+        sel['rtl'] = [140, 150, 151]
+        self.assertIsNone(selection_report(sel, True, True)['revisitTargetComparison']['withinTarget'])
+        sel['domOracleVerified'] = [True, True, True]
+        result = selection_report(sel, True, True)['revisitTargetComparison']
+        self.assertEqual(result['goalMs'], 150)
+        self.assertFalse(result['withinTarget'])
+        sel['rtl'] = [140, 149, 150]
+        self.assertTrue(selection_report(sel, True, True)['revisitTargetComparison']['withinTarget'])
+
     def test_window_core_timing_is_optional_and_separate(self):
         sel = follow_selection()
         self.assertIsNone(selection_report(sel, True)["approvedFollowBreakdown"]["windowCore"])
