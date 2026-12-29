@@ -52,6 +52,30 @@ class FormalCombinationTest(unittest.TestCase):
         check_record(model, case)
         self.assertFalse(any("resource coordinates" in message for _, message in model.errors))
 
+    def test_unused_step_and_condition_must_share_case_domain(self):
+        from interaction_cases import validate_interaction
+        records = [copy.deepcopy(c["record"]) for c in CASES if c["valid"]]
+        case = next(r for r in records if r["kind"] == "InteractionCase")
+        ops = {r["id"]: r for r in records if r["kind"] == "OperationDefinition"}
+        case["steps"].append(dict(id="UNUSED", edge=999, domainRef="OTHER", stimuli={}))
+        with self.assertRaisesRegex(ValueError, "Step domain"):
+            validate_interaction(case, ops)
+        case["steps"].pop()
+        case["initialConditions"].append(dict(domainRef="OTHER"))
+        with self.assertRaisesRegex(ValueError, "Initial condition domain"):
+            validate_interaction(case, ops)
+
+    def test_distinct_labels_cannot_name_the_same_coordinate(self):
+        records = [copy.deepcopy(c["record"]) for c in CASES if c["valid"]]
+        case = next(r for r in records if r["kind"] == "InteractionCase")
+        ops = {r["id"]: r for r in records if r["kind"] == "OperationDefinition"}
+        binding = case["resourceBindings"][0]
+        binding["coordinates"] = {"BANK": "0"}
+        case["resourceBindings"].append(dict(binding, label="SECOND"))
+        case["resourceRelations"].append(dict(kind="distinct", leftLabel=binding["label"], rightLabel="SECOND"))
+        with self.assertRaisesRegex(ValueError, "Conflicting resource"):
+            validate_interaction(case, ops)
+
     def test_interaction_observable_component_must_be_available(self):
         case = copy.deepcopy(next(c["record"] for c in CASES if c["valid"] and c["record"]["kind"] == "InteractionCase"))
         case["expectations"][0]["observable"]["componentRef"] = "COMP-OTHER"
