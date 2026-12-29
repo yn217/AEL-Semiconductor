@@ -167,6 +167,19 @@ def parse(argv):
     fifo.add_argument("--started-at", required=True)
     fifo.add_argument("--ended-at", required=True)
     fifo.add_argument("--output", type=Path, required=True)
+    noc = evidence.add_parser("noc-manifest", help="write an EvidenceRun manifest for the NoC structural inspection receipt")
+    noc.add_argument("--artifact", required=True, help="Registered log artifact holding the exact receipt bytes")
+    noc.add_argument("--run", required=True)
+    noc.add_argument("--started-at", required=True)
+    noc.add_argument("--ended-at", required=True)
+    noc.add_argument("--output", type=Path, required=True)
+    for name, label in (("axi-manifest", "AXI arbiter"), ("mshr-manifest", "L2 MSHR")):
+        command = evidence.add_parser(name, help=f"write a versioned {label} source inspection manifest")
+        command.add_argument("--artifact", required=True, help="Registered log containing the exact receipt bytes")
+        command.add_argument("--run", required=True)
+        command.add_argument("--started-at", required=True)
+        command.add_argument("--ended-at", required=True)
+        command.add_argument("--output", type=Path, required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
@@ -712,9 +725,16 @@ def execute(args):
                 result["reproduceCommand"] += f" --output {args.output}"
                 output.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf8")
             return result, 0
-        if args.action == "fifo-manifest":
-            from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo
-            receipt = inspect_fifo(m)
+        if args.action in {"fifo-manifest", "noc-manifest", "axi-manifest", "mshr-manifest"}:
+            if args.action == "fifo-manifest":
+                from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo as inspect
+            elif args.action == "noc-manifest":
+                from sael.verification.noc_credit_workbench import evidence_manifest, inspect_noc as inspect
+            elif args.action == "axi-manifest":
+                from sael.verification.axi_arbiter_workbench import evidence_manifest, inspect_arbiter as inspect
+            else:
+                from sael.verification.mshr_workbench import evidence_manifest, inspect_mshr as inspect
+            receipt = inspect(m)
             run = evidence_manifest(m, receipt, args.artifact, args.run, args.started_at, args.ended_at)
             args.output.write_text(json.dumps(run, ensure_ascii=False, sort_keys=True), encoding="utf8")
             return dict(output=str(args.output), runId=args.run,

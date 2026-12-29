@@ -7,6 +7,8 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from contextlib import redirect_stdout
+import io
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -39,6 +41,14 @@ class ArbiterInspection(unittest.TestCase):
             with self.assertRaises(ValueError):
                 evidence_manifest(model, dict(receipt, inputIdentity="wrong"), "ART-INSPECTION",
                                   "AWA-INSPECTION", run["startedAt"], run["endedAt"])
+            from sael.cli.main import main
+            output = Path(folder) / "manifest.json"
+            with redirect_stdout(io.StringIO()):
+                code = main(["--project", str(project), "evidence", "axi-manifest", "--artifact", "ART-INSPECTION",
+                             "--run", "AWA-INSPECTION", "--started-at", run["startedAt"],
+                             "--ended-at", run["endedAt"], "--output", str(output)])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(output.read_text(encoding="utf8")), run)
 
 
 if __name__ == "__main__":
