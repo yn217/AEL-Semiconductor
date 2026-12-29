@@ -290,6 +290,10 @@ export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000,storage
   }
   return {
     has(scope){return entries.has(key(scope))},
+    list(){
+      return [...entries].map(([id,draft])=>({artifactId:JSON.parse(id)[4],
+        revision:draft.revision,operationCount:draft.operations.length}))
+    },
     read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},
     write(scope,draft){
       if(!scope.projectId||!scope.profileId||!scope.snapshotId||!scope.artifactId||
