@@ -43,6 +43,7 @@ def db_open(root):
       CREATE TABLE IF NOT EXISTS nodes(plan TEXT,id TEXT,body TEXT,PRIMARY KEY(plan,id));
       CREATE TABLE IF NOT EXISTS edges(plan TEXT,src TEXT,dst TEXT,ref TEXT,PRIMARY KEY(plan,src,dst,ref));
       CREATE INDEX IF NOT EXISTS edge_src ON edges(plan,src);
+      CREATE INDEX IF NOT EXISTS edge_dst ON edges(plan,dst,src,ref);
       CREATE TABLE IF NOT EXISTS frontier(plan TEXT,id TEXT,depth INTEGER,root TEXT,via TEXT,ref TEXT,
         done INTEGER DEFAULT 0,PRIMARY KEY(plan,id));
       CREATE INDEX IF NOT EXISTS frontier_ready ON frontier(plan,done,depth,id);
@@ -335,6 +336,33 @@ def step(db, pid, limit):
         raise
 
 
+def path_page(db, pid, target, offset=0, limit=50):
+    """Inspect a recorded traversal without enumerating cyclic paths.
+
+    Alternatives are incoming edges from the previous BFS depth. They are
+    candidate shortest-path predecessors, not semantic equivalence proofs.
+    """
+    if (not isinstance(target, str) or not target or len(target) > 1000
+            or type(offset) is not int or not 0 <= offset <= 10**9
+            or type(limit) is not int or not 1 <= limit <= 100):
+        raise ValueError("invalid path page")
+    row = db.execute("SELECT depth,root,via,ref,done FROM frontier WHERE plan=? AND id=?",
+                     (pid, target)).fetchone()
+    if not row:
+        return dict(target=target, reached=False, alternatives=[], nextOffset=None)
+    depth, root, via, ref, done = row
+    count = db.execute("""SELECT COUNT(*) FROM edges e JOIN frontier f
+        ON f.plan=e.plan AND f.id=e.src WHERE e.plan=? AND e.dst=? AND f.depth=?""",
+        (pid, target, depth-1)).fetchone()[0]
+    alternatives = db.execute("""SELECT e.src,e.ref FROM edges e JOIN frontier f
+        ON f.plan=e.plan AND f.id=e.src WHERE e.plan=? AND e.dst=? AND f.depth=?
+        ORDER BY e.src,e.ref LIMIT ? OFFSET ?""", (pid, target, depth-1, limit, offset)).fetchall()
+    return dict(target=target, reached=True, depth=depth, root=root, via=via, edge=ref,
+                processed=bool(done), alternativeCount=count,
+                alternatives=[dict(node=n, edge=e) for n,e in alternatives],
+                nextOffset=offset+limit if offset+limit<count else None)
+
+
 def summary(db, pid):
     states = {}
     for raw, in db.execute("SELECT body FROM changes WHERE plan=?", (pid,)):
@@ -491,6 +519,9 @@ def action(root, scope, operation, actor, reason, payload):
         if operation == "change-summary":
             return dict(planId=pid, state=state, oldSnapshot=body["oldSnapshot"], newSnapshot=body["newSnapshot"],
                         oldGeneration=body["oldGeneration"], **summary(db, pid))
+        if operation == "change-path":
+            return path_page(db, pid, payload.get("targetRef"), payload.get("offset", 0),
+                             payload.get("limit", 50))
         if operation == "change-detail":
             sid = payload.get("sourceId")
             row = db.execute("SELECT body FROM changes WHERE plan=? AND id=?", (pid, sid)).fetchone()

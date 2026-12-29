@@ -24,6 +24,11 @@ export function mountChangeImpactPanel(container,request){
       <section><strong data-new-label>新版</strong><pre data-after style="white-space:pre-wrap;max-height:20rem;overflow:auto"></pre></section>
     </div>
     <pre data-detail style="white-space:pre-wrap"></pre>
+    <fieldset data-path-box hidden><legend>依存経路</legend>
+      <p data-path-status role="status"></p><button data-path-back disabled>経路を戻る</button>
+      <button data-path-next disabled>別の直前依存を表示</button>
+      <div data-path-list></div>
+    </fieldset>
     <fieldset data-resolution disabled><legend>選択した影響の対応</legend>
       <label>判断 <select data-decision><option value="REANALYZED">再解析済み</option>
         <option value="SUPERSEDED">旧証跡を置換</option><option value="NO_IMPACT_REVIEWED">影響なしを確認</option></select></label>
@@ -41,9 +46,11 @@ export function mountChangeImpactPanel(container,request){
   mountComparisonLayout(document,compare,[compare.children[0],compare.children[1]])
   let plan='',state='',offset=0,items=[],nextOffset=null,preview=null,mode='changes',busy=false
   let selected=null,resOffset=0,resNext=null
+  let pathHistory=[],pathNode=null,pathNext=null,pathRows=[]
   const message=s=>{el('status').textContent=s}
   function invalidate(){preview=null;el('confirm').disabled=true;el('preview').textContent=''}
-  function clearSelection(){selected=null;resOffset=0;resNext=null;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
+  function clearSelection(){selected=null;resOffset=0;resNext=null;pathHistory=[];pathNode=null;pathNext=null;pathRows=[]
+    el('path-box').hidden=true;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
   function selectPlan(id){plan=id;state='';mode='changes';offset=0;items=[];nextOffset=null;clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
   function controls(){
     el('step').disabled=busy||state!=='IMPACT_ANALYSIS'
@@ -57,6 +64,8 @@ export function mountChangeImpactPanel(container,request){
     el('resolution').disabled=busy||state!=='APPLIED'||!selected||selected.state!=='PENDING'
     el('res-prev').disabled=busy||resOffset===0
     el('res-next').disabled=busy||resNext==null
+    el('path-back').disabled=busy||!pathHistory.length
+    el('path-next').disabled=busy||pathNext==null
   }
   async function run(fn){
     if(busy)return
@@ -64,6 +73,22 @@ export function mountChangeImpactPanel(container,request){
     try{await fn()}catch(e){message(e.message)}finally{busy=false;controls()}
   }
   const call=(op,p={})=>request('change-'+op,{...p,planId:plan||undefined})
+  async function showPath(node,offset=0){
+    const r=await call('path',{targetRef:node,offset})
+    pathNode=node;pathNext=r.nextOffset;el('path-box').hidden=false
+    if(offset===0)pathRows=[]
+    pathRows.push(...r.alternatives||[])
+    el('path-status').textContent=r.reached
+      ?node+' · 深さ '+r.depth+' · 起点 '+r.root+' · 直前依存 '+r.alternativeCount+
+        (r.processed?'':' · 未処理')
+      :node+' · 探索経路なし'
+    const list=el('path-list');list.replaceChildren()
+    for(const edge of pathRows){
+      const b=document.createElement('button');b.textContent=edge.node+' · '+edge.edge
+      b.onclick=()=>run(async()=>{const previous=pathNode;await showPath(edge.node);pathHistory.push(previous)})
+      list.append(b)
+    }
+  }
   async function show(){
     clearSelection()
     const summary=await call('summary')
@@ -86,7 +111,9 @@ export function mountChangeImpactPanel(container,request){
         for(const row of rows.querySelectorAll('button'))row.removeAttribute('aria-current')
         b.setAttribute('aria-current','true')
         clearSelection();invalidate()
-        if(mode==='impact'){selected=item;controls()}
+        if(mode==='impact'){selected=item;controls()
+          await showPath(item.targetRef)
+        }
         el('detail').textContent=JSON.stringify(item,null,2)
         for(const side of ['before','after'])el(side).textContent=''
         if(mode==='changes'){
@@ -122,6 +149,8 @@ export function mountChangeImpactPanel(container,request){
     message('履歴 '+r.plans.length+' 件')
   }
   el('history').onclick=()=>run(history)
+  el('path-back').onclick=()=>run(async()=>{if(pathHistory.length)await showPath(pathHistory.pop())})
+  el('path-next').onclick=()=>run(async()=>{if(pathNext!=null)await showPath(pathNode,pathNext)})
   el('build').onclick=()=>run(async()=>{
     const oldGeneration=Number(el('generation').value)
     if(!Number.isSafeInteger(oldGeneration)||oldGeneration<1)throw Error('旧世代を指定してください。')

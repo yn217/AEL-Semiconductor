@@ -8,6 +8,30 @@ import change_workbench as change
 
 
 class ChangeWorkbenchTests(unittest.TestCase):
+    def test_path_pages_preserve_alternative_predecessors_without_cycles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = change.db_open(Path(tmp))
+            try:
+                db.executemany("INSERT INTO frontier VALUES (?,?,?,?,?,?,?)", [
+                    ("p", "root", 0, "root", None, None, 1),
+                    ("p", "a", 1, "root", "root", "ra", 1),
+                    ("p", "b", 1, "root", "root", "rb", 1),
+                    ("p", "end", 2, "root", "a", "ae", 1)])
+                db.executemany("INSERT INTO edges VALUES (?,?,?,?)", [
+                    ("p", "a", "end", "ae"), ("p", "b", "end", "be"),
+                    ("p", "end", "a", "cycle")])
+                first = change.path_page(db, "p", "end", limit=1)
+                second = change.path_page(db, "p", "end", first["nextOffset"], limit=1)
+                self.assertEqual(first["alternativeCount"], 2)
+                self.assertEqual(first["alternatives"] + second["alternatives"],
+                                 [dict(node="a", edge="ae"), dict(node="b", edge="be")])
+                self.assertIsNone(second["nextOffset"])
+                self.assertFalse(change.path_page(db, "other", "end")["reached"])
+                with self.assertRaises(ValueError):
+                    change.path_page(db, "p", "end", limit=101)
+            finally:
+                db.close()
+
     def test_reuse_requires_bound_dependency_and_artifact_proofs(self):
         proof = dict(complete=True, dependencyDigest="dep", artifactDigests={"rtl": "r1"},
                      evaluator="eval-1", policy="p1")
