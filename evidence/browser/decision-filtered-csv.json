@@ -1,0 +1,10 @@
+{
+  "browser": "msedge 159.0.4402.55",
+  "fixture": "sync_fifo + 3 scenarios",
+  "filter": {
+    "rst": "1",
+    "gaps": true
+  },
+  "pages": 2,
+  "rows": 36
+}
