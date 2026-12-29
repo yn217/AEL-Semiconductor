@@ -53,6 +53,24 @@ class GapJournalTest(unittest.TestCase):
         self.assertEqual([(e['applied'], e['reviewAfter']) for e in self.journal.history('G')],
                          [(False, 'candidate'), (True, 'confirmed')])
 
+    def test_history_pages_keep_pending_and_applied_entries_in_order(self):
+        action = self.action('A')
+        self.submit(action, False)
+        self.submit(action, True)
+        self.submit(dict(self.action('B'), previousActionId='A', action='accept_risk'), True)
+        first, cursor = self.journal.history_page('G', limit=1)
+        self.assertIsNotNone(cursor)
+        rest, end = self.journal.history_page('G', after=cursor, limit=2)
+        self.assertIsNone(end)
+        self.assertEqual(first + rest, self.journal.history('G'))
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('DROP TABLE gap_log')
+        legacy, cursor = self.journal.history_page('G', limit=1)
+        self.assertIsNotNone(cursor)
+        legacy_rest, end = self.journal.history_page('G', after=cursor, limit=2)
+        self.assertIsNone(end)
+        self.assertEqual(legacy + legacy_rest, self.journal.history('G'))
+
     def test_retry_after_later_action_returns_current_head_without_rewriting_history(self):
         first = self.action('A')
         self.submit(first, True)

@@ -688,6 +688,42 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
     }
     for(const id of gap.caseRefs)panel.append(action(id+' · case を開く',()=>detail(id)))
+    const audit=node('details',''), history=node('section',''), summary=node('summary','正式承認の履歴')
+    audit.append(summary,history);panel.append(audit)
+    let loaded=false, pending=false, next=0, version=null
+    async function loadHistory(){
+      if(pending||signal.aborted)return
+      pending=true
+      const progress=node('p','履歴を取得中…');history.append(progress)
+      try{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,gap:gap.id,after:String(next)})
+        const response=await request('/api/v1/gap-review?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('正式承認履歴を取得できません。')
+        const data=await response.json()
+        if(signal.aborted)return
+        if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId||data.gapId!==gap.id||
+          version&&version!==data.digest)throw Error('記録の版が変わりました。開き直してください。')
+        version=data.digest;progress.remove();loaded=true
+        if(next===0)history.append(node('p','版 '+data.revision+' · '+(reviews[data.state.review]||data.state.review)+
+          (data.state.disposition?' · '+data.state.disposition:'')))
+        for(const entry of data.history){
+          const item=node('section','')
+          item.append(node('strong',entry.action+' · '+(entry.applied?'適用':'保留')+' · '+(entry.actorId||'記録なし')),
+            node('p','版 '+entry.gapRevision+' · '+(entry.at||'日時未記録')+' · '+entry.actionId),
+            node('p',entry.reason||'理由未記録'))
+          history.append(item)
+        }
+        next=data.next
+        if(next!==null)history.append(action('次の履歴',event=>{event.currentTarget.remove();loadHistory()}))
+        else if(!data.history.length&&next===null)history.append(node('p','履歴はありません。'))
+      }catch(error){
+        if(!signal.aborted){
+          progress.textContent=error.message
+          history.append(action('履歴を再取得',event=>{event.currentTarget.remove();progress.remove();loadHistory()}))
+        }
+      }finally{pending=false}
+    }
+    audit.ontoggle=()=>{if(audit.open&&!loaded)loadHistory()}
   }
   function gapCompare(gap){
     gapPos.view='compare'

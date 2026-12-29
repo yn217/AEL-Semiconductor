@@ -76,3 +76,19 @@ def registered_gap_reviews(model, gaps):
                                  disposition=state['disposition'] if matches else None,
                                  head=state['head'] if matches else None)
     return result
+
+
+def registered_gap_detail(model, gap_id, after=0):
+    """Read the canonical head and paged audit history for a registered gap."""
+    from sael.combination.gap_journal import GapJournal
+    record = model.records.get(gap_id)
+    if (not record or record.get('kind') != 'GapRecord' or record['profileId'] != model.profile
+            or record['lifecycle'] == 'deprecated'):
+        raise KeyError(gap_id)
+    heads = registered_gap_reviews(model, [record])
+    path = safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite')
+    entries, next_seq = GapJournal(path).history_page(gap_id, after)
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, gapId=gap_id,
+                revision=record['revision'], digest=digest(record),
+                state=heads.get(gap_id, dict(review='candidate', disposition='open', head=None)),
+                history=entries, next=next_seq, formal=True)

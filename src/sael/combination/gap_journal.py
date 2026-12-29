@@ -58,6 +58,7 @@ class GapJournal:
     def _ensure_log(self, db):
         """Create the append-only log once inside the caller's write transaction."""
         if _has_table(db, 'gap_log'):
+            db.execute('CREATE INDEX IF NOT EXISTS gap_log_by_gap_seq ON gap_log(gap_id,seq)')
             return
         db.execute('''CREATE TABLE gap_log (
             seq INTEGER PRIMARY KEY AUTOINCREMENT, action_id TEXT NOT NULL, gap_id TEXT NOT NULL,
@@ -65,6 +66,7 @@ class GapJournal:
             at TEXT, previous TEXT, after TEXT NOT NULL)''')
         db.executemany('INSERT INTO gap_log (action_id,gap_id,kind,payload,applied,at,previous,after) '
                        'VALUES (?,?,?,?,?,?,?,?)', [row[1:] for row in self._legacy_rows(db)])
+        db.execute('CREATE INDEX IF NOT EXISTS gap_log_by_gap_seq ON gap_log(gap_id,seq)')
 
     def _legacy_rows(self, db):
         """Project pre-log history without changing the database."""
@@ -211,24 +213,45 @@ class GapJournal:
                                   'WHERE gap_id=? ORDER BY seq', (gap_id,)).fetchall()
             else:
                 rows = [row[3:] for row in self._legacy_rows(db) if row[2] == gap_id]
-        entries = []
-        for kind, payload, applied, at, previous, after in rows:
-            event, view = json.loads(payload), json.loads(after)
-            if kind == 'reassess':
-                who = dict(actionId=event['id'], gapRef=gap_id, gapRevision=event['expectedRevision'],
-                           gapDigest=event['expectedDigest'], profileId=event['profileId'],
-                           previousActionId=event['previousActionId'], action='reassess',
-                           actorId=event['actorId'], reason=event['reason'])
+        return [self._history_entry(gap_id, row) for row in rows]
+
+    @staticmethod
+    def _history_entry(gap_id, row):
+        kind, payload, applied, at, previous, after = row
+        event, view = json.loads(payload), json.loads(after)
+        if kind == 'reassess':
+            who = dict(actionId=event['id'], gapRef=gap_id, gapRevision=event['expectedRevision'],
+                       gapDigest=event['expectedDigest'], profileId=event['profileId'],
+                       previousActionId=event['previousActionId'], action='reassess',
+                       actorId=event['actorId'], reason=event['reason'])
+        else:
+            who = dict(actionId=event['id'], gapRef=event['gapRef'], gapRevision=event['gapRevision'],
+                       gapDigest=event['gapDigest'], profileId=event['profileId'],
+                       previousActionId=event['previousActionId'], action=event['action'],
+                       actorId=event.get('actorId'), reason=event.get('reason'))
+        return dict(kind='GapApprovalEntry', **who, at=at,
+                    previousState=json.loads(previous) if previous else None,
+                    nextState=dict(view), applied=bool(applied), reviewAfter=view['review'],
+                    dispositionAfter=view['disposition'], headAfter=view['head'])
+
+    def history_page(self, gap_id, after=0, limit=50):
+        """Read an append-only page by global sequence without creating a journal."""
+        if type(after) is not int or after < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid history page')
+        if not Path(self.path).exists():
+            return [], None
+        with closing(self._read_connect()) as db:
+            if _has_table(db, 'gap_log'):
+                rows = db.execute('SELECT seq,kind,payload,applied,at,previous,after FROM gap_log '
+                                  'WHERE gap_id=? AND seq>? ORDER BY seq LIMIT ?',
+                                  (gap_id, after, limit + 1)).fetchall()
             else:
-                who = dict(actionId=event['id'], gapRef=event['gapRef'], gapRevision=event['gapRevision'],
-                           gapDigest=event['gapDigest'], profileId=event['profileId'],
-                           previousActionId=event['previousActionId'], action=event['action'],
-                           actorId=event.get('actorId'), reason=event.get('reason'))
-            entries.append(dict(kind='GapApprovalEntry', **who, at=at,
-                                previousState=json.loads(previous) if previous else None,
-                                nextState=dict(view), applied=bool(applied), reviewAfter=view['review'],
-                                dispositionAfter=view['disposition'], headAfter=view['head']))
-        return entries
+                # Legacy rows receive the same sequence when _ensure_log migrates them.
+                rows = [(i, *row[3:]) for i, row in enumerate(self._legacy_rows(db), 1)
+                        if i > after and row[2] == gap_id][:limit + 1]
+        page = rows[:limit]
+        return [self._history_entry(gap_id, row[1:]) for row in page], (
+            page[-1][0] if len(rows) > limit else None)
 
     def read_version(self, gap_id, revision):
         if not Path(self.path).exists():

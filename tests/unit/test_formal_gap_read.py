@@ -5,10 +5,40 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews
+from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews, registered_gap_detail
 
 
 class FormalGapReadTest(unittest.TestCase):
+    def test_registered_detail_reads_canonical_history(self):
+        from tempfile import TemporaryDirectory
+        from sael.combination.gap_journal import GapJournal
+        from gap_review import GapState
+        from sael.source.model_loader import digest
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            record = dict(id='GAP-FORMAL', kind='GapRecord', revision=1, profileId='p', lifecycle='draft')
+            model = SimpleNamespace(root=root, profile='p', snapshot_id='S', records={record['id']: record})
+            empty = registered_gap_detail(model, record['id'])
+            self.assertEqual(empty['history'], [])
+            self.assertFalse((root / '.sael-workbench').exists())
+            path = root / '.sael-workbench' / 'canonical-gap-actions.sqlite'
+            path.parent.mkdir()
+            journal = GapJournal(path)
+            journal.initialize(GapState(record['id'], 1, digest(record), 'p', ('target',), ('unit',)))
+            action = dict(id='GA-A', gapRef=record['id'], gapRevision=1, gapDigest=digest(record),
+                          profileId='p', previousActionId=None, action='confirm', reason='checked',
+                          actorId='reviewer', relatedRefs=[])
+            journal.submit(action, verify_review=lambda *a, **k: True, references={},
+                           snapshot_id='S', rechecks={}, basis=dict(approvable=True))
+            result = registered_gap_detail(model, record['id'])
+            self.assertEqual(result['state']['review'], 'confirmed')
+            self.assertEqual(result['history'][0]['actorId'], 'reviewer')
+            self.assertTrue(result['history'][0]['applied'])
+            model.profile = 'other'
+            with self.assertRaises(KeyError):
+                registered_gap_detail(model, record['id'])
+
     def test_canonical_heads_are_version_bound_and_read_only(self):
         import json
         import sqlite3

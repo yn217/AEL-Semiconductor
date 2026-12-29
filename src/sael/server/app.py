@@ -5991,13 +5991,22 @@ class Handler(BaseHTTPRequestHandler):
                 except (KeyError, ValueError, OSError, sqlite3.Error):
                     return self.error(409, "Gap impact unavailable")
             if url.path == "/api/v1/gap-review":
-                if set(params) != {"snapshot", "gap"} or not re.fullmatch(r"GAP-[A-F0-9]{16}", params.get("gap", "")):
+                if (not {"snapshot", "gap"} <= set(params) or not set(params) <= {"snapshot", "gap", "after"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params.get("gap", ""))
+                        or "after" in params and (not params["after"].isascii() or not params["after"].isdecimal()
+                                                  or len(params["after"]) > 16)):
                     return self.error(400, "Invalid gap review context")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 import sael.analysis.gap_workbench as gap_workbench
                 try:
+                    record = model.records.get(params["gap"], {})
+                    if record.get("kind") == "GapRecord":
+                        from sael.combination.formal_gap_read import registered_gap_detail
+                        return self.send(encode(registered_gap_detail(model, params["gap"], int(params.get("after", "0")))))
+                    if "after" in params or not re.fullmatch(r"GAP-[A-F0-9]{16}", params["gap"]):
+                        return self.error(400, "Invalid candidate gap context")
                     return self.send(encode(gap_workbench.view(model, params["gap"])))
                 except (KeyError, ValueError, OSError, sqlite3.Error):
                     return self.error(409, "Gap review unavailable")
