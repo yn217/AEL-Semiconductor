@@ -142,6 +142,13 @@ class FsmConflictTests(unittest.TestCase):
 class MemoryTests(unittest.TestCase):
     MEM = dict(depth=8, width=32, sourceAnchors=['A-MEM'], ports=[dict(id='w0', kind='w'), dict(id='r0', kind='r')])
 
+    def test_invalid_ports_and_unsourced_obligations(self):
+        for ports in ([dict(id='p', kind='wrong')], [dict(id='p', kind='r'), dict(id='p', kind='w')]):
+            with self.assertRaises(ValueError):
+                memory_obligations(dict(self.MEM, ports=ports))
+        items = memory_obligations(dict(self.MEM, sourceAnchors=[]))
+        self.assertFalse(any(r['group'] == 'obligation' for r in items))
+
     def test_boundary_retention_and_same_address_are_separate_and_undefined_is_not_filled(self):
         items = memory_obligations(self.MEM)
         self.assertEqual(sorted((r['group'], r['kind']) for r in items),

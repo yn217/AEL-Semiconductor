@@ -335,6 +335,11 @@ def memory_port_combinations(memory):
             elif d1 != d2:
                 out.append(_item(GAP, 'mem_cross_domain_undefined', dict(ports=[first['id'], second['id']], domains=sorted([d1, d2])),
                                  'ports in different clock domains have no common edge, so the collision instant is undefined', anchors))
+    if not anchors:
+        for item in out:
+            if item['group'] == OBLIGATION:
+                item.update(group=UNKNOWN, kind=item['kind'] + '_unsourced', expected=None,
+                            id='UNK-' + item['id'].split('-', 1)[1])
     return out
 
 
@@ -343,6 +348,15 @@ def memory_obligations(memory):
     _need(isinstance(memory.get('ports', []), list) and all(
         isinstance(p, dict) and isinstance(p.get('id'), str) and isinstance(p.get('kind'), str)
         for p in memory.get('ports', [])), 'Each port needs string id and kind')
+    ports = memory.get('ports', [])
+    _need(all(p['kind'] in ('r', 'w', 'rw') for p in ports), 'Port kind must be r, w or rw')
+    _need(len({p['id'] for p in ports}) == len(ports), 'Port ids must be unique')
+    _need(all(p.get('domainRef') is None or isinstance(p['domainRef'], str) and p['domainRef']
+              for p in ports), 'domainRef must be a non-empty string')
+    _need(isinstance(memory.get('byteMask', False), bool), 'byteMask must be boolean')
+    anchors = memory.get('sourceAnchors', [])
+    _need(isinstance(anchors, list) and all(isinstance(a, str) and a.strip() for a in anchors),
+          'sourceAnchors must contain source anchor strings')
     depth, width = memory.get('depth'), memory.get('width')
     if type(depth) is not int or depth < 1 or type(width) is not int or width < 1:
         raise ValueError('Memory depth and width must be positive integers')
@@ -389,6 +403,11 @@ def memory_obligations(memory):
         out.append(_item(OBLIGATION, 'mem_mask_isolation', dict(writePorts=writes), 'unmasked bytes keep their value',
                          anchors, 'unchanged'))
     out.extend(_memory_extension(memory, ports, reads, writes, anchors))
+    if not anchors:
+        for item in out:
+            if item['group'] == OBLIGATION:
+                item.update(group=UNKNOWN, kind=item['kind'] + '_unsourced', expected=None,
+                            id='UNK-' + item['id'].split('-', 1)[1])
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 
