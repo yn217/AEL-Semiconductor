@@ -115,6 +115,28 @@ class OpenApiRoutesServed(unittest.TestCase):
         # Every documented GET path is routed (the generic /api/v1/jobs/{jobId} gap of #115 is closed).
         self.assertEqual(unrouted, [])
 
+    def test_every_documented_post_path_is_routed_without_mutating(self):
+        # An array is rejected at the common JSON-object boundary before any
+        # handler runs. A missing route is rejected earlier as Unknown route.
+        missing = []
+        for template, methods in API['paths'].items():
+            if 'post' not in methods:
+                continue
+            path = re.sub(r'\{[^}]+\}', 'X', template)
+            request = Request(self.base + path, data=b'[]', method='POST',
+                              headers={'X-SAEL-Session': self.state.token,
+                                       'X-SAEL-Confirm': 'yes', 'Origin': self.base,
+                                       'Content-Type': 'application/json'})
+            try:
+                with urlopen(request, timeout=10) as response:
+                    status, raw = response.status, response.read()
+            except HTTPError as error:
+                status, raw = error.code, error.read()
+            message = json.loads(raw).get('message')
+            if status != 400 or message != 'Expected object':
+                missing.append((template, status, message))
+        self.assertEqual(missing, [])
+
     def test_a_path_that_is_not_documented_gets_the_generic_unknown_route(self):
         # The control must differ from a real route's answer, otherwise the test above proves nothing.
         control = self.unknown('/api/v1/x')
