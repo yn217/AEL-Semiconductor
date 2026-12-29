@@ -162,6 +162,12 @@ export function valueLabel(value){
     not_applicable:'対象外'}
   return (labels[value.kind]||value.kind)+' ['+value.kind+']'+(value.reason?' · '+value.reason:'')
 }
+// Keep exported values stable and machine-readable when UI labels are localized.
+function exportValue(value){
+  if(value.kind==='literal')return value.value.type+': '+value.value.value
+  if(value.kind==='expression')return value.text
+  return value.kind+(value.reason?' · '+value.reason:'')
+}
 export function ruleOutputEvidence(rule,outputId){
   const expectation=rule.expectations?.[outputId]
   if(!expectation)return null
@@ -260,7 +266,7 @@ export function decisionRowDisplay(row,axes){
       stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
       gapKind:cell.gapKind??null,gapLabel:gapLabel(cell),
       expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
-      text:(gapLabel(cell)||stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+      text:(cell.candidateConflict?'候補間の競合 · ':'')+(gapLabel(cell)||stateLabels[cell.specificationState]||cell.specificationState)+' · '+
         (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')}))
   }
 }
@@ -276,7 +282,7 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
       const cell=byOutput.get(output)
       values.push(cell?.specificationState??'unknown')
       values.push(cell?gapLabel(cell)??'':'')
-      values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
+      values.push(cell?.expectationCandidates?.map(exportValue).join(' / ')||'')
     }
     values.push(rowHasGap(row)?'true':'false')
     for(const output of outputs){
@@ -824,6 +830,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
       note.textContent='期待値が競合しています。適用規則と優先順位の根拠を比較してください。'
       detail.append(note)
     }
+    if(cell.candidateConflict){
+      const note=document.createElement('p')
+      note.textContent='未承認の規則を含む候補間で期待値が競合しています。規則と優先順位の根拠を確認してください。'
+      detail.append(note)
+    }
     const blocked=evidenceJumpBlock(lastData,snapshot)
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
@@ -896,7 +907,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     if((cell.matchedRuleIds||[]).length){
       const compare=document.createElement('button');compare.textContent='この出力の規則・根拠を比較'
-      compare.onclick=()=>compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict');detail.append(compare)
+      compare.onclick=()=>compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict'||cell.candidateConflict);detail.append(compare)
     }
     for(const id of cell.matchedRuleIds||[]){
       const button=document.createElement('button')

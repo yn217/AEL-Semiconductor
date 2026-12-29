@@ -181,9 +181,12 @@ class DecisionTableTest(unittest.TestCase):
                                    priority=100, priorityAnchorRefs=[]))
         row = DecisionTablePreview(table).page(0, 1)["rows"][0]
         self.assertEqual(row["cells"][0]["specificationState"], "needs_review")
+        self.assertTrue(row["cells"][0]["candidateConflict"])
+        self.assertEqual(row["cells"][0]["gapKind"], "evidence_unconfirmed")
         ids = [r["id"] for r in table["rules"]]
         row = DecisionTablePreview(table, verified_rule_ids=ids).page(0, 1)["rows"][0]
         self.assertEqual(row["cells"][0]["specificationState"], "conflict")
+        self.assertFalse(row["cells"][0]["candidateConflict"])
         table["rules"][-1]["priorityAnchorRefs"] = ["ANC-PRIORITY"]
         table["rules"][0]["priority"] = 0
         table["rules"][0]["priorityAnchorRefs"] = ["ANC-PRIORITY"]

@@ -496,11 +496,15 @@ class DecisionTablePreview:
             state, values = _resolve(approved)
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
+            # Conflicting proposals are useful for review, but cannot change
+            # the specification state until their rules are approved.
+            candidate_conflict = len(candidates) > 1 and state != "conflict" and _resolve(candidates)[0] == "conflict"
             refs = {key: sorted({ref for rule, _ in approved
                     for ref in self.output_links.get((rule["id"], output), {}).get(key, [])})
                     for key in ("obligationRefs", "traceRefs", "evidenceRefs")}
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
                               specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
+                              candidateConflict=candidate_conflict,
                               unverifiedRuleIds=[rule["id"] for rule, _ in candidates if not verified(rule)],
                               candidateBasis=[dict(ruleId=rule["id"], value=value, reviewed=verified(rule))
                                               for rule, value in candidates],
