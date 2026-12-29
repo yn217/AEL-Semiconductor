@@ -34,3 +34,17 @@ assert.equal(pages,100)
 assert.deepEqual(found,[records[99999]])
 assert.equal(searchArtifactPage(catalog,{query:'a99999',kind:'spec',start:99000}).items[0],records[99999])
 assert.throws(()=>searchArtifactPage(catalog,{start:100001}),/cursor/)
+
+// Indexed and sequential paging must retain the same cursor boundaries.
+const sequential={list:()=>catalog.list()}
+for(const kind of ['rtl','spec','missing',undefined]){
+  for(const query of ['', 'A99999', '.sv', 'absent']){
+    for(const start of [0,999,98990,99999,100000]){
+      const options={kind,query,start,size:3,scanLimit:1000}
+      assert.deepEqual(searchArtifactPage(catalog,options),searchArtifactPage(sequential,options))
+    }
+  }
+}
+records=[{kind:'Artifact',artifactKind:'spec',id:'A99999',path:'replacement',hash:'new'}]
+assert.equal(searchArtifactPage(catalog,{kind:'spec',query:'.sv'}).items.length,0)
+assert.equal(searchArtifactPage(catalog,{kind:'spec',query:'replacement'}).items[0],records[0])
