@@ -12,6 +12,25 @@ class Element {
   querySelectorAll(){return []}
 }
 
+test('child requirement links are labeled and navigate to their owner',async()=>{
+  const dock=new Element()
+  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  const get=key=>dock.querySelector(key)
+  get('[data-trace-body]').hidden=true
+  let opened
+  const item={owner:'REQ-CHILD',ref:{role:'guard'},trace:{id:'TR-CHILD',reviewState:'approved'}}
+  const render=setupTraceDock({loadPage:async()=>({items:[item],total:1}),
+    loadSources:async()=>({items:[],total:0}),openOwner:id=>{opened=id}})
+  render({id:'REQ-PARENT'});get('[data-trace-toggle]').onclick()
+  await Promise.resolve()
+  const name=get('tbody').children[0].children[0]
+  assert.equal(name.children[1].textContent,'下位要求 · REQ-CHILD')
+  name.children[0].onclick()
+  const ownerButton=get('[data-trace-detail]').children.find(n=>n.textContent==='元の要求を開く · REQ-CHILD')
+  assert.ok(ownerButton);ownerButton.onclick()
+  assert.equal(opened,'REQ-CHILD')
+})
+
 test('dock requests global state pages and discards obsolete responses',async()=>{
   const dock=new Element()
   globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}

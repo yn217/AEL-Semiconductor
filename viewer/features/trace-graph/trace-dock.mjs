@@ -1,4 +1,4 @@
-export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
+export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,openOwner}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
@@ -85,6 +85,12 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     target.onclick=()=>jump(item.anchor,{id:item.owner})
     detail.append(target,node('p','役割 · '+(item.ref.role||'未登録')),
       node('p','関連付け理由 · '+(item.trace.rationale?.trim()||'未登録')))
+    if(item.owner&&item.owner!==owner?.id){
+      const inherited=node('button','元の要求を開く · '+item.owner)
+      inherited.disabled=!openOwner
+      inherited.onclick=()=>openOwner?.(item.owner)
+      detail.append(node('p','下位要求からの関連付け · '+item.owner),inherited)
+    }else detail.append(node('p','選択要求の直接関連 · '+(item.owner||'未登録')))
     const metadata=node('details','')
     metadata.append(node('summary','関連付けの情報'),
       node('p',(item.trace.from?.id||item.owner)+' → '+(item.trace.to?.id||'未登録')+
@@ -132,6 +138,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       select.setAttribute('aria-pressed',String(index===selected))
       rowButtons.push(select)
       select.onclick=()=>inspect(item,index);name.append(select)
+      if(item.owner&&item.owner!==owner?.id)name.append(node('small','下位要求 · '+item.owner))
       const loc=node('td',''), go=node('button',item.anchor?.valid?'L'+item.anchor.snapshot.span.startLine:'未解決')
       go.disabled=!item.anchor?.valid;go.onclick=()=>jump(item.anchor,{id:item.owner});loc.append(go)
       tr.append(name,loc,node('td',item.ref.role||'未登録'),node('td',label[item.trace.reviewState]||item.trace.reviewState))

@@ -1053,7 +1053,8 @@ const traceDock=setupTraceDock({
   },
   jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
-  review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
+  review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id})),
+  openOwner:id=>openCatalogItem(id)
 })
 const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
 const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
