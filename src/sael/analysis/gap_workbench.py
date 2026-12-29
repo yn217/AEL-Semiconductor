@@ -312,11 +312,21 @@ def downstream(model, gap, index=None):
                     approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
                     rejectedLinks=sorted(set(links) - set(live)), byRequirement=by_requirement,
                     targets=targets, targetCount=target_count)
-    from sael.analysis.gap_impact import obligation_work
+    from sael.analysis.gap_impact import obligation_work, requirement_work
     work = obligation_work(model, dict(obligations=obligations))
+    rtl = standing('implemented_by', owned)
+    verification = standing('verified_by', owned | set(patterns))
+    for axis, entry in (('rtl', rtl), ('verification', verification)):
+        scoped = requirement_work(requirements, obligations, work, axis)
+        entry['byRequirement'] = {rid: ('candidate_only' if value == 'no_link'
+            and entry['byRequirement'].get(rid) != 'no_link' else value) for rid, value in scoped.items()}
+        values = list(entry['byRequirement'].values())
+        entry['status'] = ('approved' if values and all(v == 'approved' for v in values)
+                           else 'partial' if any(v in ('approved', 'partial') for v in values)
+                           else 'candidate_only' if 'candidate_only' in values else 'no_link')
     return dict(requirements=requirements, obligations=obligations, patterns=patterns,
                 obligationWork=dict(list(work.items())[:50]), obligationWorkCount=len(work),
-                rtl=standing('implemented_by', owned), verification=standing('verified_by', owned | set(patterns)),
+                rtl=rtl, verification=verification,
                 executed='not_assessed',
                 note='A resolved or risk-accepted gap does not mean RTL changed, verification exists, or anything passed.')
 
@@ -374,6 +384,27 @@ def view(model, gap_id):
                 questions=[question_for_manual_gap(gap)],
                 basis=anchor_basis(model, gap['sourceAnchorRefs']),
                 downstream=downstream(model, gap))
+
+
+def impact_page(model, gap_id, collection, offset=0, limit=50):
+    """Read a bounded page of the same snapshot's direct-impact candidates."""
+    if collection not in ('requirements', 'obligations', 'patterns', 'rtlLinks', 'verificationLinks', 'obligationWork'):
+        raise ValueError('Unknown impact collection')
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError('Invalid page range')
+    standing = view(model, gap_id)['downstream']
+    if collection == 'obligationWork':
+        from sael.analysis.gap_impact import obligation_work
+        items = list(obligation_work(model, standing).items())
+    elif collection in ('rtlLinks', 'verificationLinks'):
+        links = standing['rtl' if collection == 'rtlLinks' else 'verification']
+        items = sorted(set(links['approvedLinks'] + links['candidateLinks'] + links['rejectedLinks']))
+    else:
+        items = standing[collection]
+    end = min(offset + limit, len(items))
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, gapId=gap_id,
+                collection=collection, total=len(items), offset=offset, items=items[offset:end],
+                nextOffset=end if end < len(items) else None, impactType='candidate')
 
 
 def submit(model, body):

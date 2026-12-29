@@ -5929,6 +5929,21 @@ class Handler(BaseHTTPRequestHandler):
                     snapshotId=model.snapshot_id, total=len(records), counts=counts,
                     next=start + size if start + size < len(records) else None,
                     gaps=records[start:start + size], **review_counts)))
+            if url.path == "/api/v1/gap-impact-page":
+                if (set(params) != {"snapshot", "gap", "collection", "offset"}
+                        or not re.fullmatch(r"GAP-[A-F0-9]{16}", params.get("gap", ""))
+                        or not params.get("offset", "").isascii() or not params["offset"].isdecimal()
+                        or len(params["offset"]) > 7):
+                    return self.error(400, "Invalid gap impact context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import sael.analysis.gap_workbench as gap_workbench
+                try:
+                    return self.send(encode(gap_workbench.impact_page(
+                        model, params["gap"], params["collection"], int(params["offset"]))))
+                except (KeyError, ValueError, OSError, sqlite3.Error):
+                    return self.error(409, "Gap impact unavailable")
             if url.path == "/api/v1/gap-review":
                 if set(params) != {"snapshot", "gap"} or not re.fullmatch(r"GAP-[A-F0-9]{16}", params.get("gap", "")):
                     return self.error(400, "Invalid gap review context")

@@ -140,11 +140,15 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
             if expectation_id in g['expectationRefs'] and anchor_id in g['sourceAnchorRefs']]
     standing = downstream(model, dict(sourceAnchorRefs=[anchor_id]), index=impact_index)
     operations = case_operations(model, case_id)
-    impact = dict(basis='shared-source-anchor', impactType='candidate', gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
+    impact = dict(basis='shared-source-anchor', impactType='candidate', snapshotId=model.snapshot_id,
+                  profileId=model.profile, dependencyScope='direct_anchor_and_owned_records',
+                  unassessedDependencies=['indirect_trace', 'external_dependencies'],
+                  gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
                   executed='not_assessed', unassessed=['diagram', 'timing'],
                   operations=dict(ids=operations[:50], total=len(operations), basis='direct_case'))
     for name in ('requirements', 'obligations', 'patterns'):
-        impact[name] = dict(ids=standing[name][:50], total=len(standing[name]))
+        impact[name] = dict(ids=standing[name][:50], total=len(standing[name]),
+                            nextOffset=50 if len(standing[name]) > 50 else None)
     for name in ('rtl', 'verification'):
         links = standing[name]
         by_requirement = links['byRequirement']
@@ -173,7 +177,8 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
             patterns.setdefault(rid, []).extend(state['patternIds'])
     all_patterns = sorted(set(standing['patterns']) | {
         pid for state in obligation_states.values() for pid in state['patternIds']})
-    impact['patterns'] = dict(ids=all_patterns[:50], total=len(all_patterns))
+    impact['patterns'] = dict(ids=all_patterns[:50], total=len(all_patterns),
+                              nextOffset=50 if len(all_patterns) > 50 else None)
     for rid in standing['requirements'][:50]:
         rtl = standing['rtl']['byRequirement'][rid]
         verification = standing['verification']['byRequirement'][rid]
@@ -184,7 +189,9 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
             obligations=obligations.get(rid, [])[:50], patterns=sorted(set(patterns.get(rid, [])))[:50],
             obligationWork={oid: obligation_states[oid] for oid in obligations.get(rid, [])[:50]
                             if oid in obligation_states},
-            obligationCount=len(obligations.get(rid, [])), execution='not_assessed'))
+            obligationCount=len(obligations.get(rid, [])), patternCount=len(set(patterns.get(rid, []))),
+            obligationNextOffset=50 if len(obligations.get(rid, [])) > 50 else None,
+            patternNextOffset=50 if len(set(patterns.get(rid, []))) > 50 else None, execution='not_assessed'))
     impact['linkBasis'] = dict(gaps='direct_anchor', requirements='direct_anchor', operations='direct_case',
                                obligations='via_requirement', patterns='via_requirement', rtl='via_requirement',
                                verification='via_requirement')

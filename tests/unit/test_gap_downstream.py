@@ -38,9 +38,18 @@ class Downstream(unittest.TestCase):
         m.profile = 'P'
         out = gap_workbench.downstream(m, GAP)
         self.assertEqual(out['requirements'], ['R1', 'R2'])
-        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
+        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'candidate_only', 'R2': 'no_link'})
         self.assertEqual(out['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
         self.assertEqual(out['executed'], 'not_assessed')
+
+    def test_impact_page_preserves_total_and_offset(self):
+        from unittest.mock import patch
+        standing = dict(requirements=['R1', 'R2', 'R3'])
+        m = SimpleNamespace(snapshot_id='S', profile='P')
+        with patch.object(gap_workbench, 'view', return_value=dict(downstream=standing)):
+            page = gap_workbench.impact_page(m, 'G', 'requirements', 1, 1)
+            self.assertEqual((page['items'], page['total'], page['nextOffset']), (['R2'], 3, 2))
+            self.assertIsNone(gap_workbench.impact_page(m, 'G', 'requirements', 2, 1)['nextOffset'])
 
     def test_nothing_registered_is_no_link_and_never_executed(self):
         out = gap_workbench.downstream(model({'R': req('R', ['A1'])}), GAP)
@@ -59,10 +68,10 @@ class Downstream(unittest.TestCase):
         reviews = {'IMPL1': dict(decision='approved'), 'IMPL2': dict(decision='rejected')}
         out = gap_workbench.downstream(model(records, reviews), GAP)
         self.assertEqual((out['rtl']['status'], out['rtl']['approvedLinks'], out['rtl']['rejectedLinks'], out['rtl']['candidateLinks']),
-                         ('approved', ['IMPL1'], ['IMPL2'], []))
+                         ('candidate_only', ['IMPL1'], ['IMPL2'], []))
         only_rejected = gap_workbench.downstream(model(records, {'IMPL1': dict(decision='rejected'), 'IMPL2': dict(decision='rejected')}), GAP)
         self.assertEqual(only_rejected['rtl']['status'], 'no_link')                    # a rejected link is not coverage
-        self.assertEqual(out['verification']['status'], 'candidate_only')              # approving RTL says nothing about verification
+        self.assertEqual(out['verification']['status'], 'no_link')  # no applicable obligation is linked
 
     def test_an_approved_review_on_an_invalid_trace_is_not_approved_and_rtl_ignores_pattern_links(self):
         records = {'R': req('R', ['A1']), 'VP': dict(kind='VerificationPattern', requirements=['R']),
@@ -84,8 +93,8 @@ class Downstream(unittest.TestCase):
                    'IMPL': trace('R1', 'implemented_by'), 'VER': trace('VP2', 'verified_by')}
         out = gap_workbench.downstream(model(records, {'IMPL': dict(decision='approved')}), GAP)
         self.assertEqual((out['obligations'], out['patterns']), (['OB1', 'OB2'], ['VP1', 'VP2']))
-        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
-        self.assertEqual(out['verification']['byRequirement'], {'R1': 'candidate_only', 'R2': 'candidate_only'})
+        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'candidate_only', 'R2': 'no_link'})
+        self.assertEqual(out['verification']['byRequirement'], {'R1': 'undetermined', 'R2': 'undetermined'})
         self.assertEqual(out['executed'], 'not_assessed')
 
     def test_unrelated_anchors_and_missing_data_do_not_leak_in(self):

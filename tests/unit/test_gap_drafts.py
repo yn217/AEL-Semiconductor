@@ -108,9 +108,9 @@ class GapDraftTest(unittest.TestCase):
         self.model.reviews = {}
         first = gap_drafts.save(self.model, self.body)
         impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
-        self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
-        self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
-        self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2, nextOffset=None))
+        self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2, nextOffset=None))
+        self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2, nextOffset=None))
         self.assertEqual(impact['linkBasis']['requirements'], 'direct_anchor')
         self.assertEqual(impact['linkBasis']['obligations'], 'via_requirement')
         self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
@@ -147,20 +147,20 @@ class GapDraftTest(unittest.TestCase):
         self.model.reviews = {'IMPL1': dict(decision='approved'), 'IMPL_REJ': dict(decision='rejected')}
         first = gap_drafts.save(self.model, self.body)
         impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
-        self.assertEqual(impact['rtl']['status'], 'partial')
-        self.assertEqual(impact['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
-        self.assertEqual(impact['rtl']['unapprovedRequirementCount'], 1)
+        self.assertEqual(impact['rtl']['status'], 'candidate_only')
+        self.assertEqual(impact['rtl']['byRequirement'], {'R1': 'candidate_only', 'R2': 'no_link'})
+        self.assertEqual(impact['rtl']['unapprovedRequirementCount'], 2)
         self.assertEqual(impact['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
         self.assertEqual(impact['verification']['unapprovedRequirementCount'], 2)
         self.assertEqual(impact['executed'], 'not_assessed')
         work = {item['requirementId']: item for item in impact['remainingWork']['items']}
-        self.assertEqual(work['R1']['rtl'], 'review_existing_link')
+        self.assertEqual(work['R1']['rtl'], 'resolve_link')
         self.assertEqual(work['R2']['rtl'], 'resolve_link')
         self.assertEqual(work['R2']['verification'], 'resolve_link')
         self.assertEqual(work['R2']['patterns'], ['VP2'])
         self.assertEqual(work['R1']['execution'], 'not_assessed')
         recheck = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'd4' * 16, 'mixed check')
-        self.assertEqual(recheck['impact']['rtl']['unapprovedRequirementCount'], 1)
+        self.assertEqual(recheck['impact']['rtl']['unapprovedRequirementCount'], 2)
 
     @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
     def test_recheck_records_current_and_stale_without_touching_source(self, _gaps):

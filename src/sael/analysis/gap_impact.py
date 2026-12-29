@@ -40,8 +40,9 @@ def obligation_work(model, standing):
     for oid, ob in sorted(obligations.items()):
         rid = ob['requirementId']
         acceptance = ob.get('acceptanceId')
+        # A whole-requirement link does not establish coverage of each acceptance.
         scoped = [(trace, decision) for trace, decision in links[rid]
-                  if trace.get('from', {}).get('fieldId') in (None, acceptance)]
+                  if acceptance and trace.get('from', {}).get('fieldId') == acceptance]
         rtl = [decision for trace, decision in scoped if trace.get('relation') == 'implemented_by'
                and records.get(trace.get('to', {}).get('id'), {}).get('artifactKind') == 'rtl']
         expected = sorted(set(checkpoints[oid]))
@@ -52,18 +53,31 @@ def obligation_work(model, standing):
                 continue
             target = trace.get('to', {})
             matches = {(pid, cp) for pid, cp in expected
-                       if target.get('id') == pid and target.get('fieldId') in (None, cp)}
+                       if target.get('id') == pid and target.get('fieldId') == cp}
             (approved if decision == 'approved' else candidates).update(matches)
         verification_links = ('approved' if expected and len(approved) == len(expected) else
                               'partial' if approved else 'candidate_only' if candidates else 'no_link')
         applicability = ob.get('applicability', 'undecided')
         review = reviews.get(oid) or {}
         approved_na = (applicability == 'NA' and review.get('decision') == 'approved'
-                       and ob.get('reviewId') in (None, review.get('id')))
+                       and bool(ob.get('reviewId')) and ob['reviewId'] == review.get('id'))
         verification = ('not_applicable' if approved_na else 'undetermined'
                         if applicability != 'applicable' else verification_links)
         result[oid] = dict(requirementId=rid, patternIds=sorted({pid for pid, _ in expected}),
                            rtl='approved' if 'approved' in rtl else 'candidate_only' if rtl else 'no_link',
                            applicability=applicability, verification=verification,
                            verificationLinks=verification_links, execution='not_assessed')
+    return result
+
+
+def requirement_work(requirements, obligations, states, axis):
+    """Summarize every applicable obligation, without treating a broad link as completion."""
+    result = {}
+    for rid in requirements:
+        rows = [states[oid] for oid in obligations if oid in states and states[oid]['requirementId'] == rid]
+        values = [r[axis] for r in rows if r['applicability'] != 'NA' or r['verification'] != 'not_applicable']
+        result[rid] = ('approved' if values and all(v == 'approved' for v in values)
+                       else 'partial' if 'approved' in values or 'partial' in values
+                       else 'candidate_only' if 'candidate_only' in values
+                       else 'undetermined' if 'undetermined' in values else 'no_link')
     return result

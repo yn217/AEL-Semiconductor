@@ -41,11 +41,17 @@ class GapImpactTest(unittest.TestCase):
             'O': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A',
                       applicability='undecided', reviewId='RV'),
             'P': dict(kind='VerificationPattern', requirements=['R'], expected=[dict(id='C', obligationRefs=['O'])]),
-            'T': dict(kind='Trace', relation='verified_by', **{'from': dict(id='R'), 'to': dict(id='P')})}
+            'T': dict(kind='Trace', relation='verified_by', **{'from': dict(id='R', fieldId='A'), 'to': dict(id='P', fieldId='C')})}
         model = SimpleNamespace(records=records, profile='p', valid_traces={'T'},
                                 reviews={'T': dict(decision='approved')})
         work = lambda: obligation_work(model, dict(obligations=['O']))['O']
         self.assertEqual((work()['verification'], work()['verificationLinks']), ('undetermined', 'approved'))
+        records['T']['from'].pop('fieldId')
+        self.assertEqual(work()['verificationLinks'], 'no_link')
+        records['T']['from']['fieldId'] = 'A'
+        records['T']['to'].pop('fieldId')
+        self.assertEqual(work()['verificationLinks'], 'no_link')
+        records['T']['to']['fieldId'] = 'C'
         records['O']['applicability'] = 'NA'
         model.reviews['O'] = dict(id='OLD', decision='approved')
         self.assertEqual(work()['verification'], 'undetermined')
