@@ -9,10 +9,14 @@ export function checkpointState(runs) {
 }
 
 export function implementationState(links) {
-  if (links.some(link => link.state === 'confirmed')) return '関連承認済み'
-  if (links.some(link => link.reviewState === 'stale')) return '変更後要レビュー'
-  if (links.some(link => link.state === 'unresolved')) return '範囲未解決（欠損）'
-  if (links.some(link => link.state === 'candidate')) return '候補'
-  if (links.length) return '未確認'
-  return '未リンク'
+  if (!links.length) return '未リンク'
+  const states = new Set(links.map(link => {
+    if (link.state === 'confirmed') return '関連承認済み'
+    if (link.reviewState === 'stale') return '変更後要レビュー'
+    if (link.state === 'unresolved') return '範囲未解決（欠損）'
+    if (link.state === 'candidate') return '候補'
+    return '未確認'
+  }))
+  return ['関連承認済み', '変更後要レビュー', '範囲未解決（欠損）', '候補', '未確認']
+    .filter(label => states.has(label)).join(' / ')
 }

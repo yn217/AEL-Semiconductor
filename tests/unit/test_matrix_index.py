@@ -145,7 +145,9 @@ class MatrixIndexTest(unittest.TestCase):
           assert.equal(f([{state:'candidate',reviewState:'proposed'}]),'候補');
           assert.equal(f([{state:'confirmed',reviewState:'approved'}]),'関連承認済み');
           assert.equal(f([{state:'unresolved',reviewState:'stale'}]),'変更後要レビュー');
-          assert.equal(f([{state:'unresolved',reviewState:'approved'}]),'範囲未解決（欠損）');"""
+          assert.equal(f([{state:'unresolved',reviewState:'approved'}]),'範囲未解決（欠損）');
+          assert.equal(f([{state:'confirmed'},{state:'candidate'},{state:'unresolved',reviewState:'stale'}]),
+            '関連承認済み / 変更後要レビュー / 候補');"""
         subprocess.run(['node', '--input-type=module', '-e', script, module], check=True, timeout=30)
 
     def test_approved_but_unresolved_verification_links_do_not_cover(self):
