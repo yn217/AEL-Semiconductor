@@ -81,6 +81,36 @@ def main():
                             raise AssertionError(
                                 f'1つの修正から複数義務・パタンが表示されていません: '
                                 f'要求{requirements} 義務{obligations} パタン{patterns}')
+                        # Exercise the large nested-page UI with explicitly synthetic
+                        # responses; the real HTTP and 61-item service are tested separately.
+                        def large_draft(route):
+                            from urllib.parse import parse_qs, urlparse
+                            query = parse_qs(urlparse(route.request.url).query)
+                            if 'export' not in query:
+                                route.continue_()
+                                return
+                            response = route.fetch()
+                            packet = response.json()
+                            work = packet['impact']['remainingWork']['items']
+                            assert work
+                            work[0]['obligationCount'] = 51
+                            route.fulfill(response=response, json=packet)
+
+                        def nested_page(route):
+                            from urllib.parse import parse_qs, urlparse
+                            query = parse_qs(urlparse(route.request.url).query)
+                            assert query['offset'] == ['50'] and query['collection'] == ['obligations']
+                            route.fulfill(json=dict(offset=50, revision=1, nextOffset=None,
+                                                    items=[dict(id='TEST-OBLIGATION-51', work=None)]))
+
+                        page.route('**/api/v1/gap-drafts?*', large_draft)
+                        page.route('**/api/v1/gap-draft-work?*', nested_page)
+                        detail.get_by_role('button', name='影響範囲を表示').click()
+                        more = detail.get_by_role('button', name='義務の続きを表示').first
+                        expect(more).to_be_visible()
+                        more.click()
+                        expect(detail).to_contain_text('TEST-OBLIGATION-51')
+                        expect(more).to_be_hidden()
                     finally:
                         browser.close()
             finally:

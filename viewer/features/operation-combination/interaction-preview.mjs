@@ -1232,9 +1232,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             let offset=work.items.length
             const renderWork=items=>{
               for(const item of items){
-                const action=value=>value==='review_existing_link'?'既存リンクを再確認':'リンクを確認・追加'
-                rows.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)
-                  +' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')
+                const actionLabel=value=>value==='review_existing_link'?'既存リンクを再確認':'リンクを確認・追加'
+                rows.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+actionLabel(item.rtl)
+                  +' · 検証: '+actionLabel(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')
                   +' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
                 for(const [id,state] of Object.entries(item.obligationWork||{})){
                   rows.append(node('p',id+' · RTL: '+(linkStates[state.rtl]||state.rtl)
