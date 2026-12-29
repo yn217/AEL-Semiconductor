@@ -15,16 +15,18 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,roleController=null,offset=0,following=null,pattern=''
-  const drafts=new Map(), histories=new Map()
+  const drafts=new Map(), histories=new Map(), decisionDrafts=new Map()
+  let coverageController=null
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
   const draftStatus=document.createElement('p')
   draftStatus.setAttribute('role','status')
   dialog.querySelector('header').after(draftStatus)
   function updateDraftStatus(){
-    draftStatus.textContent=drafts.size?'未保存の判断 '+drafts.size+' 件 · この画面のセッション内に保持しています。':''
+    const count=drafts.size+decisionDrafts.size
+    draftStatus.textContent=count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':''
   }
   window.addEventListener('beforeunload',event=>{
-    if(drafts.size){event.preventDefault();event.returnValue=''}
+    if(drafts.size||decisionDrafts.size){event.preventDefault();event.returnValue=''}
   })
   let pageItems=[], split='horizontal'
   function renderRoles(data){
@@ -33,7 +35,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     const coverage=node('button','義務単位の実装網羅率'), coverageView=node('section','')
     coverage.disabled=true
     async function loadCoverage(start=0){
-      roleController?.abort();const signal=(roleController=new AbortController()).signal
+      coverageController?.abort();const signal=(coverageController=new AbortController()).signal
       coverageView.replaceChildren(node('p','義務別の証拠を集計中…'))
       try{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
@@ -53,6 +55,22 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           const review=node('details',''), summary=node('summary','実装判断 · '+row.decision)
           const reason=node('input',''), status=node('span','')
           reason.placeholder='判断理由';reason.setAttribute('aria-label',row.obligationId+' の判断理由')
+          reason.maxLength=2000
+          const draftId=JSON.stringify([snapshot.snapshotId,snapshot.profileId,data.patternId,p.kind,row.obligationId])
+          const prior=decisionDrafts.get(draftId)
+          if(prior){
+            review.open=true
+            reason.value=prior.reason
+            if(prior.basis!==row.basis||prior.version!==row.decisionVersion){
+              status.textContent='根拠または判断版が変わりました。下書きを確認して編集してください。'
+            }
+          }
+          reason.oninput=()=>{
+            if(reason.value)decisionDrafts.set(draftId,{reason:reason.value,basis:row.basis,version:row.decisionVersion})
+            else decisionDrafts.delete(draftId)
+            status.textContent=''
+            updateDraftStatus()
+          }
           review.append(summary)
           if(row.decisionEvidence)review.append(node('p',row.decisionEvidence.actor+' · '+
             row.decisionEvidence.at+' · '+row.decisionEvidence.reason))
@@ -79,17 +97,28 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
             action.disabled=decision==='APPROVE'&&row.missingRoles.length>0
             action.onclick=async()=>{
               if(!reason.value.trim()){status.textContent='判断理由を入力してください。';return}
-              action.disabled=true
+              const draft=decisionDrafts.get(draftId)
+              if(!draft||draft.basis!==row.basis||draft.version!==row.decisionVersion){
+                status.textContent='変更された根拠を確認し、判断理由を編集してください。';return
+              }
+              if(draft.decision!==decision){draft.decision=decision;draft.key=crypto.randomUUID()}
+              const controls=[...review.querySelectorAll('button:not(:disabled)'),reason]
+              controls.forEach(control=>{control.disabled=true})
               try{
                 const response=await request('/api/v1/implementation-approval',{method:'POST',
                   headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
                   body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
-                    decision:{patternId:data.patternId,kind:kind.value,obligationId:row.obligationId,
-                      basis:row.basis,version:row.decisionVersion,key:crypto.randomUUID(),decision,reason:reason.value}})})
+                    decision:{patternId:data.patternId,kind:p.kind,obligationId:row.obligationId,
+                      basis:row.basis,version:row.decisionVersion,key:draft.key,decision,reason:draft.reason}})})
+                if(response.status===401||response.status===403){revokeReviewAccess($('review'));return}
                 const result=await response.json()
                 if(!response.ok)throw Error(result.message||'保存できませんでした。')
+                if(result.key!==draft.key||result.basis!==row.basis||result.version!==row.decisionVersion+1||
+                   result.decision!==decision||result.obligationId!==row.obligationId)throw Error('保存結果を確認できません。')
+                if(decisionDrafts.get(draftId)===draft)decisionDrafts.delete(draftId)
+                updateDraftStatus()
                 if(!signal.aborted)loadCoverage(start)
-              }catch(error){status.textContent=error.message;action.disabled=false}
+              }catch(error){status.textContent=error.message;controls.forEach(control=>{control.disabled=false})}
             }
             review.append(action)
           }
@@ -112,7 +141,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     for(const key of Object.keys(data.roleApplicability||{}))kind.add(new Option(key,key))
     function draw(){
       roleController?.abort();details.replaceChildren()
-      coverageView.replaceChildren();coverage.disabled=!kind.value
+      coverageController?.abort();coverageView.replaceChildren();coverage.disabled=!kind.value
       table.replaceChildren()
       const required=data.roleApplicability?.[kind.value]||[]
       if(!required.length||!checkpoints.value)return
@@ -175,6 +204,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     if(notify)channel?.postMessage({type:'access-unconfirmed',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
     reviewController?.abort()
     drafts.clear()
+    decisionDrafts.clear()
+    coverageController?.abort();roleController?.abort();$('roles').replaceChildren()
     histories.clear()
     updateDraftStatus()
     host.replaceChildren(node('p','アクセス権限を確認できません。再認可後に開き直してください。'))
@@ -548,6 +579,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     }catch(error){if(error.status===401||error.status===403){revokeReviewAccess(host);return}if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
+    coverageController?.abort();roleController?.abort();$('roles').replaceChildren()
     controller?.abort();reviewController?.abort();$('review').replaceChildren()
     controller=new AbortController();const signal=controller.signal
     $('status').textContent='取得中…';$('rows').replaceChildren()
@@ -593,7 +625,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   $('prev').onclick=()=>load(Math.max(0,offset-50))
   $('next').onclick=()=>{if(following!==null)load(following)}
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{controller?.abort();reviewController?.abort();roleController?.abort()}
+  dialog.onclose=()=>{controller?.abort();reviewController?.abort();roleController?.abort();coverageController?.abort()}
   function open(){
     const selected=getSelection()
     dialog.showModal()

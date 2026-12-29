@@ -40,8 +40,15 @@ def main():
                 decision = roles.locator("details").first
                 decision.locator("summary").first.click()
                 decision.get_by_role("textbox").fill("対象外であることを確認")
+                roles.get_by_role("button", name="義務単位の実装網羅率").click()
+                expect(decision.get_by_role("textbox")).to_have_value("対象外であることを確認")
+                expect(dialog).to_contain_text("未保存の判断 1 件")
+                decision.get_by_text("必要な意味確認と関連").click()
+                decision.get_by_role("button", name="CP-01 · DRIVER").click()
+                expect(roles).to_contain_text("CP-01 · DRIVER ·")
                 decision.get_by_role("button", name="除外", exact=True).click()
                 expect(roles).to_contain_text("実装判断 · EXCLUDE", timeout=15000)
+                expect(dialog).not_to_contain_text("未保存の判断")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-obligation-coverage")
                     out.mkdir(parents=True, exist_ok=True)
