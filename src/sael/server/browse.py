@@ -1920,6 +1920,7 @@ class BrowseIndex:
             # scanning all edges on every scroll. Only count owners with a valid
             # source in the displayed specification artifact.
             from bisect import bisect_left, bisect_right
+            from operator import itemgetter
             summary_key = (key, source_artifact)
             with impact["_rangeLock"]:
                 summaries = impact.setdefault("edgeDirectionIndexes", OrderedDict())
@@ -1934,7 +1935,7 @@ class BrowseIndex:
             if build:
                 try:
                     owners = {}
-                    starts, rows = [], []
+                    rows = []
                     for row in edge_index.rows:
                         begin, end, anchor, trace, owner = row
                         if owner not in owners:
@@ -1947,7 +1948,6 @@ class BrowseIndex:
                                     owners[owner].append(source)
                                     seen.add(aid)
                         if owners[owner]:
-                            starts.append(begin)
                             rows.append(row)
                     end_rows = sorted(rows, key=lambda row: row[1])
                     # Source counts are distinct ranges per owner, independent
@@ -1960,9 +1960,9 @@ class BrowseIndex:
                                                 (span["endLine"], span["endColumn"]), anchor, None, owner))
                     source_rows.sort(key=lambda row: row[0])
                     source_ends = sorted(source_rows, key=lambda row: row[1])
-                    summary = (starts, rows, [row[1] for row in end_rows], end_rows,
-                               [row[0] for row in source_rows], source_rows,
-                               [row[1] for row in source_ends], source_ends)
+                    # Bisect the sorted rows directly instead of caching four
+                    # more coordinate arrays for every artifact/state pair.
+                    summary = (rows, end_rows, source_rows, source_ends)
                 except BaseException as exc:
                     with impact["_rangeLock"]:
                         builds.pop(summary_key, None)
@@ -1976,18 +1976,18 @@ class BrowseIndex:
                     future.set_result(summary)
             elif summary is None:
                 summary = future.result()
-            starts, rows, ends, end_rows, source_starts, source_rows, source_ends, source_end_rows = summary
+            rows, end_rows, source_rows, source_end_rows = summary
             def jump_target(row):
                 anchor, owner = row[2], row[4]
                 return dict(artifact=anchor["artifact"], span=anchor["snapshot"]["span"], owner=owner)
-            def directions(starts, rows, ends, end_rows, first, last, artifact):
-                above = bisect_right(ends, (first, 1))
-                below_start = bisect_left(starts, (last + 1, 1))
-                return dict(above=above, below=len(starts) - below_start, state=state, artifact=artifact,
+            def directions(rows, end_rows, first, last, artifact):
+                above = bisect_right(end_rows, (first, 1), key=itemgetter(1))
+                below_start = bisect_left(rows, (last + 1, 1), key=itemgetter(0))
+                return dict(above=above, below=len(rows) - below_start, state=state, artifact=artifact,
                             aboveTarget=jump_target(end_rows[above - 1]) if above else None,
                             belowTarget=jump_target(rows[below_start]) if below_start < len(rows) else None)
-            offscreen = directions(starts, rows, ends, end_rows, first, last, artifact)
-            offscreen["source"] = directions(source_starts, source_rows, source_ends, source_end_rows,
+            offscreen = directions(rows, end_rows, first, last, artifact)
+            offscreen["source"] = directions(source_rows, source_end_rows,
                                              source_first, source_last, source_artifact)
         if _direction_only:
             return offscreen
@@ -2080,8 +2080,15 @@ class BrowseIndex:
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         groups, source_count, dest_count = {}, 0, 0
+        if not edge_index.rows:
+            return grouped_result(groups, False) if grouped else edges
+        # Direct comparison has exactly one possible owner. Check its visible
+        # specification ranges once, even when thousands of RTL ranges overlap.
+        # Keep direction counts available for jumping back to an offscreen source.
+        if direct_only and not sources_for(rid):
+            return grouped_result(groups, False) if grouped else edges
         edge_rows = edge_index.overlap((first, 1), (last + 1, 1))
-        if source_first is not None and len(edge_index.rows) > 1024:
+        if not direct_only and source_first is not None and len(edge_index.rows) > 1024:
             # A dense RTL line may reference thousands of unrelated source
             # owners. Seek the source window first, then visit only their
             # destination intervals. Preserve the original edge order.
