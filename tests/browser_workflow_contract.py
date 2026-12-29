@@ -35,6 +35,9 @@ def main():
                     dest = Path(os.environ["SAEL_UI_EVIDENCE_DIR"])
                     dest.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(dest / f"workflow-{scheme}.png"))
+                dialog.locator("[data-activate]").click()
+                page.locator("#active-task-context").wait_for(state="visible")
+                page.get_by_role("dialog", name="決定表の候補評価").wait_for(state="visible", timeout=15000)
                 page.close()
         finally:
             browser.close()

@@ -119,8 +119,7 @@ export function nextWorkflowIds(workflowId){
 }
 
 export function scenarioPane(number){
-  return ({2:'rtl',6:'rtl',7:'rtl',8:'rtl',9:'pattern',10:'pattern',11:'pattern',
-    12:'sva',13:'evidence',14:'evidence'})[number]||null
+  return ({6:'rtl',7:'rtl',8:'rtl',9:'pattern',11:'pattern',12:'sva',13:'evidence'})[number]||null
 }
 
 function targetFor(id){
@@ -129,9 +128,10 @@ function targetFor(id){
 }
 function openTarget(id){
   const target=targetFor(id)
-  if(!target||target.disabled||target.hidden)return
+  if(!target||target.disabled||target.hidden)return false
   if(id==='right-sva'){target.value='sva';target.dispatchEvent(new Event('change',{bubbles:true}))}
   else target.click()
+  return true
 }
 
 function contractDetails(id){
@@ -219,7 +219,15 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
       lastWorkflow=workflow?.id||null
       try{sessionStorage.setItem(storageKey,JSON.stringify({scenario:lastScenario,workflow:lastWorkflow}))}catch{}
       d.close();activate?.(s.number)
-      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow)}
+      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow)
+      // Workflows with a dedicated tool open that tool on this explicit action.
+      // A missing target remains visible as a limitation in the task banner.
+      if(!scenarioPane(s.number)&&!openTarget(s.actions[0][1])){
+        const notice=document.createElement('p');notice.setAttribute('role','status')
+        notice.textContent='主作業は現在の対象で利用できません。対象または作業を選び直してください。'
+        document.getElementById('active-task-context')?.append(notice)
+      }
+    }
   }
   function openWorkflow(id){
     const workflow=workflows.find(w=>w.id===id)
