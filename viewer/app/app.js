@@ -1415,20 +1415,40 @@ function hydrateWindow(data){
   }
   for(const owner of data.loaded||[])loaded.add(owner)
 }
+// All pattern panes publish into one shared page for the selected requirement.
+let patternPageRequest=null
 async function fetchPatternPage(id,query,signal){
-  const response=await fetch(browse+'pattern-page/'+id+'?'+new URLSearchParams({...query,compact:'1'}),{signal})
-  if(!response.ok)throw Error('検証パタンを取得できません。')
-  const data=await response.json()
-  if(signal?.aborted)return false
-  hydrateWindow(data)
-  rememberPatternPage(id,{ids:data.ids,total:data.total,offset:data.offset})
-  const cached=patternCache.get(id)
-  if(cached){patternCacheWeight-=cached.weight;patternCache.delete(id)}
-  return true
+  if(signal?.aborted||current.id!==id)return false
+  patternPageRequest?.abort()
+  const controller=patternPageRequest=new AbortController(), intent=navigation
+  const cancel=()=>controller.abort()
+  const active=()=>patternPageRequest===controller&&!controller.signal.aborted&&
+    current.id===id&&navigation===intent
+  signal?.addEventListener('abort',cancel,{once:true})
+  try{
+    const response=await fetch(browse+'pattern-page/'+id+'?'+new URLSearchParams({...query,compact:'1'}),
+      {signal:controller.signal})
+    if(!active())return false
+    if(!response.ok)throw Error('検証パタンを取得できません。')
+    const data=await response.json()
+    if(!active())return false
+    hydrateWindow(data)
+    rememberPatternPage(id,{ids:data.ids,total:data.total,offset:data.offset})
+    const cached=patternCache.get(id)
+    if(cached){patternCacheWeight-=cached.weight;patternCache.delete(id)}
+    return true
+  }catch(error){
+    if(!active())return false
+    throw error
+  }finally{
+    signal?.removeEventListener('abort',cancel)
+    if(patternPageRequest===controller)patternPageRequest=null
+  }
 }
 function cancelNavigation(keepIntent=null){
   // Pagination belongs to one view intent, including A → B → A.
   quickIntents.cancel(keepIntent)
+  patternPageRequest?.abort()
   linkRequest?.abort()
   linkRequest=null
   cancelEvidencePatternPage()
@@ -2513,7 +2533,12 @@ async function restore(index){
   const token=navigation
   if(selectedPattern&&remotePatterns.has(current.id)&&!remotePatterns.get(current.id).ids.includes(selectedPattern)){
     const controller=restoreAccessController=new AbortController()
-    try{await fetchPatternPage(current.id,{pattern:selectedPattern},controller.signal)}
+    try{
+      if(!await fetchPatternPage(current.id,{pattern:selectedPattern},controller.signal)){
+        if(restoreView===view&&token===navigation){restoreView=null;restoring=false}
+        return
+      }
+    }
     catch(error){if(token===navigation&&!controller.signal.aborted)$('notice').textContent=error.message}
     finally{if(restoreAccessController===controller)restoreAccessController=null}
     if(token!==navigation)return
@@ -5313,7 +5338,8 @@ function render(jump){
           try{
             if(!loaded.has(owner))await fetchWindow(owner,controller.signal)
             if(controller.signal.aborted||intent!==navigation)return
-            if(remotePatterns.has(owner)&&!remotePatterns.get(owner).ids.includes(id))await fetchPatternPage(owner,{pattern:id},controller.signal)
+            if(remotePatterns.has(owner)&&!remotePatterns.get(owner).ids.includes(id)&&
+               !await fetchPatternPage(owner,{pattern:id},controller.signal))return
           }catch{
             if(!controller.signal.aborted&&intent===navigation)$('notice').textContent='検証パタンを取得できません。'
             return
@@ -6562,7 +6588,8 @@ async function openCatalogItem(id,impact=null){
         if(pattern){
           if(snapshot.windowed){
             if(!loaded.has(target.id))await fetchWindow(target.id,controller.signal)
-            if(!remotePatterns.get(target.id)?.ids.includes(id))await fetchPatternPage(target.id,{pattern:id},controller.signal)
+            if(!remotePatterns.get(target.id)?.ids.includes(id)&&
+               !await fetchPatternPage(target.id,{pattern:id},controller.signal))return false
           }
           if(controller.signal.aborted||current.id!==target.id)return
           selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
@@ -7625,8 +7652,8 @@ const compareMatrixRow=async(req,row)=>{
     try{
       if(!loaded.has(target.id))await fetchWindow(target.id,controller.signal)
       if(!active())return
-      if(remotePatterns.has(target.id)&&!remotePatterns.get(target.id).ids.includes(patternId))
-        await fetchPatternPage(target.id,{pattern:patternId},controller.signal)
+      if(remotePatterns.has(target.id)&&!remotePatterns.get(target.id).ids.includes(patternId)&&
+         !await fetchPatternPage(target.id,{pattern:patternId},controller.signal))return
       if(!active())return
     }catch(error){if(active()&&error.name!=='AbortError')$('notice').textContent=error.message;return}
     finally{if(relatedNavigation===controller)relatedNavigation=null}

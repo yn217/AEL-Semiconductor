@@ -22,7 +22,7 @@ function setup(handlerSource = handler) {
   const queued = []
   const rows = new Map(['A','B'].map(id => [id, {remoteId:id, targetCount:101, targets:[], offset:0}]))
   const vm = runInNewContext(`
-    let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
+    let navigation=0, patternPageRequest=null, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
     let hitRequest=0, hitController=null
     const historySourcePositions=new Map()
     let relatedNavigation=null, restoringReloadPositions=false, restoreAccessController=null, relationMapSelection=null
@@ -219,7 +219,7 @@ test('100 requests where the last one fails: the error is shown once and the lis
 })
 
 // C08 (#134): verification pattern pages answered in reverse order.
-const patternPageFetch = between('async function fetchPatternPage(id,query,signal){', 'function cancelNavigation(')
+const patternPageFetch = between('let patternPageRequest=null', 'function cancelNavigation(')
 const patternPageClick = between("  const patternPageStep=e.target.closest('[data-pattern-page]')?.dataset.patternPage", "  const checkpoint=e.target.closest('[data-checkpoint]')")
 
 function patternPageSetup(clickSource = patternPageClick) {
