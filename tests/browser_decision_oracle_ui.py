@@ -69,6 +69,7 @@ EXPRESSIONS = {"pre": lambda pre: pre, "pre-1": lambda pre: pre - 1, "pre+1": la
 def shown_value(text, pre):
     state, separator, value = text.partition(" · ")
     assert separator and state, text
+    value = value.removeprefix("式 [expression]: ")
     if value.startswith("integer: "):
         literal = value[len("integer: "):]
         assert literal.lstrip("-").isdigit(), text
@@ -138,8 +139,9 @@ def kinds_table():
 
 KIND_VALUES = {
     "o_int": "integer: 0", "o_bool": "bool: false", "o_x": "bits: x", "o_z": "bits: z",
-    "o_text": "text: 0", "o_hold": "hold", "o_dc": "dont_care",
-    "o_undef": "undefined · searched spec: no statement", "o_unknown": "unknown · not reviewed",
+    "o_text": "text: 0", "o_hold": "保持 [hold]", "o_dc": "不問 [dont_care]",
+    "o_undef": "仕様未定義 [undefined] · searched spec: no statement",
+    "o_unknown": "未判定 [unknown] · not reviewed",
 }
 APPROVED_PREFIX = {output: "記述あり" for output in KIND_VALUES}
 APPROVED_PREFIX.update(o_undef="仕様欠落", o_unknown="根拠未確認")
