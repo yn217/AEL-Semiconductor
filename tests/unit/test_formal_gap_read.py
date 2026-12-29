@@ -10,6 +10,19 @@ from sael.combination.formal_gap_read import (registered_gaps, registered_gap_re
 
 
 class FormalGapReadTest(unittest.TestCase):
+    def test_registered_action_index_filters_head_and_evidence_actions(self):
+        from test_gap_record import ACTION, GAP, model
+        from sael.combination.formal_gap_read import registered_gap_actions
+        m = model()
+        valid = dict(ACTION)
+        next_action = dict(ACTION, id='GACT-2', previousActionId=valid['id'])
+        recheck = dict(ACTION, id='GACT-3', action='recheck')
+        m.records.update({GAP['id']: GAP, valid['id']: valid, next_action['id']: next_action,
+                          recheck['id']: recheck})
+        m.by_kind = {'GapAction': [valid, next_action, recheck]}
+        self.assertEqual([a['id'] for a in registered_gap_actions(m, GAP['id'], None)], [valid['id']])
+        self.assertEqual([a['id'] for a in registered_gap_actions(m, GAP['id'], valid['id'])], [next_action['id']])
+
     def test_cached_projection_keeps_live_fields_separate(self):
         model = SimpleNamespace(profile='p', snapshot_id='S', by_kind={'GapRecord': [
             dict(id='G', gapKind='conflict', profileId='p', lifecycle='draft', reason='reason',
