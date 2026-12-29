@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import {createSvContextCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const file={id:'RTL',hash:'v1'}, calls=[]
+const retainedCalls=[]
+const retained=createSvContextCache(async(f,line)=>{
+  retainedCalls.push([f.hash,line]);return {block:line%2===0,string:false}
+})
+for(let line=1;line<=30;line++)await retained.read(file,line)
+for(let line=1;line<=30;line++)assert.equal((await retained.read(file,line)).block,line%2===0)
+assert.equal(retainedCalls.length,30)
+await retained.read({...file,hash:'v2'},1)
+assert.equal(retainedCalls.length,31)
 let finish
 const cache=createSvContextCache((f,line,signal)=>{
   calls.push([f.hash,line,signal])

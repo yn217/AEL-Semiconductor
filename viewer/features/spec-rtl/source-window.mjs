@@ -716,7 +716,9 @@ export function createDetachedWindowCache({maxBytes=4*1024*1024,maxEntries=4}={}
 
 // Prefetch is independent of a selection's lifetime. A cancelled consumer must
 // stop waiting without cancelling a prefetch that another pane may still use.
-export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={}){
+// Contexts contain only lexer state and a versioned key. Retain more of them
+// than source pages so revisiting a working set does not refetch each state.
+export function createSvContextCache(fetchContext,{maxEntries=256,maxPending=3}={}){
   const values=new Map(), pending=new Map(), warming=new Set()
   const keyOf=(file,first)=>[file.id,file.hash,first].join('/')
   const aborted=signal=>signal?.reason||new DOMException('Aborted','AbortError')
