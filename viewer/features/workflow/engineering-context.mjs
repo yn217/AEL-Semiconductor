@@ -14,10 +14,12 @@ export function sourcePage(anchor,first=anchor?.span?.startLine){
   if(!s||!Number.isSafeInteger(s.startLine)||!Number.isSafeInteger(s.endLine)||
      s.startLine<1||s.endLine<s.startLine||!Number.isSafeInteger(first)||
      first<s.startLine||first>s.endLine)return null
-  const last=Math.min(s.endLine,first+7)
+  // End coordinates are exclusive. The next page starts at the same boundary.
+  const last=Math.min(s.endLine,first+8)
+  const more=last<s.endLine||(last===first+8&&s.endColumn>1)
   return {startLine:first,startColumn:first===s.startLine?s.startColumn:1,endLine:last,
-    endColumn:last===s.endLine?s.endColumn:1,previous:first>s.startLine?Math.max(s.startLine,first-8):null,
-    next:last<s.endLine?last+1:null}
+    endColumn:more?1:s.endColumn,previous:first>s.startLine?Math.max(s.startLine,first-8):null,
+    next:more?last:null}
 }
 
 export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource=()=>{},onPin=()=>{}}){

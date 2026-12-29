@@ -91,7 +91,18 @@ export function mountComparisonFocus(host,{request,sessionId='',jumpPair=()=>{},
   const $=name=>panel.querySelector('[data-'+name+']')
   const make=(tag,text)=>{const n=doc.createElement(tag);n.textContent=text;return n}
   let context=null,model=comparisonModel(null),index=0,controller=null,serial=0,disposed=false,warningPage=0
-  function stop(){controller?.abort();controller=null;serial++}
+  const pagers={}
+  for(const side of ['spec','rtl']){
+    const nav=make('nav',''),prev=make('button','前の行'),next=make('button','次の行'),position=make('span','')
+    prev.type=next.type='button'
+    nav.setAttribute('aria-label',side==='spec'?'仕様原文の行移動':'比較先の行移動')
+    nav.append(prev,position,next);$(side).after(nav)
+    pagers[side]={nav,prev,next,position}
+  }
+  function stop(){
+    controller?.abort();controller=null;serial++
+    for(const pager of Object.values(pagers)){pager.pending?.abort();pager.nav.hidden=true}
+  }
   function drawWarnings(){
     const area=$('warnings');area.replaceChildren()
     if(!model.warnings.length){area.append(make('p','警告情報は未登録です。'));return}
@@ -126,20 +137,40 @@ export function mountComparisonFocus(host,{request,sessionId='',jumpPair=()=>{},
       }
     }
   }
-  async function excerpt(anchor,side,owner,signal,id,batch){
+  async function excerpt(anchor,side,owner,signal,id,batch,page=sourcePage(anchor)){
     const target=$(side),button=$(side+'-jump')
     $(side+'-label').textContent=anchor?([anchor.path||anchor.artifact,anchor.id].filter(Boolean).join(' · ')):'対応範囲未登録'
     button.disabled=!anchor?.span
     button.onclick=()=>{if(context===owner&&anchor)jumpEvidence(anchor,owner)}
-    const page=sourcePage(anchor)
     if(!page||!anchor?.artifact||!anchor?.hash){target.textContent='版固定の原文範囲を取得できません。';return}
+    const pager=pagers[side]
+    pager.nav.hidden=false
+    pager.position.textContent=' L'+page.startLine+'–'+(page.endColumn===1?page.endLine-1:page.endLine)+' '
+    pager.prev.disabled=page.previous===null;pager.next.disabled=page.next===null
+    function navigate(first){
+      if(first===null||id!==serial||context!==owner)return
+      pager.pending?.abort()
+      const pending=pager.pending=new AbortController()
+      const p=sourcePage(anchor,first)
+      const path=[anchor.artifact,anchor.hash,p.startLine,p.startColumn,p.endLine,p.endColumn].map(encodeURIComponent).join('/')
+      const one=(async()=>{
+        const response=await request('/api/range/'+path,{signal:pending.signal})
+        if(!response.ok)throw Error('原文範囲を取得できません。')
+        return {[side]:{status:'ok',text:(await response.json()).text}}
+      })()
+      excerpt(anchor,side,owner,pending.signal,id,one,p)
+    }
+    pager.prev.onclick=()=>navigate(page.previous)
+    pager.next.onclick=()=>navigate(page.next)
+    const ticket=pager.ticket=Symbol()
+    target.scrollTop=0
     target.textContent='取得中…'
     try{
       const data=await batch
       const item=data[side]
       if(item?.status!=='ok')throw Error('原文範囲を取得できません。')
-      if(!signal.aborted&&id===serial&&context===owner)target.textContent=item.text
-    }catch(e){if(!signal.aborted&&id===serial)target.textContent=e.message}
+      if(!signal.aborted&&id===serial&&context===owner&&pager.ticket===ticket)target.textContent=item.text
+    }catch(e){if(!signal.aborted&&id===serial&&pager.ticket===ticket)target.textContent=e.message}
   }
   function drawPair(){
     stop()
