@@ -1569,7 +1569,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const operation=$('[data-run-op]').value
       const payload=operation==='confirm-cancel'?{attempt:runView?.attempt,generation:runView?.generation,stopped:true}:
         operation==='cancel'?{state:runView?.state,generation:runView?.generation}:
-        (operation.includes('output')||operation.includes('contract'))?JSON.parse($('[data-run-payload]').value):null
+        (operation.includes('output')||operation.includes('contract')||['exchange-preview','exchange-submit'].includes(operation))?
+          JSON.parse($('[data-run-payload]').value):null
       let prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
         '選択タスクに操作 '+operation+' を実行しますか？'
       if(operation==='cancel'){
@@ -1588,7 +1589,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(task!==selectedTask||runDigest!==selectedDigest)return
       $('[data-run-diagnostics]').replaceChildren()
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
-      if(operation==='preview-contract'){
+      if(operation==='exchange-export'){
+        const d=body.data
+        $('[data-run-summary]').textContent='交換用フォルダー '+d.bundle.directory+' · 結果の保存先 '+d.bundle.result
+        $('[data-run-payload]').value=JSON.stringify({packageDigest:d.packageDigest},null,2)
+        $('[data-run-op]').value='exchange-preview'
+      }else if(operation==='preview-contract'){
         const d=body.data
         $('[data-run-summary]').textContent='ヘッダ '+(d.headerValid?'有効':'無効')+
           ' · stream 完了 '+String(d.streamComplete)+' · 受理候補 '+(d.counts?.accepted??d.partialObligations?.length??0)+
