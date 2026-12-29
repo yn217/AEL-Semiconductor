@@ -9,7 +9,9 @@ from sael.verification.verification_impl_review import ROLE_APPLICABILITY, ROLE_
 from sael.verification.verification_semantic_store import context
 
 
-def project(model, index, pattern_id, kind, offset=0, *, target=None):
+def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"):
+    if view not in ("all", "missing", "remaining", "pending", "stale"):
+        raise ValueError("Invalid obligation filter")
     if kind not in ROLE_APPLICABILITY or type(offset) is not int or not 0 <= offset <= 10**9:
         raise ValueError("Invalid coverage scope")
     pattern = model.records.get(pattern_id, {})
@@ -94,10 +96,21 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
     approved = sum(row["decision"] == "APPROVE" for row in rows)
     excluded = sum(row["decision"] == "EXCLUDE" for row in rows)
     implemented = sum(not row["missingRoles"] for row in rows)
+    remaining = [r for r in rows if r["decision"] not in ("APPROVE", "EXCLUDE")]
+    pending = [r for r in remaining if not r["missingRoles"]]
+    visible = rows
+    if view == "missing":
+        visible = [r for r in rows if r["missingRoles"]]
+    elif view == "remaining":
+        visible = remaining
+    elif view == "pending":
+        visible = pending
+    elif view == "stale":
+        visible = [r for r in rows if r["decision"] == "STALE"]
     return dict(patternId=pattern_id, kind=kind, denominator=len(rows), implemented=implemented,
                 approved=approved, excluded=excluded,
                 requiredAspects={role: ROLE_ASPECTS[role] for role in sorted(required)},
                 remaining=len(rows)-approved-excluded, rule="required-role-aspects-current-match",
-                start=offset, next=offset+50 if target is None and offset+50 < len(rows) else None,
-                items=([r for r in rows if r["obligationId"] == target] if target is not None
-                       else rows[offset:offset+50]))
+                view=view, filteredCount=len(visible), pendingCount=len(pending),
+                start=offset, next=offset+50 if target is None and offset+50 < len(visible) else None,
+                items=visible[offset:offset+50])

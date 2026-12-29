@@ -3958,7 +3958,8 @@ class Handler(BaseHTTPRequestHandler):
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=6)
             params = dict(pairs)
             offset = params.get("offset", "0")
-            if (len(params) != len(pairs) or set(params) - {"snapshot", "pattern", "offset", "checkpoint", "role", "coverageKind"}
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "pattern", "offset", "checkpoint", "role", "coverageKind", "coverageView"}
+                    or ("coverageView" in params and "coverageKind" not in params)
                     or not re.fullmatch(r"[0-9]{1,10}", offset) or int(offset) > 10**9):
                 return self.error(400, "Invalid verification inventory query")
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")), None)
@@ -3977,7 +3978,8 @@ class Handler(BaseHTTPRequestHandler):
                     if "checkpoint" in params or "role" in params:
                         raise ValueError("Conflicting coverage filters")
                     from sael.verification.implementation_coverage_projection import project
-                    data = project(model, index, params.get("pattern"), params["coverageKind"], int(offset))
+                    data = project(model, index, params.get("pattern"), params["coverageKind"], int(offset),
+                                   view=params.get("coverageView", "all"))
                 else:
                     data = inventory.page(model, index, params.get("pattern"), int(offset),
                                           params.get("checkpoint"), params.get("role"))

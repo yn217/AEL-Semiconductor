@@ -11,6 +11,25 @@ from sael.verification import implementation_coverage_projection as projection
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_filter_before_pagination(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records={
+                "vp": dict(kind="VerificationPattern", profiles=["p"],
+                           expected=[dict(id="cp", obligationRefs=[str(i) for i in range(52)])])})
+            def page(view, offset=0):
+                return projection.project(model, {}, "vp", "temporal", offset, view=view)
+            row = page("all")["items"][0]
+            saved = {row["obligationId"]: dict(version=1, decision="EXCLUDE", basis=row["basis"])}
+            with patch("sael.verification.implementation_approval_store.decisions", return_value=saved):
+                first = page("remaining")
+                self.assertEqual((first["denominator"], first["filteredCount"], first["next"]), (52, 51, 50))
+                self.assertNotIn(row["obligationId"], [r["obligationId"] for r in first["items"]])
+                self.assertEqual(len(page("remaining", 50)["items"]), 1)
+                self.assertEqual(page("missing")["filteredCount"], 52)
+                self.assertEqual(page("pending")["filteredCount"], 0)
+                with self.assertRaises(ValueError):
+                    page("bad")
+
     def test_reverse_lookup_reuses_all_matching_checkpoints(self):
         from sael.verification.verification_source_inventory import InventoryIndex
         with tempfile.TemporaryDirectory() as root:

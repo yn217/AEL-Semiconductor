@@ -49,6 +49,12 @@ def main():
                 decision.get_by_role("button", name="除外", exact=True).click()
                 expect(roles).to_contain_text("実装判断 · EXCLUDE", timeout=15000)
                 expect(dialog).not_to_contain_text("未保存の判断")
+                filters = roles.get_by_label("義務の絞り込み")
+                filters.select_option("remaining")
+                expect(roles).to_contain_text("絞り込み結果")
+                expect(roles).not_to_contain_text("実装判断 · EXCLUDE")
+                filters.select_option("missing")
+                expect(roles).to_contain_text("実装判断 · EXCLUDE")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-obligation-coverage")
                     out.mkdir(parents=True, exist_ok=True)
