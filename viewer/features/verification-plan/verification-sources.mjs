@@ -285,7 +285,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       mountLinkedAttempts(host,ctx,request,snapshot.session,signal,id=>{
         const log=files.find(f=>f.id===id&&f.artifactKind==='log')
         if(!log||!log.lines||log.stale)return false
-        jumpFromReview(log.id,{startLine:1,startColumn:1,endLine:1,endColumn:1},ctx.patternId)
+        jumpFromReview(log.id,{startLine:1,startColumn:1,endLine:1,endColumn:2},ctx.patternId,log.hash)
         return true
       })
       if(!ctx.expectationDefined){
@@ -748,11 +748,11 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
   resume.style.cssText='position:fixed;right:1rem;bottom:2.5rem;z-index:1000'
   document.body.append(resume)
   let returnPoint=null
-  function jumpFromReview(artifact,span,patternId){
+  function jumpFromReview(artifact,span,patternId,hash){
     returnPoint={focus:document.activeElement,top:dialog.scrollTop,left:dialog.scrollLeft}
     resume.hidden=false
     dialog.close()
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true,
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,hash,search:true,
       relatedIds:[patternId],sourceContext:{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
         projectId:snapshot.projectId}}}))
   }

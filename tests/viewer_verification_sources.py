@@ -157,6 +157,7 @@ def main():
                         page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
                         linked.screenshot(path=str(out / (theme + ".png")))
                 linked.get_by_role("button", name="登録ログを開く").click()
+                expect(page.locator("body")).to_contain_text("fixture checkpoint failure")
                 page.get_by_role("button", name="検証実装の比較に戻る").click()
                 expect(linked).to_contain_text("fixture-v1")
                 roles.get_by_role("row").filter(has_text="MONITOR").get_by_role("button", name="関連を確認").click()
