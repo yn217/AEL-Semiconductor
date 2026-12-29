@@ -1041,6 +1041,15 @@ function requestVerificationRanges(id,kind='assertions'){
     if(controller.signal.aborted)return
     remoteRangeOwners.set(data.active,(kind==='tests'?'vt:':'v:')+id)
     remoteRangeOwners.set(data.followActive,(kind==='tests'?'vta:':'va:')+id)
+    // The active list has a representative for every linked artifact.
+    // Missing catalog metadata must never hide a potentially valid step.
+    const available=new Set()
+    for(const anchor of data.active){
+      const type=db.get(anchor.artifact)?.artifactKind
+      if(!type){available.clear();break}
+      available.add(type)
+    }
+    if(available.size||data.activeCount===0)data.stepKinds=available
     verificationRanges.set(key,data)
     while(verificationRanges.size>4)verificationRanges.delete(verificationRanges.keys().next().value)
     if(relevant())scheduleRender()
@@ -6665,6 +6674,8 @@ async function navigateVerification(step){
       const previousKind=previous&&db.get(previous.artifact)?.artifactKind
       let order=step>0?kinds:[...kinds].reverse()
       if(previousKind)order=order.slice(order.indexOf(previousKind))
+      const available=verificationRanges.get(verificationKey(owner,mode==='test'?'tests':'assertions'))?.stepKinds
+      if(available)order=order.filter(kind=>available.has(kind))
       for(const kind of order){
         if(controller.signal.aborted||current.id!==owner||rightKind!==mode)return
         const query=new URLSearchParams({kind,direction:String(step)})

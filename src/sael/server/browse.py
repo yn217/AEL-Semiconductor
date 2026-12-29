@@ -2271,13 +2271,30 @@ class BrowseIndex:
     def verification_step(self, rid, artifact_kind, anchor_id=None, direction=1):
         if artifact_kind not in {"sva", "checker", "coverage", "test", "uvm"} or direction not in (-1, 1):
             raise ValueError("Invalid verification navigation")
-        impact = self.verification_impact(rid, artifact_kind)
+        # Reuse the pane already loaded for highlighting. Individual kinds
+        # must not compete for the two requirement cache slots during stepping.
+        pane = "tests" if artifact_kind in ("test", "uvm") else "assertions"
+        impact = self.verification_impact(rid, pane)
+
+        def partition():
+            buckets = defaultdict(list)
+            for target in impact["targets"]:
+                anchor = target["anchor"]
+                kind = self.records[anchor["artifact"]]["artifactKind"]
+                buckets[kind].append(anchor)
+            return dict(buckets)
+
+        buckets = self._navigation_index(impact, "verificationKinds", partition)
+
         def build_steps():
-            anchors = sorted((t["anchor"] for t in impact["targets"]), key=lambda a: (
+            # Each kind has its own build future. Only its builder touches
+            # this list until the sorted order and positions are published.
+            anchors = buckets.get(artifact_kind, [])
+            anchors.sort(key=lambda a: (
                 a["artifact"], a["snapshot"]["span"]["startLine"],
                 a["snapshot"]["span"]["startColumn"], a["id"]))
             return anchors, {a["id"]: i for i, a in enumerate(anchors)}
-        anchors, positions = self._navigation_index(impact, "verificationSteps", build_steps)
+        anchors, positions = self._navigation_index(impact, ("verificationSteps", artifact_kind), build_steps)
         if anchor_id is not None and anchor_id not in positions:
             raise KeyError(anchor_id)
         index = positions[anchor_id] + direction if anchor_id else (0 if direction == 1 else len(anchors) - 1)
