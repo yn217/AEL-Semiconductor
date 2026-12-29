@@ -88,6 +88,26 @@ class DecisionCsvExportScopeTest(unittest.TestCase):
                                   text=True, encoding="utf8", check=True)
         return json.loads(done.stdout)
 
+    def test_real_preview_over_200_rows_streams_all_and_bounds_fallback(self):
+        table = fifo_table()
+        table["axes"].append(dict(id="scenario", partitions=[dict(id=f"s{i}") for i in range(9)]))
+        preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])
+        axes = [a["id"] for a in table["axes"]]
+        outputs = [o["id"] for o in table["outputs"]]
+        pages = {mode: pages_of(preview, 100, mode == "gaps") for mode in ("all", "gaps")}
+        for group in pages.values():
+            for page in group.values():
+                page.update(axes=axes, outputs=outputs)
+        rows = [row for page in pages["all"].values() for row in page["rows"]]
+        self.assertEqual(len(rows), 216)
+        self.assertEqual(len({row["id"] for row in rows}), 216)
+        result = self.run_node(dict(pages=pages, rows=rows, axes=axes, outputs=outputs))
+        self.assertEqual(result["all"]["csv"], result["csv"])
+        self.assertEqual(result["all"]["streamed"]["count"], "216")
+        self.assertFalse(result["all"]["collected"]["complete"])
+        self.assertLessEqual(result["all"]["collected"]["rows"], 200)
+        self.assert_csv_matches_screen(result["csv"], result["screen"], axes, outputs)
+
     def test_fixture_spans_multiple_pages(self):
         self.assertGreaterEqual(len(self.fixture_pages["all"]), 2)
         self.assertEqual(len(self.rows), 24)
