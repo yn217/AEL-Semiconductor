@@ -1,6 +1,7 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 import {reverseCoverageLabel,reverseLinkLabel} from './rtl-signal-compare.mjs'
+import {compareExplicitAspect} from './explicit-comparison.mjs'
 
 // Only show explicitly recorded fields. An absent field remains unknown.
 export function aspectRequirementEvidence(requirement,aspect){
@@ -257,6 +258,28 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       line.textContent=row.label+' · '+(typeof row.value==='string'?row.value:JSON.stringify(row.value))
       evidence.append(line)
     }
+    const aspect=$('aspect').value, detail=document.createElement('details')
+    const summary=document.createElement('summary');summary.textContent='明示値の比較候補'
+    const spec=document.createElement('textarea'), rtl=document.createElement('textarea')
+    spec.setAttribute('aria-label','仕様側の構造化値 JSON')
+    rtl.setAttribute('aria-label','RTL側の構造化値 JSON')
+    const fields=compareExplicitAspect(aspect,{},{}).map(r=>r.field)
+    spec.value=rtl.value=JSON.stringify(Object.fromEntries(fields.map(f=>[f,null])),null,2)
+    const button=document.createElement('button');button.type='button';button.textContent='比較する'
+    const result=document.createElement('div');result.setAttribute('role','status')
+    button.onclick=()=>{
+      try{
+        const rows=compareExplicitAspect(aspect,JSON.parse(spec.value),JSON.parse(rtl.value))
+        result.replaceChildren()
+        for(const row of rows){
+          const line=document.createElement('p')
+          line.textContent=row.field+' · '+row.state+' · '+JSON.stringify(row.left)+' / '+JSON.stringify(row.right)
+          result.append(line)
+        }
+      }catch{result.textContent='JSON を確認してください。'}
+    }
+    const note=document.createElement('p');note.textContent='上に仕様値、下にRTL値を入力します。比較候補は意味証明や承認を更新しません。'
+    detail.append(summary,note,spec,rtl,button,result);evidence.append(detail)
     const unresolved=unresolvedAspects()
     $('aspect-progress').textContent='一致未確認 '+unresolved.length+' / '+current.context.aspects.length
     $('next-unresolved').disabled=!unresolved.length
