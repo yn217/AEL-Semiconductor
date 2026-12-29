@@ -51,6 +51,15 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
     <p data-status role="status" aria-live="polite"></p>
     <div data-summary></div>
     <details><summary>版と依存の根拠</summary><pre data-binding style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
+    <details data-pages><summary>依存・証跡の全件確認</summary>
+      <label>表示対象 <select data-section>
+        <option value="records">依存レコード</option><option value="artifacts">証跡ファイル</option>
+        <option value="checkpoints">チェックポイント</option><option value="results">実行結果</option>
+        <option value="changedDependencies">変更依存</option><option value="unresolvedScope">未解決範囲</option>
+      </select></label>
+      <button type="button" data-first>先頭</button><button type="button" data-next>次のページ</button>
+      <p data-page-status role="status"></p><pre data-page-output></pre>
+    </details>
     <button type="button" data-reload>最新版の判断を再読込</button>
     <form data-form>
       <label>確認者（自己申告） <input data-actor maxlength="200" required></label>
@@ -77,6 +86,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
   }
   const buttons=[...root.querySelectorAll('[data-decision]')]
   let assessment=null,busy=false,conflict=false,disposed=false,retry=null,controller=null
+  let pageController=null,pageSequence=0,nextOffset=null
   const session=typeof snapshot==='object'?snapshot?.session||'':''
   const headers={'X-SAEL-Session':session}
   const status=message=>{el('status').textContent=message}
@@ -98,6 +108,10 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
     el('reload').disabled=busy
   }
   function show(data){
+    pageController?.abort();pageSequence++;nextOffset=null
+    el('page-output').textContent='';el('page-status').textContent=''
+    el('pages').hidden=!data.bindingDigest
+    el('next').disabled=true
     assessment=data
     const state=data.applicability
     el('summary').replaceChildren()
@@ -138,6 +152,31 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
     if(!Object.keys(changeInputs).length)el('changes').textContent='変更された入力はありません。'
     el('confirm').checked=false
   }
+  async function page(offset){
+    if(disposed||!assessment?.bindingDigest)return
+    pageController?.abort();pageController=new AbortController()
+    const sequence=++pageSequence, binding=assessment.bindingDigest
+    nextOffset=null;el('next').disabled=true
+    el('page-status').textContent='取得中…'
+    try{
+      const query=new URLSearchParams({...context,binding,section:el('section').value,offset:String(offset)})
+      const response=await request(endpoint+'?'+query,{headers,signal:pageController.signal})
+      const body=await response.json()
+      if(!response.ok)throw Error(body.message||'ページを取得できません。')
+      if(disposed||sequence!==pageSequence||assessment?.bindingDigest!==binding)return
+      const data=unwrap(body)
+      if(data.bindingDigest!==binding)throw Error('依存の版が変わりました。再読込してください。')
+      el('page-output').textContent=JSON.stringify(data.items,null,2)
+      el('page-status').textContent=(data.items.length?offset+1:0)+'–'+(offset+data.items.length)+' / '+data.total+' 件'
+      nextOffset=data.nextOffset;el('next').disabled=nextOffset==null
+    }catch(error){
+      if(!disposed&&sequence===pageSequence)el('page-status').textContent=error.message||'取得できません。'
+    }
+  }
+  el('first').addEventListener('click',()=>page(0))
+  el('next').addEventListener('click',()=>{if(nextOffset!=null)page(nextOffset)})
+  el('section').addEventListener('change',()=>page(0))
+  el('pages').addEventListener('toggle',()=>{if(el('pages').open)page(0)})
   async function load(){
     if(disposed||busy)return
     if(!context.snapshot||!context.baseline||!context.run){
@@ -189,7 +228,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
   })
   for(const button of buttons)button.addEventListener('click',()=>save(button.dataset.decision))
   el('reload').addEventListener('click',load)
-  root.dispose=()=>{disposed=true;controller?.abort()}
+  root.dispose=()=>{disposed=true;controller?.abort();pageController?.abort()}
   update();load()
   return root
 }

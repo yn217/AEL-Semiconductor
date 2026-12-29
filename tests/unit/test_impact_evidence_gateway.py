@@ -105,6 +105,16 @@ class ImpactEvidenceGateway(unittest.TestCase):
         self.assertEqual(len(d["binding"]["dependencySet"]["evidenceArtifacts"]), 20)
         self.assertEqual((d["recordedResultsCount"], len(d["recordedResults"])), (120, 20))
 
+    def test_page_is_bound_to_current_review(self):
+        _, body = self.call(self.query())
+        digest = body["data"]["bindingDigest"]
+        status, page = self.call(self.query(binding=digest, section="records", offset=0))
+        self.assertEqual(status, 200)
+        self.assertEqual(page["data"]["bindingDigest"], digest)
+        self.assertTrue(page["data"]["items"])
+        self.assertEqual(self.call(self.query(binding="0" * 64, section="records", offset=0))[0], 409)
+        self.assertEqual(self.call(self.query(binding=digest, section="records", offset="-1"))[0], 400)
+
     def test_write_confirmation_cas_idempotency_and_snapshot_conflict(self):
         _, result = self.call(self.query())
         body = dict(snapshot="new", baseline="old", run="RUN", expectedDigest=result["data"]["bindingDigest"],

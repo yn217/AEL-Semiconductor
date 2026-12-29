@@ -72,6 +72,21 @@ class EvidenceReuseTests(unittest.TestCase):
         del self.new._impact_reuse_inputs
         self.assertEqual(reuse.assess(self.old, self.new, "RUN")["applicability"], "PENDING_RECHECK")
 
+    def test_review_pages_cover_full_binding_and_reject_stale_digest(self):
+        result = reuse.assess(self.old, self.new, "RUN")
+        digest = result["bindingDigest"]
+        expected = list(result["binding"]["dependencySet"]["records"].items())
+        first = reuse.review_page(result, digest, "records", 0, limit=2)
+        self.assertEqual(first["total"], len(expected))
+        second = reuse.review_page(result, digest, "records", first["nextOffset"], limit=100)
+        self.assertEqual(first["items"] + second["items"], expected)
+        self.assertIsNone(second["nextOffset"])
+        self.assertTrue(reuse.review_page(result, digest, "artifacts", 0)["items"])
+        for section, offset, binding in [("records", -1, digest), ("unknown", 0, digest),
+                                         ("records", 0, "stale")]:
+            with self.assertRaises(ValueError):
+                reuse.review_page(result, binding, section, offset)
+
     def test_missing_evidence_or_unverified_command_cannot_be_approved(self):
         self.old.command_checks.clear()
         self.assertEqual(reuse.assess(self.old, self.new, "RUN")["reasons"], ["command_unverified"])

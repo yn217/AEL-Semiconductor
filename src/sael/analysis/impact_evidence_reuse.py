@@ -302,6 +302,32 @@ def public_review(result, limit=20):
     return out
 
 
+def review_page(result, binding_digest, section, offset, limit=50):
+    """Page the full server-side review projection for one immutable binding."""
+    if not binding_digest or binding_digest != result.get("bindingDigest"):
+        raise ValueError("Evidence binding changed")
+    if type(offset) is not int or offset < 0 or offset > 10**9 or not 1 <= limit <= 100:
+        raise ValueError("Invalid review page")
+    binding = result.get("binding") or {}
+    deps = binding.get("dependencySet", {})
+    sources = {
+        "records": deps.get("records", {}),
+        "artifacts": deps.get("evidenceArtifacts", {}),
+        "checkpoints": binding.get("scope", {}).get("checkpoints", []),
+        "results": result.get("recordedResults", []),
+        "changedDependencies": result.get("changedDependencies", []),
+        "unresolvedScope": result.get("unresolvedScope", []),
+    }
+    if section not in sources:
+        raise ValueError("Invalid review section")
+    values = sources[section]
+    if isinstance(values, dict):
+        values = list(values.items())
+    end = min(offset + limit, len(values))
+    return dict(bindingDigest=binding_digest, section=section, total=len(values),
+                items=values[offset:end], nextOffset=end if end < len(values) else None)
+
+
 def _text(value, name, limit=4000):
     if not isinstance(value, str) or not value.strip() or len(value) > limit or "\0" in value:
         raise ValueError("Invalid " + name)

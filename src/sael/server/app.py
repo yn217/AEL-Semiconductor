@@ -3979,17 +3979,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
         if request_url.path == "/api/v1/impact-evidence-review":
             import sael.analysis.impact_evidence_reuse as reuse
-            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=6)
             params = dict(pairs)
-            if (len(params) != len(pairs) or set(params) != {"snapshot", "baseline", "run"}
+            page_keys = {"binding", "section", "offset"}
+            if (len(params) != len(pairs) or set(params) not in (
+                    {"snapshot", "baseline", "run"}, {"snapshot", "baseline", "run"} | page_keys)
                     or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,199}", params["run"])):
                 return self.error(400, "Invalid evidence review query")
+            if "binding" in params and (not re.fullmatch(r"[0-9a-f]{64}", params["binding"])
+                    or not re.fullmatch(r"[0-9]{1,10}", params["offset"])
+                    or int(params["offset"]) > 10**9):
+                return self.error(400, "Invalid evidence review page")
             current = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
             baseline = next((m for m in versions if m.snapshot_id == params["baseline"]), None)
             if not current or not baseline or current is baseline:
                 return self.error(409, "Two retained snapshots are required")
             try:
                 data = reuse.read_review(baseline, current, params["run"])
+                if "binding" in params:
+                    data = reuse.review_page(data, params["binding"], params["section"], int(params["offset"]))
+                    return self.send(encode(dict(snapshotId=current.snapshot_id, data=data)))
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=current.snapshot_id, data=reuse.public_review(data))))
