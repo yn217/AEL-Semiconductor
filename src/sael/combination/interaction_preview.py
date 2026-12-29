@@ -242,7 +242,9 @@ def case_gaps(model, case):
     anchors = {}
     for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
         record = model.records.get(key)
-        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+        if (record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans
+                and (case.get('kind') != 'InteractionCase' or
+                     model.records.get(record['artifact'], {}).get('artifactKind') == 'spec')):
             anchors[key] = True
     findings = interaction_diagnostics(case['expectations'], anchors)
     findings.extend(sequence_diagnostics(case['steps'], case['expectations']))
@@ -353,7 +355,9 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if execution is not None and execution not in execution_states:
         raise ValueError('Invalid execution filter')
     if draft_revision is None:
-        data, cases, pairs, preview_digest, indexes = load_interaction(model, indexed=True)
+        from sael.combination.interaction_view import registered_interactions
+        registered = registered_interactions(model)
+        data, cases, pairs, preview_digest, indexes = registered or load_interaction(model, indexed=True)
     else:
         import interaction_drafts
         candidate = interaction_drafts.load(model)
@@ -364,7 +368,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         preview_digest = sha256(raw).hexdigest()
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
-    common = dict(title=data['title'], snapshotId=model.snapshot_id, profileId=model.profile,
+    common = dict(title=data['title'], sourceKind=data.get('sourceKind', 'candidate'),
+                  snapshotId=model.snapshot_id, profileId=model.profile,
                   projectId=getattr(model, 'config', {}).get('projectId'), previewDigest=preview_digest)
     statuses = {}
 
@@ -483,18 +488,25 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                    relatedOccurrences=related_occurrences, resourceRelations=resources)
     refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
     refs.update(a for relation in relations for a in relation.get('sourceAnchorRefs', []))
+    if case.get('kind') == 'InteractionCase':
+        visible.update(initialConditions=case['initialConditions'], resourceBindings=case['resourceBindings'])
+        refs.update(a for condition in case['initialConditions'] for a in condition['sourceAnchorRefs'])
     anchors = {}
     for key in refs:
         record = model.records.get(key)
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
+    diagnostic_anchors = anchors
+    if case.get('kind') == 'InteractionCase':
+        diagnostic_anchors = {key: value for key, value in anchors.items()
+                              if model.records.get(value['artifact'], {}).get('artifactKind') == 'spec'}
     return dict(common, case=visible, crossDomain=cross_domain, anchors=anchors, relatedLinks=related_links(model, anchors),
                 relatedPatterns=related_patterns(model, anchors),
                 relatedEvidence=related_execution_evidence(model, anchors),
                 diagnosticObservations=related_observations,
                 opcDiagnostics=_case_opc(model, cases, data['operations'], preview_digest, case_id),
                 opcNotDerived=list(OPC_NOT_DERIVED),
-                diagnostics=interaction_diagnostics(observations, anchors) + continuity,
+                diagnostics=interaction_diagnostics(observations, diagnostic_anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
                 behaviorVerified=False)
 

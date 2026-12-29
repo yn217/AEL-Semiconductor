@@ -165,8 +165,13 @@ export function timelineGrid(interaction){
     if(!cells.has(position))cells.set(position,[])
     cells.get(position).push(value)
   }
-  for(const step of steps)for(const [signal,value] of Object.entries(step.stimuli||{}))
-    put('input',signal,step.id,'input',{value})
+  for(const step of steps){
+    if(step.stimulusEvents){
+      for(const event of step.stimulusEvents)
+        put('input',event.observable,step.id,event.phase,{value:event.value})
+    }else for(const [signal,value] of Object.entries(step.stimuli||{}))
+      put('input',signal,step.id,'input',{value})
+  }
   for(const occurrence of interaction.occurrences||[])
     put('operation','動作',occurrence.stepRef,'sample',{value:[occurrence.operationId,occurrence.phaseId,occurrence.transactionLabel??occurrence.transactionRef,...occurrenceResourceLabels(occurrence)].filter(Boolean).join(' · ')})
   for(const expectation of interaction.expectations||[])
@@ -361,7 +366,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, sourceKind='candidate', gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
   let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
@@ -466,6 +471,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(!interactionContextMatches(data,snapshot,digest))
       throw Error('候補の版が変わりました。閉じて開き直してください。')
     digest=data.previewDigest
+    sourceKind=data.sourceKind||'candidate'
+    el('draft-view').disabled=sourceKind==='canonical'
     evidenceContext={projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId}
     return data
   }
@@ -1413,7 +1420,20 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(restoreDigest&&data.previewDigest!==restoreDigest)throw Error('候補の版が変わりました。開き直してください。')
       caseResume={id,start,expectation:null}
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
-      out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
+      if(sourceKind==='canonical'){
+        const context=node('details','')
+        context.append(node('summary','登録された初期条件・資源'))
+        for(const condition of c.initialConditions||[]){
+          const item=node('section','')
+          item.append(node('p',condition.id+' · '+condition.domainRef+' · '+condition.phase+' · '+condition.predicateText))
+          basisLinks(item,condition.sourceAnchorRefs)
+          context.append(item)
+        }
+        for(const binding of c.resourceBindings||[])
+          context.append(node('p',binding.label+' · '+binding.resourceRef+' · '+JSON.stringify(binding.coordinates)))
+        out.append(context)
+      }
+      if(sourceKind!=='canonical')out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
       const lifecycle=lifecycleSection(c.lifecycle);if(lifecycle)out.append(lifecycle)
       const relations=node('details','')
       relations.append(node('summary','時間関係・資源関係'))
@@ -1568,7 +1588,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         basisLinks(panel,e.sourceAnchorRefs,e.id)
         const refs=e.sourceAnchorRefs.filter(ref=>data.anchors[ref])
-        if(!el('draft-view').checked&&refs.length){
+        if(sourceKind!=='canonical'&&!el('draft-view').checked&&refs.length){
           panel.append(action('この期待から検証パタン Draft を作成',async()=>{
             try{
               const opened=await openPatternFromCase({caseId:c.id,expectationId:e.id,sourceRefs:refs,
@@ -1583,7 +1603,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a&&expectationId&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
+          if(a&&expectationId&&sourceKind!=='canonical'&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
@@ -1832,7 +1852,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
-    row=col=0;kind='same_edge';digest=null;evidenceContext=null;selectedPair=null;draftRevision=null
+    row=col=0;kind='same_edge';digest=null;evidenceContext=null;sourceKind='candidate';selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
   }
   return {openCase(id){

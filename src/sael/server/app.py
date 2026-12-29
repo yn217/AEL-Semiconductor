@@ -5923,13 +5923,17 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from sael.combination.interaction_preview import gap_candidates
                     from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews
+                    from sael.combination.interaction_view import registered_interactions
                     formal = registered_gaps(model)
-                    try:
-                        all_records = gap_candidates(model)
-                    except FileNotFoundError:
-                        if not formal:
-                            raise
+                    if registered_interactions(model) is not None:
                         all_records = []
+                    else:
+                        try:
+                            all_records = gap_candidates(model)
+                        except FileNotFoundError:
+                            if not formal:
+                                raise
+                            all_records = []
                     formal_ids = {g["id"] for g in formal}
                     all_records = [g for g in all_records if g["id"] not in formal_ids] + formal
                     import sael.analysis.gap_workbench as gap_workbench
