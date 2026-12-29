@@ -1519,11 +1519,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         selectedExpectation=null
         selectionBar.textContent=row.label+' · '+label+' · 入力刺激または動作'
         for(const control of out.querySelectorAll('[data-expectation]'))control.setAttribute('aria-pressed','false')
-        const panel=el('detail'),refs=Object.keys(data.anchors||{}).sort()
+        const panel=el('detail')
         panel.replaceChildren(node('strong',row.label+' · '+label),
-          node('p','入力刺激と動作には仕様根拠が登録されていません。表示中の期待の根拠を開きます。'))
-        if(!refs.length)panel.append(node('p','表示中の期待に仕様根拠がありません。'))
-        basisLinks(panel,refs,null)
+          node('p','この入力刺激・動作セルには固有の仕様根拠が登録されていません。'))
+        // Other expectations are not evidence for this cell.
+
       }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)

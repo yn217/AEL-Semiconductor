@@ -82,14 +82,22 @@ def main():
                         expectations = [e for e in case['expectations'] if e['id'] in ('E3', 'E1', 'E2')]
                         assert {e['phase'] for e in expectations} == {'pre', 'sample', 'post'}
                         for e in expectations:
-                            cell = dialog.locator(f'.timing-grid [data-expectation="{e["id"]}"]').first
+                            cell = dialog.locator(f'.timing-grid [data-expectation="{e["id"]}"]')
+                            expect(cell).to_have_count(1)
+                            expect(cell).to_have_attribute('data-step-ref', e['stepRef'])
+                            expect(cell).to_have_attribute('data-phase', e['phase'])
+                            expect(cell).to_have_attribute('data-observable', e['observable'])
                             expect(cell).to_have_text(str(e['value']))
                             cell.click()
                             expect(dialog.locator('[data-detail]')).to_contain_text(
                                 e['observable'] + ' · ' + e['phase'] + ' · ' + str(e['value']))
-                        sources = [('.timing-grid [data-expectation="E1"]', '期待'),
-                                   ('.timing-grid [data-cell="input"]', '入力刺激'),
-                                   ('.timing-grid [data-cell="operation"]', '動作')]
+                        for selector in ('[data-cell="input"]', '[data-cell="operation"]'):
+                            dialog, data = open_case()
+                            dialog.locator('.timing-grid ' + selector).first.click()
+                            panel = dialog.locator('[data-detail]')
+                            expect(panel).to_contain_text('固有の仕様根拠が登録されていません')
+                            expect(panel.get_by_role('button', name='原文へ移動')).to_have_count(0)
+                        sources = [('.timing-grid [data-expectation="E1"]', '期待')]
                         first = True
                         for locator, kind in sources:
                             for target in ('spec', 'rtl', 'evidence'):
@@ -97,9 +105,6 @@ def main():
                                     dialog, data = open_case()
                                 first = False
                                 dialog.locator(locator).first.click()
-                                if kind != '期待':
-                                    expect(dialog.locator('[data-detail]')).to_contain_text(
-                                        '表示中の期待の根拠を開きます')
                                 e = next(e for e in data['case']['expectations'] if e['id'] == 'E1')
                                 panel = dialog.locator('[data-detail]')
                                 ref = e['sourceAnchorRefs'][0]
