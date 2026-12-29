@@ -54,10 +54,12 @@ class GapApprovalTest(unittest.TestCase):
         m = model()
         m.root = root
         m.fatal = False
+        # Registered records retain their creation snapshot after publication.
+        m.snapshot_id = 'CURRENT'
         m.records.update({GAP["id"]: GAP, ACTION["id"]: ACTION})
         install_gap_policy(root)
         args = ["--project", str(root), "gap-approve-record", ACTION["id"], "--actor", "reviewer",
-                "--expected-digest", DIGEST, "--apply"]
+                "--expected-digest", DIGEST, "--apply", "--expected-snapshot", "CURRENT"]
         with (patch("sael.cli.main.project_dir", return_value=root),
               patch("sael.source.model_loader.load", return_value=m),
               patch("sael.review.gap_approval.anchor_basis", return_value=dict(approvable=True))):
@@ -78,12 +80,16 @@ class GapApprovalTest(unittest.TestCase):
         m.root, m.fatal = root, True
         m.records.update({GAP['id']: GAP, ACTION['id']: ACTION})
         args = ['--project', str(root), 'gap-approve-record', ACTION['id'], '--actor', 'reviewer',
-                '--expected-digest', DIGEST, '--apply']
+                '--expected-digest', DIGEST, '--apply', '--expected-snapshot', 'S']
         with (patch('sael.cli.main.project_dir', return_value=root),
               patch('sael.source.model_loader.load', return_value=m)):
             with self.assertRaisesRegex(ValueError, 'Invalid project'):
                 sael.execute(sael.parse(args))
             m.fatal = False
+            m.snapshot_id = 'NEW'
+            with self.assertRaisesRegex(ValueError, 'Snapshot changed'):
+                sael.execute(sael.parse(args))
+            m.snapshot_id = 'S'
             with publication_lock(root):
                 with self.assertRaises(WriteBusy):
                     sael.execute(sael.parse(args))

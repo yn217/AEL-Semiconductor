@@ -161,6 +161,8 @@ def parse(argv):
     gap_approve.add_argument("action_id")
     gap_approve.add_argument("--actor", required=True)
     gap_approve.add_argument("--expected-digest", required=True)
+    gap_approve.add_argument("--expected-snapshot", required=True,
+                             help="Snapshot ID inspected by the reviewer")
     gap_approve.add_argument("--ack-limited", action="store_true")
     gap_approve.add_argument("--apply", action="store_true", help="Confirm local journal write")
 
@@ -457,6 +459,8 @@ def execute(args):
             m = loader.load(project, args.profile, previous=m, verify=True)
             if m.fatal:
                 raise ValueError("Invalid project cannot approve gaps")
+            if m.snapshot_id != args.expected_snapshot:
+                raise ValueError("Snapshot changed; inspect the current gap before approval")
             action = m.records.get(args.action_id)
             if not args.apply or not action or action.get("kind") != "GapAction":
                 raise ValueError("A registered GapAction and --apply are required")
@@ -472,6 +476,7 @@ def execute(args):
             path.parent.mkdir(exist_ok=True)
             state, applied = approve(GapJournal(path), m, gap, args.expected_digest, action,
                 actor_id=args.actor, limited_scope_acknowledged=args.ack_limited,
+                registered=True,
                 authorize=lambda actor, a: authorize_local(m.root, actor, a["action"]),
                 references={ref: m.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
                 snapshot_id=m.snapshot_id, rechecks={})
