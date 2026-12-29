@@ -63,6 +63,14 @@ def validate_manifest(run):
         problems.append("evidence digest must be sha256 hex")
     if result == "PASS" and not present:
         problems.append("PASS without evidence digest")
+    if result in {"PASS", "FAIL", "ERROR", "TIMEOUT", "BLOCKED"}:
+        try:
+            start = datetime.fromisoformat(run["startedAt"].replace("Z", "+00:00"))
+            finish = datetime.fromisoformat(run["finishedAt"].replace("Z", "+00:00"))
+            if start.tzinfo is None or finish.tzinfo is None or finish < start:
+                problems.append("invalid run time range")
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+            problems.append("invalid run time range")
     if result in {"FAIL", "ERROR", "TIMEOUT", "BLOCKED"} and _blank(run.get("failureReason")):
         problems.append("failure reason required")
     attempts = run.get("attempts", [])
