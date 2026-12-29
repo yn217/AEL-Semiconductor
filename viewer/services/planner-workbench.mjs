@@ -811,6 +811,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   function seqMove(n){const el=$('[data-seq-offset]');let v=BigInt(el.value||'0')+BigInt(n);el.value=String(v<0n?0n:v);return seqPage()}
   seqRun('[data-seq-prev]',()=>seqMove(-20));seqRun('[data-seq-next]',()=>seqMove(20))
   let combSpec=null,combToken=null,combDigest=null,combApproval=null,combSelected=null,combTargetOffset=0
+  const combinationCursors=new Map()
+  let combGenerating=false
   const currentCombDigest=()=> $('[data-comb-digest]').value.trim()
   function combRun(selector,fn){$(selector).onclick=async()=>{try{
     const r=await fn();$('[data-comb-result]').textContent=JSON.stringify(r,null,2)
@@ -835,6 +837,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     $('[data-comb-approve]').disabled=true;return r
   })
   function renderComb(r){
+    combinationCursors.set(currentCombDigest(),r.cursor)
+    while(combinationCursors.size>32)combinationCursors.delete(combinationCursors.keys().next().value)
     const head=$('[data-comb-head]'),body=$('[data-comb-rows]'),detail=$('[data-comb-evidence]')
     renderCombinationRows({head,body,detail},r,{selected:combSelected,onSelect:index=>{combSelected=index},
       onSourceJump:detail=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))}})
@@ -844,12 +848,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     return {runId:r.runId,coverageBasis:r.coverageBasis,frontierCount:r.frontierCount,
       outputDefinitionCounts:r.outputDefinitionCounts,graphCurrent:r.graphCurrent}
   }
-  async function combPage(){return renderComb(await graphRequest('combination-page',{
-    specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value,state:$('[data-comb-state]').value||undefined,limit:50,
-    targetOffset:combTargetOffset,targetLimit:32}))}
+  async function combPage(){
+    const digest=currentCombDigest(),r=await graphRequest('combination-page',{
+      specDigest:digest,offset:$('[data-comb-offset]').value,state:$('[data-comb-state]').value||undefined,limit:50,
+      targetOffset:combTargetOffset,targetLimit:32})
+    return digest===currentCombDigest()?renderComb(r):null
+  }
   combRun('[data-comb-generate]',async()=>{
-    const r=await graphRequest('combination-generate',{specDigest:currentCombDigest(),size:100,limit:50})
-    $('[data-comb-offset]').value='0';$('[data-comb-state]').value='';combTargetOffset=0;return renderComb(r)
+    if(combGenerating)return null
+    const digest=currentCombDigest(),button=$('[data-comb-generate]')
+    combGenerating=true;button.disabled=true
+    try{
+      const r=await graphRequest('combination-generate',{specDigest:digest,size:100,limit:50,
+        expectedCursor:combinationCursors.get(digest)||'0'})
+      if(digest!==currentCombDigest())return null
+      $('[data-comb-offset]').value='0';$('[data-comb-state]').value='';combTargetOffset=0;return renderComb(r)
+    }finally{combGenerating=false;button.disabled=false}
   })
   combRun('[data-comb-page]',combPage)
   function moveComb(delta){const input=$('[data-comb-offset]');let n=BigInt(input.value||'0')+BigInt(delta);input.value=String(n<0n?0n:n);return combPage()}

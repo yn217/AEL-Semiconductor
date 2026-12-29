@@ -393,6 +393,12 @@ def _action(root, scope, operation, actor, reason, payload):
                 total = len(selected['rows']) if selected else full_product
                 db.execute('INSERT OR IGNORE INTO runs VALUES (?,?,?,?,?,?)', (binding, run, digest, '0', str(total), 'RUNNING'))
                 cursor = int(db.execute('SELECT cursor FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()[0])
+                expected = payload.get('expectedCursor')
+                if expected is not None:
+                    if not isinstance(expected, str) or not re.fullmatch(r'0|[1-9][0-9]{0,255}', expected):
+                        raise ValueError('invalid combination cursor')
+                    if int(expected) != cursor:
+                        raise ValueError('combination cursor changed; reload the page before generating')
                 if selected:
                     end = min(total, cursor + size)
                     chunk = dict(rows=[dict(index=i, assignments=selected['rows'][i]) for i in range(cursor, end)],
