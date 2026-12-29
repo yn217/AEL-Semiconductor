@@ -8,6 +8,27 @@ def span(a, b):
 
 
 class AnchorEvidenceTest(unittest.TestCase):
+    def test_repeated_pages_reuse_bounded_job_local_ranges(self):
+        import json
+        from sael.core.uvm_adapter import SyntaxResult
+        from sael.verification.sva_adapter import anchor_evidence as sva
+        class Rows(list):
+            scans = 0
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+        for read in (anchor_evidence, sva):
+            rows = Rows(dict(kind="call", span=span(i, i+1)) for i in range(1, 101))
+            result = SyntaxResult(dict(items=rows, conditional=False, parseDiagnostics=0, unexpandedMacros=0))
+            first = read(result, span(1, 100))
+            scans = rows.scans
+            read(result, span(1, 100), offset=first["nextOffset"])
+            self.assertEqual(rows.scans, scans)
+            for start in range(2, 15):
+                read(result, span(start, 100))
+            self.assertEqual(len(result.ranges), 8)
+            self.assertNotIn("ranges", json.loads(json.dumps(result)))
+
     def test_bounded_pages_for_both_parsers(self):
         from sael.verification.sva_adapter import anchor_evidence as sva
         result = dict(items=[dict(kind="call", name=str(i), span=span(i, i+1)) for i in range(1, 90)],

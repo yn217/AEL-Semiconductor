@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from uvm_adapter import Jobs, MAX_BYTES, mask
+from uvm_adapter import Jobs, MAX_BYTES, mask, syntax_range
 
 ASSERTIONS = {"AssertPropertyStatement": "assert", "AssumePropertyStatement": "assume",
               "CoverPropertyStatement": "cover", "RestrictPropertyStatement": "restrict"}
@@ -197,8 +197,12 @@ def _with_references(result, rows):
 
     This does not elaborate the assertion or merge clocking/disable semantics.
     """
-    declarations = {(r["scope"], r["name"], r["span"]["startLine"], r["span"]["startColumn"]): r
-                    for r in result["items"] if r["kind"] == "property"}
+    declarations = getattr(result, "declarations", None)
+    if declarations is None:
+        declarations = {(r["scope"], r["name"], r["span"]["startLine"], r["span"]["startColumn"]): r
+                        for r in result["items"] if r["kind"] == "property"}
+        if hasattr(result, "declarations"):
+            result.declarations = declarations
     out = []
     for row in rows:
         ref = row.get("reference") or {}
@@ -224,21 +228,10 @@ def page(result, offset=0, search=""):
 
 def anchor_evidence(result, span, limit=30, *, offset=0):
     """Return overlapping SVA syntax without asserting semantic or runtime success."""
-    def point(s, end=False):
-        prefix = "end" if end else "start"
-        return s[prefix + "Line"], s[prefix + "Column"]
-    start, end = point(span), point(span, True)
-    if end <= start:
-        raise ValueError("Invalid anchor span")
     if type(offset) is not int or not 0 <= offset <= 99999:
         raise ValueError("Invalid anchor offset")
     cap = max(1, min(50, limit))
-    matches, total = [], 0
-    for row in result["items"]:
-        if point(row["span"]) < end and start < point(row["span"], True):
-            if offset <= total < offset+cap:
-                matches.append(row)
-            total += 1
+    matches, total = syntax_range(result, span, offset, cap)
     return dict(items=_with_references(result, matches), total=total, truncated=total > offset+cap,
                 offset=offset, nextOffset=offset+cap if total > offset+cap else None,
                 previousOffset=max(0, offset-cap) if offset else None,

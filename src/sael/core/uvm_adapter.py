@@ -205,27 +205,45 @@ def inspect(source):
                 level="syntax_only", macrosExpanded=False)
 
 
-def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
-    """Select syntax intersecting a registered anchor; enclosing classes supply static context."""
-    def point(span, end=False):
+class SyntaxResult(dict):
+    """Keep derived indexes out of JSON and expire them with the source job."""
+    def __init__(self, result):
+        super().__init__(result)
+        self.ranges = OrderedDict()
+        self.lock = threading.Lock()
+        self.declarations = None
+
+
+def syntax_range(result, span, offset, cap):
+    def point(s, end=False):
         prefix = "end" if end else "start"
-        return span[prefix + "Line"], span[prefix + "Column"]
-    start, end = point(anchor_span), point(anchor_span, True)
+        return s[prefix + "Line"], s[prefix + "Column"]
+    start, end = point(span), point(span, True)
     if end <= start:
         raise ValueError("Invalid anchor span")
+    key = start, end
+    if isinstance(result, SyntaxResult):
+        with result.lock:
+            matches = result.ranges.get(key)
+            if matches is not None:
+                result.ranges.move_to_end(key)
+                return matches[offset:offset+cap], len(matches)
+    matches = [row for row in result["items"]
+               if point(row["span"]) < end and start < point(row["span"], True)]
+    if isinstance(result, SyntaxResult):
+        with result.lock:
+            result.ranges[key] = matches
+            while len(result.ranges) > 8:
+                result.ranges.popitem(last=False)
+    return matches[offset:offset+cap], len(matches)
+
+
+def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
+    """Select syntax intersecting a registered anchor; enclosing classes supply static context."""
     if type(offset) is not int or not 0 <= offset <= MAX_NODES:
         raise ValueError("Invalid anchor offset")
-    rows, total = [], 0
     cap = max(1, min(100, limit))
-    for row in result["items"]:
-        a, b = point(row["span"]), point(row["span"], True)
-        intersects = a < end and start < b
-        enclosing_class = row["kind"] == "class" and a <= start and end <= b
-        if not intersects and not enclosing_class:
-            continue
-        total += 1
-        if total > offset and len(rows) < cap:
-            rows.append(row)
+    rows, total = syntax_range(result, anchor_span, offset, cap)
     return dict(items=rows, total=total, truncated=total > offset+cap,
                 offset=offset, nextOffset=offset+cap if total > offset+cap else None,
                 previousOffset=max(0, offset-cap) if offset else None,
@@ -265,7 +283,8 @@ class Jobs:
                 self.entries.popitem(last=False)
             def worker():
                 try:
-                    update = dict(state="ready", result=self.inspect_fn(source))
+                    result = self.inspect_fn(source)
+                    update = dict(state="ready", result=SyntaxResult(result) if isinstance(result, dict) else result)
                 except Exception as exc:
                     update = dict(state="failed", message=str(exc)[:256])
                 with self.lock:
