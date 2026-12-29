@@ -43,16 +43,19 @@ def build(model):
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if r["verificationScope"] == "leaf" and r["lifecycle"] != "deprecated"
         and model.profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
-    requirement_sources = {r["id"]: r.get("sourceAnchorRefs", []) for r in requirements}
+    requirement_sources = {r["id"]: r.get("sourceAnchors", r.get("sourceAnchorRefs", [])) for r in requirements}
     source_locations = {}
     for req in requirements:
         locations = []
         for aid in requirement_sources[req["id"]]:
             anchor = model.records.get(aid, {})
             source = model.sources.get(anchor.get("artifact"))
-            if aid in model.resolved and aid in model.anchor_spans and source:
+            if (aid in model.resolved and aid in model.anchor_spans and source
+                    and model.records.get(anchor["artifact"], {}).get("artifactKind") == "spec"):
                 locations.append(dict(id=aid, artifact=anchor["artifact"], hash=source.hash,
                                       span=model.anchor_spans[aid]))
+                if len(locations) == 4:
+                    break
         source_locations[req["id"]] = locations[:4]
     keys = {(req["id"], ac["id"]) for req in requirements for ac in req["acceptance"]}
     scoped = [ob for key, items in obligations.items() if key[:2] in keys for ob in items]

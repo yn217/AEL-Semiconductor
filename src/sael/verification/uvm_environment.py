@@ -469,22 +469,36 @@ def build_checkpoints(items, profile=None, run=None, snapshot=None):
     spans = {".".join(filter(None, (r.get("scope", ""), r["name"]))): r.get("span")
              for r in items if r["kind"] == "class"}
     facts, diags = _run_facts(run, profile, snapshot)
+    calls_by_driver, methods, handshakes, samples = {}, {}, {}, {}
+    for row in items:
+        kind = row["kind"]
+        if kind == "call" and row.get("category") == "sequence":
+            owner, role = _owner(row["scope"], roles)
+            if role == "uvm_driver":
+                calls_by_driver.setdefault(owner, set()).add(row["name"].split(".")[-1])
+        elif kind in ("task", "function"):
+            owner, role = _owner(row["scope"], roles)
+            if role == "uvm_scoreboard":
+                methods.setdefault(owner, []).append(row)
+    for event in (facts or {}).get("handshakes", []):
+        if event.get("cycles"):
+            handshakes.setdefault(event.get("driver"), []).append(event)
+    for sample in (facts or {}).get("samples", []):
+        if sample.get("sampleEvent"):
+            samples.setdefault(sample.get("monitor"), set()).add(sample["sampleEvent"])
     out = []
     for qn, role in sorted(roles.items()):
         if role == "uvm_driver":
-            calls = {r["name"].split(".")[-1]: r for r in items
-                     if r["kind"] == "call" and r.get("category") == "sequence"
-                     and _owner(r["scope"], roles)[0] == qn}
+            calls = calls_by_driver.get(qn, ())
             static = [n for n in ("get_next_item", "item_done") if n in calls]
-            seen = [h for h in (facts or {}).get("handshakes", []) if h.get("driver") == qn and h.get("cycles")]
+            seen = handshakes.get(qn)
             out.append(dict(checkpoint="driver_handshake", component=qn,
                             staticCalls=static,
                             status="observed" if seen else "unverified",
                             observed=seen or None,
                             reason=None if seen else "static calls do not prove an actual handshake; no run evidence"))
         elif role == "uvm_monitor":
-            times = sorted({s["sampleEvent"] for s in (facts or {}).get("samples", [])
-                            if s.get("monitor") == qn and s.get("sampleEvent")})
+            times = sorted(samples.get(qn, ()))
             if len(times) == 1:
                 out.append(dict(checkpoint="monitor_sample", component=qn, sampleTime=times[0], status="observed"))
             elif times:
@@ -494,8 +508,7 @@ def build_checkpoints(items, profile=None, run=None, snapshot=None):
                 out.append(dict(checkpoint="monitor_sample", component=qn, sampleTime=None,
                                 **_unknown("sample time not in source or run")))
         elif role == "uvm_scoreboard":
-            funcs = [r for r in items if r["kind"] in ("task", "function") and _owner(r["scope"], roles)[0] == qn
-                     or r["kind"] in ("task", "function") and r.get("scope") == qn]
+            funcs = methods.get(qn, ())
             hints = {h: [r["name"] for r in funcs if h in r["name"].lower()] for h in CHECK_NAME_HINTS}
             declared = (facts or {}).get("scoreboards", {}).get(qn, {})
             for cp, key, hint in (("scoreboard_compare", "compareFunction", "compare"),

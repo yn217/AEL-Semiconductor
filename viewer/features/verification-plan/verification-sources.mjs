@@ -88,7 +88,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           node('p','絞り込み結果 '+p.filteredCount+' 件'+(p.items.length?' · '+(start+1)+'–'+(start+p.items.length):'')))
         for(const row of p.items){
           const line=node('div',row.obligationId+' · '+(row.missingRoles.length?'未確認 '+row.missingRoles.join(', '):'確認済み'))
-          const review=node('details',''), summary=node('summary','実装判断 · '+row.decision)
+          const decisionPanel=node('details',''), summary=node('summary','実装判断 · '+row.decision)
           const findings=node('details','')
           findings.append(node('summary','不足 role の根拠'))
           const states={EXPECTATION_UNDEFINED:'計画期待値が未確定',MISMATCH:'意味判断に不一致',
@@ -116,7 +116,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           const draftId=JSON.stringify([snapshot.snapshotId,snapshot.profileId,data.patternId,p.kind,row.obligationId])
           const prior=decisionDrafts.get(draftId)
           if(prior){
-            review.open=true
+            decisionPanel.open=true
             reason.value=prior.reason
             if(prior.basis!==row.basis||prior.version!==row.decisionVersion){
               status.textContent='根拠または判断版が変わりました。下書きを確認して編集してください。'
@@ -130,8 +130,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             status.textContent=''
             updateDraftStatus()
           }
-          review.append(summary)
-          if(row.decisionEvidence)review.append(node('p',row.decisionEvidence.actor+' · '+
+          decisionPanel.append(summary)
+          if(row.decisionEvidence)decisionPanel.append(node('p',row.decisionEvidence.actor+' · '+
             row.decisionEvidence.at+' · '+row.decisionEvidence.reason))
           const evidence=node('details',''), evidenceTitle=node('summary','必要な意味確認と関連')
           evidence.append(evidenceTitle)
@@ -179,8 +179,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             populated=true
             showCheckpoints(row.checkpoints,0)
           }
-          review.append(evidence)
-          review.append(reason)
+          decisionPanel.append(evidence)
+          decisionPanel.append(reason)
           for(const [decision,label] of [['APPROVE','実装承認'],['EXCLUDE','除外'],['REOPEN','再開']]){
             const action=node('button',label)
             action.disabled=decision==='APPROVE'&&row.missingRoles.length>0
@@ -191,7 +191,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
                 status.textContent='変更された根拠を確認し、判断理由を編集してください。';return
               }
               if(draft.decision!==decision){draft.decision=decision;draft.key=crypto.randomUUID()}
-              const controls=[...review.querySelectorAll('button:not(:disabled)'),reason]
+              const controls=[...decisionPanel.querySelectorAll('button:not(:disabled)'),reason]
               controls.forEach(control=>{control.disabled=true})
               try{
                 const response=await request('/api/v1/implementation-approval',{method:'POST',
@@ -210,9 +210,9 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
                 if(!signal.aborted)loadCoverage(start)
               }catch(error){status.textContent=error.message;controls.forEach(control=>{control.disabled=false})}
             }
-            review.append(action)
+            decisionPanel.append(action)
           }
-          review.append(status);coverageView.append(line,review)
+          decisionPanel.append(status);coverageView.append(line,decisionPanel)
         }
         const prev=node('button','前の義務'),next=node('button','次の義務')
         prev.disabled=start===0;next.disabled=p.next===null
