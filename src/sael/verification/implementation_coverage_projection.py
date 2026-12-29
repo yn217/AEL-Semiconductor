@@ -16,7 +16,13 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
     if pattern.get("kind") != "VerificationPattern" or model.profile not in pattern.get("profiles", ()):
         raise ValueError("Active verification pattern required")
     checkpoints = pattern.get("expected", ())
-    if target is None:
+    trace_ids = index.get(pattern_id, ())
+    if target is not None and hasattr(index, "lookup"):
+        obligations, links = index.lookup(model, pattern_id)
+        by_checkpoint = {cp: {target} for cp in obligations.get(target, ())}
+        trace_ids = (tid for cp in by_checkpoint for role in ROLE_APPLICABILITY[kind]
+                     for tid in links.get((cp, role), ()))
+    elif target is None:
         by_checkpoint = {c["id"]: set(c.get("obligationRefs", ())) for c in checkpoints}
     else:
         # A write only needs the selected obligation's evidence, across all
@@ -38,7 +44,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
         if db is not None:
             db.execute("BEGIN")
             candidates = []
-            for tid in index.get(pattern_id, ()):
+            for tid in trace_ids:
                 trace = model.records[tid]
                 role = trace.get("role", "").upper()
                 cp = trace["from"].get("fieldId")

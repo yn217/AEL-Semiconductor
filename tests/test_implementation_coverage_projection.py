@@ -11,6 +11,20 @@ from sael.verification import implementation_coverage_projection as projection
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_reverse_lookup_reuses_all_matching_checkpoints(self):
+        from sael.verification.verification_source_inventory import InventoryIndex
+        with tempfile.TemporaryDirectory() as root:
+            pattern = dict(kind="VerificationPattern", profiles=["p"], expected=[
+                dict(id="x", obligationRefs=["a", "b"]), dict(id="y", obligationRefs=["a"])])
+            model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records={"vp": pattern})
+            index = InventoryIndex({"vp": []})
+            first = projection.project(model, index, "vp", "temporal", target="a")
+            self.assertEqual(first["items"][0]["checkpoints"], ["x", "y"])
+            cached = index.lookup(model, "vp")
+            second = projection.project(model, index, "vp", "temporal", target="b")
+            self.assertEqual(second["items"][0]["checkpoints"], ["x"])
+            self.assertIs(cached[0], index.lookup(model, "vp")[0])
+
     def test_current_confirmations_only(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / ".sael-workbench"

@@ -14,6 +14,27 @@ class InventoryIndex(dict):
         self.role_indexes = OrderedDict()
         self.lock = Lock()
 
+    def lookup(self, model, pattern_id):
+        """Snapshot-local reverse links shared by drilldown and approval."""
+        with self.lock:
+            cached = self.role_indexes.get(pattern_id)
+            if cached is not None:
+                self.role_indexes.move_to_end(pattern_id)
+                return cached
+        obligations, roles = {}, {}
+        for cp in model.records[pattern_id].get("expected", ()):
+            for oid in set(cp.get("obligationRefs", ())):
+                obligations.setdefault(oid, []).append(cp["id"])
+        for tid in self.get(pattern_id, ()):
+            trace = model.records[tid]
+            key = trace["from"].get("fieldId"), trace.get("role", "").upper()
+            roles.setdefault(key, []).append(tid)
+        with self.lock:
+            self.role_indexes[pattern_id] = obligations, roles
+            while len(self.role_indexes) > 16:
+                self.role_indexes.popitem(last=False)
+        return obligations, roles
+
 
 def build_index(model):
     index = {}
@@ -66,20 +87,8 @@ def page(model, index, pattern_id, offset=0, checkpoint=None, role=None):
         if (role not in ROLES or not isinstance(checkpoint, str)
                 or checkpoint not in {c["id"] for c in pattern.get("expected", ())}):
             raise ValueError("Invalid checkpoint role filter")
-        with index.lock:
-            role_index = index.role_indexes.get(pattern_id)
-            if role_index is None:
-                role_index = {}
-                for tid in ids:
-                    trace = model.records[tid]
-                    key = trace["from"].get("fieldId"), trace.get("role", "").upper()
-                    role_index.setdefault(key, []).append(tid)
-                index.role_indexes[pattern_id] = role_index
-                while len(index.role_indexes) > 16:
-                    index.role_indexes.popitem(last=False)
-            else:
-                index.role_indexes.move_to_end(pattern_id)
-            ids = role_index.get((checkpoint, role), ())
+        _, role_index = index.lookup(model, pattern_id)
+        ids = role_index.get((checkpoint, role), ())
     items = []
     for tid in ids[offset:offset+50]:
         trace = model.records[tid]
