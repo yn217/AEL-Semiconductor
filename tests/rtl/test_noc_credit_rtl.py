@@ -9,6 +9,7 @@ one return at full credit (VP-NOC-01..11 at smoke depth). The independent gold,
 progress under the REQ-NOC-007 assumptions and UI connection are not covered.
 """
 from pathlib import Path
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -21,6 +22,19 @@ TB = ROOT / "examples/noc_credit/verif/noc_credit_smoke_tb.sv"
 TOP = "noc_credit_smoke_tb"
 MODULES = ("noc_credit.sv", "noc_input_fifo.sv", "noc_vc_arbiter.sv", "noc_packet_owner.sv",
            "noc_credit_counter.sv", "noc_output_mux.sv")
+
+
+@unittest.skipUnless(importlib.util.find_spec("pyslang"), "pyslang is required for SV compilation")
+class NocCreditCompileTest(unittest.TestCase):
+    def test_packet_lock_directed_bench_compiles(self):
+        import pyslang
+        from pyslang.ast import Compilation
+        from pyslang.syntax import SyntaxTree
+        compilation = Compilation()
+        for path in [*(RTL_DIR / name for name in MODULES), ROOT / "tests/noc_credit_packet_lock_tb.sv"]:
+            compilation.addSyntaxTree(SyntaxTree.fromFile(str(path)))
+        errors = [diagnostic for diagnostic in compilation.getAllDiagnostics() if diagnostic.isError()]
+        self.assertFalse(errors, pyslang.DiagnosticEngine.reportAll(compilation.sourceManager, errors))
 
 
 def run_smoke(workdir, fault=None, tb=TB, top=TOP):
@@ -48,6 +62,13 @@ def run_smoke(workdir, fault=None, tb=TB, top=TOP):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditSmokeTest(unittest.TestCase):
+    def test_packet_lock_through_credit_exhaustion_and_stalled_tail(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/noc_credit_packet_lock_tb.sv",
+                                     top="noc_credit_packet_lock_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS packet lock and credit boundary", output)
+
     def test_counter_rejects_send_at_zero_even_with_return(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(workdir, tb=ROOT / "tests/noc_credit_counter_boundary_tb.sv",
