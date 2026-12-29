@@ -1,5 +1,6 @@
 import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {mountLinkedAttempts} from './linked-attempts.mjs'
+import {verificationDraftStore} from './verification-draft-store.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence,svaAspectEvidence,uvmAspectEvidence} from './verification-aspect-evidence.mjs'
@@ -19,6 +20,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,roleController=null,offset=0,following=null,pattern=''
   const drafts=new Map(), histories=new Map(), decisionDrafts=new Map()
+  const persisted=verificationDraftStore(sessionStorage,snapshot)
+  for(const [key,entry] of Object.entries(persisted.read())){
+    if(entry?.type==='semantic')drafts.set(key,entry.value)
+    if(entry?.type==='decision')decisionDrafts.set(key,entry.value)
+  }
+  function persistDraft(type,key,value){
+    if(!persisted.put(key,{type,value}))draftStatus.textContent='下書きのセッション保存容量を超えました。'
+  }
   let coverageController=null
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
   const draftStatus=document.createElement('p')
@@ -28,6 +37,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
     const count=drafts.size+decisionDrafts.size
     draftStatus.textContent=count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':''
   }
+  updateDraftStatus()
+  window.addEventListener('sael:permission-revoked',()=>revokeReviewAccess($('review'),false))
   window.addEventListener('beforeunload',event=>{
     if(drafts.size||decisionDrafts.size){event.preventDefault();event.returnValue=''}
   })
@@ -80,8 +91,10 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             }
           }
           reason.oninput=()=>{
-            if(reason.value)decisionDrafts.set(draftId,{reason:reason.value,basis:row.basis,version:row.decisionVersion})
-            else decisionDrafts.delete(draftId)
+            if(reason.value){
+              const value={reason:reason.value,basis:row.basis,version:row.decisionVersion}
+              decisionDrafts.set(draftId,value);persistDraft('decision',draftId,value)
+            }else{decisionDrafts.delete(draftId);persisted.remove(draftId)}
             status.textContent=''
             updateDraftStatus()
           }
@@ -160,6 +173,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
                 if(result.key!==draft.key||result.basis!==row.basis||result.version!==row.decisionVersion+1||
                    result.decision!==decision||result.obligationId!==row.obligationId)throw Error('保存結果を確認できません。')
                 if(decisionDrafts.get(draftId)===draft)decisionDrafts.delete(draftId)
+                persisted.remove(draftId)
                 updateDraftStatus()
                 if(!signal.aborted)loadCoverage(start)
               }catch(error){status.textContent=error.message;controls.forEach(control=>{control.disabled=false})}
@@ -254,6 +268,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
     reviewController?.abort()
     drafts.clear()
     decisionDrafts.clear()
+    persisted.clear()
     selectedAspects.clear()
     coverageController?.abort();roleController?.abort();$('roles').replaceChildren()
     histories.clear()
@@ -520,14 +535,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         const old=drafts.get(recoveryKey)
         if(!old||drafts.has(draftKey()))return
         state.value=old.state;reason.value=old.reason
-        drafts.delete(recoveryKey);remember();display()
+        drafts.delete(recoveryKey);persisted.remove(recoveryKey);remember();display()
       }
       const discard=node('button','この項目の下書きを破棄')
       let discardArmed=false
       discard.onclick=()=>{
         if(!drafts.has(draftKey()))return
         if(!discardArmed){discardArmed=true;discard.textContent='破棄を確定';return}
-        drafts.delete(draftKey());updateDraftStatus();display()
+        drafts.delete(draftKey());persisted.remove(draftKey());updateDraftStatus();display()
       }
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
@@ -540,6 +555,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         if(record)history?.record({state:state.value,reason:reason.value})
         undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
         drafts.set(draftKey(),{state:state.value,reason:reason.value,base:{state:jBase.state,reason:jBase.reason||''}})
+        persistDraft('semantic',draftKey(),drafts.get(draftKey()))
         judgmentKey=null;confirm.checked=false;discardArmed=false
         discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
@@ -653,7 +669,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           const result=await semantic('write',{judgment:payload},signal)
           timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
+          drafts.delete(savedDraftKey);persisted.remove(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
         }catch(error){
           if(error.status===401||error.status===403){revokeReviewAccess(host);return}
           timing('commit',signal.aborted?'interrupted':'failed')
@@ -664,7 +680,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
               const judgment=receipt.judgments[payload.aspect]
               if(signal.aborted)return
               if(matchesJudgmentReceipt(judgment,payload)){
-                drafts.delete(savedDraftKey);updateDraftStatus()
+                drafts.delete(savedDraftKey);persisted.remove(savedDraftKey);updateDraftStatus()
                 data.judgments[payload.aspect]=judgment;display()
                 status.textContent='保存済みを確認しました · version '+judgment.version
                 channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,
