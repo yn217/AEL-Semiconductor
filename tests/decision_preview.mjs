@@ -54,6 +54,10 @@ assert.equal(displayCaseId('CASE-12'), 'CASE-12')
     {kind:'hold'},{kind:'dont_care'},{kind:'undefined',reason:'no statement'},{kind:'unknown'}].map(valueLabel)
   assert.equal(new Set(labels).size,labels.length)
   assert.equal(valueLabel(lit('bool',false)),'bool: false')
+  assert.equal(valueLabel({kind:'hold'}),'保持 [hold]')
+  assert.equal(valueLabel({kind:'dont_care'}),'不問 [dont_care]')
+  assert.equal(valueLabel({kind:'unknown'}),'未判定 [unknown]')
+  assert.equal(valueLabel({kind:'undefined',reason:'no statement'}),'仕様未定義 [undefined] · no statement')
 }
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')

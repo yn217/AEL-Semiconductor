@@ -158,7 +158,9 @@ export function relatedReviewLabel(reviewState){
 export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
-  return value.kind+(value.reason?' · '+value.reason:'')
+  const labels={hold:'保持',dont_care:'不問',undefined:'仕様未定義',unknown:'未判定',
+    not_applicable:'対象外'}
+  return (labels[value.kind]||value.kind)+' ['+value.kind+']'+(value.reason?' · '+value.reason:'')
 }
 export function ruleOutputEvidence(rule,outputId){
   const expectation=rule.expectations?.[outputId]
