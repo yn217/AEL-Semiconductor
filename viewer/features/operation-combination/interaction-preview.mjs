@@ -523,6 +523,26 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(selectedPair)return cases(...selectedPair,0)
     }catch(error){fail(error,signal)}
   }
+  let caseList=null
+  function rememberCases(data,query,start){
+    caseList={ids:data.cases.map(c=>c.id),query,start,next:data.next,total:data.total}
+  }
+  async function adjacentCase(id,direction){
+    const list=caseList,index=list?.ids.indexOf(id)
+    if(!list||index<0)return
+    const saved=caseResume?.capture?.()||{}
+    const adjacent=list.ids[index+direction]
+    if(adjacent){await detail(adjacent,0,null,saved);return}
+    const start=direction>0?list.next:list.start>0?Math.max(0,list.start-20):null
+    if(start==null)return
+    const signal=begin()
+    try{
+      const data=await get({...list.query,start:String(start),size:'20'},signal)
+      if(signal.aborted||caseList!==list||!data.cases.length)return
+      rememberCases(data,list.query,start)
+      await detail(direction>0?data.cases[0].id:data.cases.at(-1).id,0,null,saved)
+    }catch(error){fail(error,signal)}
+  }
   async function cases(left,right,start){
     showExportScope()
     const signal=begin()
@@ -530,7 +550,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       cell.setAttribute('aria-pressed',String(isSelectedRelationPair([left,right],cell.dataset.left,cell.dataset.right,kind)))
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
-      const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
+      const query={left,right,relation:kind,...(gapsOnly?{gaps:'1'}:{}),...executionQuery()}
+      const data=await get({...query,start:String(start),size:'20'},signal)
+      rememberCases(data,query,start)
       const list=el('cases');list.append(node('h3',left+' / '+right+' · '+data.total+' 件'))
       for(const c of data.cases){
         list.append(action(c.id+' · '+c.title+crossDomainMarker(c)+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
@@ -564,8 +586,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     showExportScope()
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
-      const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
-        ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
+      const query={multi:'1',...(ops.length?{ops:ops.join(',')}:{}),
+        ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()}
+      const data=await get({...query,start:String(start),size:'20'},signal)
+      rememberCases(data,query,start)
       const list=el('cases')
       list.append(node('h3','3動作以上 · '+data.total+' 件'))
       if(data.coverage)list.append(node('p','手動登録 '+data.coverage.explored+' 件のみ。未登録の高次組合せは未展開で、探索上限は設定されていません（漏れなしの意味ではありません）。'))
@@ -1492,6 +1516,18 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(restoreDigest&&data.previewDigest!==restoreDigest)throw Error('候補の版が変わりました。開き直してください。')
       caseResume={id,start,expectation:null}
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
+      const caseIndex=caseList?.ids.indexOf(id)??-1
+      function caseNavigation(){
+        if(caseIndex<0)return null
+        const nav=node('nav',''),prev=action('前の動作候補',()=>adjacentCase(id,-1))
+        const next=action('次の動作候補',()=>adjacentCase(id,1))
+        prev.disabled=caseIndex===0&&caseList.start===0
+        next.disabled=caseIndex===caseList.ids.length-1&&caseList.next==null
+        nav.append(prev,node('small',(caseList.start+caseIndex+1)+' / '+caseList.total),next)
+        return nav
+      }
+      const topNavigation=caseNavigation()
+      if(topNavigation)out.append(topNavigation)
       if(sourceKind==='canonical'){
         const context=node('details','')
         context.append(node('summary','登録された初期条件・資源'))
@@ -1886,8 +1922,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(restored)inspect(restored)
         else status.textContent='選択した期待はこの範囲にありません。'
       }
-      if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50))))
-      if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
+      if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50),null,caseResume?.capture?.())))
+      if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep,null,caseResume?.capture?.())))
+      const bottomNavigation=caseNavigation()
+      if(bottomNavigation)out.append(bottomNavigation)
     }catch(error){fail(error,signal)}
   }
   el('up').onclick=()=>{row=Math.max(0,row-size);selectedPair=null;matrix()}
