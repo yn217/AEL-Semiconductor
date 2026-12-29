@@ -25,6 +25,10 @@ def main():
             trace = json.loads(trace_path.read_text(encoding="utf-8"))
             trace["role"] = "DRIVER"
             trace_path.write_text(json.dumps(trace, ensure_ascii=False), encoding="utf-8")
+        for i in range(1, 52):
+            tid = f"TR-Z-MONITOR-{i:03}"
+            (trace_path.parent / (tid + ".json")).write_text(
+                json.dumps(dict(trace, id=tid, title=tid, role="MONITOR")), encoding="utf-8")
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True
             server.project = project
@@ -84,6 +88,21 @@ def main():
                 expect(roles).to_contain_text("CP-01 · DRIVER", timeout=15000)
                 roles.get_by_role("button", name="TR-CP-002-01-CP-01", exact=False).click()
                 review = dialog.locator("[data-review]")
+                expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
+                roles.get_by_role("row").filter(has_text="MONITOR").get_by_role("button", name="関連を確認").click()
+                roles.get_by_role("button", name="TR-Z-MONITOR-050", exact=False).click()
+                expect(review).to_contain_text("CP-01 · MONITOR · 50 / 51")
+                review.get_by_label("確認項目", exact=True).select_option("sample_phase")
+                review.get_by_label("判断の根拠").fill("sampling phase を確認中")
+                review.get_by_role("button", name="次の実装").click()
+                expect(review).to_contain_text("CP-01 · MONITOR · 51 / 51")
+                expect(review.get_by_role("button", name="前の実装")).to_be_focused()
+                page.keyboard.press("Enter")
+                expect(review).to_contain_text("CP-01 · MONITOR · 50 / 51")
+                expect(review.get_by_label("確認項目", exact=True)).to_have_value("sample_phase")
+                expect(review.get_by_label("判断の根拠")).to_have_value("sampling phase を確認中")
+                roles.get_by_role("row").filter(has_text="DRIVER").get_by_role("button", name="関連を確認").click()
+                roles.get_by_role("button", name="TR-CP-002-01-CP-01", exact=False).click()
                 expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
                 review.get_by_role("button", name="次の実装").click()
                 expect(review).to_contain_text("CP-01 · DRIVER · 2 / 2")

@@ -29,6 +29,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     if(drafts.size||decisionDrafts.size){event.preventDefault();event.returnValue=''}
   })
   let pageItems=[], split='horizontal'
+  const selectedAspects=new Map()
   function renderRoles(data){
     roleController?.abort()
     const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table',''), details=node('section','')
@@ -203,7 +204,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     async function loadRole(checkpoint,role,start,openItem=null,origin=null){
       roleController?.abort();const signal=(roleController=new AbortController()).signal
       details.replaceChildren(node('p','関連を取得中…'))
-      details.scrollIntoView({block:'nearest'})
+      if(!openItem)details.scrollIntoView({block:'nearest'})
       try{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
           checkpoint,role,offset:String(start)})
@@ -227,7 +228,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         next.onclick=()=>{if(page.next!==null)loadRole(checkpoint,role,page.next)}
         details.append(prev,next)
         if(openItem&&page.items.length&&!origin?.aborted)
-          await review(page.items[openItem==='last'?page.items.length-1:0].traceId,queue)
+          await review(page.items[openItem==='last'?page.items.length-1:0].traceId,queue,openItem)
       }catch(error){if(!signal.aborted)details.replaceChildren(node('p',error.message))}
     }
     checkpoints.onchange=kind.onchange=draw
@@ -250,6 +251,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     reviewController?.abort()
     drafts.clear()
     decisionDrafts.clear()
+    selectedAspects.clear()
     coverageController?.abort();roleController?.abort();$('roles').replaceChildren()
     histories.clear()
     updateDraftStatus()
@@ -257,7 +259,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     $('rows').replaceChildren()
     controller?.abort()
   }
-  async function review(traceId,queue=null){
+  async function review(traceId,queue=null,direction=null){
     reviewController?.abort();reviewController=new AbortController();const signal=reviewController.signal
     const host=$('review');host.replaceChildren(node('p','判断を取得中…'))
     try{
@@ -273,8 +275,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       const prior=node('button','前の実装'), followingButton=node('button','次の実装')
       prior.disabled=index<0||index===0&&start===0
       followingButton.disabled=index<0||(index===items.length-1&&after===null)
-      prior.onclick=()=>index>0?review(items[index-1].traceId,queue):move(Math.max(0,start-50),'last')
-      followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue):move(after,'first')
+      prior.onclick=()=>index>0?review(items[index-1].traceId,queue,'last'):move(Math.max(0,start-50),'last')
+      followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue,'first'):move(after,'first')
       if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
@@ -445,6 +447,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         comparison_mask:'比較マスク',unknown_values:'X/Z',timeout:'タイムアウト',
         configuration:'構成',vacuity:'空成功'}
       for(const a of ctx.aspects)aspect.add(new Option(labels[a]||a,a))
+      const selectionKey=JSON.stringify([ctx.snapshotId,ctx.profileId,traceId,ctx.traceDigest])
+      if(ctx.aspects.includes(selectedAspects.get(selectionKey)))aspect.value=selectedAspects.get(selectionKey)
       const state=node('select','');state.setAttribute('aria-label','意味判断')
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
@@ -479,6 +483,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
       function display(){
+        selectedAspects.set(selectionKey,aspect.value)
         const j=data.judgments[aspect.value];jBase=j
         const remaining=ctx.aspects.filter(pending).length
         progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'
@@ -624,6 +629,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
       host.append(recovery)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
+      if(direction){
+        const preferred=direction==='first'?followingButton:prior
+        const focus=preferred.disabled?(direction==='first'?prior:followingButton):preferred
+        focus.focus({preventScroll:true})
+        focus.scrollIntoView({block:'nearest'})
+      }
     }catch(error){if(error.status===401||error.status===403){revokeReviewAccess(host);return}if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
