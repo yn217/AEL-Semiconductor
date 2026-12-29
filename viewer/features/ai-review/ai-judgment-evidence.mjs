@@ -45,9 +45,39 @@ export function evidenceGroups(results){
   return [...groups.values()].map(g=>({...g,alignments:[...g.alignments.entries()]}))
 }
 
+const answerIdentities=new WeakMap()
+const immutableAnswers=new WeakSet()
+export function immutableJudgment(value){
+  const copy=structuredClone(value),stack=[copy],seen=new WeakSet()
+  while(stack.length){
+    const item=stack.pop()
+    if(!item||typeof item!=='object'||seen.has(item))continue
+    seen.add(item);for(const child of Object.values(item))stack.push(child)
+    Object.freeze(item)
+  }
+  immutableAnswers.add(copy)
+  return copy
+}
+export function judgmentAnswerIdentity(result){
+  if(answerIdentities.has(result))return answerIdentities.get(result)
+  // Legacy answers may lack an artifact digest. Bind their notes to the
+  // displayed content so a later attempt cannot inherit a previous decision.
+  const answer=result.rawArtifactDigest||JSON.stringify([result.summary,result.verdict,
+    result.claims??null,result.findings??null,result.limitations??null])
+  const key=JSON.stringify([result.inputDigest,result.taskId??null,result.attemptId??null,
+    result.passId??null,result.modelId??null,answer])
+  if(immutableAnswers.has(result))answerIdentities.set(result,key)
+  return key
+}
+
 export function decisionKey(result,claim){
   return JSON.stringify([result.snapshotId,result.profileId,result.instanceId??null,result.requirementId,result.targetId,result.inputDigest,
-    result.taskId??null,result.modelId??null,claim.id])
+    judgmentAnswerIdentity(result),claim.id])
+}
+
+export function canAnnotateJudgment(result){
+  return !!result&&!judgmentScopeKey(result,0).startsWith('invalid:')&&result.freshness?.state!=='stale'&&
+    !['STALE','INVALID'].includes(result.validationState)&&result.status!=='rejected'&&result.state!=='rejected'
 }
 
 // Session-only decisions never invoke providers, alter source, or approve a trace.
@@ -63,8 +93,7 @@ export function createAiDecisionSession(){
       const draft=drafts.get(key)
       if(!draft||!['accept','reject','hold'].includes(draft.decision)||!text(draft.reason).trim())
         throw Error('判断と理由を入力してください。')
-      if(key!==decisionKey(result,claim)||judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
-        result.status==='rejected'||result.state==='rejected'||!evidenceClaims(result).some(c=>c.id===claim.id))
+      if(key!==decisionKey(result,claim)||!canAnnotateJudgment(result)||!evidenceClaims(result).some(c=>c.id===claim.id))
         throw Error('この回答は判断を記録できません。')
       const record={key,decision:draft.decision,reason:draft.reason.trim(),claimId:claim.id,
         inputDigest:result.inputDigest,snapshotId:result.snapshotId,recordedAt:new Date().toISOString()}
@@ -177,8 +206,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
             const key=decisionKey(result,claim), recorded=session.recorded(key)
             if(recorded)card.append(make('p','記録済み · '+recorded.decision+' · '+recorded.reason))
             const choose=make('button','この主張を判断');choose.type='button'
-            choose.disabled=judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
-              result.status==='rejected'||result.state==='rejected'
+            choose.disabled=!canAnnotateJudgment(result)
             choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
             card.append(choose)
           }

@@ -2,7 +2,7 @@ import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
 import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize,aiDockArrivalMode} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
-import {createAiDecisionSession} from './ai-judgment-evidence.mjs'
+import {createAiDecisionSession,judgmentAnswerIdentity,immutableJudgment} from './ai-judgment-evidence.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
@@ -157,10 +157,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   window.addEventListener('resize',scheduleLayout)
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(revoked||!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
+    result=immutableJudgment(result)
     const scope=key(result.requirementId), rows=results.get(scope)||[]
     revealed.delete(scope)
-    results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||
-      r.taskId!==result.taskId||r.modelId!==result.modelId),result].slice(-20))
+    results.delete(scope);results.set(scope,[...rows.filter(r=>judgmentAnswerIdentity(r)!==judgmentAnswerIdentity(result)),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)
     pending.add(scope)
     if(pending.size>20)pending.delete(pending.values().next().value)

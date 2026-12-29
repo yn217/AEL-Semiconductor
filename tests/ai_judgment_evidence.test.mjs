@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {evidenceClaims,evidenceGroups,decisionKey,createAiDecisionSession,renderAiEvidenceComparison}
+import {evidenceClaims,evidenceGroups,decisionKey,createAiDecisionSession,renderAiEvidenceComparison,judgmentAnswerIdentity,immutableJudgment}
   from '../viewer/features/ai-review/ai-judgment-evidence.mjs'
 
 const span={startLine:2,startColumn:1,endLine:3,endColumn:1}
@@ -31,6 +31,19 @@ assert.equal(session.recorded(key).decision,'hold')
 session.edit(key,{decision:'accept',reason:'確認'})
 assert.throws(()=>session.record(key,{...a,freshness:{state:'stale'}},claim))
 assert.throws(()=>session.record('wrong',a,claim))
+assert.throws(()=>session.record(key,{...a,validationState:'STALE'},claim))
+assert.throws(()=>session.record(key,{...a,validationState:'INVALID'},claim))
+const replacement={...a,findings:[{...finding,issue:'別の指摘'}]}
+assert.notEqual(judgmentAnswerIdentity(a),judgmentAnswerIdentity(replacement))
+assert.notEqual(decisionKey(replacement,claim),key)
+assert.throws(()=>session.record(key,replacement,claim))
+assert.notEqual(judgmentAnswerIdentity({...a,attemptId:'attempt-2'}),judgmentAnswerIdentity(a))
+const mutable=structuredClone(a), before=judgmentAnswerIdentity(mutable)
+mutable.findings[0].issue='更新'
+assert.notEqual(judgmentAnswerIdentity(mutable),before)
+const frozen=immutableJudgment(mutable)
+assert.ok(Object.isFrozen(frozen.findings[0]))
+assert.throws(()=>{frozen.findings[0].issue='変更'})
 
 class Element{
   constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.value=''}

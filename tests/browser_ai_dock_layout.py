@@ -1,4 +1,6 @@
 """Check AI dock placement keeps the comparison body and responsive fallback in a browser."""
+import os
+from pathlib import Path
 from browser_pattern_sections import fixture_server, sync_playwright
 
 EMIT = """async () => {
@@ -29,7 +31,8 @@ def main():
             panel = dock.bounding_box()
             assert panel['x'] >= workspace['x'] + workspace['width'] - 2, (workspace, panel)
             page.evaluate(EMIT)
-            dock.get_by_text('Layout candidate').wait_for()
+            dock.get_by_role('button', name='新しい回答を表示').click()
+            dock.get_by_text('Layout candidate').first.wait_for()
             dock.locator('[data-freshness="stale"]').wait_for()
             page.evaluate("""() => {
               const id=document.querySelector('#jump').value;
@@ -37,8 +40,25 @@ def main():
                 {detail:{snapshotId:s.snapshotId,profileId:s.profileId,requirementId:id,targetId:'T-1',inputDigest:'d1',
                   modelId:'m2',verdict:'contradicted',summary:'Second candidate',limitations:[],findings:[]}})))
             }""")
+            dock.get_by_role('button', name='新しい回答を表示').click()
             dock.get_by_text('結論不一致', exact=False).wait_for()
             assert dock.locator('textarea').count() == 0
+            page.evaluate("""async () => {
+              const s=await (await fetch('/api/snapshot')).json()
+              window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:{
+                snapshotId:s.snapshotId,profileId:s.profileId,requirementId:document.querySelector('#jump').value,
+                targetId:'T-1',inputDigest:'d1',modelId:'m2',attemptId:'retry',
+                verdict:'supported',summary:'Retry candidate',limitations:[],findings:[]}}))
+            }""")
+            dock.get_by_role('button', name='新しい回答を表示').click()
+            dock.get_by_text('Retry candidate').first.wait_for()
+            dock.get_by_text('Second candidate').first.wait_for()
+            if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                directory=Path(output)
+                directory.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=str(directory/'dark.png'))
+                page.locator('body').evaluate("body => body.classList.add('light')")
+                page.screenshot(path=str(directory/'light.png'))
 
             def comparison_visible():
                 box = page.locator('#workspace').bounding_box()
