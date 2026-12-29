@@ -14,12 +14,33 @@ export async function mapConcurrent(items, limit, fn) {
   return result
 }
 
-export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,maxPending=128}={}) {
+export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,maxPending=128,maxConcurrent=8}={}) {
   if(!Number.isSafeInteger(maxEntries)||maxEntries<0||!Number.isSafeInteger(maxBytes)||maxBytes<0||
-     !Number.isSafeInteger(maxPending)||maxPending<1)
+     !Number.isSafeInteger(maxPending)||maxPending<1||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1)
     throw new RangeError('Invalid range cache limits')
   const pending=new Map()
   const cache=new Map()
+  const waiting=[]
+  let active=0
+  function pump(){
+    while(active<maxConcurrent&&waiting.length&&!signal?.aborted){
+      const job=waiting.shift()
+      active++
+      Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{
+        active--;pump()
+      })
+    }
+  }
+  signal?.addEventListener('abort',()=>{
+    cache.clear();bytes=0
+    for(const job of waiting.splice(0))job.reject(signal.reason)
+  },{once:true})
+  function schedule(run){
+    return new Promise((resolve,reject)=>{
+      if(signal?.aborted){reject(signal.reason);return}
+      waiting.push({run,resolve,reject});pump()
+    })
+  }
   let bytes=0
   function remember(key,text){
     // Account for UTF-16 payload and keys. Oversized entries remain readable
@@ -47,7 +68,8 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     }
     if(!pending.has(key)){
       if(pending.size>=maxPending)return Promise.reject(Error('原文取得の待機上限に達しました。'))
-      const request=(async()=>{
+      const request=schedule(async()=>{
+        signal?.throwIfAborted()
         const response=await fetch('/api/range/'+key,{signal})
         if(!response.ok){
           const error=Error(response.status===409?'原文の版が変わりました。最新版を読み込んでください。':
@@ -59,7 +81,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
         signal?.throwIfAborted()
         remember(key,data.text)
         return data.text
-      })()
+      })
       pending.set(key,request)
       const release=()=>{if(pending.get(key)===request)pending.delete(key)}
       request.then(release,release)

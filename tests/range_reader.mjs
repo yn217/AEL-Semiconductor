@@ -104,4 +104,20 @@ const stale= createRangeReader(new AbortController().signal)
 await assert.rejects(readRangePreview(stale,file,{startLine:1,startColumn:1,endLine:2,endColumn:2},192),
   error=>error.status===409&&error.message.includes('版'))
 assert.equal(conflicts,1)
+// Bound dispatch even when callers request many ranges at once. Cancellation
+// rejects queued work without sending it to Core.
+const queuedController=new AbortController(), dispatchedRanges=[]
+globalThis.fetch=(url,{signal})=>new Promise((resolve,reject)=>{
+  dispatchedRanges.push(url)
+  signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
+})
+const queuedRead=createRangeReader(queuedController.signal,{maxConcurrent:2})
+const queuedResults=spans.slice(0,6).map(span=>queuedRead(file,span,192))
+const settled=Promise.allSettled(queuedResults)
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(dispatchedRanges.length,2)
+queuedController.abort()
+assert.ok((await settled).every(result=>result.status==='rejected'))
+assert.equal(dispatchedRanges.length,2)
+assert.throws(()=>createRangeReader(undefined,{maxConcurrent:0}),RangeError)
 console.log('Range reader: PASS')
