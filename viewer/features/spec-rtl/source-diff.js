@@ -4,6 +4,22 @@ import {createRetestDraftPanel} from './impact-retest-draft.mjs'
 export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
+  let tracesByRequirement=null
+  function requirementTraces(id){
+    if(!tracesByRequirement){
+      tracesByRequirement=new Map()
+      const requirements=new Set(snapshot.records.filter(r=>r.kind==='Requirement').map(r=>r.id))
+      for(const trace of snapshot.records){
+        if(trace.kind!=='Trace')continue
+        for(const ref of new Set([trace.from?.id,trace.to?.id])){
+          if(!requirements.has(ref))continue
+          if(!tracesByRequirement.has(ref))tracesByRequirement.set(ref,[])
+          tracesByRequirement.get(ref).push(trace)
+        }
+      }
+    }
+    return tracesByRequirement.get(id)||[]
+  }
   const dialog=document.createElement('dialog')
   dialog.id='source-diff-dialog'
   dialog.setAttribute('aria-label','Git版と登録原文の比較')
@@ -359,6 +375,26 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
         const label=change.id+' · '+change.kind
         rows.append(cell(label,describe(change.old),change.kind==='add'?'empty':'removed'),
           cell(label,describe(change.new),change.kind==='remove'?'empty':'added'))
+        const traces=requirementTraces(change.id)
+        if(traces.length){
+          const impact=document.createElement('div')
+          impact.className='spec-diff-traces'
+          const summary=document.createElement('span')
+          const reason=['edit','move_and_edit','remove','ambiguous'].includes(change.kind)?'内容の再確認候補':'位置の確認候補'
+          summary.textContent=reason+' · 現行関連付け '+traces.length+' 件'
+          impact.append(summary)
+          for(const trace of traces.slice(0,20)){
+            const button=document.createElement('button')
+            button.textContent=trace.id+' · '+(trace.reviewState||trace.lifecycle||'状態不明')+' · rev '+(trace.revision??'?')
+            button.onclick=()=>{
+              el('trace').value=trace.id;el('trace-path').value=''
+              compareTrace(0,data.commit,trace.id,'')
+            }
+            impact.append(button)
+          }
+          if(traces.length>20)impact.append(document.createTextNode('残りは関連付けIDを指定してください。'))
+          rows.append(impact)
+        }
       }
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
       el('status').textContent=pinned.slice(0,12)+' · 要求 ID の変更 '+data.total+' 件'

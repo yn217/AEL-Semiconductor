@@ -294,6 +294,9 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .diff-cell small{flex:none;color:var(--dim);font:10px/1.4 sans-serif;padding:0 3px}
 .diff-cell .diff-change-marker{font:700 14px/1.4 Consolas,monospace;color:var(--text);width:1.4em;text-align:center}
 .diff-cell.diff-explanation{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere;padding:5px 8px}
+.spec-diff-traces{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 8px;
+  white-space:normal;font:12px/1.5 sans-serif;border-bottom:1px solid var(--line)}
+.spec-diff-traces button{font:inherit}
 .diff-explanation>span{display:inline-block;text-align:left;padding:0 8px 0 0}
 .diff-explanation code{white-space:pre-wrap;overflow-wrap:anywhere}
 .diff-explanation details{margin:5px 0;padding:3px 6px;border-left:2px solid var(--line)}
