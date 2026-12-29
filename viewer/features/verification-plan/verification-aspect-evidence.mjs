@@ -29,3 +29,21 @@ export function verificationAspectEvidence(context, aspect, limit=12) {
   if(count>cap)facts.push('ほか '+(count-cap)+' 件')
   return facts
 }
+
+// Syntax excerpts remain candidates. No execution counts are inferred from a property.
+export function svaAspectEvidence(property,aspect){
+  const c=property?.components||{}
+  const fields={
+    sample_phase:['clock'],reset:['disable'],vacuity:['antecedent','disable'],
+    handshake:['antecedent','consequent'],oracle:['consequent','expression'],
+    latency:['implication','temporal'],ordering:['implication','temporal'],
+    stimulus:['antecedent'],precondition:['antecedent','disable']
+  }[aspect]||[]
+  return fields.flatMap(key=>{
+    const value=c[key]
+    if(key==='temporal')return Array.isArray(value)?value.filter(v=>v?.span&&typeof v.text==='string')
+      .map(v=>({label:v.kind||key,text:v.text,span:v.span})):[]
+    if(typeof value==='string')return [{label:key,text:value}]
+    return value?.span?[{label:key,text:value.text,span:value.span}]:[]
+  })
+}

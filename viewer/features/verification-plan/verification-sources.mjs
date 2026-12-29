@@ -1,7 +1,7 @@
 import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
-import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
+import {verificationAspectEvidence,svaAspectEvidence} from './verification-aspect-evidence.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
@@ -108,7 +108,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       basis.append(node('summary','照合対象の版'),node('p','Snapshot '+ctx.snapshotId),
         node('p','原文 '+(ctx.sourceHash||'未解決')),node('p','関連 '+ctx.traceDigest))
       source.append(basis)
-      let serial=0, syntaxSerial=0, selectedAnchor=null
+      let serial=0, syntaxSerial=0, selectedAnchor=null, selectedSva=null, renderAspectEvidence=()=>{}
       const anchorButtons=[], openSource=node('button','選択範囲を原文ビューアーで開く')
       openSource.disabled=!ctx.anchors.length
       openSource.onclick=()=>{
@@ -127,11 +127,13 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       inspectSva.onclick=()=>inspectStatic('sva')
       async function inspectStatic(kind){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
+        selectedSva=null;renderAspectEvidence()
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
           const result=await pollAnalysis(async requestSignal=>{
             const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
-              '?anchor='+encodeURIComponent(anchor.id),{signal:requestSignal})
+              '?anchor='+encodeURIComponent(anchor.id),{signal:requestSignal,
+                headers:{'X-SAEL-Session':snapshot.session||''}})
             if(!response.ok)throw Error('静的構文を取得できません。')
             return response.json()
           },{signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
@@ -156,6 +158,14 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
             const jump=node('button','構文へ移動');jump.onclick=()=>jumpTo(row.span)
             item.append(caption,jump)
             if(kind==='sva'){
+              const choose=node('button','この SVA を意味比較に使用')
+              choose.disabled=!['property','assert','assume','cover','restrict'].includes(row.kind)
+              choose.onclick=()=>{
+                selectedSva=row
+                for(const b of syntax.querySelectorAll('[data-sva-choice]'))b.setAttribute('aria-pressed',String(b===choose))
+                renderAspectEvidence()
+              }
+              choose.dataset.svaChoice='';choose.setAttribute('aria-pressed','false');item.append(choose)
               for(const [key,value] of Object.entries(row.components||{})){
                 if(key==='temporal'){
                   for(const part of value||[]){
@@ -182,7 +192,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
       }
       async function excerpt(anchor){
-        selectedAnchor=anchor;syntaxSerial++;syntax.replaceChildren()
+        selectedAnchor=anchor;selectedSva=null;renderAspectEvidence();syntaxSerial++;syntax.replaceChildren()
         for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
@@ -219,6 +229,29 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }
       }
       evidence.setAttribute('aria-label','計画の確認根拠')
+      renderAspectEvidence=()=>{
+        const facts=verificationAspectEvidence(ctx,aspect.value)
+        evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
+        for(const fact of facts)evidence.append(node('p',fact))
+        if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
+        if(selectedSva){
+          evidence.append(node('strong','SVA 構文候補 · '+(selectedSva.name||'property')))
+          const parts=svaAspectEvidence(selectedSva,aspect.value)
+          for(const part of parts){
+            const b=node('button',part.label+' · '+part.text)
+            b.disabled=!part.span
+            if(part.span)b.onclick=()=>{
+              dialog.close()
+              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+                span:part.span,search:true,relatedIds:[ctx.patternId]}}))
+            }
+            evidence.append(b)
+          }
+          if(!parts.length)evidence.append(node('p','この項目の構文根拠は未取得です。'))
+          if(aspect.value==='vacuity')evidence.append(node('p','attempt・antecedent hit・失敗数は構文から判断できません。'))
+        }
+        evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
+      }
       previous.onclick=()=>{if(aspect.selectedIndex>0){aspect.selectedIndex--;display()}}
       next.onclick=()=>{if(aspect.selectedIndex<aspect.options.length-1){aspect.selectedIndex++;display()}}
       const labels={precondition:'前提条件',stimulus:'刺激',ordering:'順序',observation:'観測',
@@ -265,11 +298,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const remaining=ctx.aspects.filter(pending).length
         progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'
         unresolved.disabled=remaining===0
-        const facts=verificationAspectEvidence(ctx,aspect.value)
-        evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
-        for(const fact of facts) evidence.append(node('p',fact))
-        if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
-        evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
+        renderAspectEvidence()
         previous.disabled=aspect.selectedIndex<=0;next.disabled=aspect.selectedIndex>=aspect.options.length-1
         discardArmed=false;discard.textContent='この項目の下書きを破棄'
         discard.disabled=!drafts.has(draftKey())

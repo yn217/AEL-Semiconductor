@@ -1,5 +1,6 @@
 """Focused browser check for registered verification source links."""
 from pathlib import Path
+import os
 import shutil
 import sys
 import tempfile
@@ -44,6 +45,22 @@ def main():
                 expect(dialog.locator("[data-review] pre")).not_to_contain_text("取得できません")
                 anchor = dialog.locator("[data-rows]").get_by_role("button", name="ANC-SVA-A-EMPTY-REJECT", exact=False)
                 expect(anchor).to_be_visible()
+                anchor.locator("xpath=ancestor::article").get_by_role("button", name="意味レビュー").click()
+                inspect = dialog.get_by_role("button", name="選択範囲の静的SVA根拠")
+                expect(inspect).to_be_enabled(timeout=15000)
+                inspect.click()
+                choose = dialog.locator("[data-sva-choice]").first
+                expect(choose).to_be_attached(timeout=30000)
+                choose.locator("xpath=ancestor::details").locator("summary").click()
+                choose.click()
+                dialog.get_by_label("確認項目").select_option("vacuity")
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("構文から判断できません")
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-sva-aspects")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        dialog.screenshot(path=str(out / (theme + ".png")))
                 anchor.click()
                 expect(dialog).not_to_be_visible()
             finally:
