@@ -1889,6 +1889,11 @@ let restoredNavigatorWidth=null
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,
   revisionId:snapshot.snapshotId,snapshotId:snapshot.snapshotId,instance:snapshot.instanceId})
+function selectWorkspaceTarget(target,originPaneId='workspace'){
+  return selectionContext.select(target?.kind||'Requirement',target?.id,{
+    originPaneId,revisionId:snapshot.snapshotId,scope:{projectId:snapshot.projectId??null,
+      snapshotId:snapshot.snapshotId??null,profileId:snapshot.profileId??null,instanceId:snapshot.instanceId??null}})
+}
 window.addEventListener('sael:permission-revoked',()=>{
   selectionContext.revoke()
   sourcePrefetch.cancel()
@@ -1940,7 +1945,7 @@ if(linked?.kind==='Requirement'){
   }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
 }
 // Publish only after resolving the initial URL selection, including deep links.
-publishSelectionContext(selectionContext.select(current?.kind||'Requirement',current?.id))
+publishSelectionContext(selectWorkspaceTarget(current,'initial'))
 let evidencePatternRequest=null
 function cancelEvidencePatternPage(){
   evidencePatternRequest?.abort()
@@ -2371,7 +2376,7 @@ async function restore(index){
   }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
   if(!selectionContext.restore(view.selectionCheckpoint)){
-    selectionContext.select(current.kind,current.id)
+    selectWorkspaceTarget(current,'history')
     selectionContext.mode(rightKind)
   }
   publishSelectionContext(selectionContext.value())
@@ -2540,7 +2545,7 @@ function cycle(){
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
-function choose(r,keepIntent=null){
+function choose(r,keepIntent=null,originPaneId='workspace'){
   candidateFocus=null
   workGuide.start()
   workGuide.discard()
@@ -2561,7 +2566,7 @@ function choose(r,keepIntent=null){
   if(current?.id!==r?.id){selectedPattern=null;selectedCheckpoint=null}
   matrixGap=null
   current=r
-  publishSelectionContext(selectionContext.select(r.kind,r.id))
+  publishSelectionContext(selectWorkspaceTarget(r,originPaneId))
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id,epoch:++metricSelectionEpoch}}))
   window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
@@ -6115,9 +6120,9 @@ window.addEventListener('sael:source-jump',async event=>{
     pinned=null
     selectionContext.paneView('rtl',{pinned:false})
   }
-  if(requirement&&selectionContext.value().primary?.id!==requirement.id)
-    publishSelectionContext(selectionContext.select(requirement.kind,requirement.id))
   const selectionPane=kind==='spec'?'spec':kind==='rtl'?'rtl':'verification'
+  if(requirement&&selectionContext.value().primary?.id!==requirement.id)
+    publishSelectionContext(selectWorkspaceTarget(requirement,selectionPane))
   publishSelectionContext(selectionContext.pane(selectionPane,'Artifact',artifact.id,span,{
     originPaneId:selectionPane,revisionId:snapshot.snapshotId,
     scope:{artifactId:artifact.id,instanceId:snapshot.instanceId??null}}))
@@ -6513,7 +6518,7 @@ document.onkeydown=e=>{
     e.target.click()
   }
 }
-$('jump').onchange=e=>choose(db.get(e.target.value))
+$('jump').onchange=e=>choose(db.get(e.target.value),null,'requirementNavigator')
 $('back').onclick=()=>moveHistory(pos-1)
 $('next').onclick=()=>moveHistory(pos+1)
 $('swap').onclick=()=>{swapped=!swapped;render()}

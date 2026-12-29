@@ -173,7 +173,11 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       if(id&&!next)return value()
       if((primary?.id??null)===(id??null)&&(!id||primary.kind===kind)&&
         (!metadata||JSON.stringify(primary?.scope??null)===JSON.stringify(next?.scope??null)&&
-          (primary?.revisionId??null)===(next?.revisionId??null)))return value()
+          (primary?.revisionId??null)===(next?.revisionId??null))){
+        // A new user origin for the same target does not invalidate its requests.
+        if(next?.originPaneId&&primary?.originPaneId!==next.originPaneId)primary=next
+        return value()
+      }
       primary=next
       panes=Object.freeze({})
       revision++;reset()
