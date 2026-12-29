@@ -812,6 +812,11 @@ include viewer/components/diagnostics.mjs
 include viewer/components/engineering-workspaces.mjs
 include viewer/components/hierarchy.js
 include viewer/components/inspector.mjs
+include viewer/components/inline-feedback.mjs
+include viewer/features/gap-review/group-preview.mjs
+include viewer/features/verification-plan/linked-attempts.mjs
+include viewer/features/verification-plan/verification-draft-store.mjs
+include viewer/services/combination-result-table.mjs
 include viewer/components/lazy-source-search.mjs
 include viewer/components/markdown-cell-navigation.mjs
 include viewer/components/multi-pane-panel.mjs

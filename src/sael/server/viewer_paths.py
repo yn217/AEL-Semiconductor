@@ -433,6 +433,10 @@ LEGACY_URLS = frozenset({
 })
 
 CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/features/gap-review/group-preview.mjs",
+    "/features/verification-plan/linked-attempts.mjs",
+    "/features/verification-plan/verification-draft-store.mjs",
+    "/services/combination-result-table.mjs",
     "/components/inline-feedback.mjs",
     "/components/original-pdf.mjs",
     "/rendering/trace-scroll-geometry.mjs",
