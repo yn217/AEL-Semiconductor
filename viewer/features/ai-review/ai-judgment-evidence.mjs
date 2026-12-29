@@ -119,11 +119,22 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   root.append(body)
   if(session)root.append(band)
   const groups=evidenceGroups(results), differs=compareJudgments(results).differs
-  for(const group of groups)for(const entries of group.alignments.map(([,entries])=>entries)){
+  const comparisons=new Map(groups.map(group=>[group,compareJudgments(group.results).groups[0]]))
+  // Bound the number of claim cards mounted at once. A large answer can
+  // contain thousands of claims even when only one is being reviewed.
+  const claimPageSize=40
+  const claimCount=groups.reduce((count,group)=>count+group.alignments.length,0)
+  let claimPage=0
+  let alignmentIndex=0
+  for(const group of groups)for(const [,entries] of group.alignments){
     for(const {answerIndex,claim} of entries){
       const result=group.results[answerIndex], key=decisionKey(result,claim)
-      if(session&&key===session.selected())selection={key,result,claim}
+      if(session&&key===session.selected()){
+        selection={key,result,claim}
+        claimPage=Math.floor(alignmentIndex/claimPageSize)
+      }
     }
+    alignmentIndex++
   }
   function sourceList(card,label,items,result){
     card.append(make('strong',label))
@@ -176,11 +187,27 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   }
   function renderBody(refreshBand=true){
     body.replaceChildren()
+    function pageControls(){
+      const nav=make('nav');nav.setAttribute('aria-label','主張のページ')
+      const previous=make('button','前へ'),next=make('button','次へ')
+      previous.type=next.type='button'
+      previous.disabled=claimPage===0;next.disabled=(claimPage+1)*claimPageSize>=claimCount
+      const move=delta=>{claimPage+=delta;renderBody();body.querySelector('nav button:not(:disabled)')?.focus({preventScroll:true})}
+      previous.onclick=()=>move(-1);next.onclick=()=>move(1)
+      nav.append(previous,make('span',` ${claimPage*claimPageSize+1}–${Math.min(claimCount,(claimPage+1)*claimPageSize)} / ${claimCount} `),next)
+      return nav
+    }
+    if(claimCount>claimPageSize)body.append(pageControls())
+    let alignmentOffset=0
     for(const group of groups){
-      const comparison=compareJudgments(group.results).groups[0]
+      const start=alignmentOffset;alignmentOffset+=group.alignments.length
+      const visible=group.alignments.slice(Math.max(0,claimPage*claimPageSize-start),
+        Math.max(0,(claimPage+1)*claimPageSize-start))
+      if(!visible.length)continue
+      const comparison=comparisons.get(group)
       body.append(make('p','入力 '+String(group.results[0]?.inputDigest||'不明')+' · '+conclusionLabel[comparison.conclusion]))
       if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
-      for(const [alignment,entries] of group.alignments){
+      for(const [alignment,entries] of visible){
         const section=make('section')
         section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':
           alignment.startsWith('field:')?'対象 field · '+alignment.slice(6)+'（意味の対応は未確認）':'主張'))
@@ -221,6 +248,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
         section.append(grid);body.append(section)
       }
     }
+    if(claimCount>claimPageSize)body.append(pageControls())
     if(session&&refreshBand)renderBand()
   }
   renderBody()

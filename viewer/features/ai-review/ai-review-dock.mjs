@@ -100,7 +100,17 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
       content.append(button('AI判断を表示',()=>{revealed.add(scope);render()}))
     }else{
       if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence,session:decisions}))
-      content.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
+      // The raw answer can contain many findings. Mount it only when requested
+      // so opening the comparison does not duplicate every evidence card.
+      const raw=node('details','')
+      raw.append(node('summary','回答詳細・引用一覧'))
+      raw.ontoggle=()=>{
+        if(raw.open&&!raw.dataset.loaded){
+          raw.dataset.loaded='true'
+          raw.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
+        }
+      }
+      content.append(raw)
     }
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
     splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')

@@ -45,7 +45,13 @@ export function renderJudgmentList(doc,results,{onEvidence}={}){
       card.append(note)
     }
     if(row.reask)card.append(make('small',row.reask))
-    for(const [groundIndex,g] of row.grounds.entries()){
+    const grounds=make('div')
+    let groundIndex=0
+    const more=make('button','引用をさらに表示');more.type='button'
+    const appendGrounds=()=>{
+      const end=Math.min(row.grounds.length,groundIndex+50)
+      for(;groundIndex<end;groundIndex++){
+      const g=row.grounds[groundIndex]
       const item=make('section')
       item.append(make('p',g.label+' · '+g.issue),make('blockquote',g.quote),make('small',g.location))
       const finding=results[index]?.findings?.[groundIndex]
@@ -56,8 +62,13 @@ export function renderJudgmentList(doc,results,{onEvidence}={}){
         jump.onclick=()=>onEvidence({artifactId:finding.artifactId,span},results[index])
         item.append(jump)
       }
-      card.append(item)
+      grounds.append(item)
+      }
+      more.hidden=groundIndex>=row.grounds.length
     }
+    more.onclick=appendGrounds
+    appendGrounds()
+    card.append(grounds,more)
     if(row.limitations.length)card.append(make('small','制約 · '+row.limitations.join(' / ')))
     root.append(card)
   }
