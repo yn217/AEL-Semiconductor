@@ -4040,8 +4040,8 @@ class Handler(BaseHTTPRequestHandler):
             params = dict(pairs)
             start = params.get("start", "0")
             if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view", "target"}
-                    or params.get("view", "impact") not in {"impact", "retest", "eco", "path", "retest-links"}
-                    or (params.get("view") in ("path", "retest-links")) != ("target" in params)
+                    or params.get("view", "impact") not in {"impact", "retest", "eco", "path", "retest-links", "retest-origins"}
+                    or (params.get("view") in ("path", "retest-links", "retest-origins")) != ("target" in params)
                     or ("target" in params and not 1 <= len(params["target"]) <= 160)
                     or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
                     or int(start) > 10**9):
@@ -4074,12 +4074,15 @@ class Handler(BaseHTTPRequestHandler):
                     profileId=current.profile, start=offset, data=page, totals=totals,
                     next=offset+100 if offset+100 < max(totals.values()) else None,
                     limits=report["limits"], approval=report["approval"], verification=report["verification"])))
-            if params.get("view") == "retest-links":
-                links = rows.retest(current).overflow.get(params["target"])
+            if params.get("view") in ("retest-links", "retest-origins"):
+                origins = params["view"] == "retest-origins"
+                preview = rows.retest(current)
+                links = (preview.extra_origins if origins else preview.overflow).get(params["target"])
                 if not links:
                     return self.error(404, "No additional retest links")
                 offset = int(start)
-                items = [dict(patternId=p, checkpointId=c) for p, c in links[offset:offset+50]]
+                chunk = links[offset:offset+50]
+                items = [dict(root=root) for root in chunk] if origins else [dict(patternId=p, checkpointId=c) for p, c in chunk]
                 return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
                     profileId=current.profile, target=params["target"], total=len(links), start=offset, items=items,
                     next=offset+50 if offset+50 < len(links) else None)))

@@ -48,18 +48,25 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
     get(key){return items.get(key)},
     *pendingLinks(){
       for(const {item} of items.values())
-        if(item.obligationId&&item.targetCount>item.targets?.length)yield item
+        if(item.obligationId&&(item.targetCount>item.targets?.length||item.reasonCount>item.reasons?.length))yield item
     },
-    appendLinks(item,page){
+    appendLinks(item,page,origins=false){
+      const total=origins?item.reasonCount:item.targetCount
+      const loaded=origins?item.reasons.length:item.targets.length
       if(items.get(retestItemKey(item))?.item!==item||page.baselineSnapshotId+'/'+page.snapshotId!==identity||
         page.profileId!==item.profileId||page.target!==item.obligationId||
-        page.total!==item.targetCount-20||page.start!==item.targets.length-20||
+        page.total!==total-20||page.start!==loaded-20||
         !Array.isArray(page.items)||page.items.length!==Math.min(50,page.total-page.start)||
-        !page.items.length||page.items.some(t=>!t?.patternId||!t.checkpointId))
+        !page.items.length||page.items.some(t=>origins?typeof t?.root!=='string'||!t.root:!t?.patternId||!t.checkpointId))
         throw Error('関連先の比較版または取得範囲が一致しません。')
       const cost=JSON.stringify(page.items).length*6+page.items.length*128
       if(bytes+cost>maxBytes){limited=true;return false}
       bytes+=cost
+      if(origins){
+        item.reasons=item.reasons.concat(page.items.map(t=>t.root))
+        item.detailsTruncated=item.reasonCount!==item.reasons.length||item.targetCount!==item.targets.length
+        return true
+      }
       item.targets.push(...page.items)
       item.checkpoints.push(...page.items.map(t=>t.patternId+':'+t.checkpointId))
       item.patternIds=[...new Set([...item.patternIds,...page.items.map(t=>t.patternId)])]
@@ -193,7 +200,7 @@ export function createRetestDraftPanel({snapshot,request}){
   root.setAttribute('aria-label','再検証計画のローカル下書き')
   root.innerHTML='<strong>再検証計画の下書き</strong><p>候補を確認し、除外する場合は理由を記入してください。実行と承認は行いません。</p>'+
     '<p data-count role="status"></p><p data-missing></p><button type="button" data-collect>上限まで候補を取得</button> '+
-    '<button type="button" data-links>取得済み義務の関連先を補完</button>'+
+    '<button type="button" data-links>取得済み義務の関連先・変更元を補完</button>'+
     '<button type="button" data-export>JSON を保存</button>'+
     '<button type="button" data-preview>再検証範囲を確認</button>'+
     '<button type="button" data-stop hidden>取得を中断</button><section data-scope hidden></section>'+
@@ -430,19 +437,21 @@ export function createRetestDraftPanel({snapshot,request}){
     update()
     try{
       for(const item of state.pendingLinks()){
-        while(item.targets.length<item.targetCount){
-          $('message').textContent=item.obligationId+' · 関連先 '+item.targets.length+' / '+item.targetCount
-          const query=new URLSearchParams({snapshot:snapshotId,baseline,view:'retest-links',
-            target:item.obligationId,start:String(item.targets.length-20)})
+        while(item.targets.length<item.targetCount||item.reasons.length<item.reasonCount){
+          const origins=item.targets.length===item.targetCount
+          const loaded=origins?item.reasons.length:item.targets.length
+          $('message').textContent=item.obligationId+(origins?' · 変更元 ':' · 関連先 ')+loaded+' / '+(origins?item.reasonCount:item.targetCount)
+          const query=new URLSearchParams({snapshot:snapshotId,baseline,view:origins?'retest-origins':'retest-links',
+            target:item.obligationId,start:String(loaded-20)})
           const response=await request('/api/v1/change-impact?'+query,{
             signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
           if(!response.ok)throw Error('関連先の取得に失敗しました。途中から再開できます。')
           const page=await response.json()
           if(active.signal.aborted||state.identity!==identity)return
-          if(!state.appendLinks(item,page))throw Error('保持上限のため関連先の取得を中断しました。')
+          if(!state.appendLinks(item,page,origins))throw Error('保持上限のため詳細の取得を中断しました。')
         }
       }
-      $('message').textContent='取得済み義務の関連先を下書きに反映しました。変更元の省略は別途確認してください。'
+      $('message').textContent='取得済み義務の関連先と変更元を下書きに反映しました。'
     }catch(error){if(!active.signal.aborted)$('message').textContent=error.message}
     finally{if(controller===active){controller=null;update()}}
   }

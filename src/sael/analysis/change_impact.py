@@ -370,6 +370,7 @@ class RetestRows(list):
     def __init__(self):
         super().__init__()
         self.overflow = {}
+        self.extra_origins = {}
 
 
 def retest_preview(rows, current):
@@ -415,6 +416,8 @@ def retest_preview(rows, current):
         if not entry["patternIds"]:
             unresolved.add((key, "pattern_not_identified"))
         targets = sorted(entry["targets"])
+        if len(entry["reasons"]) > 20:
+            result.extra_origins[key] = sorted(entry["reasons"])[20:]
         if len(targets) > 20:
             result.overflow[key] = targets[20:]
         row = dict(obligationId=key, profileId=current.profile,

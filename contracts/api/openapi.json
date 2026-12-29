@@ -8192,13 +8192,13 @@
           {
             "name": "view",
             "in": "query",
-            "description": "retest-links pages additional pattern/checkpoint pairs after the first 20 shown in retest. start is relative to that overflow list. Each page holds up to 50 pairs.",
-            "schema": {"type": "string", "enum": ["impact", "retest", "retest-links", "path", "eco"]}
+            "description": "retest-links returns pattern/checkpoint pairs and retest-origins returns objects with a root ID. Both page up to 50 additional entries after the first 20 shown in retest. start is relative to the overflow list.",
+            "schema": {"type": "string", "enum": ["impact", "retest", "retest-links", "retest-origins", "path", "eco"]}
           },
           {
             "name": "target",
             "in": "query",
-            "description": "Required for path and retest-links only. For retest-links use the obligation ID.",
+            "description": "Required for path, retest-links and retest-origins only. For both retest detail views use the obligation ID.",
             "schema": {"type": "string", "minLength": 1, "maxLength": 160}
           },
           {
