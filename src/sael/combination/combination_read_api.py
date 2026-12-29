@@ -340,11 +340,10 @@ def _case(view, table_id, case_id):
 
 def _interaction(view):
     import canonical_combination_read as canonical
-    cached = getattr(view, "_canonical_interactions", None)
-    if cached is None:
+    owner, cached = getattr(view, "_canonical_interactions", (None, None))
+    if owner is not view.model:
         cached = canonical.interactions(view.model)
-        if cached is not None:
-            view._canonical_interactions = cached
+        view._canonical_interactions = (view.model, cached)
     if cached is not None:
         return cached
     from interaction_preview import load_interaction

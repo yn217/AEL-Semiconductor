@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_interaction_index_does_not_survive_model_replacement(self):
+        import interaction_preview
+        view = SimpleNamespace(model=object())
+        first, second, legacy = ("first",), ("second",), tuple(range(5))
+        with patch.object(canonical, "interactions", side_effect=[first, second, None]) as build, \
+             patch.object(interaction_preview, "load_interaction", return_value=legacy):
+            self.assertIs(api._interaction(view), first)
+            self.assertIs(api._interaction(view), first)
+            view.model = object()
+            self.assertIs(api._interaction(view), second)
+            view.model = object()
+            self.assertEqual(api._interaction(view), legacy)
+            self.assertEqual(api._interaction(view), legacy)
+            self.assertEqual(build.call_count, 3)
+
     def test_only_resolved_specification_anchors_can_support_expectations(self):
         from types import SimpleNamespace
         model = SimpleNamespace(resolved={"A-SPEC", "A-RTL", "A-MISSING"}, records={
