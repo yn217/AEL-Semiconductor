@@ -129,6 +129,8 @@ export async function writeDecisionExport(writable,fetchPage,gapsOnly,signal,onP
 // Evidence jumps are allowed only inside the snapshot and profile that produced the page.
 export function evidenceJumpBlock(data,snapshot){
   if(!data)return '表示中の決定表を確認できないため、根拠へ移動できません。'
+  if(!data.projectId||data.projectId!==snapshot.projectId)
+    return '決定表のプロジェクトが表示中のプロジェクトと一致しません。再読込してください。'
   if(data.snapshotId!==snapshot.snapshotId)
     return '決定表の版（'+data.snapshotId+'）が表示中の版（'+snapshot.snapshotId+'）と異なります。再読込してください。'
   if(data.profileId!==snapshot.profileId)
@@ -138,7 +140,7 @@ export function evidenceJumpBlock(data,snapshot){
 // Row and cell links must carry the same version context into the source viewer.
 export function decisionEvidenceTarget(data,snapshot,target){
   if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
-  return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:snapshot.projectId}}
+  return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:data.projectId}}
 }
 // A newer selection or a closed dialog invalidates any pending draft lookup.
 export function createDecisionRequestGate(){
@@ -245,13 +247,14 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
       const r=row.selections[rowAxis]??'',c=row.selections[colAxis]??''
       rowValues.add(r);colValues.add(c)
       const key=r+'\0'+c
-      if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null})
+      if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null,relatedPatterns:null})
       const bucket=cells.get(key),cell=row.cells.find(item=>item.outputId===outputId)
       const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
       bucket.count++;bucket.gapCount+=state==='defined'||state==='excluded'?0:1
       bucket.states[state]=(bucket.states[state]||0)+1
       if(cell&&(!bucket.first||(bucket.row?.applicability==='excluded'&&row.applicability!=='excluded'))){
         bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
+        bucket.relatedPatterns=data.relatedPatterns
       }
     }
     if(data.next===null){cursor=total;complete=true;onProgress?.(cursor,total);break}
@@ -320,7 +323,7 @@ export function approvalImpactLines(value){
   return lines
 }
 
-export function setupDecisionPreview(button,{request,snapshot}){
+export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>false}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','決定表の候補評価')
@@ -571,7 +574,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(!response.ok)throw Error('規則を取得できません。')
         const ctx=await response.json()
         if(ticket!==compareTicket||!compareDialog.open)return
-        if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+        if(evidenceJumpBlock(ctx,snapshot)||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
         rules.push(ctx.rule)
         const card=document.createElement('section'), heading=document.createElement('strong')
         heading.textContent=id+' · '+rulePriorityLabel(ctx.rule);card.append(heading)
@@ -618,7 +621,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(!response.ok)throw Error('規則を取得できません。')
       const ctx=await response.json()
       if(!ruleDialog.open||ticket!==ruleTicket)return
-      if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+      if(evidenceJumpBlock(ctx,snapshot)||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
       const blocked=evidenceJumpBlock(ctx,snapshot)
       if(blocked)throw Error(blocked)
       ruleContext=ctx
@@ -783,6 +786,23 @@ export function setupDecisionPreview(button,{request,snapshot}){
     leaveForSource()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))
   }
+  // These links belong to the requirement sharing the source anchor.
+  // They do not establish cell-specific verification coverage.
+  function patternLinks(parent,anchorId,data,patterns){
+    for(const link of patterns?.[anchorId]||[]){
+      const button=document.createElement('button')
+      button.textContent=link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+
+        ' · 同じ原文の要求に関連 · '+relatedReviewLabel(link.reviewState)+' · 検証パタンへ'
+      button.disabled=!!evidenceJumpBlock(data,snapshot)||!link.patternId||!link.requirementId
+      button.onclick=()=>{
+        if(!lastData||data.previewDigest!==lastData.previewDigest||data.reviewDigest!==lastData.reviewDigest||
+            evidenceJumpBlock(data,snapshot))return
+        leaveForSource()
+        openPattern(link.patternId,link.requirementId,link.checkpointId)
+      }
+      parent.append(button)
+    }
+  }
   function rowEvidence(row,data){
     detail.replaceChildren()
     const title=document.createElement('strong')
@@ -805,6 +825,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data)
       }
       detail.append(link)
+      patternLinks(detail,id,data,data.relatedPatterns)
       for(const item of data.relatedLinks[id]?.items||[]){
         const source=document.createElement('button')
         source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)
@@ -816,7 +837,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }
     }
   }
-  function inspect(cell,anchors,relatedLinks,row){
+  function inspect(cell,anchors,relatedLinks,row,relatedPatterns){
     detail.replaceChildren()
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
@@ -932,6 +953,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         link.disabled=linkState.disabled
         link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         detail.append(link)
+        patternLinks(detail,id,lastData,relatedPatterns)
         const related=relatedLinks[id]
         if(related?.total){
           const heading=document.createElement('p')
@@ -1030,7 +1052,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
             const first=bucket.first
             if(first){
               const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
-              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks,bucket.row)
+              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks,bucket.row,bucket.relatedPatterns)
               detail.append(open)
             }
           }
@@ -1099,7 +1121,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(action)action.tabIndex=-1
       const show=()=>c<2?rowEvidence(visible[r],data):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
-        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r])
+        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r],data.relatedPatterns)
       td.onclick=event=>selectCell(td,r,c,event,show)
       td.onkeydown=event=>{
         if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
@@ -1210,7 +1232,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           signal:AbortSignal.any([active.signal,stop.signal]),headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('マトリクスを取得できません。')
         const result=await response.json()
-        if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
+        if(evidenceJumpBlock(result,snapshot)||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         return result
       },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart,total:data.total,stopSignal:stop.signal,
@@ -1275,7 +1297,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
-        if(data.snapshotId!==snapshot.snapshotId||exportDigest&&exportDigest!==data.previewDigest||
+        if(evidenceJumpBlock(data,snapshot)||exportDigest&&exportDigest!==data.previewDigest||
           exportReviewDigest&&exportReviewDigest!==data.reviewDigest)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         exportDigest=data.previewDigest;exportReviewDigest=data.reviewDigest

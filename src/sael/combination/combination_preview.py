@@ -115,15 +115,28 @@ def related_links(model, anchor_ids):
 def related_patterns(model, anchor_ids):
     """Return explicit requirement-to-pattern links even without code traces."""
     anchor_ids = set(anchor_ids)
-    if not anchor_ids:
+    if not anchor_ids or not getattr(model, 'by_kind', None):
         return {}
+    with model.preview_link_lock:
+        index = getattr(model, 'preview_pattern_index', None)
+        if index is None:
+            index = model.preview_pattern_index = _pattern_index(model)
+    owners, patterns = index
+    return {anchor: sorted((item for owner in owners.get(anchor, ()) for item in patterns.get(owner, ())),
+                           key=lambda item: (item['patternId'], item['traceId']))
+            for anchor in anchor_ids if any(owner in patterns for owner in owners.get(anchor, ()))}
+
+
+def _pattern_index(model):
+    """Build once per immutable model snapshot, including links without RTL."""
     owners = {}
     for req in getattr(model, 'by_kind', {}).get('Requirement', ()):
         if model.profile not in profiles(req) or req.get('lifecycle') == 'deprecated':
             continue
-        for anchor in set(req.get('sourceAnchors', ())) & anchor_ids:
-            owners.setdefault(req['id'], []).append(anchor)
-    result = {}
+        for anchor in set(req.get('sourceAnchors', ())):
+            owners.setdefault(anchor, []).append(req['id'])
+    requirement_ids = {owner for values in owners.values() for owner in values}
+    patterns = {}
     reviewed = {r['targetId'] for r in getattr(model, 'by_kind', {}).get('Review', ())}
     for trace in getattr(model, 'by_kind', {}).get('Trace', ()):
         if (trace['relation'] != 'verified_by' or trace.get('lifecycle') == 'deprecated'
@@ -131,7 +144,7 @@ def related_patterns(model, anchor_ids):
             continue
         req, target = trace['from']['id'], trace['to']
         pattern = model.records.get(target['id'], {})
-        if (req not in owners or pattern.get('kind') != 'VerificationPattern'
+        if (req not in requirement_ids or pattern.get('kind') != 'VerificationPattern'
                 or pattern.get('lifecycle') == 'deprecated' or model.profile not in profiles(pattern)):
             continue
         state = _trace_state(model, trace, reviewed)
@@ -139,10 +152,8 @@ def related_patterns(model, anchor_ids):
             continue
         item = dict(requirementId=req, patternId=target['id'], traceId=trace['id'], reviewState=state,
                     checkpointId=target.get('fieldId'))
-        for anchor in owners[req]:
-            result.setdefault(anchor, []).append(item)
-    return {anchor: sorted(items, key=lambda item: (item['patternId'], item['traceId']))
-            for anchor, items in result.items()}
+        patterns.setdefault(req, []).append(item)
+    return owners, patterns
 
 
 def related_execution_evidence(model, anchor_ids):
@@ -236,6 +247,7 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
             separators=(',', ':')).encode('utf8')).hexdigest()
     if not include_evidence:
         return dict(page, snapshotId=model.snapshot_id, profileId=model.profile,
+                    projectId=getattr(model, 'config', {}).get('projectId'),
                     reviewDigest=review_digest, previewDigest=digest)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
@@ -248,8 +260,10 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
     return dict(page, title=table["title"], snapshotId=model.snapshot_id, profileId=model.profile,
+                projectId=getattr(model, 'config', {}).get('projectId'),
                 reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,
                 relatedLinks=related_links(model, anchors),
+                relatedPatterns=related_patterns(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],
                 partitions={a["id"]: [p["id"] for p in a["partitions"]] for a in table["axes"]})

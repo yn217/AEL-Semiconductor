@@ -2980,7 +2980,8 @@ bindLazyButton(specEditorButton,async()=>{
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
-  setupDecisionPreview($('decision-preview-open'),{request:(...args)=>fetch(...args),snapshot})
+  setupDecisionPreview($('decision-preview-open'),{request:(...args)=>fetch(...args),snapshot,
+    openPattern:(id,requirementId,checkpointId)=>openCatalogItem(id,{requirementId,checkpointId})})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton($('sv-outline-open'),async()=>{
   const {setupSvOutline}=await import('../rendering/sv-outline.mjs')

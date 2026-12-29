@@ -25,11 +25,12 @@ assert.equal(rulePriorityLabel({priority:2,priorityAnchorRefs:['ANC-1']}),'優�
   assert.equal(rowStateText({...plain,applicability:'excluded',reachability:'unreachable',stimulusLegality:'forbidden'}),'承認済み対象外 · 到達不能 · 禁止 · 記述あり')
   assert.equal(rowStateText({...plain,reachability:'reachable',stimulusLegality:'allowed'}),'記述あり')
 }
-const shown={snapshotId:'S1',profileId:'default'}
-assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
-assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.*S1/)
-assert.match(evidenceJumpBlock({snapshotId:'S1',profileId:'other'},shown),/other/)
-assert.match(evidenceJumpBlock({snapshotId:'S1'},shown),/profile/)
+const shown={snapshotId:'S1',profileId:'default',projectId:'P'}
+assert.equal(evidenceJumpBlock({...shown},shown),'')
+assert.match(evidenceJumpBlock({...shown,snapshotId:'S0'},shown),/S0.*S1/)
+assert.match(evidenceJumpBlock({...shown,profileId:'other'},shown),/other/)
+assert.match(evidenceJumpBlock({...shown,profileId:undefined},shown),/profile/)
+assert.match(evidenceJumpBlock({...shown,projectId:'other'},shown),/プロジェクト/)
 assert.ok(evidenceJumpBlock(null,shown))
 {
   const {evidenceLinkState,relatedReviewLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')

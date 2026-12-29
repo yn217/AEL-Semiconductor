@@ -72,7 +72,8 @@ def view(model, draft, rule_id, excerpts=False):
                         span["endLine"], span["endColumn"], 1024)
                 except (KeyError, OSError, ValueError, Changed):
                     anchors[a]["excerptUnavailable"] = True
-    return dict(snapshotId=model.snapshot_id, profileId=model.profile, previewDigest=key[-1],
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                projectId=getattr(model, 'config', {}).get('projectId'), previewDigest=key[-1],
                 draftRevision=draft, rule=rule, review=review, anchors=anchors,
                 unresolved=sorted(refs - anchors.keys()))
 

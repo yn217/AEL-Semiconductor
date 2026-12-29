@@ -9,10 +9,32 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from combination_preview import _compile_preview, decision_page, related_links
+from combination_preview import _compile_preview, decision_page, related_links, related_patterns
 
 
 class CombinationPreviewTest(unittest.TestCase):
+    def test_pattern_links_without_code_preserve_owner_checkpoint_and_review(self):
+        req = dict(id='REQ', kind='Requirement', lifecycle='draft', sourceAnchors=['SPEC'],
+                   applicability=dict(profiles=['default']))
+        pattern = dict(id='VP', kind='VerificationPattern', lifecycle='draft', profileId='default')
+        trace = dict(id='T', relation='verified_by', lifecycle='draft', scope=['default'],
+                     **{'from': dict(id='REQ'), 'to': dict(id='VP', fieldId='CP')})
+        model = SimpleNamespace(profile='default', by_kind={'Requirement': [req], 'Trace': [trace],
+            'Review': []}, valid_traces={'T'}, reviews={'T': dict(decision='approved')},
+            records={'VP': pattern}, preview_link_lock=Lock())
+        links = related_patterns(model, ['SPEC', 'OTHER'])
+        self.assertEqual(links, {'SPEC': [dict(requirementId='REQ', patternId='VP', traceId='T',
+                                               reviewState='approved', checkpointId='CP')]})
+        index = model.preview_pattern_index
+        self.assertEqual(related_patterns(model, ['SPEC']), links)
+        self.assertIs(model.preview_pattern_index, index)
+        model.preview_pattern_index = None
+        model.reviews = {}
+        self.assertEqual(related_patterns(model, ['SPEC'])['SPEC'][0]['reviewState'], 'proposed')
+        model.preview_pattern_index = None
+        trace['scope'] = ['other']
+        self.assertEqual(related_patterns(model, ['SPEC']), {})
+
     def test_shared_anchor_summary_lists_every_link_and_is_reused(self):
         class CountedTraces(dict):
             reads = 0
