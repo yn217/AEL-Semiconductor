@@ -945,6 +945,16 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 }
 
 /* Compact comparison keeps each source pane readable when horizontal scrolling is selected. */
+#pane-switch:has(#compact-layout-hint:not([hidden])){
+  display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:4px 6px
+}
+#compact-layout-hint[hidden]{display:none}
+/* Explicit stacked mode remains usable on short screens through page scrolling. */
+body:has(#workspace.stacked){height:auto;min-height:100vh}
+body:has(#workspace.stacked) #work-area{min-height:340px;flex:1 0 340px}
+@media(min-width:901px){
+  #pane-switch:has(#compact-layout-hint:not([hidden])) > button:not(#compact-layout-hint){display:none}
+}
 @media(max-width:900px){
   #pane-switch{flex-wrap:wrap;align-items:center}
   #compact-layout-hint{color:var(--dim);font-size:11px}

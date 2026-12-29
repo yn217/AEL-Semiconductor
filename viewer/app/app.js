@@ -7059,6 +7059,9 @@ let forcedSingle=false
 function fitCompactWorkspace(){
   const workspace=$('workspace'),style=getComputedStyle(workspace)
   const available=workspace.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0)
+  const hint=$('compact-layout-hint')
+  hint.hidden=stackedView||available<=0||!!splitPaneWidths(available)
+  hint.title='比較ペインの幅が不足しています。上下分割に切り替えます。'
   const tooNarrow=narrowViewport.matches&&!stackedView&&!splitPaneWidths(available)
   if(tooNarrow&&!forcedSingle&&workspace.dataset.mobileSplit==='true'){
     forcedSingle=true;setMobileSplit(false)
@@ -7069,6 +7072,17 @@ function fitCompactWorkspace(){
     setMobileSplit(preferred)
   }
 }
+$('compact-layout-hint').onclick=()=>{
+  if(stackedView||$('compact-layout-hint').disabled)return
+  splitLayout.setOrientation(true,true)
+  stackedView=splitLayout.isStacked()
+  if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobileSplit(true)
+  fitCompactWorkspace()
+  if(current&&!restoring)recordView(lastJump)
+  const destination=narrowViewport.matches?$('mobile-orientation'):$('split-orientation')
+  destination.focus()
+}
+window.addEventListener('sael:split-orientation',()=>requestAnimationFrame(fitCompactWorkspace))
 new ResizeObserver(fitCompactWorkspace).observe($('workspace'))
 window.addEventListener('resize',fitCompactWorkspace)
 fitCompactWorkspace()
