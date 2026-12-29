@@ -17,12 +17,20 @@ export function identifierLocations(text,span){
   const clean=source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b\d+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+/g,
     match=>match.replace(/[^\n]/g,' '))
   const result=[]
+  let offset=0,line=span.startLine,column=span.startColumn
+  function advance(to){
+    // Source coordinates count code points, while RegExp offsets are UTF-16.
+    // Walk each source character once, including masked comments and strings.
+    while(offset<to){
+      const point=source.codePointAt(offset)
+      offset+=point>0xffff?2:1
+      if(point===10){line++;column=1}else column++
+    }
+  }
   for(const match of clean.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
     const word=match[0]
     if(word.length>128||KEYWORDS.has(word))continue
-    const prefix=source.slice(0,match.index), lines=prefix.split('\n')
-    const line=span.startLine+lines.length-1
-    const column=(lines.length===1?span.startColumn:1)+Array.from(lines.at(-1)).length
+    advance(match.index)
     result.push({word,span:{startLine:line,startColumn:column,endLine:line,endColumn:column+word.length}})
     if(result.length>=256)break
   }
@@ -30,12 +38,14 @@ export function identifierLocations(text,span){
 }
 
 export async function collectCandidateSources(anchors,files,read,signal){
-  const byId=new Map(files.map(file=>[file.id,file]))
+  const byId=new Map(files.map(file=>[file.id,file])),seen=new Set()
   const tasks=anchors.slice(0,12).flatMap(a=>{
     const file=byId.get(a.artifactId), span=a.span
     if(!file||file.artifactKind!=='rtl'||!file.hash||!span)return []
     const end=Math.min(span.endLine,span.startLine+7)
     const path=[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
+    if(seen.has(path))return []
+    seen.add(path)
     return [{file,span,path}]
   })
   const rows=new Array(tasks.length)

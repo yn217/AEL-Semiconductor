@@ -60,11 +60,33 @@ def tick_to_cycle(domain, tick):
     return cycle, rest == 0
 
 
+class WaveSignalIndex:
+    """Read only requested VCD names/IDs from the existing signal indexes."""
+    def __init__(self, path):
+        self.uri = Path(path).resolve().as_uri() + "?mode=ro"
+
+    def by_names(self, names):
+        names = list(dict.fromkeys(names))
+        result = {}
+        with closing(sqlite3.connect(self.uri, uri=True)) as db:
+            for start in range(0, len(names), 500):
+                chunk = names[start:start + 500]
+                marks = ",".join("?" for _ in chunk)
+                for sid, name, width in db.execute(
+                        "SELECT id,name,width FROM signals WHERE name IN (" + marks + ")", chunk):
+                    result.setdefault(name, []).append((sid, width))
+        return result
+
+    def by_id(self, sid):
+        with closing(sqlite3.connect(self.uri, uri=True)) as db:
+            return db.execute("SELECT name,width FROM signals WHERE id=?", (sid,)).fetchone()
+
+
 def load(index_path):
-    with closing(sqlite3.connect(Path(index_path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+    index = WaveSignalIndex(index_path)
+    with closing(sqlite3.connect(index.uri, uri=True)) as db:
         meta = dict(db.execute("SELECT key,value FROM meta"))
-        signals = db.execute("SELECT id,name,width FROM signals").fetchall()
-    return meta, signals
+    return meta, index
 
 
 def metadata_problem(binding):
@@ -155,16 +177,28 @@ def resolve(binding, request, meta, wave_signals):
     scale, unit = unit_fs(meta.get("scale", "")), unit_fs(domain.get("timeUnit", ""))
     if scale is None or unit != scale:
         return fail("unsupported", reason="timeUnit", waveScale=meta.get("scale"), domainUnit=domain.get("timeUnit"))
-    by_path = {}
-    for sid, name, width in wave_signals:
-        by_path.setdefault(name, []).append((sid, width))
     declared = signal_registry(binding)
     if declared is None:
         return fail('invalidRequest', reason='signalRegistry')
+    requested_paths = {declared[i].get("wavePath") for i in ids if i in declared
+                       and isinstance(declared[i].get("wavePath"), str)}
+    if isinstance(wave_signals, WaveSignalIndex):
+        by_path = wave_signals.by_names(requested_paths)
+    else:
+        by_path = {}
+        for sid, name, width in wave_signals:
+            if name in requested_paths:
+                by_path.setdefault(name, []).append((sid, width))
+    owner_counts = {}
+    for entry in declared.values():
+        path, width = entry.get("wavePath"), entry.get("width")
+        if isinstance(path, str) and path in requested_paths and type(width) is int and entry.get("domainId") == domain_id:
+            key = (path, width)
+            owner_counts[key] = owner_counts.get(key, 0) + 1
     mapped, missing, mismatched = [], [], []
     for chart_id in ids:
         entry = declared.get(chart_id)
-        if entry is None or not entry.get("wavePath"):
+        if entry is None or not isinstance(entry.get("wavePath"), str) or not entry["wavePath"]:
             missing.append(chart_id)
             continue
         if entry.get("domainId") != domain_id:
@@ -178,9 +212,7 @@ def resolve(binding, request, meta, wave_signals):
         if not is_int(entry.get("width"), 1) or entry["width"] != width:
             mismatched.append(chart_id)
             continue
-        owners = [s for s in declared.values() if s.get('wavePath') == entry['wavePath']
-                  and s.get('width') == width and s.get('domainId') == domain_id]
-        if len(owners) != 1:
+        if owner_counts.get((entry["wavePath"], width)) != 1:
             mismatched.append(chart_id)
             continue
         mapped.append(dict(signalId=chart_id, waveSignalId=sid, wavePath=entry["wavePath"], width=width))
@@ -208,11 +240,19 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
         return refusal
     if unit_fs(meta.get('scale', '')) != unit_fs(domain.get('timeUnit', '')) or unit_fs(meta.get('scale', '')) is None:
         return fail('unsupported', reason='timeUnit')
-    names = {sid: (name, width) for sid, name, width in wave_signals}
-    if wave_signal_id not in names:
-        return fail("missing", waveSignalId=wave_signal_id)
-    name, width = names[wave_signal_id]
-    if sum(1 for _, path, _ in wave_signals if path == name) != 1:
+    if isinstance(wave_signals, WaveSignalIndex):
+        row = wave_signals.by_id(wave_signal_id)
+        if row is None:
+            return fail("missing", waveSignalId=wave_signal_id)
+        name, width = row
+        matching_count = len(wave_signals.by_names([name]).get(name, []))
+    else:
+        names = {sid: (name, width) for sid, name, width in wave_signals}
+        if wave_signal_id not in names:
+            return fail("missing", waveSignalId=wave_signal_id)
+        name, width = names[wave_signal_id]
+        matching_count = sum(1 for _, path, _ in wave_signals if path == name)
+    if matching_count != 1:
         return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)
     owners =[s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
               and s.get("domainId") == domain_id]
