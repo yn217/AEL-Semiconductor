@@ -1594,7 +1594,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         $('[data-run-summary]').textContent='交換用フォルダー '+d.bundle.directory+' · 結果の保存先 '+d.bundle.result
         $('[data-run-payload]').value=JSON.stringify({packageDigest:d.packageDigest},null,2)
         $('[data-run-op]').value='exchange-preview'
-      }else if(operation==='preview-contract'){
+      }else if(operation==='preview-contract'||operation==='exchange-preview'){
         const d=body.data
         $('[data-run-summary]').textContent='ヘッダ '+(d.headerValid?'有効':'無効')+
           ' · stream 完了 '+String(d.streamComplete)+' · 受理候補 '+(d.counts?.accepted??d.partialObligations?.length??0)+
@@ -1609,10 +1609,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       }else $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
       runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();runImpact()
       runDigest=null;$('[data-run-apply]').disabled=true
-      if(['initialize','claim','pause','resume','cancel','confirm-cancel','recover','submit-contract'].includes(operation)){
+      if(['initialize','claim','pause','resume','cancel','confirm-cancel','recover','submit-contract',
+        'exchange-export','exchange-preview','exchange-submit'].includes(operation)){
         $('[data-run-feedback]').textContent='操作を記録しました。台帳を更新しています。'
         await runRead()
-        if(task===selectedTask)$('[data-run-feedback]').textContent=runDigest?'操作を記録し、台帳を更新しました。':'操作を記録しました。台帳を再取得してください。'
+        if(task===selectedTask)$('[data-run-feedback]').textContent=operation==='exchange-export'?
+          '結果の保存先 '+body.data.bundle.result:
+          operation==='exchange-preview'?'交換結果を検査しました。登録する場合は交換結果を検査・登録を選択してください。':
+          runDigest?'操作を記録し、台帳を更新しました。':'操作を記録しました。台帳を再取得してください。'
       }
     }catch(e){if(task===selectedTask)$('[data-run-state]').textContent=e.message}
     finally{runApplying=false;apply.disabled=!runDigest}

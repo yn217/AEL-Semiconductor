@@ -119,6 +119,9 @@ def read_result(root, identity, current_package):
     path = path_for(root, identity, ".result.jsonl")
     bundle_result = ".sael/exchange/" + identity + "/output/result.jsonl"
     if check_relative_path(root, bundle_result).exists():
+        # Recompute the expected input files before accepting a result. An edited
+        # manifest or source must not be treated as the leased package.
+        _export_bundle(root, identity, current_package)
         relative = bundle_result
     elif path.exists():
         relative = ".sael/exchange/" + path.name
