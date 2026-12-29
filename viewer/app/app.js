@@ -3329,15 +3329,16 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   // The lexical state depends on the file and first line, not on the source
   // response. Fetch it alongside rows and link metadata.
   const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
-  const contextTask=!cachedView&&!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
-    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
-    svContextCache.read(file,first,controller.signal).then(value=>({value}),error=>({error})):null
   const measureTask=(phase,task)=>{
     if(!renderMetrics)return task
     const begin=performance.now()
     return task.finally(()=>window.dispatchEvent(new CustomEvent('sael:render-phase',{
       detail:{phase:id+'-'+phase,ms:performance.now()-begin}})))
   }
+  const contextTask=!cachedView&&!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
+    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
+    measureTask('lex-context',svContextCache.read(file,first,controller.signal))
+      .then(value=>({value}),error=>({error})):null
   // Independent metadata requests share cancellation with the source request.
   const json=async(url,headers)=>{
     const response=await fetch(url,{signal:controller.signal,headers})
@@ -3453,7 +3454,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   if(rows.length>page)rows=rows.slice(0,page)
   // Lexing needs rows and lexical context, but not link metadata. Start it
   // while the independent metadata requests are still in flight.
-  const syntaxTask=(async()=>{
+  const syntaxTask=measureTask('syntax',(async()=>{
     if(cachedView)return cachedView.syntaxAnalysis
     if(['spec','log'].includes(file.artifactKind))return null
     if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)return prior.syntaxAnalysis
@@ -3464,7 +3465,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       context=result.value
     }
     return prepareSyntaxForWindow(rows,context||{},controller.signal)
-  })().then(value=>({value}),error=>({error}))
+  })()).then(value=>({value}),error=>({error}))
   // A table header may be the final row of this source window. Read the
   // following window only when its first row can establish a table.
   let markdownNextRow=''
