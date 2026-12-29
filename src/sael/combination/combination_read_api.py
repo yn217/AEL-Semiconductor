@@ -379,6 +379,26 @@ def _interaction_case(view, case_id):
     return cases[case_id]
 
 
+def _matrix_keys(view, pairs, digest, kind):
+    """Cache the immutable relation index summary for the current snapshot."""
+    with _CASE_CACHE_LOCK:
+        owner, cache = getattr(view, "_matrix_keys_cache", (None, {}))
+        if owner is view.model and (digest, kind) in cache:
+            return cache[digest, kind]
+    cells = sorted((left, right) for relation, left, right in pairs if relation == kind)
+    keys = [list(cell) for cell in cells]
+    count = len({case for left, right in cells for case in pairs[(kind, left, right)]})
+    with _CASE_CACHE_LOCK:
+        owner, cache = getattr(view, "_matrix_keys_cache", (None, {}))
+        if owner is not view.model:
+            cache = {}
+            view._matrix_keys_cache = (view.model, cache)
+        if len(cache) >= 8:
+            cache.clear()
+        cache[digest, kind] = (keys, count)
+    return keys, count
+
+
 def _matrix(view, params):
     from interaction_preview import _gap_index, GAP_GROUPS, case_status, case_plan
     data, cases, pairs, digest, indexes = _interaction(view)
@@ -386,9 +406,8 @@ def _matrix(view, params):
     if kind not in RELATIONS:
         raise Error(400, "relationKind is required")
     query = _Query(view, "matrix", dict(kind=kind), params, digest)
-    cells = sorted((left, right) for k, left, right in pairs if k == kind)
-    unique = {case for left, right in cells for case in pairs[(kind, left, right)]}
-    keys, token = _page_by_key(query, [list(cell) for cell in cells])
+    cells, unique_count = _matrix_keys(view, pairs, digest, kind)
+    keys, token = _page_by_key(query, cells)
     page_cases = {case for left, right in keys for case in pairs[(kind, left, right)]}
     if data.get("canonical"):
         from canonical_combination_read import gap_codes, specification_anchors
@@ -411,7 +430,7 @@ def _matrix(view, params):
                          unplannedCount=unplanned))
     diagnostics = [] if data.get("canonical") else [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info",
         blocking=False, message="unknownCount is not derived by the preview and stays 0")]
-    return dict(operationIds=indexes.operations, cells=page, uniqueCaseCount=str(len(unique)),
+    return dict(operationIds=indexes.operations, cells=page, uniqueCaseCount=str(unique_count),
                 totalCells=str(len(cells)), complete=token is None), token, diagnostics
 
 

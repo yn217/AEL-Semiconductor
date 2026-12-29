@@ -23,6 +23,17 @@ class CanonicalCombinationReadTest(unittest.TestCase):
         })
         self.assertEqual(canonical.specification_anchors(model), {"A-SPEC"})
 
+    def test_matrix_relation_summary_reused_per_snapshot_generation(self):
+        view = SimpleNamespace(model=object())
+        pairs = {('before', 'A', 'B'): {'C'}, ('before', 'B', 'C'): {'C', 'D'}}
+        keys, count = api._matrix_keys(view, pairs, 'D1', 'before')
+        again, same_count = api._matrix_keys(view, pairs, 'D1', 'before')
+        self.assertIs(keys, again)
+        self.assertEqual((count, same_count), (2, 2))
+        view.model = object()
+        rebuilt, _ = api._matrix_keys(view, pairs, 'D1', 'before')
+        self.assertIsNot(keys, rebuilt)
+
     def test_matrix_evaluates_only_requested_page_cases(self):
         import interaction_preview as preview
         cases = {f'C{i}': dict(expectations=[dict(expectation=dict(sourceAnchorRefs=['A']))]) for i in range(1000)}
