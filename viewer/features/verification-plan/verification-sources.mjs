@@ -1,6 +1,6 @@
 import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {mountLinkedAttempts} from './linked-attempts.mjs'
-import {verificationDraftStore,clearVerificationDrafts} from './verification-draft-store.mjs'
+import {verificationDraftStore,clearVerificationDrafts,verificationDraftStatus} from './verification-draft-store.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence,svaAspectEvidence,uvmAspectEvidence} from './verification-aspect-evidence.mjs'
@@ -43,8 +43,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
   dialog.querySelector('header').after(draftStatus)
   function updateDraftStatus(){
     const count=drafts.size+decisionDrafts.size
-    draftStatus.textContent=(count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':'')+
-      (unsavedLocally.size?' セッション保存に失敗した下書きがあります。再読み込み前に判断を保存してください。':'')
+    draftStatus.textContent=verificationDraftStatus(count,unsavedLocally.size)
   }
   updateDraftStatus()
   window.addEventListener('sael:permission-revoked',()=>{

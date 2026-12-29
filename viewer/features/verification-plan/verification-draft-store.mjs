@@ -1,4 +1,8 @@
 const prefix='sael:verification-drafts:v1:'
+export function verificationDraftStatus(count,failed){
+  return (count?'未保存の判断 '+count+' 件 · この画面のセッション内に保持しています。':'')+
+    (failed?' セッション保存に失敗した下書きがあります。再読み込み前に判断を保存してください。':'')
+}
 export function clearVerificationDrafts(storage){
   try{
     const keys=[]
