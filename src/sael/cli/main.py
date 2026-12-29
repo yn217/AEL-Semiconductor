@@ -22,6 +22,11 @@ def parse(argv):
     csr_irq.add_argument('candidate', help='project-relative candidate JSON')
     ref_scoreboard = commands.add_parser('reference-scoreboard', help='read-only docs/64 scoreboard judgement from a project-relative JSON with model, rtlDigests, evidence and runner')
     ref_scoreboard.add_argument('candidate', help='project-relative candidate JSON')
+    gap_work = commands.add_parser('gap-draft-work', help='read a page of candidate work for a current gap draft')
+    for name in ('case_id', 'expectation_id', 'draft_id'):
+        gap_work.add_argument(name)
+    gap_work.add_argument('revision', type=int)
+    gap_work.add_argument('--offset', type=int, default=0)
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -717,6 +722,10 @@ def execute(args):
     elif args.command == "coverage":
         from sael.verification.coverage_report import report as coverage_report
         result["data"] = coverage_report(m, args.by, args.run)
+    elif args.command == 'gap-draft-work':
+        from sael.analysis.gap_drafts import draft_work_page
+        result['data'] = draft_work_page(m, args.case_id, args.expectation_id, args.draft_id,
+                                         args.revision, args.offset)
     elif args.command == "export-review":
         import sael.review.review_export as review_export
         sidecar = loader.safe_path(m.root, m.config["roots"]["sidecar"])

@@ -27,6 +27,27 @@ class GapDraftTest(unittest.TestCase):
                          expectationId='E', anchorId='A', draftId=None, expectedRevision=0,
                          requestId='a'*32, replacement='new text', reason='reason')
 
+    def test_draft_work_pages_preserve_exact_anchor_scope(self):
+        first = gap_drafts.save(self.model, self.body)
+        requirements = [f'R{i:03}' for i in range(61)]
+        links = dict(status='candidate_only', targets=[], targetCount=0,
+                     byRequirement={r: 'no_link' for r in requirements})
+        standing = dict(requirements=requirements, obligations=[], patterns=[], rtl=links, verification=links)
+        with patch('sael.analysis.gap_workbench.downstream', return_value=standing) as downstream, \
+             patch.object(gap_drafts, 'gap_candidates', return_value=[]), \
+             patch.object(gap_drafts, 'case_operations', return_value=[]):
+            args = (self.model, 'C', 'E', first['draftId'], 1)
+            a = gap_drafts.draft_work_page(*args)
+            b = gap_drafts.draft_work_page(*args, offset=a['nextOffset'])
+            self.assertEqual([r['requirementId'] for r in a['items'] + b['items']], requirements)
+            self.assertEqual((a['nextOffset'], b['nextOffset'], b['total']), (50, None, 61))
+            self.assertEqual((b['draftId'], b['anchorId'], b['execution']), (first['draftId'], 'A', 'not_assessed'))
+            downstream.assert_called_with(self.model, dict(sourceAnchorRefs=['A']), index=None)
+            with self.assertRaises(ValueError):
+                gap_drafts.draft_work_page(*args, offset=62)
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.draft_work_page(self.model, 'C', 'E', first['draftId'], 2)
+
     def test_recheck_rolls_back_when_external_basis_changes(self):
         first = gap_drafts.save(self.model, self.body)
         def changed():
