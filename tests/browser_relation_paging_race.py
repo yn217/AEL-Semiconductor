@@ -45,9 +45,17 @@ def main():
                     browser = pw.chromium.launch(channel='msedge', headless=True)
                     try:
                         page = browser.new_page(viewport={'width': 1440, 'height': 900})
+                        errors = []
+                        page.on('pageerror', lambda error: errors.append(str(error)))
+                        page.on('response', lambda response: errors.append(f'{response.status} {response.url}')
+                                if response.status >= 400 else None)
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
                         jump = page.locator('#jump')
-                        page.locator('#jump option[value="REQ-FIFO-003-C"]').wait_for(state='attached')
+                        try:
+                            page.locator('#jump option[value="REQ-FIFO-003-C"]').wait_for(state='attached', timeout=4000)
+                        except Error as error:
+                            raise AssertionError(f'Workbench initialization failed: {errors}; notice: '
+                                                 f'{page.locator("#notice").text_content()}') from error
                         jump.select_option('REQ-FIFO-003-C')
                         page.locator('#right-kind').select_option('rtl')
                         next_page = page.locator('#links [data-link-page="1"]')
