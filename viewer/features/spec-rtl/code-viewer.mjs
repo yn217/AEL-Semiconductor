@@ -220,7 +220,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const syntax=new WeakMap()
   const foldWindows=new WeakMap(),folded=new Map(),history=[]
   let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
-  let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null
+  let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null,pendingHistoryView=null
   let anchorRequest=null,anchorPages=[0],candidateRequest=null,extraAnchor=null
   const updateAnchorPages=()=>{
     const next=st.data?.anchorNext
@@ -298,9 +298,32 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
     kind:data?.kind,file:data?.file,version:data?.version,profile:data?.profileId??profileId,scope:data?.scope,level:data?.level,state}))
+  const captureHistoryView=()=>{
+    const data=st.data,entry=history[historyIndex]
+    if(!data||!entry||entry.artifactRef!==data.artifact)return
+    entry.view={snapshotId:data.snapshotId,version:data.version,first:st.first,mode:st.mode,
+      focus:st.focus?{...st.focus}:null,cursor:st.cursor?{...st.cursor}:null,anchor:st.selectedAnchor,
+      scrollTop:body.scrollTop,scrollLeft:body.scrollLeft,foldEnabled,
+      folds:[...(folded.get(foldKey(data))||new Map())].slice(0,1024)}
+  }
+  const restoreHistoryView=view=>{
+    const data=st.data
+    if(!view||!data||view.snapshotId!==data.snapshotId||view.version!==data.version)return false
+    foldEnabled=view.foldEnabled===true
+    q('[data-cv-fold]').setAttribute('aria-pressed',String(foldEnabled))
+    folded.set(foldKey(data),new Map(view.folds||[]))
+    if(folded.size>32)folded.delete(folded.keys().next().value)
+    st.cursor=view.cursor;st.selectedAnchor=anchors().some(a=>a.id===view.anchor)?view.anchor:null
+    paint();showLocation()
+    body.scrollTop=view.scrollTop;body.scrollLeft=view.scrollLeft
+    if(foldEnabled)loadFolds(data)
+    return true
+  }
   const remember=target=>{
+    captureHistoryView()
     const last=history[historyIndex]
-    if(last?.artifactRef===target.artifactRef&&last?.line===target.line)return
+    if(last?.artifactRef===target.artifactRef&&last?.line===target.line&&
+      (last?.column||1)===(target.column||1))return
     history.splice(historyIndex+1);history.push({...target});historyIndex=history.length-1
     if(history.length>100){history.shift();historyIndex--}
     updateHistory()
@@ -323,8 +346,25 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(same&&target.line>data.totalLines)return false
     if(!same){searchRequest?.abort();searchCursor=null;results.replaceChildren();nextSearch.disabled=true}
     if(recordHistory)remember(target)
+    const view=!recordHistory?target.view:null
+    pendingHistoryView=null
     selectFile(target.artifactRef);st.mode='full';focusBox.hidden=true
     st.cursor={line:target.line,column:target.column||1};st.selectedAnchor=null;extraAnchor=null
+    if(view&&view.snapshotId===currentSnapshot()){
+      st.mode=view.mode==='focus'?'focus':'full';st.focus=view.focus
+      focusBox.hidden=st.mode!=='focus'
+      if(st.mode==='focus'&&st.focus){
+        q('[data-cv-start]').value=String(st.focus.startLine)
+        q('[data-cv-end]').value=String(st.focus.endLine)
+      }
+      st.first=view.first
+      if(same&&data.version===view.version&&data.window.first===view.first){
+        if(restoreHistoryView(view))return true
+      }
+      pendingHistoryView=view;pendingReveal=false
+      if(!same)st.data=null
+      load();return true
+    }
     if(same&&target.line>=data.window.first&&target.line<=data.window.last){
       if(unfold(target))paint()
       showLocation()
@@ -669,6 +709,11 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         revealColumn(st.cursor)
         pendingReveal=false
       }
+      if(pendingHistoryView){
+        const view=pendingHistoryView;pendingHistoryView=null
+        if(!restoreHistoryView(view)&&st.cursor)
+          body.querySelector(`[data-line="${st.cursor.line}"]`)?.scrollIntoView({block:'nearest'})
+      }
       status.textContent=st.mode==='focus'
         ?`集中: ${data.file} L${data.window.first}-${data.window.last} (原ファイル ${data.totalLines} 行の範囲参照・編集不可)`
         :`全文: ${data.file} L${data.window.first}-${data.window.last} / ${data.totalLines} 行 (read-only)`
@@ -728,12 +773,13 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   for(const [selector,delta] of [['[data-cv-back]',-1],['[data-cv-forward]',1]])q(selector).onclick=()=>{
     const next=historyIndex+delta
     if(next<0||next>=history.length)return
+    captureHistoryView()
     if(goTo(history[next],false)){historyIndex=next;updateHistory()}
   }
   updateHistory()
   select.onchange=()=>{
     searchRequest?.abort();results.replaceChildren();searchCursor=null;searchTarget=null;nextSearch.disabled=true
-    remember({artifactRef:select.value,line:1});pendingAnchor=null;pendingReveal=false;st.first=1;st.data=null
+    remember({artifactRef:select.value,line:1});pendingAnchor=null;pendingHistoryView=null;pendingReveal=false;st.first=1;st.data=null
     st.cursor=null;st.selectedAnchor=null;popupHost.hidden=true;load()
   }
   for(const b of dialog.querySelectorAll('[data-cv-mode]'))b.onclick=()=>{
