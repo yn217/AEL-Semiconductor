@@ -4,6 +4,7 @@ import {reconcileRanges} from './review-ranges.mjs'
 import {createReviewHolds} from './review-holds.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
+import {matchesGroupPreview} from './group-preview.mjs'
 // The server checks the snapshot and target digest again under its write lock.
 const states = {proposed:'候補', reproposed:'再提案', approved:'承認済み', rejected:'却下', deferred:'保留', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
@@ -101,7 +102,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <p id="review-sample-status" role="status"></p>
       <button id="review-group-preview">対象と版をサーバーで確認</button>
       <div id="review-group-preview-result" role="status"></div>
-      <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
+      <label><input type="checkbox" id="review-group-confirm"> <span id="review-group-confirm-label">表示された全対象と理由を確認しました。</span></label>
       <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
       <button id="review-approve">承認する</button><button id="review-reject">却下する</button>
@@ -161,12 +162,19 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   const group=new Map(),groupDetails=new Map()
   let samplePlan=null,sampleVersion=0,groupPreview=null,previewVersion=0
   function clearGroupPreview(){groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
+  function syncGroupScope(){
+    const count=samplePlan?.ids.length
+    el('group-save').textContent=count?'抽出対象 '+count+' 件を承認':'全対象を承認'
+    el('group-confirm-label').textContent=count
+      ?'抽出対象 '+count+' 件の原文・版・理由を確認しました。非抽出対象は承認しません。'
+      :'表示された全対象と理由を確認しました。'
+  }
   function groupRequest(){
     const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
     return {expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
       ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})}
   }
-  function clearSample(){clearGroupPreview();samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
+  function clearSample(){clearGroupPreview();samplePlan=null;syncGroupScope();sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
     for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))badge.textContent=''}
   el('sample-seed').oninput=el('sample-size').oninput=clearSample
   el('sample-clear').onclick=clearSample
@@ -182,7 +190,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       if(version!==sampleVersion)return
       ranked.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id<b.id?-1:1)
       const ids=ranked.slice(0,size).map(p=>p.id)
-      samplePlan={seed,size,population,ids};el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
+      samplePlan={seed,size,population,ids};syncGroupScope();el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
       for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))
         badge.textContent=ids.includes(badge.dataset.sampleBadge)?' [抽出対象] ':' [対象外・承認なし] '
     }catch(e){el('sample-status').textContent='抜取計算を利用できません。'}
@@ -221,21 +229,23 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     renderGroup();confirm.checked=false;update()
   }
   el('group-preview').onclick=async()=>{
-    if(writing||frozen||!group.size||[...group.values()].some(m=>!m.reason.trim()))return
+    if(writing||frozen||!group.size||groupRequest().reviews.some(m=>!m.reason.trim()))return
     clearGroupPreview();const version=previewVersion,body=JSON.stringify(groupRequest())
     try{
       const res=await fetch('/api/v1/review-group-preview',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},body})
       const result=await res.json()
       if(version!==previewVersion||body!==JSON.stringify(groupRequest()))return
       if(!res.ok)throw Error(result.message||'対象を確認できません。最新版を確認してください。')
+      if(!matchesGroupPreview(JSON.parse(body),result))throw Error('確認対象または版が一致しません。再確認してください。')
       groupPreview={digest:result.data.previewDigest,body}
-      const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件 · '+groupPreview.digest)
+      const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件'+
+        (samplePlan?' / 母集団 '+samplePlan.population.length+' 件（非抽出は承認なし）':'')+' · '+groupPreview.digest)
       for(const t of result.data.targets)add(panel,'p',t.id+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし')+' · '+t.reason)
     }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
   }
-  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||groupRequest().reviews.some(m=>!m.reason.trim())||writing||frozen}
   el('group-save').onclick=async()=>{
-    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
+    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||groupRequest().reviews.some(m=>!m.reason.trim()))return
     writing=true;update()
     try{
       const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
@@ -521,7 +531,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
-    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
+    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||groupRequest().reviews.some(m=>!m.reason.trim())
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)
