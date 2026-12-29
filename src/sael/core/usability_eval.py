@@ -249,7 +249,10 @@ def gaze_metrics(samples, calibrated, tracker_present, missing_rate, warning_aoi
 
 def gates(functional_pass, human_eval):
     """GUI-029 functional acceptance and human evaluation are separate gates."""
-    done = human_eval.get("assigned", 0) > 0 and human_eval.get("not_run", 1) == 0
+    assigned = human_eval.get("assigned", 0)
+    done = (assigned > 0 and human_eval.get("completed", 0) == assigned
+            and human_eval.get("not_run", 1) == 0
+            and human_eval.get("measurementType") == "observed")
     return {"functional": "PASS" if functional_pass else "FAIL",
             "human": "EVALUATED" if done else "NOT_EVALUATED"}
 

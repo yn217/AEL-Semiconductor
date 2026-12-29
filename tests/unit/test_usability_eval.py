@@ -131,6 +131,12 @@ class UsabilityEval(unittest.TestCase):
         self.assertEqual((g["functional"], g["human"]), ("PASS", "NOT_EVALUATED"))
         self.assertEqual(u.gates(False, {"assigned": 0})["human"], "NOT_EVALUATED")
 
+    def test_human_gate_requires_complete_observed_attempts(self):
+        result = {"assigned": 3, "completed": 3, "not_run": 0, "measurementType": "observed"}
+        self.assertEqual(u.gates(True, result)["human"], "EVALUATED")
+        self.assertEqual(u.gates(True, dict(result, completed=2))["human"], "NOT_EVALUATED")
+        self.assertEqual(u.gates(True, dict(result, measurementType="synthetic"))["human"], "NOT_EVALUATED")
+
 
 if __name__ == "__main__":
     unittest.main()
