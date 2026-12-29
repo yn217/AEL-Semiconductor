@@ -40,3 +40,18 @@ class OracleInputValidation(unittest.TestCase):
                 summary = oracle.summarize(run(inputs))
                 self.assertEqual(summary["environmentViolations"], 1)
                 self.assertNotEqual(summary["overall"], "pass")
+
+    def test_fifo_initial_state_and_data_are_bounded(self):
+        for fixture in ("sync_fifo", "async_fifo"):
+            base = dict(fixtureId=fixture, sourceDigest="digest", profileId="default",
+                        events=[], assumptions=[], oracleVersion="v0.34")
+            for state in ({"mode": "reset", "queue": [1]}, {"mode": "local", "queue": [256]},
+                          {"mode": "local", "queue": [None]}):
+                with self.subTest(fixture=fixture, state=state):
+                    result = oracle.run_oracle({**base, "initialState": state})
+                    self.assertEqual(result[0]["reason"], "illegal_initial_state")
+                    self.assertTrue(result[0]["environmentViolation"])
+            event = dict(domain="wclk", edge=0, phase="sample", inputs={"wr_en": 1, "wr_data": None},
+                         observedHandshake={})
+            result = oracle.run_oracle({**base, "initialState": {"mode": "reset"}, "events": [event]})
+            self.assertTrue(any(r["environmentViolation"] for r in result))

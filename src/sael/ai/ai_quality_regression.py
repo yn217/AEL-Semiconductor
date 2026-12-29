@@ -522,6 +522,15 @@ def _cmp(case_id, cp, refs, expected, actual, ref):
                   "match" if ok else "mismatch", ref)
 
 
+def _fifo_initial_violation(init, depth, width, case_id):
+    queue = init.get("queue", [])
+    if len(queue) > depth or (init.get("mode") == "reset" and queue) or any(
+            type(value) is not int or not 0 <= value < (1 << width) for value in queue):
+        return [result(case_id, "initialState", [], "legal queue; empty after reset", queue,
+                       "unknown", "illegal_initial_state", None, True)]
+    return None
+
+
 def run_sync_fifo(oi, case_id="C1"):
     """期待受付をpre状態から算出し、観測と比較後にledgerを更新する。DUTの誤受付は取り込まない。"""
     problems = validate_input(oi)
@@ -539,10 +548,11 @@ def run_sync_fifo(oi, case_id="C1"):
     if init.get("mode") not in ("reset", "local"):
         return [result(case_id, "initialState", [], "reset|local", init.get("mode"), "unknown",
                        "initial_state_origin_unspecified", None)]
+    invalid = _fifo_initial_violation(init, FIFO_DEPTH, FIFO_WIDTH, case_id)
+    if invalid:
+        return invalid
     q = deque(init.get("queue", []))
     local = init["mode"] == "local"  # 局所遷移試験。到達可能とは断定しない
-    if len(q) > FIFO_DEPTH:
-        return [result(case_id, "initialState", [], f"len<={FIFO_DEPTH}", len(q), "unknown", "illegal_initial_state", None, True)]
     accepted_wr = accepted_rd = 0
     out = []
     for i, ev in enumerate(oi["events"]):
@@ -558,7 +568,7 @@ def run_sync_fifo(oi, case_id="C1"):
         exp_wr = bool(inp.get("wr_en")) and pre_len < FIFO_DEPTH
         exp_rd = bool(inp.get("rd_en")) and pre_len > 0
         head = q[0] if q else None
-        if exp_wr and not (0 <= inp.get("wr_data", -1) < (1 << FIFO_WIDTH)):
+        if exp_wr and not (type(inp.get("wr_data")) is int and 0 <= inp["wr_data"] < (1 << FIFO_WIDTH)):
             out.append(result(case_id, "wr_data", ["sync_fifo.width"], f"0..{(1 << FIFO_WIDTH) - 1}",
                               inp.get("wr_data"), "unknown", "environment_violation", ref, True))
             continue
@@ -686,10 +696,10 @@ def run_async_fifo(oi, case_id="C1"):
         return [result(case_id, "phase", [], "pre<sample<post", None, "unknown", "invalid_phase_order", None)]
     init = oi["initialState"]
     local = init["mode"] == "local"
+    invalid = _fifo_initial_violation(init, AFIFO_DEPTH, AFIFO_WIDTH, case_id)
+    if invalid:
+        return invalid
     q = deque(init.get("queue", []))
-    if len(q) > AFIFO_DEPTH:
-        return [result(case_id, "initialState", [], f"len<={AFIFO_DEPTH}", len(q), "unknown",
-                       "illegal_initial_state", None, True)]
     acc = {"wclk": 0, "rclk": 0}
     out = []
     stop = False
@@ -718,7 +728,7 @@ def run_async_fifo(oi, case_id="C1"):
                 break
             if dom == "wclk":
                 wr = bool(inp.get("wr_en"))
-                if wr and not (0 <= inp.get("wr_data", -1) < (1 << AFIFO_WIDTH)):
+                if wr and not (type(inp.get("wr_data")) is int and 0 <= inp["wr_data"] < (1 << AFIFO_WIDTH)):
                     out.append(_violation(case_id, "wr_data", ["REQ-AF-001"], inp.get("wr_data"), ref))
                     stop = True
                     break
