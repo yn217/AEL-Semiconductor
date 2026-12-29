@@ -7904,6 +7904,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   const host=document.createElement('section');host.id='spec-editor-viewer'
   modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
+  const lifetime=new AbortController()
   if(detail.edit)editor.startEdit()
   specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
   const scope=specDraftScope(detail.artifactId)
@@ -7915,15 +7916,20 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       resume.disabled=true
       try{
         if(editor.state==='read_only')editor.startEdit()
-        await restoreSpecDraft(editor,retained,detail.check)
+        await restoreSpecDraft(editor,retained,async draft=>{
+          const result=await detail.check(draft)
+          if(lifetime.signal.aborted||specEditorViewer?.hasPendingEdit?.())
+            throw Error('画面または編集中の原文が変わりました。再開をやり直してください。')
+          return result
+        })
+        if(lifetime.signal.aborted)return
         sessionSpecDrafts.remove(scope);resume.remove();message.textContent='Draft を再検査して再開しました。'
         specEditorViewer?.redraw?.()
-      }catch(error){message.textContent=error.message;resume.disabled=false}
+      }catch(error){if(!lifetime.signal.aborted){message.textContent=error.message;resume.disabled=false}}
     }
     choices.before(resume,message)
   }
   let nextEditor=null
-  const lifetime=new AbortController()
   const finish=()=>{
     const next=nextEditor;nextEditor=null;lifetime.abort()
     modal.close();modal.remove();specEditorViewer=null
