@@ -46,6 +46,20 @@ def validate(raw, expected, sources):
             _error(errors, "MISSING_FIELD", key)
     if errors:
         return result
+    for key in ("judgmentId", "taskId", "attemptId", "passId", "snapshotId", "profileId",
+                "instanceId", "inputManifestDigest"):
+        if not isinstance(data[key], str) or not data[key].strip():
+            _error(errors, "BAD_IDENTITY", key)
+    targets = data["targetIds"]
+    if (not isinstance(targets, list) or not targets or
+            any(not isinstance(t, str) or not t.strip() for t in targets) or
+            len(set(targets)) != len(targets)):
+        _error(errors, "BAD_TARGET_IDS", "targetIds")
+    for key in ("evidence", "counterevidence", "assumptions", "unknowns", "frontier", "proposedActions"):
+        if not isinstance(data[key], list):
+            _error(errors, "BAD_COLLECTION", key)
+    if errors:
+        return result
     if data["conclusion"] not in CONCLUSIONS:
         _error(errors, "BAD_CONCLUSION", "conclusion")
     if not isinstance(data["claims"], list) or not data["claims"]:

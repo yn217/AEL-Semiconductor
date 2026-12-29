@@ -29,6 +29,14 @@ def check(raw=None):
 
 
 class JudgmentTests(unittest.TestCase):
+    def test_invalid_target_and_collection_contract(self):
+        for override in ({"targetIds": ["R1", "R1"]}, {"targetIds": [{}]},
+                         {"counterevidence": None}, {"attemptId": ""}):
+            with self.subTest(override=override):
+                result = check(answer(**override))
+                self.assertEqual(result["validationState"], "INVALID")
+                self.assertEqual(aj.coverage(["R1"], [result])["missing"], ["R1"])
+
     def test_compare_invalid_and_partial_answers(self):
         self.assertFalse(aj.compare(check(), check("{bad"))["comparable"])
         raw = json.loads(answer())
