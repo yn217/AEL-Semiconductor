@@ -39,6 +39,7 @@ assert.equal(requests[0].signal.aborted,false)
 // An obsolete overflowing viewport must not issue additional page requests.
 requests[0].resolve({ok:true,text:async()=>JSON.stringify({groups:[],overflow:true})})
 await first
+assert.ok(!emissions.some(event=>event.edges?.overflow),"Do not publish a superseded viewport")
 const second=runTimer()
 assert.equal(requests.length,2)
 assert.ok(requests[1].url.includes('first=20'))

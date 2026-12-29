@@ -119,17 +119,34 @@ function queueRemoteEdges(){
       const {rows}=edgeWindowRows.get(source,element)
       return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect(),192,true)
     }
-    const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
-    if(!rtl||!spec){clearViewport();return}
-    const {first,last}=rtl
-    const specPane=$('spec')
-    const key=[context.id,context.artifact,context.state,context.onlyAnchor||'',first,last,specView.art,spec.first,spec.last,
-      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
-      JSON.stringify(rtl.clips||[]),JSON.stringify(spec.clips||[])].join('/')
+    const specView=mounted.get('spec'),specPane=$('spec')
+    function viewport(){
+      if(mounted.get('rtl')!==view||mounted.get('spec')!==specView)return null
+      const rtl=visibleWindow('rtl',view),spec=visibleWindow('spec',specView)
+      if(!rtl||!spec)return null
+      const key=JSON.stringify([context.id,context.artifact,context.state,context.onlyAnchor,
+        rtl.first,rtl.last,specView.art,spec.first,spec.last,
+        pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
+        rtl.clips,spec.clips])
+      return {key,rtl,spec}
+    }
+    const current=viewport()
+    if(!current){clearViewport();return}
+    const {key,rtl:{first,last},spec}=current
     if(key===remoteEdgeKey)return
     remoteEdgeRequest?.abort()
     const controller=remoteEdgeRequest=new AbortController()
-    remoteEdgeKey=key
+    // Only a published page owns remoteEdgeKey. A superseded response may
+    // warm the cache, but must not suppress a later visit to the same lines.
+    let signal
+    function stillCurrent(){
+      if(controller.signal.aborted||remoteEdgeContext!==context)return false
+      if(viewport()?.key!==key){
+        remoteEdgeDirty=true
+        return false
+      }
+      return true
+    }
     try{
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,
         grouped:'1',direct:'1'})
@@ -160,14 +177,17 @@ function queueRemoteEdges(){
         const url=browse+'impact-edges/'+context.id+'?'+query
         edges=tracePageCache.get(url)
         if(!edges){
-          const response=await fetch(url,{signal:controller.signal})
+          signal??=globalThis.AbortSignal?.any&&globalThis.AbortSignal?.timeout
+            ?AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]):controller.signal
+          const response=await fetch(url,{signal})
           if(!response.ok)throw Error('Trace edges unavailable')
           const body=await response.text()
           edges=JSON.parse(body)
-          if(!controller.signal.aborted)tracePageCache.set(url,edges,body.length)
+          if(controller.signal.aborted)return
+          tracePageCache.set(url,edges,body.length)
+          if(!stillCurrent())return
         }
-        // Skip additional pages for a viewport already superseded by scroll.
-        if(!edges.overflow||controller.signal.aborted||remoteEdgeDirty)break
+        if(!edges.overflow)break
         let added=0
         for(const group of edges.groups){
           for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
@@ -179,9 +199,10 @@ function queueRemoteEdges(){
         }
         if(!added||attempt===7)break
       }
-      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key)emitEdges(true,edges)
+      remoteEdgeKey=key
+      emitEdges(true,edges)
     }catch{
-      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
+      if(stillCurrent()){
         remoteEdgeKey='';emitEdges(true,[])
         window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending:0,error:true,retryable:true}}))
       }
