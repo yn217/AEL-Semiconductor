@@ -40,6 +40,8 @@ def _scope_size(value):
             stack.extend(item.values())
         elif isinstance(item, (list, tuple, set, frozenset)):
             stack.extend(item)
+        elif isinstance(item, ledger.ReviewPageIndex):
+            stack.append(vars(item))
     return size
 
 
@@ -161,9 +163,10 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
                 raise KeyError('scope changed')
             view = ledger.current_view(scope)
         else:
-            scope, view, summaries = prepared
+            scope, view, summaries, review_index = prepared
         if prepared is None:
             summaries = {}
+            review_index = ledger.ReviewPageIndex(scope, view)
         # Region detail is limited by the requested page size.
         summary = summaries.get(limit)
         if summary is None:
@@ -173,12 +176,10 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
             summaries = {**summaries, limit: summary}
         if source_id is not None and not any(d['sourceId'] == source_id for d in scope.get('documents', [])):
             raise KeyError('source outside coverage scope')
-        pending = ledger.filter_items(scope, None, offset, limit, view=view, source_id=source_id, include_review=True)
+        pending = review_index.page(offset, limit, source_id)
         documents = ledger.document_summaries(scope, view=view, offset=document_offset, limit=limit)
         selected_document = (ledger.document_summaries(scope, view=view, source_id=source_id, limit=1)['items'][0]
                              if source_id is not None else None)
-        sources = ledger.reference_sources(scope, {item['ref'] for item in pending['page']})
-        pending['page'] = [dict(item, sourceId=sources.get(item['ref'])) for item in pending['page']]
         page = dict(available=True, scopeId=scope_id, generation=scope['generation'],
                     version=scope['storeVersion'], summary=summary, items=pending['page'],
                     documents=documents, selectedDocument=selected_document,
@@ -187,7 +188,7 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
                     nextOffset=offset + limit if offset + limit < pending['matched'] else None)
         if scope['generation'] == selected['generation'] and scope['storeVersion'] == selected['version']:
             if prepared is None or limit not in prepared[2]:
-                _remember_scope(scope_key, (scope, view, summaries))
+                _remember_scope(scope_key, (scope, view, summaries, review_index))
             _remember_page(key, page)
         return dict(page, scopes=scopes)
     finally:

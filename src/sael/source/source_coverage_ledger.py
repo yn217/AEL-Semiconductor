@@ -417,6 +417,25 @@ def filter_items(scope, categories, offset=0, limit=100, *, view=None, source_id
                 overall=dict(denominator=len(view['rows']), scopeDigest=scope_digest(scope, view['rows'])))
 
 
+class ReviewPageIndex:
+    """Snapshot-local ordered review items for repeated Workbench page reads."""
+
+    def __init__(self, scope, view):
+        self.items = sorted(iter_unprocessed(scope, view, include_review=True),
+                            key=lambda item: (item['category'], item['ref']))
+        self.sources = reference_sources(scope, {item['ref'] for item in self.items})
+        self.by_source = {}
+        for item in self.items:
+            source = self.sources.get(item['ref'])
+            if source is not None:
+                self.by_source.setdefault(source, []).append(item)
+
+    def page(self, offset, limit, source_id=None):
+        items = self.items if source_id is None else self.by_source.get(source_id, ())
+        return dict(matched=len(items), page=[dict(item, sourceId=self.sources.get(item['ref']))
+                                             for item in items[offset:offset + limit]])
+
+
 def validate_result(manifest, result):
     """Compare returned ids with the manifest; the AI completion flag alone is never accepted."""
     if not isinstance(manifest, dict) or not isinstance(manifest.get('primaryIds'), list) \
