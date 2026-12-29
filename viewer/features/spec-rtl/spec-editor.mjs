@@ -258,23 +258,63 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
   return model
 }
 
-// Session-only drafts remain in memory and are scoped to the exact workspace
-// identity. Never evict a user's retained draft silently.
-export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000}={}){
+// Explicitly retained drafts are tab-local and scoped to the workspace.
+// Storage failures never replace or evict an existing draft.
+export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000,storage=null,scope=null}={}){
   const entries=new Map()
   const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.instanceId??null,scope.artifactId])
+  const prefix='sael:spec-editor-drafts:v1:'
+  const storageKey=scope?prefix+JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.instanceId??null]):null
+  const encode=value=>JSON.stringify(value)
+  const size=value=>new TextEncoder().encode(value).length
+  const valid=(id,draft)=>{
+    try{
+      const parts=JSON.parse(id)
+      return Array.isArray(parts)&&parts.length===5&&(!scope||
+        parts[0]===scope.projectId&&parts[1]===scope.profileId&&parts[2]===scope.snapshotId&&parts[3]===(scope.instanceId??null))&&
+        typeof parts[4]==='string'&&draft?.artifactId===parts[4]&&draft.baseSnapshotId===parts[2]&&
+        Array.isArray(draft.operations)&&size(encode(draft))<=maxBytes
+    }catch{return false}
+  }
+  try{
+    const raw=storageKey&&storage?.getItem(storageKey)
+    if(raw&&raw.length<=maxBytes*maxEntries+4096){
+      const rows=JSON.parse(raw)
+      if(Array.isArray(rows))for(const [id,draft] of rows.slice(0,maxEntries))
+        if(valid(id,draft))entries.set(id,draft)
+    }
+  }catch{}
+  function persist(next){
+    try{if(storageKey&&storage)storage.setItem(storageKey,encode([...next]));return true}
+    catch{return false}
+  }
   return {
     has(scope){return entries.has(key(scope))},
     read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},
     write(scope,draft){
       if(!scope.projectId||!scope.profileId||!scope.snapshotId||!scope.artifactId||
         draft?.artifactId!==scope.artifactId||draft.baseSnapshotId!==scope.snapshotId)return false
-      const id=key(scope),encoded=JSON.stringify(draft)
-      if(new TextEncoder().encode(encoded).length>maxBytes||(!entries.has(id)&&entries.size>=maxEntries))return false
-      entries.set(id,JSON.parse(encoded));return true
+      const id=key(scope),encoded=encode(draft)
+      if(size(encoded)>maxBytes||(!entries.has(id)&&entries.size>=maxEntries)||!valid(id,draft))return false
+      const next=new Map(entries);next.set(id,JSON.parse(encoded))
+      if(!persist(next))return false
+      entries.set(id,next.get(id));return true
     },
-    remove(scope){entries.delete(key(scope))},
-    clear(){entries.clear()}
+    remove(scope){
+      const next=new Map(entries);next.delete(key(scope))
+      if(!persist(next))return false
+      entries.delete(key(scope));return true
+    },
+    clear(){
+      entries.clear()
+      try{
+        if(storage){
+          const keys=[]
+          for(let i=0;i<storage.length;i++){const id=storage.key(i);if(id?.startsWith(prefix))keys.push(id)}
+          for(const id of keys)storage.removeItem(id)
+        }
+      }catch{}
+    }
   }
 }
 

@@ -7881,7 +7881,18 @@ if(restoredNavigatorWidth!==null)workNav.restoreWidth(restoredNavigatorWidth)
 if(restoredNavigatorOpen!==null)workNav.restoreOpen(restoredNavigatorOpen)
 let specEditorViewer=null
 let sessionSpecDrafts=null
-window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear())
+window.addEventListener('sael:permission-revoked',()=>{
+  sessionSpecDrafts?.clear()
+  // A restored tab may contain drafts even before an editor has been opened.
+  try{
+    const keys=[]
+    for(let i=0;i<sessionStorage.length;i++){
+      const key=sessionStorage.key(i)
+      if(key?.startsWith('sael:spec-editor-drafts:v1:'))keys.push(key)
+    }
+    for(const key of keys)sessionStorage.removeItem(key)
+  }catch{}
+})
 const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,
   snapshotId:snapshot.snapshotId,instanceId:snapshot.instanceId??null,artifactId})
 window.addEventListener('sael:open-spec-editor',async event=>{
@@ -7895,7 +7906,11 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     existing.dispatchEvent(new CustomEvent('sael:request-editor-close',{detail:event.detail}))
     return
   }
-  sessionSpecDrafts??=createSessionSpecDrafts()
+  if(!sessionSpecDrafts){
+    let storage
+    try{storage=sessionStorage}catch{storage={setItem(){throw Error('保存領域を利用できません')}}}
+    sessionSpecDrafts=createSessionSpecDrafts({storage,scope:specDraftScope(null)})
+  }
   const detail=event.detail||{}
   const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
   modal.style.cssText='width:min(1400px,96vw);max-width:96vw;max-height:92vh;overflow:auto'
@@ -7923,7 +7938,9 @@ window.addEventListener('sael:open-spec-editor',async event=>{
           return result
         })
         if(lifetime.signal.aborted)return
-        sessionSpecDrafts.remove(scope);resume.remove();message.textContent='Draft を再検査して再開しました。'
+        const removed=sessionSpecDrafts.remove(scope)
+        resume.remove();message.textContent=removed?'Draft を再検査して再開しました。':
+          'Draft を再開しました。保存領域の保持分を削除できませんでした。'
         specEditorViewer?.redraw?.()
       }catch(error){if(!lifetime.signal.aborted){message.textContent=error.message;resume.disabled=false}}
     }
@@ -7949,7 +7966,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       if(sessionSpecDrafts.has(scope)&&!confirm('保持中の Draft を現在の編集内容で置き換えますか？'))return
       if(!sessionSpecDrafts.write(scope,editor.draft)){
         const error=document.createElement('p');error.setAttribute('role','alert')
-        error.textContent='保持上限に達したか対象が一致しません。Draft をファイルに保存してください。'
+        error.textContent='保持上限、保存領域、または対象を確認できません。Draft をファイルに保存してください。'
         choices.append(error);return
       }
       finish()
