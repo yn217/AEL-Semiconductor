@@ -163,6 +163,7 @@ def relation_pairs(case, kind=None, left=None, right=None):
     never guessed from names or order.
     """
     occurrences = {o['id']: o for o in case['occurrences']}
+    step_indexes = {step['id']: i for i, step in enumerate(case.get('steps', []))}
     parent = {}
     def root(label):
         while parent.setdefault(label, label) != label:
@@ -204,7 +205,9 @@ def relation_pairs(case, kind=None, left=None, right=None):
             # The matrix key groups semantic pairs. Keep every original relation and
             # occurrence, including direction, phases, offsets and resource bindings.
             grouped[pair_id]['members'].append(dict(caseId=case['id'], relationIndex=relation_index,
-                relation=dict(relation), fromOccurrence=dict(left_occ), toOccurrence=dict(right_occ)))
+                relation=dict(relation), fromOccurrence=dict(left_occ), toOccurrence=dict(right_occ),
+                fromStepIndex=step_indexes.get(left_occ.get('stepRef')),
+                toStepIndex=step_indexes.get(right_occ.get('stepRef'))))
     return sorted(result, key=lambda p: p['id'])
 
 

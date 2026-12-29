@@ -518,7 +518,23 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       const list=el('cases');list.append(node('h3',left+' / '+right+' · '+data.total+' 件'))
-      for(const c of data.cases)list.append(action(c.id+' · '+c.title+crossDomainMarker(c)+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
+      for(const c of data.cases){
+        list.append(action(c.id+' · '+c.title+crossDomainMarker(c)+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
+        for(const pair of c.pairs||[]){
+          const group=node('details','')
+          group.append(node('summary',pair.id+' · '+(pair.members||[]).length+' 関係'))
+          for(const member of pair.members||[]){
+            const line=node('p','')
+            for(const [occ,index] of [[member.fromOccurrence,member.fromStepIndex],[member.toOccurrence,member.toStepIndex]]){
+              if(!occ)continue
+              line.append(action([occ.id,occ.operationId,occ.phaseId,occ.stepRef,occ.resourceLabel].filter(Boolean).join(' · '),
+                ()=>detail(c.id,Number.isInteger(index)?Math.floor(index/50)*50:0,occ.stepRef)))
+            }
+            group.append(line)
+          }
+          list.append(group)
+        }
+      }
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
