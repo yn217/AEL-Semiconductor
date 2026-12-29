@@ -1,7 +1,7 @@
 """Bounded, snapshot-pinned source maps for the specification editor.
 
-Only resolved anchors from the indexed snapshot can authorize byte ranges. Large sources remain
-available through the regular source viewer until a windowed editor contract is available.
+Only resolved anchors from the indexed snapshot can authorize byte ranges.
+Large sources use the separate bounded spec_editor_window reader.
 """
 import hashlib
 import threading

@@ -4233,6 +4233,34 @@ class Handler(BaseHTTPRequestHandler):
                       if model.records[key]["artifactKind"] == "rtl"}
             return self.send(encode(dict(state="ready",
                 **code_coverage_view.read_registered_view(model, counts, run_id))))
+        spec_window = re.fullmatch(r"/api/spec-editor-window/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if spec_window:
+            from sael.source import spec_editor_window
+            model = next((m for m in versions if m.snapshot_id == spec_window[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"start", "offset", "anchors", "focus"}:
+                    raise ValueError("invalid window query")
+                if "anchors" in params:
+                    ids = params["anchors"].split(",")
+                    if len(params) != 1 or any(not re.fullmatch(r"[A-Za-z0-9_:.\-]{1,160}", aid) for aid in ids):
+                        raise ValueError("invalid anchor query")
+                    payload = spec_editor_window.read_window(model, spec_window[2], anchor_ids=ids)
+                elif "focus" in params:
+                    if len(params) != 1 or not re.fullmatch(r"[A-Za-z0-9_:.\-]{1,160}", params["focus"]):
+                        raise ValueError("invalid focus query")
+                    payload = spec_editor_window.read_window(model, spec_window[2], focus=params["focus"])
+                else:
+                    if any(not re.fullmatch(r"0|[1-9][0-9]{0,9}", value) for value in params.values()):
+                        raise ValueError("invalid window query")
+                    payload = spec_editor_window.read_window(model, spec_window[2],
+                        first=int(params.get("start", "1")), anchor_offset=int(params.get("offset", "0")))
+            except (Changed, OSError, ValueError, UnicodeError):
+                return self.error(409, "Specification window unavailable or changed")
+            return self.send(encode(payload))
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
             import sael.source.spec_editor_payload as spec_editor_payload

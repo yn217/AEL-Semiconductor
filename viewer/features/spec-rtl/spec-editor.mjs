@@ -21,7 +21,7 @@ const validSpan = span => !!span && Number.isSafeInteger(span.start) && Number.i
   span.start >= 0 && span.end > span.start
 
 // Preserve gaps and whitespace in the canonical UTF-8 source. Invalid mappings remain read-only.
-export function mapSourceElements(sourceText, elements){
+export function mapSourceElements(sourceText, elements, baseOffset=0){
   if(typeof sourceText!=='string')return {elements,segments:null}
   const bytes=new TextEncoder().encode(sourceText), decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
   const mapped=elements.map(e=>({...e,sourceMap:{...e.sourceMap}})), segments=[]
@@ -35,19 +35,19 @@ export function mapSourceElements(sourceText, elements){
     group.push(e);groupEnd=Math.max(groupEnd,s.end)
   }
   finish()
-  let end=0
+  let end=baseOffset
   for(const e of ordered){
     if(!e.sourceMap.resolved)continue
     const s=e.sourceMap.byteSpan
     try{
-      if(s.start<end||s.end>bytes.length)throw Error('range')
-      const text=decoder.decode(bytes.slice(s.start,s.end))
-      const gap=decoder.decode(bytes.slice(end,s.start))
+      if(s.start<end||s.end>baseOffset+bytes.length)throw Error('range')
+      const text=decoder.decode(bytes.slice(s.start-baseOffset,s.end-baseOffset))
+      const gap=decoder.decode(bytes.slice(end-baseOffset,s.start-baseOffset))
       if(gap)segments.push({text:gap})
       segments.push({text,element:e});end=s.end
     }catch{e.sourceMap.resolved=false}
   }
-  segments.push({text:decoder.decode(bytes.slice(end))})
+  segments.push({text:decoder.decode(bytes.slice(end-baseOffset))})
   return {elements:mapped,segments}
 }
 
@@ -87,7 +87,7 @@ function renderPanes(doc, root, model, input, handlers){
   panes.dataset.panes = ''
   const left = doc.createElement('div')
   left.dataset.pane = 'left'
-  const mapped=mapSourceElements(input.sourceText,input.elements??[])
+  const mapped=mapSourceElements(input.sourceText,input.elements??[],input.sourceBaseOffset??0)
   if(left.style)left.style.whiteSpace='pre-wrap'
   for(const segment of mapped.segments??mapped.elements.map(element=>({element,text:element.text}))){
     const element=segment.element
@@ -353,9 +353,20 @@ export async function restoreSpecDraft(editor,saved,check){
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
-export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views}){
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null, editing=null
-  const currentElements=()=>mapSourceElements(sourceText,views?.[tab]??elements).elements
+  const currentElements=()=>mapSourceElements(sourceText,views?.[tab]??elements,sourceBaseOffset).elements
+  const sourceSlice=range=>{
+    const bytes=new TextEncoder().encode(sourceText)
+    const start=range.start-sourceBaseOffset,end=range.end-sourceBaseOffset
+    if(start<0||end>bytes.length||end<start)throw Error('編集範囲は表示範囲外です')
+    return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes.slice(start,end))
+  }
+  function draftSource(){
+    const end=sourceBaseOffset+new TextEncoder().encode(sourceText).length
+    const ops=editor.draft.operations.filter(op=>op.range?.start>=sourceBaseOffset&&op.range?.end<=end)
+    return applyDraftToSource(sourceText,ops,sourceBaseOffset)
+  }
   const draw = () => {
     const positions=['left','right'].map(name=>{
       const pane=host.querySelector?.('[data-pane="'+name+'"]')
@@ -363,7 +374,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     })
     const result=renderSpecEditorShell(doc, host, {
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
-    sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state,
+    sourceText:tab==='source'?sourceText:undefined, sourceBaseOffset, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,selectedElement:currentElements().find(e=>String(e.id)===lastSelection?.id),
     editing,error:lastError,canEditSource:typeof sourceText==='string'
   }, {select, action, tab:id=>{
@@ -441,12 +452,13 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
           ? threeWay({base: baseText??sourceText, theirs: currentText, mine: typeof sourceText==='string'
-            ? applyDraftToSource(sourceText,editor.draft.operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+            ? draftSource() : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
         else {
+          if(op.range&&op.range.start<sourceBaseOffset)throw Error('編集対象の原文範囲を開いてください。')
           const original=typeof sourceText==='string'&&op.range
-            ? new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(new TextEncoder().encode(sourceText).slice(op.range.start,op.range.end))
+            ? sourceSlice(op.range)
             : sel?.text??''
           const hasSource=typeof sourceText==='string'
           const candidate=op.kind==='delete_span'?'':hasSource&&op.kind==='insert_before'?(op.replacement??'')+original:
@@ -467,7 +479,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
           if(state==='conflict'){
             right='merge'
             merge={base:baseText??sourceText,theirs:response?.currentText??currentText,
-              mine:typeof sourceText==='string'?applyDraftToSource(sourceText,editor.draft.operations):'unknown'}
+              mine:typeof sourceText==='string'?draftSource():'unknown'}
           }
           draw()
         }).catch(error=>{lastError=error.message;draw()})
@@ -477,7 +489,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
           !/^[a-f0-9]{64}$/.test(sel.sourceMap.digest??'')||!sel.sourceMap.anchorRef)
           throw Error('編集可能な原文を選択してください')
         const span=sel.sourceMap.byteSpan
-        const original=new TextDecoder('utf-8',{fatal:true}).decode(new TextEncoder().encode(sourceText).slice(span.start,span.end))
+        const original=sourceSlice(span)
         const prior=editor.draft.operations.find(x=>x.targetAnchorRef===sel.sourceMap.anchorRef&&x.kind==='replace_span')
         const text=prior?.replacement??original, block=findStructuredBlock(text)
         editing={element:sel,text,original,structured:{kind:block?.kind??'REQ',values:block?{[block.kind]:block.values}:{}}}
@@ -504,6 +516,14 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   }
   draw()
   return {select: (k, s, i) => { const r = select(k, s, i); if(r.accepted)draw(); return r }, action, redraw: draw,
+    setWindow(payload){
+      if(editing)return false
+      elements=payload.elements;sourceText=payload.sourceText;sourceBaseOffset=payload.window.byteOffset
+      views={markdown:elements,structure:elements.map(e=>({...e,
+        text:[e.id,...(e.affectedEntityRefs||[])].join(' · ')+'\n'+e.text}))}
+      lastSelection=null;diff=null;merge=null;tab='source';right=rightKind;draw()
+      return true
+    },
     hasPendingEdit:()=>!!editing,
     get error(){ return lastError }, get selection(){ return lastSelection }}
 }
@@ -662,14 +682,14 @@ export function createNavigator(links=[]){
 }
 
 // Draft ranges are UTF-8 byte offsets in the original document.
-export function applyDraftToSource(source, operations){
+export function applyDraftToSource(source, operations, baseOffset=0){
   const bytes=new TextEncoder().encode(source)
   const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
   const ordered=operations.slice().sort((a,b)=>a.range.start-b.range.start)
   const parts=[]
   let offset=0
   for(const op of ordered){
-    const {start,end}=op.range
+    const start=op.range.start-baseOffset,end=op.range.end-baseOffset
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<offset||end<start||end>bytes.length)
       throw Error('Draft の原文範囲が不正です')
     parts.push(decoder.decode(bytes.slice(offset,start)))

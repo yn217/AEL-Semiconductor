@@ -25,19 +25,48 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
       throw Error('仕様原文の編集用データが不正です')
     return p
   }
-  const payload=await read()
+  const readWindow=async params=>{
+    const response=await request(`/api/spec-editor-window/${encodeURIComponent(snapshotId)}/${encodeURIComponent(artifactId)}?`+
+      new URLSearchParams(params),{headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(response.status===409)return null
+    if(!response.ok)throw Error('仕様原文の範囲を取得できません')
+    const p=await response.json()
+    if(!current()||p.snapshotId!==snapshotId||p.profileId!==profileId||p.artifactId!==artifactId)return null
+    if(!/^[a-f0-9]{64}$/.test(p.baseDigest)||!Array.isArray(p.elements))
+      throw Error('仕様原文の範囲が不正です')
+    return p
+  }
+  const payload=await read()||await readWindow({start:'1'})
   if(!payload)throw Error('仕様原文の版が変わりました。再読込してください')
+  const windowed=!!payload.window
   const elements=payload.elements
   const anchors=new Map(elements.map(e=>[e.sourceMap?.anchorRef,e.sourceMap]))
   const check=async draft=>{
     if(!draft||draft.artifactId!==artifactId||!Array.isArray(draft.operations)||
       !draft.operations.length||draft.operations.length>1000)return {ok:false,diagnostics:['Draft の対象または編集内容が不正です']}
-    const fresh=await read(true)
+    let fresh
+    if(windowed){
+      const ids=[...new Set(draft.operations.map(op=>op?.targetAnchorRef))]
+      if(ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_:.\-]{1,160}$/.test(id)))
+        return {ok:false,diagnostics:['原文アンカーが不正です']}
+      const maps=new Map()
+      for(let i=0;i<ids.length;i+=32){
+        fresh=await readWindow({anchors:ids.slice(i,i+32).join(',')})
+        if(!fresh||fresh.baseDigest!==payload.baseDigest)return {status:409}
+        for(const e of fresh.elements)maps.set(e.sourceMap?.anchorRef,e.sourceMap)
+      }
+      return validateMaps(draft,maps)
+    }
+    fresh=await read(true)
     if(!fresh||fresh.baseDigest!==payload.baseDigest||draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest){
       const current=await read()
       return {status:409,...(current?{currentText:current.sourceText,currentDigest:current.baseDigest}:{})}
     }
+    return validateMaps(draft,anchors)
+  }
+  function validateMaps(draft,anchors){
     // The source digest and immutable snapshot bind the original anchor map.
+    if(draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest)return {status:409}
     const diagnostics=[], ranges=[], ids=new Set()
     for(const op of draft.operations||[]){
       const map=anchors.get(op?.targetAnchorRef), r=op?.range
@@ -65,5 +94,10 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
   }
   const structure=elements.map(e=>({...e,text:[e.id,...(e.affectedEntityRefs||[])].join(' · ')+'\n'+e.text}))
   return {draftId:'draft:'+crypto.randomUUID(),artifactId,snapshotId,profileId,baseDigest:payload.baseDigest,
-    elements,views:{markdown:elements,structure},sourceText:payload.sourceText,impact:payload.impact,edit,check,newOp}
+    elements,views:{markdown:elements,structure},sourceText:payload.sourceText,impact:payload.impact,edit,check,newOp,
+    window:payload.window,loadWindow:windowed?async (start,offset=0,focus=null)=>{
+      const result=await readWindow(focus?{focus}:{start:String(start),offset:String(offset)})
+      if(!result||result.baseDigest!==payload.baseDigest)throw Error('原文の版が変わりました。')
+      return result
+    }:null}
 }

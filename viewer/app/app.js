@@ -7961,7 +7961,49 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   const lifetime=new AbortController()
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,sourceBaseOffset:detail.window?.byteOffset??0,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
+  if(detail.window&&detail.loadWindow){
+    const nav=document.createElement('div'),status=document.createElement('span')
+    const prev=document.createElement('button'),next=document.createElement('button')
+    const deferred=document.createElement('select'),open=document.createElement('button')
+    prev.textContent='前の範囲';next.textContent='次の範囲';open.textContent='アンカー全体を開く'
+    deferred.setAttribute('aria-label','範囲をまたぐアンカー');status.setAttribute('role','status')
+    nav.append(prev,next,deferred,open,status);modal.insertBefore(nav,host)
+    let current={...detail.window,anchorOffset:0,focus:null},history=[],busy=false
+    const refresh=()=>{
+      prev.disabled=busy||!history.length
+      next.disabled=busy||(current.nextAnchorOffset==null&&current.nextLine==null)
+      deferred.replaceChildren()
+      for(const anchor of current.deferredAnchors||[]){
+        const option=document.createElement('option');option.value=anchor.id
+        option.textContent=anchor.id+' (L'+anchor.startLine+'–'+anchor.endLine+')';deferred.append(option)
+      }
+      deferred.hidden=open.hidden=!deferred.options.length
+      deferred.disabled=open.disabled=busy
+      status.textContent=' L'+current.firstLine+' / '+current.totalLines+' · 差分は表示範囲'
+    }
+    const move=async(start,offset=0,focus=null,back=false)=>{
+      if(busy)return
+      if(specEditorViewer?.hasPendingEdit()){status.textContent='編集中の原文を Draft に反映するか取り消してください。';return}
+      let errorMessage=''
+      busy=true;refresh()
+      try{
+        const result=await detail.loadWindow(start,offset,focus)
+        if(lifetime.signal.aborted)return
+        if(!specEditorViewer?.setWindow(result))throw Error('編集中の原文を先に処理してください。')
+        if(back)history.pop();else history.push(current)
+        current=result.window
+        // Preserve the requested cursor for backward navigation.
+        current={...current,anchorOffset:offset,focus}
+      }catch(error){errorMessage=error.message}
+      finally{busy=false;if(!lifetime.signal.aborted){refresh();if(errorMessage)status.textContent=errorMessage}}
+    }
+    prev.onclick=()=>{const page=history.at(-1);if(page)move(page.firstLine,page.anchorOffset??0,page.focus??null,true)}
+    next.onclick=()=>current.nextAnchorOffset!=null
+      ?move(current.firstLine,current.nextAnchorOffset):move(current.nextLine)
+    open.onclick=()=>{if(deferred.value)move(0,0,deferred.value)}
+    refresh()
+  }
   const scope=specDraftScope(detail.artifactId)
   const retained=sessionSpecDrafts.read(scope)
   if(retained&&typeof detail.check==='function'){
