@@ -23,6 +23,21 @@ class CanonicalCombinationReadTest(unittest.TestCase):
         })
         self.assertEqual(canonical.specification_anchors(model), {"A-SPEC"})
 
+    def test_canonical_plan_counts_only_explicit_approved_links(self):
+        import interaction_preview as preview
+        trace = {'to': {'id': 'VP-1', 'fieldId': 'CP-1'}}
+        index = ({'A': {'R-1'}}, {'R-1': [(trace, 'approved')]}, {'VP-1': {}}, {})
+        case = dict(expectations=[dict(expectation=dict(sourceAnchorRefs=['A']))])
+        with patch.object(preview, '_status_index', return_value=index):
+            plan, required, _ = preview.case_plan(None, case)
+        self.assertEqual((plan['state'], required), ('planned', {('VP-1', 'CP-1')}))
+        index[1]['R-1'] = [(trace, 'proposed')]
+        with patch.object(preview, '_status_index', return_value=index):
+            self.assertEqual(preview.case_plan(None, case)[0]['state'], 'planned_candidate')
+        case['expectations'][0]['expectation']['sourceAnchorRefs'] = ['OTHER']
+        with patch.object(preview, '_status_index', return_value=index):
+            self.assertEqual(preview.case_plan(None, case)[0]['state'], 'no_requirement')
+
     def test_gap_codes_keep_absence_basis_and_conflict_distinct(self):
         def expectation(kind, anchors, value=None):
             e = dict(kind=kind, sourceAnchorRefs=anchors)

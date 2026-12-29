@@ -536,13 +536,11 @@ def _status_index(model):
         return index
 
 
-def case_status(model, case):
-    """Keep specification, plan and checkpoint execution on independent axes."""
-    gaps = case_gaps(model, case)
-    groups = sorted({GAP_GROUPS[g] for g in gaps})
-    specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
+def case_plan(model, case):
+    """Resolve planning links independently of specification and execution state."""
     owners_by_anchor, links, patterns, results = _status_index(model)
-    anchors = {a for e in case['expectations'] for a in e['sourceAnchorRefs']}
+    anchors = {a for e in case['expectations']
+               for a in e.get('sourceAnchorRefs', e.get('expectation', {}).get('sourceAnchorRefs', ()))}
     owners = sorted({req for anchor in anchors for req in owners_by_anchor.get(anchor, ())})
     approved, candidate, required = set(), set(), set()
     for owner in owners:
@@ -559,6 +557,16 @@ def case_status(model, case):
                   'planned_candidate' if candidate else 'unplanned')
     plan = dict(state=plan_state, requirementIds=owners, patternIds=sorted(approved),
                 candidatePatternIds=sorted(candidate - approved))
+    return plan, required, results
+
+
+def case_status(model, case):
+    """Keep specification, plan and checkpoint execution on independent axes."""
+    gaps = case_gaps(model, case)
+    groups = sorted({GAP_GROUPS[g] for g in gaps})
+    specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
+    plan, required, results = case_plan(model, case)
+    approved = set(plan['patternIds'])
     current, stale = {}, set()
     for pair in required:
         for is_current, status in results.get(pair, ()):
