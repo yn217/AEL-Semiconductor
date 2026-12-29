@@ -663,6 +663,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const panel=el('detail'), signal=begin()
     panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id),
       node('p','登録記録 · '+gap.lifecycle+' · '+gap.gapKind),node('p',gap.reason))
+    const reviews={candidate:'候補',confirmed:'確認済み',rejected:'却下',stale:'旧版・再確認待ち'}
+    panel.append(node('p','正式記録のレビュー · '+(reviews[gap.reviewState]||'候補')+
+      (gap.disposition?' · '+gap.disposition:'')))
     if(gap.scopeIncomplete)panel.append(node('p','検索範囲が不完全なため仕様欠落を確定できません。'))
     panel.append(node('p','確認済み範囲: '+(gap.searchScope.inspectedUnitRefs.join(', ')||'なし')+
       ' · 未取得範囲: '+(gap.searchScope.missingUnitRefs.join(', ')||'なし')))

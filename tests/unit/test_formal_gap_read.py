@@ -5,10 +5,38 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sael.combination.formal_gap_read import registered_gaps
+from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews
 
 
 class FormalGapReadTest(unittest.TestCase):
+    def test_canonical_heads_are_version_bound_and_read_only(self):
+        import json
+        import sqlite3
+        from contextlib import closing
+        from tempfile import TemporaryDirectory
+        from sael.source.model_loader import digest
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            record = dict(id='GAP-A', revision=2)
+            model = SimpleNamespace(root=root, profile='p', snapshot_id='S2',
+                                    records={'GAP-A': record})
+            gaps = [dict(id='GAP-A')]
+            self.assertEqual(registered_gap_reviews(model, gaps), {})
+            path = root / '.sael-workbench' / 'canonical-gap-actions.sqlite'
+            self.assertFalse(path.exists())
+            path.parent.mkdir()
+            state = dict(revision=2, digest=digest(record), profile='p', review='confirmed',
+                         disposition='resolved', head='GA-A', recheck_snapshot='S1')
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE gap_state (gap_id TEXT PRIMARY KEY, state TEXT NOT NULL)')
+                db.execute('INSERT INTO gap_state VALUES (?,?)', ('GAP-A', json.dumps(state)))
+            self.assertEqual(registered_gap_reviews(model, gaps)['GAP-A']['review'], 'stale')
+            model.snapshot_id = 'S1'
+            self.assertEqual(registered_gap_reviews(model, gaps)['GAP-A']['disposition'], 'resolved')
+            record['revision'] = 3
+            self.assertEqual(registered_gap_reviews(model, gaps)['GAP-A']['review'], 'stale')
+
     def test_http_filters_registered_records_without_promoting_candidates(self):
         import json
         import shutil

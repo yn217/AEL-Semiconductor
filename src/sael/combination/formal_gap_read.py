@@ -1,4 +1,9 @@
 """Read projections of registered GapRecords, keeping their declared kinds intact."""
+from contextlib import closing
+import json
+import sqlite3
+
+from sael.source.model_loader import digest, safe_path
 
 GROUPS = {
     'spec_missing': 'spec_missing',
@@ -37,3 +42,37 @@ def registered_gaps(model):
                          lifecycle=record['lifecycle'], scopeIncomplete=incomplete,
                          reason=record['reason'], searchScope=scope, targets=targets, anchors=anchors))
     return sorted(rows, key=lambda row: row['id'])
+
+
+def registered_gap_reviews(model, gaps):
+    """Read canonical review heads without creating or modifying the journal.
+
+    A record lifecycle alone does not establish a human approval. A head
+    bound to an older revision or digest is stale even if it was confirmed.
+    """
+    path = safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite')
+    for suffix in ('-journal', '-wal', '-shm'):
+        safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite' + suffix)
+    if not path.exists():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+        try:
+            heads = dict(db.execute('SELECT gap_id,state FROM gap_state'))
+        except sqlite3.OperationalError as error:
+            if 'no such table: gap_state' in str(error):
+                return {}
+            raise
+    result = {}
+    for gap in gaps:
+        if gap['id'] not in heads:
+            continue
+        state = json.loads(heads[gap['id']])
+        record = model.records[gap['id']]
+        matches = (state['revision'], state['digest'], state['profile']) == (
+            record['revision'], digest(record), model.profile)
+        if state['disposition'] == 'resolved' and state.get('recheck_snapshot') != model.snapshot_id:
+            matches = False
+        result[gap['id']] = dict(review=state['review'] if matches else 'stale',
+                                 disposition=state['disposition'] if matches else None,
+                                 head=state['head'] if matches else None)
+    return result

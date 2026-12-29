@@ -5922,7 +5922,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from sael.combination.interaction_preview import gap_candidates
-                    from sael.combination.formal_gap_read import registered_gaps
+                    from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews
                     formal = registered_gaps(model)
                     try:
                         all_records = gap_candidates(model)
@@ -5935,7 +5935,12 @@ class Handler(BaseHTTPRequestHandler):
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     needle = params.get("q", "").casefold()
-                    states = gap_workbench.review_states(model, all_records)
+                    states = gap_workbench.review_states(model, [g for g in all_records if not g.get("formal")])
+                    formal_states = registered_gap_reviews(model, formal) if formal else {}
+                    states.update(formal_states)
+                    for gap in formal:
+                        gap['reviewState'] = formal_states.get(gap['id'], {}).get('review', 'candidate')
+                        gap['disposition'] = formal_states.get(gap['id'], {}).get('disposition')
                     review_of = {g["id"]: states.get(g["id"], {}).get("review", "candidate") for g in all_records}
                     records = [g for g in all_records
                                if (not params.get("group") or g["group"] == params["group"])
@@ -5947,10 +5952,15 @@ class Handler(BaseHTTPRequestHandler):
                                    [g["id"], g["group"], str(g.get("code", ""))] + g.get("caseRefs", [])
                                    + g.get("expectationRefs", []) + g.get("sourceAnchorRefs", [])).casefold())]
                     review_counts = gap_workbench.review_counts(model, [g for g in all_records if not g.get("formal")])
+                    review_counts["confirmed"] += sum(g.get("reviewState") == "confirmed" for g in formal)
+                    review_counts["resolved"] += sum(g.get("reviewState") == "confirmed" and
+                                                     g.get("disposition") == "resolved" for g in formal)
+                    review_counts["acceptedRisk"] += sum(g.get("reviewState") == "confirmed" and
+                                                         g.get("disposition") == "accepted_risk" for g in formal)
                     review_counts["candidate"] = sum(review_of[g["id"]] == "candidate"
-                                                     for g in all_records if not g.get("formal"))
+                                                     for g in all_records)
                     review_counts["undecided"] = sum(review_of[g["id"]] == "stale"
-                                                     for g in all_records if not g.get("formal"))
+                                                     for g in all_records)
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
