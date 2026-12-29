@@ -119,6 +119,33 @@ def page(root, snapshot, profile, task_id):
         ledger.close()
 
 
+def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None):
+    """Read the execution queue for the selected task's immutable shard."""
+    from sael.verification.run_ledger import TASK_TRANSITIONS
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid queue page')
+    if state is not None and state not in TASK_TRANSITIONS:
+        raise ValueError('invalid queue state')
+    dg, shard = load(root, snapshot, profile, task_id)
+    ledger = open_shard(root, dg, shard)
+    if ledger is None:
+        return dict(initialized=False, items=[], total=0, nextOffset=None)
+    try:
+        db = ledger.db
+        counts = {r[0]: r[1] for r in db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')}
+        where, args = ('WHERE t.state=?', (state,)) if state else ('', ())
+        total = counts.get(state, 0) if state else sum(counts.values())
+        rows = db.execute('''SELECT t.task_id,t.state,t.lease_gen,t.attempt_id,t.expires,t.reason,
+            COALESCE(p.priority,0) AS priority,
+            (SELECT COUNT(*) FROM attempts a WHERE a.task_id=t.task_id) AS attempts
+            FROM tasks t LEFT JOIN task_priorities p ON p.task_id=t.task_id ''' + where +
+            ' ORDER BY COALESCE(p.priority,0),t.task_id LIMIT ? OFFSET ?', (*args, limit, offset))
+        return dict(initialized=True, items=[dict(r) for r in rows], counts=counts, total=total,
+                    nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
+    finally:
+        ledger.close()
+
+
 def action(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload=None, _checked=False):
     dg, shard = load(root, snapshot, profile, task_id)
     if dg != expected_digest or not actor or not reason:

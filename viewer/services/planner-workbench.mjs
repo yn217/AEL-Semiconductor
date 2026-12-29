@@ -65,6 +65,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details open><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
+    '<details data-queue-panel><summary>実行キュー（shard）</summary>'+
+    '<label>状態 <select data-queue-state><option value="">すべて</option></select></label> '+
+    '<button data-queue-refresh>更新</button> <label><input type="checkbox" data-queue-follow>5秒ごとに更新</label>'+
+    '<p data-queue-count role="status"></p><div class="decision-scroll"><table><thead><tr>'+
+    '<th>タスク</th><th>状態</th><th>優先度</th><th>Attempt 数</th><th>理由</th></tr></thead>'+
+    '<tbody data-queue-rows></tbody></table></div><nav><button data-queue-prev>前へ</button> '+
+    '<span data-queue-page></span> <button data-queue-next>次へ</button></nav></details>'+
     '<div data-run-summary role="status"></div>'+
     '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
@@ -1357,6 +1364,56 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     documentRevisionId:'',occurrenceId:'',start:0,end:0,role:'PRIMARY'},null,2)
   $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
   let runView=null,runReadSeq=0,priorityPreview=null,prioritySeq=0
+  let queueOffset=0,queueNext=null,queueRequest,queueTimer
+  const queuePanel=$('[data-queue-panel]')
+  async function queueRead(){
+    if(!dialog.open||!queuePanel.open||!task)return
+    queueRequest?.abort()
+    const owner=queueRequest=new AbortController(),selected=task
+    queueBusy=true
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,offset:String(queueOffset),limit:'50'})
+    if($('[data-queue-state]').value)params.set('state',$('[data-queue-state]').value)
+    try{
+      const res=await request('/api/v1/run-queue?'+params,{signal:owner.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'実行キューを取得できません。')
+      if(owner.signal.aborted||task!==selected)return
+      const d=body.data, filter=$('[data-queue-state]'), current=filter.value
+      const states=[...new Set([...Object.keys(d.counts||{}),...(current?[current]:[])])].sort()
+      filter.replaceChildren(new Option('すべて',''),...states.map(s=>new Option(s,s)));filter.value=current
+      $('[data-queue-count]').textContent=d.initialized?
+        Object.entries(d.counts||{}).map(([s,n])=>s+' '+n).join(' · '):'台帳未作成'
+      const rows=$('[data-queue-rows]');rows.replaceChildren()
+      for(const item of d.items){
+        const tr=document.createElement('tr'),button=document.createElement('button'),cell=document.createElement('td')
+        button.type='button';button.textContent=item.task_id
+        button.setAttribute('aria-current',String(item.task_id===task))
+        button.onclick=()=>{task=item.task_id;load()}
+        cell.append(button);tr.append(cell)
+        for(const value of [item.state,item.priority,item.attempts,item.reason||'—']){
+          const td=document.createElement('td');td.textContent=String(value);tr.append(td)
+        }
+        rows.append(tr)
+      }
+      queueNext=d.nextOffset
+      $('[data-queue-page]').textContent=d.total?(queueOffset+1)+'–'+(queueOffset+d.items.length)+' / '+d.total:'0 / 0'
+      $('[data-queue-prev]').disabled=!queueOffset;$('[data-queue-next]').disabled=queueNext==null
+    }catch(e){if(!owner.signal.aborted)$('[data-queue-count]').textContent=e.message}
+    finally{if(queueRequest===owner)queueBusy=false}
+  }
+  function queueFollow(){
+    clearInterval(queueTimer)
+    if(dialog.open&&queuePanel.open&&$('[data-queue-follow]').checked)
+      queueTimer=setInterval(()=>{if(!queueBusy)void queueRead()},5000)
+  }
+  let queueBusy=false
+  queuePanel.ontoggle=()=>{if(queuePanel.open)void queueRead();else queueRequest?.abort();queueFollow()}
+  $('[data-queue-follow]').onchange=queueFollow
+  $('[data-queue-refresh]').onclick=()=>void queueRead()
+  $('[data-queue-state]').onchange=()=>{queueOffset=0;void queueRead()}
+  $('[data-queue-prev]').onclick=()=>{queueOffset=Math.max(0,queueOffset-50);void queueRead()}
+  $('[data-queue-next]').onclick=()=>{if(queueNext!=null){queueOffset=queueNext;void queueRead()}}
   function resetPriority(){
     priorityPreview=null;prioritySeq++
     $('[data-priority-preview]').disabled=!runDigest||runView?.state!=='READY'
@@ -1437,6 +1494,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(task!==selected||seq!==runReadSeq)return
       const d=body.data
       runView=d
+      if(queuePanel.open)void queueRead()
       runDigest=d.shardDigest
       $('[data-plan-state]').textContent='台帳計画（shard） '+(d.planState||'不明')
       $('[data-plan-control]').disabled=!['ACTIVE','PAUSED'].includes(d.planState)
@@ -1690,6 +1748,6 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){summary.textContent=e.message;$('[data-budget-diff]').textContent=''}
   }
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>active?.abort()
-  button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();load()}
+  dialog.onclose=()=>{active?.abort();queueRequest?.abort();clearInterval(queueTimer)}
+  button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();queueFollow();load()}
 }

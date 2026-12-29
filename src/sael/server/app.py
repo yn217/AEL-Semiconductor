@@ -3489,6 +3489,22 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid thread page")
             return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile, **page)))
+        if static_path == "/api/v1/run-queue":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "task", "offset", "limit", "state"}:
+                return self.error(400, "Invalid queue query")
+            if (not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id
+                    or not params.get("task")):
+                return self.error(409, "Reload the snapshot")
+            import sael.verification.run_workbench as run_workbench
+            try:
+                data = run_workbench.queue_page(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params["task"], int(params.get("offset", "0")),
+                    int(params.get("limit", "50")), params.get("state") or None)
+            except (KeyError, ValueError, OSError) as exc:
+                return self.error(409, str(exc))
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/run-workbench":
             params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
             if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
