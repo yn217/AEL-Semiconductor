@@ -1,6 +1,7 @@
 """Browser check of source comparison in the human review queue."""
 from pathlib import Path
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -29,7 +30,10 @@ def main():
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
                 def review(route):
                     data = {"items": [{"target": "T", "state": "PENDING", "version": 0,
-                                       "refs": ["ANC-SVA-A-EMPTY-REJECT"]}], "nextOffset": None, "policy": "fixture",
+                                       "refs": ["ANC-SVA-A-EMPTY-REJECT"], "missingEvidence": ["EXECUTION"],
+                                       "roles": ["reviewer"], "queue": {"blocked": True, "dependencies": [
+                                           {"target": "UPSTREAM", "state": "PENDING"}]}}],
+                            "nextOffset": None, "policy": "fixture",
                             "fresh": True}
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
                 page.route("**/api/v1/coverage-dashboard?*", dashboard)
@@ -44,6 +48,15 @@ def main():
                 dialog = page.get_by_role("dialog", name="人間レビュー")
                 dialog.locator("[data-list] button").first.click(timeout=30000)
                 expect(dialog.locator("[data-excerpt]")).to_contain_text("ANC-SVA-A-EMPTY-REJECT", timeout=15000)
+                expect(dialog.locator('[data-target-heading]')).to_contain_text('T · 版 0 · PENDING')
+                expect(dialog.locator('[data-target-warnings]')).to_contain_text('必須根拠の不足 · EXECUTION')
+                expect(dialog.locator('[data-target-warnings]')).to_contain_text('UPSTREAM (PENDING)')
+                if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                    directory = Path(output)
+                    directory.mkdir(parents=True, exist_ok=True)
+                    dialog.screenshot(path=str(directory / 'dark.png'))
+                    page.locator('body').evaluate("body => body.classList.add('light')")
+                    dialog.screenshot(path=str(directory / 'light.png'))
                 expect(dialog.locator("[data-commit]")).to_be_disabled()
                 dialog.locator('[data-reason]').fill('local draft')
                 page.evaluate("""() => window.dispatchEvent(new StorageEvent('storage', {
