@@ -110,7 +110,7 @@ def build(model):
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
                 coverage=coverage, coverageSets=coverage_sets, coverageMembers=coverage_members,
                 quality=registered_plan_quality(model),
-                acceptance=acceptance,
+                acceptance=acceptance, sourceLocations=source_locations,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,
                 unplannedRows=[key for key in rows if unplanned[key]], unplannedCount=sum(unplanned.values()))
 
@@ -131,7 +131,8 @@ def page(plan, offset, limit, rows=None):
             if 'coverageSets' in plan:
                 cell['coverage'] = plan_coverage.compact(plan['coverageSets'], selected)
             cells.append(cell)
-        row = dict(requirementId=req, acceptanceId=ac, acceptance=plan["acceptance"].get((req, ac), {}), cells=cells)
+        row = dict(requirementId=req, acceptanceId=ac, acceptance=plan["acceptance"].get((req, ac), {}),
+                   sourceLocations=plan.get("sourceLocations", {}).get(req, []), cells=cells)
         if 'coverageSets' in plan:
             row['coverage'] = plan_coverage.compact(plan['coverageSets'], members)
         result.append(row)
