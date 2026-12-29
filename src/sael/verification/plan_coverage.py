@@ -65,6 +65,10 @@ def aggregate(expected_by_row, patterns, rows):
     return compute(union, planned, approved, ())
 
 
+def expectation_defined(value):
+    return isinstance(value, str) and value.strip().casefold() not in ('', 'tbd', 'todo', '未定', '未確定')
+
+
 def registered_sets(model, obligations):
     """Project explicit current links. Inventory completeness remains provisional."""
     from model_loader import approved_na
@@ -85,7 +89,7 @@ def registered_sets(model, obligations):
         for cp in pattern.get('expected', []):
             value = cp.get('expected')
             if (cp.get('stimulusRef') in stimuli and cp.get('timing') and cp.get('observables')
-                    and isinstance(value, str) and value.strip().casefold() not in ('', 'tbd', 'todo', '未定', '未確定')):
+                    and expectation_defined(value)):
                 refs.update(cp.get('obligationRefs', []))
         refs = {oid for oid in refs if oid in applicable
                 and applicable[oid]['requirementId'] in pattern.get('requirements', [])

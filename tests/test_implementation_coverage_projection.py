@@ -57,7 +57,7 @@ class ProjectionTest(unittest.TestCase):
                         db.execute("INSERT INTO judgment VALUES (?,?,?,?)", (tid, aspect, 1, json.dumps(body)))
                 db.commit()
             records = {"vp": dict(kind="VerificationPattern", profiles=["p"],
-                                  expected=[dict(id="cp", obligationRefs=["a", "b"])]),
+                                  expected=[dict(id="cp", expected="rd_accept=0", obligationRefs=["a", "b"])]),
                        **{tid: dict(role="ASSERTION", **{"from": dict(fieldId="cp")})
                           for tid in ("current", "stale")}}
             model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records=records)
@@ -67,6 +67,10 @@ class ProjectionTest(unittest.TestCase):
             with patch.object(projection, "context", side_effect=ctx):
                 result = projection.project(model, {"vp": ["stale", "current"]}, "vp", "temporal")
             self.assertEqual(result["implemented"], 2)
+            records["vp"]["expected"][0]["expected"] = " TBD "
+            unresolved = projection.project(model, {"vp": ["current"]}, "vp", "temporal")
+            self.assertEqual((unresolved["implemented"], unresolved["denominator"]), (0, 2))
+            records["vp"]["expected"][0]["expected"] = "rd_accept=0"
             self.assertEqual(result["approved"], 0)
             records["vp"]["expected"].append(dict(id="other", obligationRefs=["c"]))
             records["stale"]["from"]["fieldId"] = "other"

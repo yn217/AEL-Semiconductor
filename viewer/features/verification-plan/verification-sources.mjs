@@ -279,6 +279,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue,'first'):move(after,'first')
       if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
+      if(!ctx.expectationDefined){
+        host.append(node('strong','期待値未確定 · 期待値の一致判定と実装確認の集計対象外です。'))
+      }
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.className='verification-semantic-compare'
       host.append(comparison)
@@ -484,6 +487,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       function display(){
         selectedAspects.set(selectionKey,aspect.value)
+        state.querySelector('option[value="MATCH"]').disabled=aspect.value==='oracle'&&!ctx.expectationDefined
         const j=data.judgments[aspect.value];jBase=j
         const remaining=ctx.aspects.filter(pending).length
         progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'

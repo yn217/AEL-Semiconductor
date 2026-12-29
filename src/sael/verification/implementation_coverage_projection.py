@@ -5,6 +5,7 @@ import json
 import sqlite3
 
 from security_confidentiality import check_relative_path
+from sael.verification.plan_coverage import expectation_defined
 from sael.verification.verification_impl_review import ROLE_APPLICABILITY, ROLE_ASPECTS
 from sael.verification.verification_semantic_store import context
 
@@ -30,6 +31,8 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
         # A write only needs the selected obligation's evidence, across all
         # checkpoints referring to it. Keep the public page denominator intact.
         by_checkpoint = {c["id"]: {target} for c in checkpoints if target in c.get("obligationRefs", ())}
+    undefined = {cp["id"] for cp in checkpoints if cp["id"] in by_checkpoint
+                 and not expectation_defined(cp.get("expected"))}
     expected = set().union(*by_checkpoint.values()) if by_checkpoint else set()
     checkpoints_by_obligation = {oid: [] for oid in expected}
     for cp, obligations in by_checkpoint.items():
@@ -50,7 +53,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
                 trace = model.records[tid]
                 role = trace.get("role", "").upper()
                 cp = trace["from"].get("fieldId")
-                if role in required and by_checkpoint.get(cp):
+                if role in required and cp not in undefined and by_checkpoint.get(cp):
                     candidates.append((tid, role, cp))
             for start in range(0, len(candidates), 250):
                 batch = candidates[start:start+250]

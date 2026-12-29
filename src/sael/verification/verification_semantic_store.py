@@ -10,6 +10,7 @@ import model_loader
 import reviews
 from security_confidentiality import check_relative_path
 from rtl_semantic_review import SEMANTIC_STATES
+from sael.verification.plan_coverage import expectation_defined
 
 ASPECTS = ("precondition", "stimulus", "ordering", "observation", "sample_phase", "oracle",
            "latency", "reset", "termination", "constraint", "handshake", "transaction_id",
@@ -29,11 +30,12 @@ def context(model, trace_id):
     info = reviews.describe(model, trace)
     anchors = [dict(id=a["anchorId"], span=model.anchor_spans[a["anchorId"]]) for a in trace["anchors"]
                if a["anchorId"] in model.resolved and model.records[a["anchorId"]].get("artifact") == artifact["id"]]
+    expected = [c for c in pattern.get("expected", []) if not source.get("fieldId") or c["id"] == source["fieldId"]]
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, traceId=trace_id,
                 traceDigest=info["targetDigest"], reviewState=info["reviewState"],
                 patternId=pattern["id"], preconditions=pattern.get("preconditions", []),
-                stimulus=pattern.get("stimulus", []), expected=[c for c in pattern.get("expected", [])
-                    if not source.get("fieldId") or c["id"] == source["fieldId"]],
+                stimulus=pattern.get("stimulus", []), expected=expected,
+                expectationDefined=bool(expected) and all(expectation_defined(c.get("expected")) for c in expected),
                 artifactId=artifact["id"], path=artifact.get("path"), anchors=anchors,
                 relation=trace["relation"], artifactKind=artifact.get("artifactKind"),
                 sourceHash=getattr(model.sources.get(artifact["id"]), "hash", None),
@@ -80,6 +82,8 @@ def write(model, payload, actor):
     if ctx["reviewState"] != "approved" or not ctx["eligible"]:
         raise ValueError("Approve and resolve the trace separately first")
     aspect, state, reason, version, key = (payload[k] for k in ("aspect", "state", "reason", "version", "key"))
+    if aspect == "oracle" and state == "MATCH" and not ctx["expectationDefined"]:
+        raise ValueError("Expected value is unresolved")
     if (aspect not in ASPECTS or state not in SEMANTIC_STATES or type(version) is not int or version < 0
             or not isinstance(reason, str) or not reason.strip() or len(reason) > 2000
             or not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", key) or not actor):

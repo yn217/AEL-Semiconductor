@@ -18,6 +18,7 @@ def main():
                                   ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
         fixture = project / ".sael/patterns/VP-FIFO-002-01.json"
         pattern = json.loads(fixture.read_text(encoding="utf-8"))
+        pattern["expected"][0]["expected"] = "未確定"
         pattern["expected"].extend(dict(pattern["expected"][0], id=f"CP-{i:02}") for i in range(3, 14))
         fixture.write_text(json.dumps(pattern, ensure_ascii=False), encoding="utf-8")
         for tid in ("TR-CP-002-01-CP-01", "TR-SB-FIFO-002-01-CP-01"):
@@ -92,7 +93,11 @@ def main():
                 roles.get_by_role("row").filter(has_text="MONITOR").get_by_role("button", name="関連を確認").click()
                 roles.get_by_role("button", name="TR-Z-MONITOR-050", exact=False).click()
                 expect(review).to_contain_text("CP-01 · MONITOR · 50 / 51")
+                expect(review).to_contain_text("期待値未確定")
+                review.get_by_label("確認項目", exact=True).select_option("oracle")
+                expect(review.locator('option[value="MATCH"]')).to_be_disabled()
                 review.get_by_label("確認項目", exact=True).select_option("sample_phase")
+                expect(review.locator('option[value="MATCH"]')).to_be_enabled()
                 review.get_by_label("判断の根拠").fill("sampling phase を確認中")
                 review.get_by_role("button", name="次の実装").click()
                 expect(review).to_contain_text("CP-01 · MONITOR · 51 / 51")

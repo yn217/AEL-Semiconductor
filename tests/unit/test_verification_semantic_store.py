@@ -11,11 +11,15 @@ import verification_semantic_store as store
 
 class VerificationSemanticStoreTest(unittest.TestCase):
     def test_cas_idempotency_stale_and_approval_gate(self):
-        ctx = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", reviewState="approved", eligible=True)
+        ctx = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", reviewState="approved", eligible=True,
+                   expectationDefined=False)
         with tempfile.TemporaryDirectory() as root, patch.object(store, "context", return_value=ctx):
             model = SimpleNamespace(root=Path(root))
             payload = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", aspect="oracle",
                            state="MATCH", reason="Independent expected value", version=0, key="request_1234567890")
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                store.write(model, payload, "reviewer")
+            ctx["expectationDefined"] = True
             first = store.write(model, payload, "reviewer")
             self.assertEqual(store.write(model, payload, "reviewer"), first)
             with self.assertRaisesRegex(ValueError, "conflict"):
