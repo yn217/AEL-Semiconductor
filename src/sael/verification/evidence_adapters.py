@@ -44,13 +44,15 @@ def normalize_coverage(report, snapshot_id, profile_id):
         if (not isinstance(measurement.get('binRef'), str) or not measurement['binRef']
                 or measurement.get('status') is not None and not isinstance(measurement['status'], str)):
             raise ValueError('measurements need a binRef and a string status')
-        if (any(measurement.get(key) is not None and report.get(key) is not None
-                and measurement[key] != report[key] for key in ('tool', 'toolVersion'))
-                or measurement.get('profileId', profile_id) != profile_id):
+        if (any(key in measurement and measurement[key] != report.get(key)
+                for key in ('tool', 'toolVersion', 'runId', 'sourceDigest', 'sourceArtifactId'))
+                or measurement.get('profileId', profile_id) != profile_id
+                or measurement.get('snapshotId', snapshot_id) != snapshot_id):
             rejected.append(dict(binRef=measurement.get('binRef'), runId=measurement.get('runId'),
                                  reason='tool_or_profile_mismatch'))
         else:
-            kept.append(measurement if countable else dict(measurement, provenance='synthetic'))
+            eligible = countable and ('provenance' not in measurement or _countable(measurement['provenance']))
+            kept.append(measurement if eligible else dict(measurement, provenance='synthetic'))
     result = aggregate(bins, kept, definition_digest=report['definitionDigest'],
                        instance_ref=report['instanceRef'], profile=profile_id, snapshot_id=snapshot_id,
                        tool_reported=report.get('toolReported'))
@@ -78,8 +80,26 @@ def _digest(report):
 
 
 def _countable(provenance):
-    return (isinstance(provenance, str) and bool(provenance.strip())
-            and provenance.strip().lower() not in (*UNCOUNTED_PROVENANCE, 'not_implemented'))
+    return isinstance(provenance, str) and provenance.strip().lower() in {'tool', 'imported', 'local'}
+
+
+def _binding(report, runs):
+    """Only a current, uniquely identified run can bind a report to an artifact."""
+    rid = report.get('runId')
+    entries = (runs or {}).get(rid, []) if isinstance(rid, str) else []
+    if not runs or not rid or len(entries) != 1 or not isinstance(entries[0], dict):
+        return False
+    run = entries[0]
+    tool = run.get('tool') or {}
+    aid = report.get('sourceArtifactId')
+    digest = report.get('sourceDigest')
+    return bool(run.get('state') == 'current' and run.get('profileId') == report.get('profileId')
+                and isinstance(tool, dict) and isinstance(report.get('tool'), str) and report['tool'].strip()
+                and isinstance(report.get('toolVersion'), str) and report['toolVersion'].strip()
+                and (tool.get('name'), tool.get('version')) == (report['tool'], report['toolVersion'])
+                and _countable(run.get('provenance')) and _countable(report.get('provenance'))
+                and isinstance(aid, str) and isinstance(digest, str) and len(digest) == 64
+                and (run.get('artifactHashes') or {}).get(aid) == digest)
 
 
 def _record(kind, report, digest, run_id, runs):
@@ -93,11 +113,14 @@ def _record(kind, report, digest, run_id, runs):
     elif len(runs[run_id]) > 1:
         evidence_run = 'ambiguous'
     else:
-        evidence_run = runs[run_id][0]
+        item = runs[run_id][0]
+        evidence_run = item.get('state', 'unknown') if isinstance(item, dict) else item
     unsupported = list(UNSUPPORTED[kind]) + ([] if run_id else ['dedup_without_run_id'])
     if kind == 'formal' and report.get('sourceFormat') == SMTBMC_FORMAT:
         unsupported = [x for x in unsupported if x != 'tool_native_formats'] + ['other_native_formats', 'induction', 'cover']
     countable = _countable(report.get('provenance'))
+    if kind in ('coverage', 'formal'):
+        countable = countable and _binding(report, runs)
     if kind == 'uvm' and report.get('runState') not in TERMINAL_STATES:
         countable = False
     return dict(kind=kind, runRef=run_id, tool=report.get('tool'), toolVersion=report.get('toolVersion'),
@@ -131,7 +154,16 @@ def register_reports(reports, snapshot_id, profile_id, runs=None):
                 rejected.append(dict(index=index, kind=kind, reason='conflicting_content_for_run'))
             continue
         try:
-            entry = adapter(report, snapshot_id, profile_id)
+            bound = kind not in ('coverage', 'formal') or _binding(report, runs)
+            effective = report if bound else dict(report, provenance='synthetic')
+            if kind == 'formal' and isinstance(effective.get('results'), list):
+                effective = dict(effective, results=[
+                    dict(item, provenance='synthetic') if isinstance(item, dict)
+                    and 'provenance' in item and not _countable(item['provenance']) else item
+                    for item in effective['results']])
+            entry = adapter(effective, snapshot_id, profile_id)
+            if not bound:
+                entry['sourceProvenance'] = report.get('provenance')
         except ValueError as error:
             rejected.append(dict(index=index, kind=kind, reason=str(error)))
             continue

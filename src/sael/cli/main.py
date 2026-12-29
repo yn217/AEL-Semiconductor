@@ -714,7 +714,10 @@ def execute(args):
             evidence.evaluate(m)
             runs = {}
             for run in m.by_kind["EvidenceRun"]:
-                runs.setdefault(run["runId"], []).append(m.runs.get(run["id"], "unknown"))
+                hashes = {aid: m.sources[aid].hash for aid in run["artifacts"] if aid in m.sources}
+                runs.setdefault(run["runId"], []).append(dict(state=m.runs.get(run["id"], "unknown"),
+                    profileId=run["profileId"], tool=run["tool"], provenance=run["provenance"],
+                    artifactHashes=hashes))
             result = register_reports(reports, m.snapshot_id, m.profile, runs=runs)
             result["reproduceCommand"] = f"sael --project {m.root} evidence normalize {args.report}"
             if args.output:

@@ -65,7 +65,7 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(out['merged'])
         self.assertFalse(c['provesProperty'])
         self.assertEqual(c['result']['normal']['rateStatus'], 'undetermined')
-        self.assertEqual(c['result']['normal']['unmeasuredBins'], ['b2'])
+        self.assertEqual(c['result']['normal']['unmeasuredBins'], ['b1', 'b2'])
         self.assertEqual(f['results'][0]['normalizedStatus'], 'proven')
 
     def test_different_tools_and_profiles_stay_apart(self):
@@ -123,7 +123,24 @@ class AdapterTests(unittest.TestCase):
         out = register_reports([cov(runId='R'), cov(runId='X'), cov(runId='A'), cov()], 'S', 'default', runs=runs)
         states = [r['record']['evidenceRun'] for r in out['registered']['coverage']]
         self.assertEqual(states, ['current', 'no_evidence_run', 'ambiguous', 'no_run_id'])
-        self.assertTrue(out['registered']['coverage'][0]['record']['countable'])
+        self.assertFalse(out['registered']['coverage'][0]['record']['countable'])
+
+    def test_counting_requires_current_versioned_artifact_binding(self):
+        digest = 'a' * 64
+        report = cov(runId='R', toolVersion='1', sourceArtifactId='A', sourceDigest=digest)
+        run = dict(state='current', profileId='default', tool=dict(name='cov-a', version='1'),
+                   provenance='imported', artifactHashes={'A': digest})
+        def result(r, runs):
+            return register_reports([r], 'S', 'default', runs=runs)['registered']['coverage'][0]
+        self.assertTrue(result(report, {'R': [run]})['record']['countable'])
+        self.assertEqual(result(report, {'R': [run]})['result']['normal']['knownCovered'], 1)
+        for changed in (dict(report, toolVersion='2'), dict(report, sourceDigest='b' * 64),
+                        dict(report, provenance='unrecognized'), dict(report, tool=None)):
+            entry = result(changed, {'R': [run]})
+            self.assertFalse(entry['record']['countable'])
+            self.assertEqual(entry['result']['normal']['knownCovered'], 0)
+        for runs in ({}, {'R': [dict(run, state='stale')]}, {'R': [run, run]}):
+            self.assertFalse(result(report, runs)['record']['countable'])
 
     def test_uvm_demo_provenance_is_not_counted_in_common_record(self):
         uvm = dict(kind='uvm', snapshotId='S', profileId='default', runId='R', runState='completed', log='',
@@ -138,7 +155,7 @@ class AdapterTests(unittest.TestCase):
         formal = register_reports([report], 'S', 'default')['registered']['formal'][0]
         self.assertEqual(formal['results'][0]['method'], 'bmc')
         self.assertIsNone(formal['results'][1]['method'])
-        self.assertEqual(formal['countsByMethod'], {'bmc': {'proven': 1}, 'unspecified': {'timeout': 1}})
+        self.assertEqual(formal['countsByMethod'], {})
 
     def test_record_file_is_written_inside_project_only(self):
         import sael
