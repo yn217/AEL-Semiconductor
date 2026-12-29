@@ -52,59 +52,13 @@
       "inputs": {"domain": "write", "ready": true, "request": true, "fullOrEmpty": false},
       "expected": {"accept": true, "pointer": 8, "gray": 12, "grayChangedBits": 1}
     },
-    {
-      "scenarioId": "AW-01", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "IDLE", "owner": null, "pointer": 0, "beats": 0},
-      "inputs": {"reset": false, "awValid": [true, true], "awAcceptEnable": true},
-      "expected": {"awReady": [true, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0}
-    },
-    {
-      "scenarioId": "AW-02", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0},
-      "inputs": {"reset": false, "targetAwReady": false},
-      "expected": {"awReady": [false, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0},
-      "unassessed": ["held_aw_payload"]
-    },
-    {
-      "scenarioId": "AW-03", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0},
-      "inputs": {"reset": false, "targetAwReady": false, "wValid": true, "wReady": true},
-      "expected": {"awReady": [false, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0},
-      "unassessed": ["w_handshake"]
-    },
-    {
-      "scenarioId": "AW-04", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "WRITE", "owner": 0, "pointer": 0, "beats": 0, "length": 1},
-      "inputs": {"reset": false, "wValid": true, "wReady": false, "wLast": true},
-      "expected": {"awReady": [false, false], "owner": 0, "phase": "WRITE", "beats": 0, "pointer": 0}
-    },
-    {
-      "scenarioId": "AW-05", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "RESP", "owner": 0, "pointer": 0, "beats": 1},
-      "inputs": {"reset": false, "bValid": true, "bReady": false},
-      "expected": {"awReady": [false, false], "owner": 0, "phase": "RESP", "beats": 1, "pointer": 0},
-      "unassessed": ["b_routing", "new_aw_handshake"]
-    },
-    {
-      "scenarioId": "AW-06", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "RESP", "owner": 0, "pointer": 0, "beats": 1, "awId": 3},
-      "inputs": {"reset": false, "bValid": true, "bReady": true, "bId": 3},
-      "expected": {"awReady": [false, false], "owner": null, "phase": "IDLE", "beats": 0, "pointer": 1},
-      "unassessed": ["next_edge_arbitration"]
-    },
-    {
-      "scenarioId": "AW-07", "ip": "axi_write_arbiter",
-      "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
-      "state": {"phase": "WRITE", "owner": 0, "pointer": 0, "beats": 0, "length": 1},
-      "inputs": {"reset": false, "wValid": true, "wReady": true, "wLast": false},
-      "expected": {}, "unassessed": ["violation_recovery"]
-    },
+    {"scenarioId": "AW-01", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "IDLE", "owner": null, "pointer": 0, "beats": 0}, "inputs": {"reset": false, "awValid": [true, true], "awAcceptEnable": true}, "expected": {"awReady": [true, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0}},
+    {"scenarioId": "AW-02", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0}, "inputs": {"reset": false, "targetAwReady": false}, "expected": {"awReady": [false, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0}, "additionalChecks": [{"state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0, "awPayload": [4096, 3, 1]}, "inputs": {"operation": "routing", "reset": false, "wValid": false}, "expected": {"awReady": [false, false], "wReady": [false, false], "bValid": [false, false], "targetAwValid": true, "targetAwPayload": [4096, 3, 1], "targetWValid": false, "targetBReady": false}}]},
+    {"scenarioId": "AW-03", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0}, "inputs": {"reset": false, "targetAwReady": false, "wValid": true, "wReady": true}, "expected": {"awReady": [false, false], "owner": 0, "phase": "AW_PENDING", "beats": 0, "pointer": 0}, "additionalChecks": [{"state": {"phase": "AW_PENDING", "owner": 0, "pointer": 0, "beats": 0, "awPayload": [4096, 3, 1]}, "inputs": {"operation": "routing", "reset": false, "wValid": true}, "expected": {"awReady": [false, false], "wReady": [false, false], "bValid": [false, false], "targetAwValid": true, "targetAwPayload": [4096, 3, 1], "targetWValid": false, "targetBReady": false}}]},
+    {"scenarioId": "AW-04", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "WRITE", "owner": 0, "pointer": 0, "beats": 0, "length": 1}, "inputs": {"reset": false, "wValid": true, "wReady": false, "wLast": true}, "expected": {"awReady": [false, false], "owner": 0, "phase": "WRITE", "beats": 0, "pointer": 0}},
+    {"scenarioId": "AW-05", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "RESP", "owner": 0, "pointer": 0, "beats": 1}, "inputs": {"reset": false, "bValid": true, "bReady": false}, "expected": {"awReady": [false, false], "owner": 0, "phase": "RESP", "beats": 1, "pointer": 0}, "additionalChecks": [{"state": {"phase": "RESP", "owner": 0, "pointer": 0, "beats": 1}, "inputs": {"operation": "routing", "reset": false, "bValid": true, "bReady": false}, "expected": {"awReady": [false, false], "wReady": [false, false], "bValid": [true, false], "targetAwValid": false, "targetAwPayload": null, "targetWValid": false, "targetBReady": false}}]},
+    {"scenarioId": "AW-06", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "RESP", "owner": 0, "pointer": 0, "beats": 1, "awId": 3}, "inputs": {"reset": false, "bValid": true, "bReady": true, "bId": 3}, "expected": {"awReady": [false, false], "owner": null, "phase": "IDLE", "beats": 0, "pointer": 1}, "additionalChecks": [{"state": {"phase": "IDLE", "owner": null, "pointer": 1, "beats": 0}, "inputs": {"reset": false, "awValid": [true, true], "awAcceptEnable": true}, "expected": {"awReady": [false, true], "owner": 1, "phase": "AW_PENDING", "beats": 0, "pointer": 1}}]},
+    {"scenarioId": "AW-07", "ip": "axi_write_arbiter", "sourceDigest": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "state": {"phase": "WRITE", "owner": 0, "pointer": 0, "beats": 0, "length": 1}, "inputs": {"reset": false, "wValid": true, "wReady": true, "wLast": false}, "expected": {}, "unassessed": ["violation_recovery"]},
     {"scenarioId": "MS-01", "ip": "l2_mshr", "sourceDigest": "870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26", "state": {"entries": [{"phase": "WAIT_REFILL", "line": 0, "waiters": [0]}, {"phase": "WAIT_REFILL", "line": 1, "waiters": [1]}, {"phase": "WAIT_REFILL", "line": 2, "waiters": [2]}, {"phase": "WAIT_REFILL", "line": 3, "waiters": [3]}]}, "inputs": {"line": 4}, "expected": {"requestDecision": "stall"}},
     {"scenarioId": "MS-02", "ip": "l2_mshr", "sourceDigest": "870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26", "state": {"entries": [{"phase": "WAIT_REFILL", "line": 0, "waiters": [0]}, {"phase": "WAIT_REFILL", "line": 1, "waiters": [1]}, {"phase": "WAIT_REFILL", "line": 2, "waiters": [2], "sent": true}, {"phase": "WAIT_REFILL", "line": 3, "waiters": [3]}]}, "inputs": {"operation": "transition", "line": 2, "requestId": 4, "inspectEntry": 2}, "expected": {"requestDecision": "merge", "entry": {"phase": "WAIT_REFILL", "line": 2, "waiters": [2, 4], "sent": true, "data": null}, "commandNeeded": false}},
     {"scenarioId": "MS-03", "ip": "l2_mshr", "sourceDigest": "870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26", "state": {"entries": [{"phase": "WAIT_REFILL", "line": 2, "waiters": [0, 1]}, {"phase": "FREE"}, {"phase": "FREE"}, {"phase": "FREE"}]}, "inputs": {"line": 2}, "expected": {"requestDecision": "stall"}},

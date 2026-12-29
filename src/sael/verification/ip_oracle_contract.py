@@ -84,6 +84,36 @@ def _async(state, inp):
 
 
 def _axi(state, inp):
+    if inp.get("operation") == "routing":
+        if _bit(inp.get("reset", False)):
+            return dict(awReady=[False, False], wReady=[False, False], bValid=[False, False],
+                        targetAwValid=False, targetAwPayload=None, targetWValid=False, targetBReady=False)
+        phase = state["phase"]
+        if phase not in ("IDLE", "AW_PENDING", "WRITE", "RESP"):
+            raise ValueError("unsupported phase")
+        owner = None if phase == "IDLE" else _integer(state["owner"], 0, 1)
+        aw_ready, w_ready, b_valid = [False, False], [False, False], [False, False]
+        target_aw_valid = phase == "AW_PENDING"
+        target_w_valid = target_b_ready = False
+        if phase == "IDLE":
+            valid = [_bit(v) for v in inp["awValid"]]
+            if len(valid) != 2:
+                raise ValueError("two inputs required")
+            pointer = _integer(state["pointer"], 0, 1)
+            winner = pointer if valid[pointer] else 1 - pointer if valid[1 - pointer] else None
+            if winner is not None and _bit(inp["awAcceptEnable"]):
+                aw_ready[winner] = True
+        elif phase == "WRITE":
+            target_w_valid = _bit(inp["wValid"])
+            w_ready[owner] = _bit(inp["wReady"])
+        elif phase == "RESP":
+            b_valid[owner] = _bit(inp["bValid"])
+            target_b_ready = _bit(inp["bReady"])
+        return dict(awReady=aw_ready, wReady=w_ready, bValid=b_valid, targetAwValid=target_aw_valid,
+                    targetAwPayload=state["awPayload"] if target_aw_valid else None,
+                    targetWValid=target_w_valid, targetBReady=target_b_ready)
+    if inp.get("operation") is not None:
+        raise ValueError("unsupported AXI operation")
     if _bit(inp["reset"]):
         return dict(awReady=[False, False], owner=None, phase="IDLE", beats=0, pointer=0)
     phase = state["phase"]

@@ -19,6 +19,8 @@ class CatalogVectors(unittest.TestCase):
             self.assertEqual(rows[key]['status'], 'unknown')
         for key in ('MS-02', 'MS-04', 'MS-05', 'MS-06', 'MS-07'):
             self.assertEqual(rows[key]['status'], 'pass')
+        for key in ('AW-02', 'AW-03', 'AW-05', 'AW-06'):
+            self.assertEqual(rows[key]['status'], 'pass')
         self.assertEqual(rows['MS-07']['additionalComparisons'][0]['status'], 'pass')
         self.assertEqual(report['missingScenarios'], [])
         self.assertEqual(report['rtlExecution'], 'not_run')
@@ -43,6 +45,16 @@ class CatalogVectors(unittest.TestCase):
         selected[2]['expected']['payload'] = [2, 99]
         selected[2]['additionalChecks'][0]['expected']['payload'] = [5, 0]
         self.assertEqual(evaluate_catalog_vectors(selected[2:])['results'][0]['status'], 'fail')
+
+    def test_axi_routing_faults(self):
+        vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
+            encoding='utf8'))['vectors']
+        selected = [v for v in vectors if v['scenarioId'] in ('AW-02', 'AW-03', 'AW-05', 'AW-06')]
+        selected[0]['additionalChecks'][0]['expected']['targetAwPayload'] = [0]
+        selected[1]['additionalChecks'][0]['expected']['targetWValid'] = True
+        selected[2]['additionalChecks'][0]['expected']['bValid'] = [False, True]
+        selected[3]['additionalChecks'][0]['expected']['awReady'] = [True, False]
+        self.assertEqual([r['status'] for r in evaluate_catalog_vectors(selected)['results']], ['fail'] * 4)
 
     def test_fault_and_stale_source(self):
         vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
