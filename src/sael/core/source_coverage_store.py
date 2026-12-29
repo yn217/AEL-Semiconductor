@@ -6,6 +6,7 @@ Old scope generations and all audit rows are kept (never deleted or overwritten)
 """
 import json
 import sqlite3
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -17,6 +18,54 @@ _page_cache = OrderedDict()
 _page_cache_lock = threading.Lock()
 _page_cache_bytes = 0
 _page_cache_budget = 16 * 1024 * 1024
+_scope_cache = OrderedDict()
+_scope_cache_bytes = 0
+_scope_cache_budget = 64 * 1024 * 1024
+
+
+def _scope_size(value):
+    """Estimate retained Python container size, counting shared objects once."""
+    seen, stack, size = set(), [value], 0
+    while stack:
+        item = stack.pop()
+        identity = id(item)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        size += sys.getsizeof(item)
+        if size > _scope_cache_budget:
+            break
+        if isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple, set, frozenset)):
+            stack.extend(item)
+    return size
+
+
+def _scope_view(key):
+    with _page_cache_lock:
+        entry = _scope_cache.pop(key, None)
+        if entry is not None:
+            _scope_cache[key] = entry
+            return entry[0]
+    return None
+
+
+def _remember_scope(key, value):
+    global _scope_cache_bytes
+    size = _scope_size(value)
+    if size > _scope_cache_budget:
+        return
+    with _page_cache_lock:
+        old = _scope_cache.pop(key, None)
+        if old is not None:
+            _scope_cache_bytes -= old[1]
+        while _scope_cache and (_scope_cache_bytes + size > _scope_cache_budget or len(_scope_cache) >= 4):
+            _, (_, evicted) = _scope_cache.popitem(last=False)
+            _scope_cache_bytes -= evicted
+        _scope_cache[key] = (value, size)
+        _scope_cache_bytes += size
 
 
 def _cached_page(key):
@@ -98,17 +147,30 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
         # Version and generation change on edits. File identity also prevents
         # reuse after a database is replaced at the same path.
         stat = path.stat()
-        key = (str(path.resolve()), stat.st_ino, stat.st_mtime_ns, snapshot, profile, scope_id,
-               selected['generation'], selected['version'], offset, limit, source_id, document_offset)
+        scope_key = (str(path.resolve()), stat.st_ino, stat.st_mtime_ns, snapshot, profile, scope_id,
+                     selected['generation'], selected['version'])
+        key = (*scope_key, offset, limit, source_id, document_offset)
         cached = _cached_page(key)
         if cached is not None:
             return dict(cached, scopes=scopes)
-        scope = store.load_scope(scope_id)
-        # Recheck after the read in case a new generation was committed.
-        if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
-            raise KeyError('scope changed')
-        view = ledger.current_view(scope)
-        summary = ledger.aggregate(scope, view=view, compact=True, region_limit=limit)
+        prepared = _scope_view(scope_key)
+        if prepared is None:
+            scope = store.load_scope(scope_id)
+            # A concurrent writer may have replaced the generation after listing.
+            if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
+                raise KeyError('scope changed')
+            view = ledger.current_view(scope)
+        else:
+            scope, view, summaries = prepared
+        if prepared is None:
+            summaries = {}
+        # Region detail is limited by the requested page size.
+        summary = summaries.get(limit)
+        if summary is None:
+            summary = ledger.aggregate(scope, view=view, compact=True, region_limit=limit)
+            # Cached objects are read-only after publication. Avoid mutating a
+            # shared dictionary when a second page requests another limit.
+            summaries = {**summaries, limit: summary}
         if source_id is not None and not any(d['sourceId'] == source_id for d in scope.get('documents', [])):
             raise KeyError('source outside coverage scope')
         pending = ledger.filter_items(scope, None, offset, limit, view=view, source_id=source_id, include_review=True)
@@ -124,6 +186,8 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
                     total=pending['matched'], offset=offset,
                     nextOffset=offset + limit if offset + limit < pending['matched'] else None)
         if scope['generation'] == selected['generation'] and scope['storeVersion'] == selected['version']:
+            if prepared is None or limit not in prepared[2]:
+                _remember_scope(scope_key, (scope, view, summaries))
             _remember_page(key, page)
         return dict(page, scopes=scopes)
     finally:
