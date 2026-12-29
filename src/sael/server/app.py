@@ -6990,7 +6990,15 @@ class Handler(BaseHTTPRequestHandler):
                         self.state.publish(model)
                         return self.error(409, "Snapshot changed")
                     try:
-                        result = approval.write(model, build_index(model), body["decision"], getpass.getuser())
+                        key = model.snapshot_id, model.profile
+                        with self.state.verification_inventory_lock:
+                            index = self.state.verification_inventories.get(key)
+                            if index is None:
+                                index = build_index(model)
+                                self.state.verification_inventories[key] = index
+                                while len(self.state.verification_inventories) > 2:
+                                    self.state.verification_inventories.popitem(last=False)
+                        result = approval.write(model, index, body["decision"], getpass.getuser())
                     except ValueError as exc:
                         if "conflict" in str(exc) or "changed" in str(exc):
                             return self.error(409, str(exc))
