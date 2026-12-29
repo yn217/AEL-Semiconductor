@@ -275,8 +275,11 @@ class ReleaseBundleTest(unittest.TestCase):
             release_bundle.verify(rebuilt_parent / "bundle")
             self.assertEqual(json.loads((tmp / "bundle/manifest.json").read_text(encoding="utf8")).keys(),
                              json.loads((rebuilt_parent / "bundle/manifest.json").read_text(encoding="utf8")).keys())
-            for parent in (tmp, rebuilt_parent):
-                self._check_installed_fixture(parent)
+            first = self._check_installed_fixture(tmp)
+            second = self._check_installed_fixture(rebuilt_parent)
+            self.assertEqual(first, second)
+            self.assertEqual((tmp / "bundle/requirements.lock").read_bytes(),
+                             (rebuilt_parent / "bundle/requirements.lock").read_bytes())
 
     def _check_installed_fixture(self, tmp):
         result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
@@ -292,8 +295,21 @@ class ReleaseBundleTest(unittest.TestCase):
         try:
             line = proc.stdout.readline()
             self.assertTrue(line.startswith("http://127.0.0.1:"), line + (proc.stderr.read() if proc.poll() else ""))
-            with urllib.request.urlopen(line.split()[0] + "api/status", timeout=30) as response:
-                self.assertEqual(response.status, 200)
+            import time
+            deadline = time.monotonic() + 30
+            while True:
+                with urllib.request.urlopen(line.split()[0] + "api/status", timeout=30) as response:
+                    status = json.load(response)
+                if status.get("snapshotId"):
+                    break
+                self.assertLess(time.monotonic(), deadline, status)
+                time.sleep(0.1)
+            packages = subprocess.run([str(self._venv_python(tmp)), "-m", "pip", "list", "--format=json"],
+                                      capture_output=True, text=True, check=True, timeout=60)
+            fixture = tmp / "bundle/examples/sync_fifo"
+            sources = {p.relative_to(fixture).as_posix(): release_bundle.digest(p)
+                       for folder in ("specs", "rtl") for p in (fixture / folder).rglob("*") if p.is_file()}
+            return (status["snapshotId"], sorted(json.loads(packages.stdout), key=lambda p: p["name"]), sources)
         finally:
             proc.terminate()
             try:
