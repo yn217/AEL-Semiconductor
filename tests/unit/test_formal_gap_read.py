@@ -5,10 +5,21 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews, registered_gap_detail
+from sael.combination.formal_gap_read import (registered_gaps, registered_gap_reviews, registered_gap_detail,
+                                              registered_gap_page_basis)
 
 
 class FormalGapReadTest(unittest.TestCase):
+    def test_cached_projection_keeps_live_fields_separate(self):
+        model = SimpleNamespace(profile='p', snapshot_id='S', by_kind={'GapRecord': [
+            dict(id='G', gapKind='conflict', profileId='p', lifecycle='draft', reason='reason',
+                 sourceAnchorRefs=[], searchScope=dict(inspectedUnitRefs=[], missingUnitRefs=[]), targets=[])]},
+            resolved=set(), records={}, anchor_spans={})
+        page = registered_gap_page_basis(model)
+        page[0]['reviewState'] = 'confirmed'
+        self.assertNotIn('reviewState', registered_gap_page_basis(model)[0])
+        self.assertIsNotNone(model._registered_gap_projection)
+
     def test_registered_detail_reads_canonical_history(self):
         from tempfile import TemporaryDirectory
         from sael.combination.gap_journal import GapJournal

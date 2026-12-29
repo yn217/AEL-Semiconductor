@@ -5922,9 +5922,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from sael.combination.interaction_preview import gap_candidates
-                    from sael.combination.formal_gap_read import registered_gaps, registered_gap_reviews
+                    from sael.combination.formal_gap_read import registered_gap_page_basis, registered_gap_reviews
                     from sael.combination.interaction_view import registered_interactions
-                    formal = registered_gaps(model)
+                    formal = registered_gap_page_basis(model)
                     if registered_interactions(model) is not None:
                         all_records = []
                     else:

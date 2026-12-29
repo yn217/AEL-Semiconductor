@@ -44,6 +44,16 @@ def registered_gaps(model):
     return sorted(rows, key=lambda row: row['id'])
 
 
+def registered_gap_page_basis(model):
+    """Cache immutable snapshot projections; review heads remain live."""
+    rows = getattr(model, '_registered_gap_projection', None)
+    if rows is None:
+        rows = registered_gaps(model)
+        model._registered_gap_projection = rows
+    # The HTTP layer adds live review fields to its own copies.
+    return [dict(row) for row in rows]
+
+
 def registered_gap_reviews(model, gaps):
     """Read canonical review heads without creating or modifying the journal.
 
