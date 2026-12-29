@@ -25,6 +25,8 @@ class InventoryIndex(dict):
         for cp in model.records[pattern_id].get("expected", ()):
             for oid in set(cp.get("obligationRefs", ())):
                 obligations.setdefault(oid, []).append(cp["id"])
+        for ids in obligations.values():
+            ids.sort()
         for tid in self.get(pattern_id, ()):
             trace = model.records[tid]
             key = trace["from"].get("fieldId"), trace.get("role", "").upper()
@@ -34,6 +36,18 @@ class InventoryIndex(dict):
             while len(self.role_indexes) > 16:
                 self.role_indexes.popitem(last=False)
         return obligations, roles
+
+
+def checkpoint_page(model, index, pattern_id, obligation, offset=0):
+    pattern = model.records.get(pattern_id, {})
+    if (pattern.get("kind") != "VerificationPattern" or model.profile not in model_loader.profiles(pattern)
+            or type(offset) is not int or not 0 <= offset <= 10**9):
+        raise ValueError("Invalid checkpoint scope")
+    ids = index.lookup(model, pattern_id)[0].get(obligation)
+    if not ids:
+        raise ValueError("Unknown pattern obligation")
+    return dict(patternId=pattern_id, obligationId=obligation, start=offset, total=len(ids),
+                items=ids[offset:offset+10], next=offset+10 if offset+10 < len(ids) else None)
 
 
 def build_index(model):

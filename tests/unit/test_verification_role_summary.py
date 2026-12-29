@@ -6,6 +6,18 @@ from sael.verification import verification_source_inventory as inventory
 
 
 class RoleSummaryTest(unittest.TestCase):
+    def test_checkpoint_pages_share_sorted_order_with_coverage(self):
+        ids = [f"CP{i:02}" for i in range(21)]
+        pattern = dict(kind="VerificationPattern", profiles=["p"],
+                       expected=[dict(id=k, obligationRefs=["a", "b"]) for k in reversed(ids)])
+        model = SimpleNamespace(profile="p", records={"VP": pattern})
+        index = inventory.InventoryIndex({})
+        pages = [inventory.checkpoint_page(model, index, "VP", "a", i) for i in (0, 10, 20)]
+        self.assertEqual([p["next"] for p in pages], [10, 20, None])
+        self.assertEqual([k for p in pages for k in p["items"]], ids)
+        with self.assertRaises(ValueError):
+            inventory.checkpoint_page(model, index, "VP", "unknown")
+
     def test_role_filter_pages_only_matching_checkpoint_and_role(self):
         records = {f"T{i:03}": dict(id=f"T{i:03}", relation="realized_by", role="DRIVER" if i<60 else "MONITOR",
                    **{"from": dict(fieldId="CP1"), "to": dict(id="A"), "anchors": []})

@@ -1,6 +1,7 @@
 """Focused browser check for registered verification source links."""
 from pathlib import Path
 import os
+import json
 import shutil
 import sys
 import tempfile
@@ -15,6 +16,10 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         project = shutil.copytree(serve.PROJECT, Path(tmp) / "fixture",
                                   ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+        fixture = project / ".sael/patterns/VP-FIFO-002-01.json"
+        pattern = json.loads(fixture.read_text(encoding="utf-8"))
+        pattern["expected"].extend(dict(pattern["expected"][0], id=f"CP-{i:02}") for i in range(3, 14))
+        fixture.write_text(json.dumps(pattern, ensure_ascii=False), encoding="utf-8")
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True
             server.project = project
@@ -44,6 +49,15 @@ def main():
                 expect(decision.get_by_role("textbox")).to_have_value("対象外であることを確認")
                 expect(dialog).to_contain_text("未保存の判断 1 件")
                 decision.get_by_text("必要な意味確認と関連").click()
+                decision.get_by_role("button", name="次のチェックポイント").click()
+                expect(decision.get_by_role("button", name="CP-13 · DRIVER")).to_be_visible()
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-checkpoint-pages")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        decision.screenshot(path=str(out / (theme + ".png")))
+                decision.get_by_role("button", name="前のチェックポイント").click()
                 decision.get_by_role("button", name="CP-01 · DRIVER").click()
                 expect(roles).to_contain_text("CP-01 · DRIVER ·")
                 decision.get_by_role("button", name="除外", exact=True).click()

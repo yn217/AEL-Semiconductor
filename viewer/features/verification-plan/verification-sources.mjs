@@ -87,18 +87,48 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           const evidence=node('details',''), evidenceTitle=node('summary','必要な意味確認と関連')
           evidence.append(evidenceTitle)
           let populated=false
-          evidence.ontoggle=()=>{
-            if(!evidence.open||populated)return
-            populated=true
+          function showCheckpoints(ids,offset){
+            evidence.replaceChildren(evidenceTitle)
             for(const [role,aspects] of Object.entries(p.requiredAspects||{})){
               evidence.append(node('p',role+' · '+aspects.join(', ')))
-              for(const cp of row.checkpoints){
+              for(const cp of ids){
                 const inspect=node('button',cp+' · '+role)
                 inspect.onclick=()=>loadRole(cp,role,0)
                 evidence.append(inspect)
               }
             }
-            if(row.checkpointCount>row.checkpoints.length)evidence.append(node('p','他のチェックポイントは関連一覧で確認してください。'))
+            if(row.checkpointCount<=row.checkpoints.length)return
+            const prev=node('button','前のチェックポイント'),next=node('button','次のチェックポイント')
+            const message=node('span',(offset+1)+'–'+(offset+ids.length)+' / '+row.checkpointCount)
+            prev.disabled=offset===0;next.disabled=offset+ids.length>=row.checkpointCount
+            evidence.append(prev,message,next)
+            async function go(position){
+              if(!position){showCheckpoints(row.checkpoints,0);return}
+              prev.disabled=next.disabled=true
+              message.textContent='取得中…'
+              try{
+                const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
+                  obligation:row.obligationId,offset:String(position)})
+                const response=await request('/api/v1/verification-source-inventory?'+query,
+                  {signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+                const result=await response.json(),page=result.data
+                if(signal.aborted)return
+                if(!response.ok||result.snapshotId!==snapshot.snapshotId||page.patternId!==data.patternId||
+                   page.obligationId!==row.obligationId||page.start!==position||page.total!==row.checkpointCount)
+                  throw Error('チェックポイントの取得に失敗しました。')
+                showCheckpoints(page.items,position)
+              }catch(error){
+                if(signal.aborted)return
+                message.textContent=error.message
+                prev.disabled=offset===0;next.disabled=offset+ids.length>=row.checkpointCount
+              }
+            }
+            prev.onclick=()=>go(offset-10);next.onclick=()=>go(offset+ids.length)
+          }
+          evidence.ontoggle=()=>{
+            if(!evidence.open||populated)return
+            populated=true
+            showCheckpoints(row.checkpoints,0)
           }
           review.append(evidence)
           review.append(reason)
