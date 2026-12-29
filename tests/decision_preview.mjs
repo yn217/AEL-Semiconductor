@@ -33,7 +33,7 @@ assert.match(evidenceJumpBlock({...shown,profileId:undefined},shown),/profile/)
 assert.match(evidenceJumpBlock({...shown,projectId:'other'},shown),/プロジェクト/)
 assert.ok(evidenceJumpBlock(null,shown))
 {
-  const {evidenceLinkState,relatedReviewLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const {evidenceLinkState,relatedReviewLabel,relatedLinkLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
   const anchor={artifact:'spec',span:{start:1,end:2}}
   const ok=evidenceLinkState('A1',anchor,'')
   assert.equal(ok.disabled,false);assert.match(ok.text,/原文へ/)
@@ -44,8 +44,11 @@ assert.ok(evidenceJumpBlock(null,shown))
   assert.equal(relatedReviewLabel('proposed'),'候補')
   assert.equal(relatedReviewLabel('approved'),'承認済み')
   assert.notEqual(relatedReviewLabel('proposed'),relatedReviewLabel('approved'))
+  assert.equal(relatedLinkLabel({requirementId:'R',artifactKind:'sva',anchorId:'A',
+    reviewState:'approved',patternId:'VP',patternReviewState:'proposed'}),
+    'R · sva · A · 承認済み · パタン VP (候補)')
   assert.notEqual(relatedReviewLabel('proposed'),'承認済み')
-  assert.equal(relatedReviewLabel('rejected'),'rejected')
+  assert.equal(relatedReviewLabel('rejected'),'却下')
 }
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')

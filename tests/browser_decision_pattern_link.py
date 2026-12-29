@@ -42,10 +42,20 @@ def main():
                 dialog, target = open_target()
                 target.scroll_into_view_if_needed()
                 page.screenshot(path=str(out / "light.png"))
+            selected = dialog.locator('td[aria-selected="true"] button[data-output-id]').first
+            case_id = selected.locator("xpath=ancestor::tr").get_attribute("data-case-id")
+            output_id = selected.get_attribute("data-output-id")
             target.click()
             expect(dialog).to_be_hidden()
             expect(page.locator("#jump")).to_have_value("REQ-FIFO-007", timeout=30000)
             expect(page.locator("#right-kind")).to_have_value("pattern", timeout=30000)
+            menu = page.locator("details:has(#decision-preview-open)")
+            if not menu.evaluate("e => e.open"):
+                menu.locator("summary").click()
+            page.locator("#decision-preview-open").click()
+            expect(dialog).to_be_visible()
+            restored = dialog.locator(f'tr[data-case-id="{case_id}"] td[aria-selected="true"] button[data-output-id="{output_id}"]')
+            expect(restored).to_be_attached(timeout=30000)
         finally:
             browser.close()
 

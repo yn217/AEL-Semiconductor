@@ -155,7 +155,12 @@ export function evidenceLinkState(id,anchor,blocked){
   return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
 }
 export function relatedReviewLabel(reviewState){
-  return {approved:'承認済み',proposed:'候補'}[reviewState]||reviewState
+  return {approved:'承認済み',proposed:'候補',reproposed:'再候補',deferred:'保留',
+    stale:'失効',rejected:'却下',invalid:'無効'}[reviewState]||reviewState||'状態未確認'
+}
+export function relatedLinkLabel(item){
+  const via=item.patternId?' · パタン '+item.patternId+' ('+relatedReviewLabel(item.patternReviewState)+')':''
+  return item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)+via
 }
 export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
@@ -828,7 +833,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       patternLinks(detail,id,data,data.relatedPatterns)
       for(const item of data.relatedLinks[id]?.items||[]){
         const source=document.createElement('button')
-        source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)
+        source.textContent=relatedLinkLabel(item)
         source.disabled=!!blocked
         source.onclick=()=>{
           jumpToEvidence({artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true},data)
@@ -961,8 +966,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
           detail.append(heading)
           for(const item of related.items){
             const source=document.createElement('button')
-            const review=relatedReviewLabel(item.reviewState)
-            source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
+            source.textContent=relatedLinkLabel(item)
             source.disabled=!!blocked
             source.onclick=()=>evidenceJump({
               artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true})
