@@ -1620,6 +1620,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
                 inspect(item.expectation)
               })
               b.dataset.expectation=item.expectation.id
+              b.dataset.stepRef=item.expectation.stepRef
+              b.dataset.phase=item.expectation.phase
+              b.dataset.observable=item.expectation.observable
               b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
               b.setAttribute('aria-label',row.label+' = '+expectationValueLabel(item.value)+' · '+item.expectation.phase)
               td.append(b)

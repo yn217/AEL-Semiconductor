@@ -54,7 +54,11 @@ def check_case(case, reference, measured, dialog):
                 displayed = '保持' if name == 'write_pointer_changed' and expected == 0 else str(expected)
                 assert entry['value'] == displayed, (key, entry['value'], displayed)
                 assert result['observed'][phase][name] == expected, (key, result)
-                cell = dialog.locator('.timing-grid [data-expectation="' + entry['id'] + '"]').first
+                cell = dialog.locator('.timing-grid [data-expectation="' + entry['id'] + '"]')
+                expect(cell).to_have_count(1)
+                expect(cell).to_have_attribute('data-step-ref', sid)
+                expect(cell).to_have_attribute('data-phase', phase)
+                expect(cell).to_have_attribute('data-observable', key[2])
                 expect(cell).to_have_text(displayed)
                 cell.click()
                 expect(dialog.locator('[data-detail]')).to_contain_text(
