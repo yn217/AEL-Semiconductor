@@ -108,7 +108,7 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
         }
       }
       const detailsComplete=[...included,...excluded].every(item=>
-        !item.detailsTruncated&&!(item.targetCount>item.targets?.length))
+        !item.detailsTruncated&&!(item.targetCount>(item.targets?.length??0)))
       return {format:'sael-retest-preview-v1',state:'draft',baselineSnapshotId,snapshotId,
         allPagesLoaded:this.complete,detailsComplete,impactCompleteness:'not_established',
         scopeComplete:false,loadedCount:items.size,totalCount:total,
@@ -126,6 +126,8 @@ export function createRetestDraftPanel({snapshot,request}){
   root.innerHTML='<strong>再検証計画の下書き</strong><p>候補を確認し、除外する場合は理由を記入してください。実行と承認は行いません。</p>'+
     '<p data-count role="status"></p><p data-missing></p><button type="button" data-collect>上限まで候補を取得</button> '+
     '<button type="button" data-export>JSON を保存</button>'+
+    '<button type="button" data-preview>再検証範囲を確認</button>'+
+    '<button type="button" data-stop hidden>取得を中断</button><section data-scope hidden></section>'+
     '<details><summary>再現条件を記入</summary><div data-context></div></details>'+
     '<p data-message role="status"></p>'
   const $=name=>root.querySelector('[data-'+name+']')
@@ -137,7 +139,58 @@ export function createRetestDraftPanel({snapshot,request}){
     input.dataset.field=key
   }
   let controller=null
+  $('stop').onclick=()=>{
+    controller?.abort()
+    $('message').textContent='取得を中断しました。取得済みの候補と編集内容を保持しています。'
+  }
+  $('preview').onclick=()=>{
+    const area=$('scope')
+    area.replaceChildren();area.hidden=false
+    let draft
+    try{draft=state.export()}catch(error){area.textContent=error.message;return}
+    const add=(tag,text,parent=area)=>{
+      const el=document.createElement(tag);el.textContent=text;parent.append(el);return el
+    }
+    add('strong','実行前の確認 · 未承認・未実行')
+    add('p','対象義務 '+draft.included.length+' · 構成別計画 '+draft.plans.length+
+      ' · 除外候補 '+draft.excluded.length+' · 未解決 '+draft.unresolved.length+
+      ' · 未取得 '+(draft.totalCount-draft.loadedCount)+' · 影響探索の完全性は未確認')
+    if(!draft.detailsComplete)add('p','一部の影響元またはチェックポイントが省略されています。')
+    const index=new Map(draft.included.map(item=>[retestItemKey(item),item]))
+    const filter=add('select','')
+    filter.setAttribute('aria-label','再検証範囲の区分')
+    for(const [key,name] of [['plans','対象'],['excluded','除外候補'],['unresolved','未解決']])
+      filter.add(new Option(name+' ('+draft[key].length+')',key))
+    const prev=add('button','前へ'),count=add('span',''),next=add('button','次へ'),list=add('div','')
+    prev.type=next.type='button'
+    let offset=0
+    function draw(){
+      const rows=draft[filter.value]
+      list.replaceChildren();prev.disabled=!offset;next.disabled=offset+25>=rows.length
+      count.textContent=rows.length?' '+(offset+1)+'–'+Math.min(offset+25,rows.length)+' / '+rows.length+' ':' 0 件 '
+      for(const row of rows.slice(offset,offset+25)){
+        const item=index.get(retestItemKey(row))||row
+        const section=add('details','',list)
+        add('summary',[item.requirementId,item.obligationId||item.unresolvedId,row.priority,
+          row.conditions?.configuration,row.reason||row.exclusionReason].filter(Boolean).join(' · '),section)
+        if(!item.obligationId)continue
+        add('p','影響元 · '+(item.reasons?.join(' / ')||'未確認'),section)
+        add('p','パタン / チェックポイント · '+(item.targets?.map(t=>t.patternId+' / '+t.checkpointId).join('、')||'未特定'),section)
+        if(item.detailsTruncated||item.targetCount>(item.targets?.length??0))add('p','詳細の一部を省略',section)
+        if(row.priorityReason)add('p','優先度の理由 · '+row.priorityReason,section)
+        if(row.conditions)for(const [key,label] of Object.entries(fields))
+          add('p',label+' · '+(row.conditions[key]||'未指定'),section)
+      }
+    }
+    prev.onclick=()=>{offset-=25;draw()};next.onclick=()=>{offset+=25;draw()}
+    filter.onchange=()=>{offset=0;draw()};draw()
+  }
+  function invalidate(){ $('scope').hidden=true;$('scope').replaceChildren() }
+  root.addEventListener('input',event=>{if($('context').contains(event.target))invalidate()})
   function update(){
+    invalidate()
+    $('stop').hidden=!controller
+    $('preview').disabled=!state.loaded||!!controller
     $('count').textContent='取得 '+state.loaded+' / '+state.total+' 件 · '+
       (state.complete?'全候補を取得済み':state.limited?'保持上限に到達 · 未取得範囲あり':'未取得範囲あり')
     const missing=state.missingRanges()
