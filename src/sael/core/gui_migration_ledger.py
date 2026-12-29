@@ -109,7 +109,8 @@ def summarize(records, legacy_universe=None):
     M = {i for i, r in by_id.items() if r["status"] in MAPPED_STATUSES
          and r["mappingKind"] not in ("UNKNOWN", "CONFLICT")}
     V = {i for i, r in by_id.items() if r["status"] in ("COMPATIBLE", "VERIFIED")}
-    X = {i for i, r in by_id.items() if r["status"] in ("DEPRECATED", "REMOVED")}
+    # Deprecation is a transition period. Only an approved removal closes X.
+    X = {i for i, r in by_id.items() if r["status"] == "REMOVED"}
     unlisted = L - set(by_id)
     return {
         "L": sorted(L), "unmapped": sorted(L - M - X), "unverified": sorted(L - V - X),
