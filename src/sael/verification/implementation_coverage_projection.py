@@ -40,6 +40,15 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
             checkpoints_by_obligation[oid].append(cp)
     roles = {oid: set() for oid in expected}
     evidence = {oid: [] for oid in expected}
+    findings = {oid: {} for oid in expected}
+
+    def record_finding(cp, role, tid, state):
+        for oid in by_checkpoint[cp]:
+            item = findings[oid].setdefault(role, {"counts": {}, "examples": []})
+            item["counts"][state] = item["counts"].get(state, 0) + 1
+            if state != "CURRENT_MATCH" and len(item["examples"]) < 5:
+                item["examples"].append({"traceId": tid, "checkpointId": cp, "state": state})
+
     path = check_relative_path(model.root, ".sael-workbench/verification-semantic.sqlite3")
     for suffix in ("-journal", "-wal", "-shm"):
         check_relative_path(model.root, ".sael-workbench/verification-semantic.sqlite3" + suffix)
@@ -53,8 +62,11 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
                 trace = model.records[tid]
                 role = trace.get("role", "").upper()
                 cp = trace["from"].get("fieldId")
-                if role in required and cp not in undefined and by_checkpoint.get(cp):
-                    candidates.append((tid, role, cp))
+                if role in required and by_checkpoint.get(cp):
+                    if cp in undefined:
+                        record_finding(cp, role, tid, "EXPECTATION_UNDEFINED")
+                    else:
+                        candidates.append((tid, role, cp))
             for start in range(0, len(candidates), 250):
                 batch = candidates[start:start+250]
                 placeholders = ",".join("?" for _ in batch)
@@ -70,17 +82,23 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
                     judgments = latest.get(tid, {})
                     aspects = ROLE_ASPECTS[role]
                     if not all(a in judgments and judgments[a].get("state") == "MATCH" for a in aspects):
+                        state = ("MISMATCH" if any(judgments.get(a, {}).get("state") == "MISMATCH" for a in aspects)
+                                 else "REVIEW_INCOMPLETE")
+                        record_finding(cp, role, tid, state)
                         continue
                     ctx = context(model, tid)
                     if not ctx["eligible"] or ctx["reviewState"] != "approved":
+                        record_finding(cp, role, tid, "LINK_UNAPPROVED")
                         continue
                     if not all(all(judgments[a].get(k) == ctx[k] for k in ("snapshotId", "profileId", "traceDigest"))
                                for a in aspects):
+                        record_finding(cp, role, tid, "STALE")
                         continue
+                    record_finding(cp, role, tid, "CURRENT_MATCH")
                     for oid in by_checkpoint[cp]:
                         roles[oid].add(role)
                         evidence[oid].append([tid, ctx["traceDigest"], [(a, judgments[a].get("version")) for a in aspects]])
-    rows = [dict(obligationId=oid, missingRoles=sorted(required - roles[oid]),
+    rows = [dict(obligationId=oid, missingRoles=sorted(required - roles[oid]), roleFindings=findings[oid],
                  checkpoints=sorted(checkpoints_by_obligation[oid])[:10],
                  checkpointCount=len(checkpoints_by_obligation[oid]),
                  basis=sha256(json.dumps([model.snapshot_id, model.profile, pattern_id, kind, oid,

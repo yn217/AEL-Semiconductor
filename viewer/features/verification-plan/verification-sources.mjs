@@ -87,8 +87,29 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             ' · 除外 '+p.excluded+' · 残件 '+p.remaining+' · 承認待ち '+p.pendingCount),
           node('p','絞り込み結果 '+p.filteredCount+' 件'+(p.items.length?' · '+(start+1)+'–'+(start+p.items.length):'')))
         for(const row of p.items){
-          const line=node('p',row.obligationId+' · '+(row.missingRoles.length?'未確認 '+row.missingRoles.join(', '):'確認済み'))
+          const line=node('div',row.obligationId+' · '+(row.missingRoles.length?'未確認 '+row.missingRoles.join(', '):'確認済み'))
           const review=node('details',''), summary=node('summary','実装判断 · '+row.decision)
+          const findings=node('details','')
+          findings.append(node('summary','不足 role の根拠'))
+          const states={EXPECTATION_UNDEFINED:'計画期待値が未確定',MISMATCH:'意味判断に不一致',
+            REVIEW_INCOMPLETE:'意味判断が未完了',LINK_UNAPPROVED:'関連が未承認または無効',
+            STALE:'判断の対象版が失効',CURRENT_MATCH:'現行の一致判断'}
+          for(const role of row.missingRoles){
+            const finding=row.roleFindings?.[role],section=node('section','')
+            section.append(node('strong',role))
+            if(!finding)section.append(node('p','登録済みの関連がありません。未探索の可能性があります。'))
+            else{
+              for(const [state,count] of Object.entries(finding.counts))
+                section.append(node('p',(states[state]||state)+' · '+count+' 件'))
+              for(const example of finding.examples){
+                const inspect=node('button',example.traceId+' · '+(states[example.state]||example.state))
+                inspect.type='button';inspect.onclick=()=>review(example.traceId)
+                section.append(inspect)
+              }
+            }
+            findings.append(section)
+          }
+          if(row.missingRoles.length)line.append(findings)
           const reason=node('input',''), status=node('span','')
           reason.placeholder='判断理由';reason.setAttribute('aria-label',row.obligationId+' の判断理由')
           reason.maxLength=2000
