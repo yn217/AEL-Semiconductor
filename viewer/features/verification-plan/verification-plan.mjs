@@ -26,13 +26,13 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   dialog.setAttribute('aria-label','検証計画の観点一覧')
   dialog.innerHTML='<header><strong>検証計画 · 観点適用一覧</strong><button data-close>閉じる</button></header>'+
     '<p>leaf 要求の受入条件と17観点の独立判定台帳を表示します。セルを選ぶと根拠と判定を確認できます。検証実行の合格は示しません。</p>'+
-    '<label>表示範囲 <select data-filter><option value="all">全受入条件</option><option value="unplanned">パタン未参照の適用義務</option></select></label>'+
+    '<label>表示範囲 <select data-filter><option value="all">全受入条件</option><option value="unplanned">未計画の適用義務</option></select></label>'+
     '<section data-plan-coverage><strong>計画網羅性</strong><p data-plan-total></p>'+
     '<p>登録義務を分母とした暫定値です。未探索義務を含む完全性、実装、実行、PASS は未確認です。</p>'+
     '<details><summary>観点別の集合集計</summary><div data-plan-axes></div></details></section>'+
     '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
-    '<button data-next-unplanned type="button" disabled>ページ内の次のパタン未参照義務</button>'+
+    '<button data-next-unplanned type="button" disabled>ページ内の次の未計画義務</button>'+
     '<section data-detail aria-label="選択した観点"></section>'
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
@@ -64,7 +64,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
         const line=document.createElement('p');line.textContent=vp+' · '+planCoverageText(c)
         $('[data-plan-axes]').append(line)
       }
-      $('[role=status]').textContent='受入条件 '+data.filteredTotal+' / '+data.total+' · パタン未参照適用義務 '+data.unplannedCount+' · 分母 '+data.denominator+' 観点セル · '+
+      $('[role=status]').textContent='受入条件 '+data.filteredTotal+' / '+data.total+' · 未計画の適用義務 '+data.unplannedCount+' · 分母 '+data.denominator+' 観点セル · '+
         Object.entries(data.assessmentCounts).map(([key,n])=>(labels[key]||key)+' '+n).join(' / ')
       if(data.viewpointGate)$('[role=status]').textContent+=' · 観点判定 '+(
         data.viewpointGate.status==='unknown'?'未判定':data.viewpointGate.ready?'完了':'残り '+data.viewpointGate.remaining)
@@ -92,9 +92,9 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
             control.textContent+=' · 計画 '+cell.coverage.planned+'/'+cell.coverage.denominator+' · 承認 '+cell.coverage.approved
             control.title=planCoverageText(cell.coverage)
           }
-          const missing=cell.obligations.filter(ob=>ob.applicability==='applicable'&&!ob.patternLinks?.count)
+          const missing=cell.obligations.filter(ob=>ob.applicability==='applicable'&&ob.planState==='unplanned')
           if(missing.length){
-            control.textContent+=' · 未参照 '+missing.length
+            control.textContent+=' · 未計画 '+missing.length
             control.classList.add('plan-unplanned')
             control.dataset.unplanned=''
           }
@@ -130,7 +130,12 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
               source.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
               detail.append(source)
               const links=ob.patternLinks
-              if(ob.applicability==='applicable'&&!links?.count){
+              if(ob.applicability==='applicable'&&ob.planState==='unplanned'){
+                if(links?.count){
+                  const warning=document.createElement('p')
+                  warning.textContent='参照はありますが、要求・観点またはチェックポイントの必須情報を確認できていません。'
+                  detail.append(warning)
+                }
                 const draft=document.createElement('button');draft.type='button';draft.textContent='パタン下書き候補を出力'
                 draft.onclick=()=>{
                   // A sidecar proposal preserves unknowns for the editor/reviewer.

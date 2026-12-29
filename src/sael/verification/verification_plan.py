@@ -91,7 +91,7 @@ def build(model):
             rows.append((req["id"], ac["id"]))
     unplanned = defaultdict(int)
     for key, cell in cells.items():
-        unplanned[key[:2]] += sum(ob["applicability"] == "applicable" and not ob["patternLinks"]["count"]
+        unplanned[key[:2]] += sum(ob["applicability"] == "applicable" and ob["planState"] == "unplanned"
                                   for ob in cell["obligations"])
     acceptance = {(req["id"], ac["id"]): {k: ac.get(k) for k in
                    ("condition", "expected", "timing", "observables", "exceptions")}
