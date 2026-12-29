@@ -188,7 +188,8 @@ class TraceDockTest(unittest.TestCase):
 
     def test_requirement_source_pages_preserve_unresolved_anchors(self):
         refs = [f"SRC-{i}" for i in range(205)]
-        rows = [dict(id="REQ", kind="Requirement", sourceAnchors=refs)]
+        rows = [dict(id="REQ", kind="Requirement", sourceAnchors=refs),
+                dict(id="SPEC", kind="Artifact", path="specs/fifo.md")]
         rows.extend(dict(id=aid, kind="Anchor", valid=True, artifact="SPEC",
                          snapshot=dict(span=dict(startLine=i + 1, endLine=i + 1,
                                                  startColumn=1, endColumn=2)))
@@ -197,6 +198,7 @@ class TraceDockTest(unittest.TestCase):
         pages = [index.trace_dock_sources("REQ", start) for start in (0, 100, 200)]
         self.assertEqual([item["id"] for p in pages for item in p["items"]], refs)
         self.assertIsNone(pages[-1]["items"][-1]["anchor"])
+        self.assertEqual(pages[1]["items"][0]["artifactPath"], "specs/fifo.md")
         self.assertEqual(pages[1]["items"][0]["anchor"]["snapshot"]["span"]["startLine"], 101)
         with self.assertRaises(ValueError):
             index.trace_dock_sources("REQ", 206)

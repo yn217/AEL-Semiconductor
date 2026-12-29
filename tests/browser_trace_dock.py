@@ -44,6 +44,7 @@ def main():
             detail = page.locator("[data-trace-detail]")
             expect(detail).to_contain_text("implemented_by")
             expect(detail).to_contain_text("REQ-FIFO-003-A")
+            expect(detail.get_by_role("button", name="specs/fifo.md", exact=False).first).to_be_visible()
             target = detail.get_by_role("button", name="対応範囲 ·", exact=False)
             expect(target).to_contain_text("rtl/sync_fifo.sv")
             target.click()

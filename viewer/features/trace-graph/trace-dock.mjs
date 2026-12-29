@@ -112,8 +112,11 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
         sources.replaceChildren(heading)
         if(!result.total)sources.append(node('p','仕様範囲は未登録です。'))
         for(const ref of result.items){
-          const go=node('button',ref.id+(ref.anchor?.valid?' · L'+ref.anchor.snapshot.span.startLine:' · 未解決'))
-          go.disabled=!ref.anchor?.valid||!ref.anchor.snapshot?.span
+          const span=ref.anchor?.snapshot?.span
+          const file=ref.artifactPath||ref.anchor?.artifact
+          const location=span?'L'+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn:''
+          const go=node('button',[ref.id,file,ref.anchor?.valid?location:'未解決'].filter(Boolean).join(' · '))
+          go.disabled=!ref.anchor?.valid||!span
           go.onclick=()=>jump(ref.anchor,{id:item.owner})
           sources.append(go)
         }

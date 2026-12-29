@@ -1279,7 +1279,8 @@ class BrowseIndex:
         items = []
         for aid in refs[start:start + IMPACT_PAGE]:
             anchor = self.anchors.get(aid)
-            items.append(dict(id=aid, anchor={k: anchor[k] for k in
+            artifact = self.records.get(anchor.get("artifact"), {}) if anchor else {}
+            items.append(dict(id=aid, artifactPath=artifact.get("path"), anchor={k: anchor[k] for k in
                 ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
         return dict(items=items, total=len(refs), offset=start)
 
