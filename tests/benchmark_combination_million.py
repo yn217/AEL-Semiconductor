@@ -29,7 +29,9 @@ PAGE = b'''<!doctype html><meta charset="utf-8"><title>Combination scale probe</
 <table><thead></thead><tbody></tbody></table><section></section>
 <script type="module">
 import {renderCombinationRows} from '/combination-result-table.mjs';
+import {verifyScaleRow} from '/combination-scale-oracle.mjs';
 window.renderCombinationRows=renderCombinationRows;
+window.verifyScaleRow=verifyScaleRow;
 </script>'''
 CHUNK = 1000
 
@@ -85,6 +87,9 @@ def make_handler(domains, requirements, count):
             elif url.path == '/combination-result-table.mjs':
                 body = (ROOT / 'viewer/services/combination-result-table.mjs').read_bytes()
                 mime = 'text/javascript; charset=utf-8'
+            elif url.path == '/combination-scale-oracle.mjs':
+                body = (ROOT / 'tests/combination_scale_oracle.mjs').read_bytes()
+                mime = 'text/javascript; charset=utf-8'
             elif url.path == '/window':
                 try:
                     query = parse_qs(url.query)
@@ -126,7 +131,7 @@ def browser_measure(domains, requirements, count, samples, channel):
                 try:
                     page = browser.new_page(viewport=dict(width=1920, height=1080))
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
-                    page.wait_for_function("typeof window.renderCombinationRows === 'function'")
+                    page.wait_for_function("typeof window.renderCombinationRows === 'function' && typeof window.verifyScaleRow === 'function'")
                     cdp = page.context.new_cdp_session(page)
                     before = cdp.send('Runtime.getHeapUsage')
                     raw = page.evaluate('''async ({count,samples}) => {
@@ -141,10 +146,19 @@ def browser_measure(domains, requirements, count, samples, channel):
                           window.renderCombinationRows({head:document.querySelector('thead'),
                             body:document.querySelector('tbody'),detail:document.querySelector('section')},data);
                           const rows=document.querySelectorAll('tbody tr');
-                          if(rows.length!==data.rows.length)throw Error('rendered row count mismatch');
+                          if(rows.length!==Math.min(50,count-offset)||rows.length!==data.rows.length)throw Error('rendered row count mismatch');
                           if(rows.length)rows[0].querySelector('button').click();
                           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
                           const painted=performance.now();
+                          for(let j=0;j<rows.length;j++){
+                            const expected=window.verifyScaleRow(data.rows[j],data.domains,offset+j);
+                            const actual=[...rows[j].cells].map(c=>c.textContent);
+                            if(actual.join('|')!==[String(offset+j),...expected].join('|'))throw Error('rendered values mismatch');
+                          }
+                          if(rows.length){
+                            const detail=JSON.parse(document.querySelector('section pre').textContent);
+                            window.verifyScaleRow(detail,data.domains,offset);
+                          }
                           results[phase].push({offset,coreMs:data.coreMs,httpAndDecodeMs:received-start,
                             httpOverheadMs:Math.max(0,received-start-data.coreMs),
                             renderMs:painted-received,totalMs:painted-start,rows:rows.length,
@@ -190,6 +204,7 @@ def main():
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=False)
     hashes = {name: hashlib.sha256(Path(path).read_bytes()).hexdigest() for name, path in
               [('benchmark', __file__), ('combinationCore', cc.__file__),
+               ('browserOracle', ROOT / 'tests/combination_scale_oracle.mjs'),
                ('plannerRenderer', ROOT / 'viewer/services/combination-result-table.mjs'),
                ('plannerWorkbench', ROOT / 'viewer/services/planner-workbench.mjs')]}
     report = dict(seed=args.seed, count=args.count, os=platform.platform(), python=platform.python_version(),
