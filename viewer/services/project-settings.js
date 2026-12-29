@@ -1,4 +1,5 @@
 import {request as fetch} from './connection.mjs'
+import {setInlineFeedback} from '../components/inline-feedback.mjs'
 // The server is bound to the project selected at launch. Expose its context
 // without accepting arbitrary filesystem paths from the browser.
 export function setupProjectSettings(snapshot,migration){
@@ -31,7 +32,7 @@ export function setupProjectSettings(snapshot,migration){
     mode.onchange=()=>{
       const saved=migration.setMode(mode.value)
       mode.value=migration.getMode()
-      status.textContent=saved?'表示方式を変更しました。':'設定を保存できませんでした。'
+      setInlineFeedback(status,saved?'success':'error',saved?'表示方式を変更しました。':'設定を保存できませんでした。')
     }
   }
   find('[data-project]').textContent=(snapshot.projectTitle||snapshot.projectId)+' · '+snapshot.projectId

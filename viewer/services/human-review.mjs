@@ -1,4 +1,5 @@
 import {statusBadge} from '../components/status-badge.mjs'
+import {setInlineFeedback} from '../components/inline-feedback.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 import {createReviewDraftHistory,createScopedReviewDraftStore} from './review-draft-history.mjs'
 import {restoreDecisionFocus} from '../components/accessibility.mjs'
@@ -85,7 +86,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let draftStorage=null
   try{draftStorage=window.sessionStorage}catch{}
   const drafts=createScopedReviewDraftStore(draftStorage,snapshot.projectId,100,()=>{
-    status.textContent='下書きの保存に失敗しました。現在の画面で入力を確認してください。'
+    setInlineFeedback(status,'error','下書きの保存に失敗しました。現在の画面で入力を確認してください。')
   })
   const flushDrafts=()=>drafts.flush()
   window.addEventListener('pagehide',flushDrafts)
