@@ -8,6 +8,23 @@ from run_ledger import LedgerError
 
 
 class RunWorkbenchTest(unittest.TestCase):
+    def test_priority_preview_apply_requires_current_queue(self):
+        entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
+        tasks = [dict(taskId=t, status='PLANNED', inputDigest='input', primary=[entry],
+                      supplementary=[], dependencies=[], passId='primary') for t in ('T1', 'T2')]
+        shard = dict(plan=dict(planId='plan', scopeDigest='scope', projectId='project', snapshotId='snap',
+                               profileId='profile', tasks=tasks), occurrenceRefs={'A': dict(digest='a')})
+        with tempfile.TemporaryDirectory() as root, patch('run_workbench.load', return_value=('digest', shard)):
+            def act(task, op, payload=None):
+                return rw.action(root, 'snap', 'profile', task, op, 'worker', 'test', 'digest', payload)
+            act('T1', 'initialize')
+            preview = act('T2', 'priority-preview', dict(priority=-10))
+            self.assertEqual((preview['oldPosition'], preview['newPosition']), (2, 1))
+            act('T2', 'priority-apply', dict(priority=-10, digest=preview['digest']))
+            act('T2', 'claim')
+            with self.assertRaises(LedgerError):
+                act('T2', 'priority-apply', dict(priority=-10, digest=preview['digest']))
+
     def test_cancel_requires_current_state_and_exact_stop_confirmation(self):
         entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
         task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=[entry],
