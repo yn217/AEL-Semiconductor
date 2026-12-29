@@ -218,7 +218,9 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
       if(batch.attempts.some(a=>a.snapshotId!=null&&a.snapshotId!==asked))throw Error('異なる snapshot の実行があります。')
       const view=buildBatchView(batch)
       $('status').textContent=`${batch.id??'batch'} / ${view.rows.length} targets / ${asked}`
-      for(const row of view.rows){
+      function showRows(start){
+      $('rows').replaceChildren()
+      for(const row of view.rows.slice(start,start+100)){
         const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · 最新: ${displayVerdict(row.latestVerdict)}`)
         b.style.display='block';b.onclick=()=>{
           $('detail').replaceChildren(node('h3','Attempt 履歴'))
@@ -286,6 +288,15 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
           }
         };$('rows').append(b)
       }
+      if(view.rows.length>100){
+        const prev=node('button','前の対象100件'),next=node('button','次の対象100件')
+        prev.disabled=start===0;next.disabled=start+100>=view.rows.length
+        prev.onclick=()=>showRows(Math.max(0,start-100))
+        next.onclick=()=>showRows(start+100)
+        $('rows').append(prev,node('span',(start+1)+'–'+Math.min(start+100,view.rows.length)+' / '+view.rows.length),next)
+      }
+      }
+      showRows(0)
   }
   async function loadRegistered(){
     const id=++generation,asked=currentSnapshot()
