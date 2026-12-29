@@ -96,8 +96,10 @@ self.onmessage=async()=>{
     }
     const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
       fileTickets=new Map(), fileCaches=new Map(), fileScopes=new Map()
-    const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
-      .map(r=>({id:r.id,category:r.kind==='Requirement'?'requirements':'patterns',text:searchKey(r.id+' '+r.title)}))
+    const paletteKinds={Requirement:'requirements',VerificationPattern:'patterns',Component:'components'}
+    const paletteRows=snapshot.records.filter(r=>Object.hasOwn(paletteKinds,r.kind))
+      .map(r=>({id:r.id,category:paletteKinds[r.kind],text:searchKey([r.id,r.title,r.parent,
+        r.extensions?.semiconductor?.rtlModule].filter(Boolean).join(' '))}))
       .concat(files.map(file=>({...file,category:'files'})))
     const paletteScopes=new Map([['all',paletteRows]])
     let paletteTicket=-1
@@ -134,7 +136,7 @@ self.onmessage=async()=>{
       if(event.data?.type==='palette-search'){
         const {ticket,term='',scope='all',offset=0}=event.data
         paletteTicket=ticket
-        if(!['all','requirements','patterns','files'].includes(scope))return
+        if(!palette.PALETTE_SCOPES.some(([id])=>id===scope&&id!=='commands'))return
         if(!paletteScopes.has(scope))paletteScopes.set(scope,palette.paletteRowsInScope(paletteRows,scope))
         if(!paletteCaches.has(scope))paletteCaches.set(scope,{})
         const result=await searchFiles(paletteScopes.get(scope),term,()=>paletteTicket===ticket,undefined,paletteCaches.get(scope),offset)

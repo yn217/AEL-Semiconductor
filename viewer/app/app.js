@@ -6181,7 +6181,7 @@ function searchQuick(){
   const ticket=++quickTicket, term=quickInput.value,scope=quickScope.value
   const context=quickContext()
   quickOpen.querySelector('[data-context]').textContent=snapshot.projectId+' / '+snapshot.profileId+' / '+snapshot.snapshotId+
-    ' · '+(context.relatedTarget||'対象なし')+' · 登録済みの要求・検証パタン・比較ファイル'
+    ' · '+(context.relatedTarget||'対象なし')+' · 登録済みの要求・IP・検証パタン・比較ファイル'
   setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
   quickResults.replaceChildren()
   const commands=['all','commands'].includes(scope)&&quickOffset===0?appendQuickCommands():0
@@ -6293,7 +6293,8 @@ worker.addEventListener('message',({data})=>{
     const item=db.get(id)||known.get(id)
     if(!item)continue
     const button=document.createElement('button')
-    button.textContent=['開く',item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title].join(' · ')
+    button.textContent=['開く',item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title,
+      item.kind==='Component'?item.extensions?.semiconductor?.rtlModule:null].filter(Boolean).join(' · ')
     button.onclick=()=>openCatalogItem(id)
     quickResults.append(button)
   }

@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import sys
+import os
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -30,6 +31,17 @@ def main():
                     page.keyboard.press('Control+k')
                     palette = page.get_by_role('dialog', name='検索と操作')
                     expect(palette).to_be_visible()
+                    palette.locator('[data-scope]').select_option('components')
+                    palette.get_by_role('searchbox').fill('sync_fifo')
+                    component = palette.get_by_role('button', name='CMP-FIFO', exact=False)
+                    expect(component).to_be_visible(timeout=15000)
+                    if os.environ.get('SAEL_PALETTE_SCREENSHOT_DIR'):
+                        directory = Path(os.environ['SAEL_PALETTE_SCREENSHOT_DIR'])
+                        directory.mkdir(parents=True, exist_ok=True)
+                        page.screenshot(path=str(directory / 'components-dark.png'))
+                        page.locator('#theme').evaluate('e => e.click()')
+                        page.screenshot(path=str(directory / 'components-light.png'))
+                    palette.locator('[data-scope]').select_option('all')
                     palette.get_by_role('searchbox').fill('原文を検索')
                     page.keyboard.press('ArrowDown')
                     expect(palette.get_by_role('button', name='プロジェクト全体の原文を検索', exact=False)).to_be_focused()

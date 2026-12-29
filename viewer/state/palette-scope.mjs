@@ -1,11 +1,11 @@
 export const PALETTE_SCOPES=Object.freeze([
-  ['all','すべて'],['requirements','要求'],['patterns','検証パタン'],['files','比較ファイル'],['commands','操作']
+  ['all','すべて'],['requirements','要求'],['components','IP・モジュール'],['patterns','検証パタン'],['files','比較ファイル'],['commands','操作']
 ])
 
 // The worker searches only records in the selected scope. Commands stay local.
 export function paletteRowsInScope(rows,scope){
   if(scope==='all')return rows
-  if(!['requirements','patterns','files'].includes(scope))return []
+  if(!['requirements','components','patterns','files'].includes(scope))return []
   return rows.filter(row=>row.category===scope)
 }
 

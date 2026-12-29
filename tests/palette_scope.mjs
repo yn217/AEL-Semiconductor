@@ -9,6 +9,8 @@ assert.deepEqual(paletteRowsInScope(rows,'files'),[rows[2]])
 assert.equal(paletteRowsInScope(rows,'all'),rows)
 assert.deepEqual(paletteRowsInScope(rows,'commands'),[])
 assert.deepEqual(paletteRowsInScope(rows,'invalid'),[])
+const component={id:'IP-FIFO',category:'components'}
+assert.deepEqual(paletteRowsInScope([...rows,component],'components'),[component])
 assert.equal(new Set(PALETTE_SCOPES.map(([id])=>id)).size,PALETTE_SCOPES.length)
 
 const registry=createCommandRegistry()
