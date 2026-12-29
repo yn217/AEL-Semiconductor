@@ -4084,10 +4084,8 @@ class Handler(BaseHTTPRequestHandler):
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
-                if anchor:
-                    return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
-                        **sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
-                page = sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", ""))
+                page = (sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor])
+                        if anchor else sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))
                 if sva[2] not in model.stale:
                     from sael.verification.sva_project_view import attach
                     try:

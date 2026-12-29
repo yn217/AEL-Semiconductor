@@ -33,6 +33,23 @@ def main():
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True
             server.project = project
+            from sael.verification.sva_adapter import inspect_bytes
+            server.state = serve.State(server)
+            model = server.state.refresh()
+            instances = []
+            for i, row in enumerate(inspect_bytes(model.sources["ART-SVA"].path.read_bytes())["items"]):
+                if row["kind"] != "assert":
+                    continue
+                ref = f"FIXTURE-{i}"
+                instances.append(dict(artifactId="ART-SVA", span=row["span"], toolSemanticsRef="fixture-rule",
+                    instance=dict(instanceRef=ref, kind="assert", profileId=model.profile),
+                    summary=dict(runId="FIXTURE-EMPTY", assertionInstanceRef=ref, toolSemanticsRef="fixture-rule",
+                        profileId=model.profile, snapshotId=model.snapshot_id, attemptCount=100,
+                        nonvacuousPassCount=0, vacuousCount=100, failCount=0, disabledCount=0, pendingCount=0)))
+            path = project / "analysis/sva-attempts.json"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                                            instances=instances)), encoding="utf-8")
             threading.Thread(target=server.serve_forever, daemon=True).start()
             browser = pw.chromium.launch(channel="msedge", headless=True)
             try:
@@ -142,8 +159,11 @@ def main():
                 choose.click()
                 dialog.get_by_label("確認項目").select_option("vacuity")
                 expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("構文から判断できません")
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("空成功 100")
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("非空成功なし")
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("Run FIXTURE-EMPTY")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
-                    out = Path("evidence/browser/verification-sva-aspects")
+                    out = Path("evidence/browser/verification-sva-vacuity")
                     out.mkdir(parents=True, exist_ok=True)
                     for theme in ("light", "dark"):
                         page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")

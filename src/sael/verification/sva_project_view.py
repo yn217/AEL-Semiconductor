@@ -34,6 +34,8 @@ def attach(page, project, artifact, snapshot, profile):
                                           reason="execution_provenance_missing", autoPass=False)
                 else:
                     evaluated[ref] = evaluate_assertion(instance, summary, snapshot, profile, semantics)
+                    if "counts" in evaluated[ref]:
+                        evaluated[ref].update(runId=summary["runId"], toolSemanticsRef=semantics)
                 by_span.setdefault(tuple(span.get(k) for k in ("startLine", "startColumn", "endLine", "endColumn")), []).append(entry)
     checkpoints = {}
     for cp in data.get("checkpoints", []):

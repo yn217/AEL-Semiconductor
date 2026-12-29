@@ -336,6 +336,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           if(result.stale)throw Error('原文が失効しています。')
           syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
             (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
+          if(result.attemptImportError)syntax.append(node('p','SVA実行統計の候補ファイルを読み込めません。'))
           const jumpTo=span=>{
             dialog.close()
             window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
@@ -438,7 +439,22 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
             evidence.append(b)
           }
           if(!parts.length)evidence.append(node('p','この項目の構文根拠は未取得です。'))
-          if(aspect.value==='vacuity')evidence.append(node('p','attempt・antecedent hit・失敗数は構文から判断できません。'))
+          if(aspect.value==='vacuity'){
+            evidence.append(node('p','attempt・antecedent hit・失敗数は構文から判断できません。'))
+            const results=selectedSva.assertionResults||[]
+            if(!results.length)evidence.append(node('p','選択版に対応する実行統計なし'))
+            for(const result of results){
+              evidence.append(node('strong','実行証跡候補 · '+result.instanceRef+' · '+result.status))
+              if(result.reason)evidence.append(node('p',result.reason))
+              if(!result.counts)continue
+              evidence.append(node('p','Run '+result.runId+' · 集計規則 '+result.toolSemanticsRef))
+              const counts=result.counts
+              evidence.append(node('p',Object.entries({attemptCount:'試行',nonvacuousPassCount:'非空成功',
+                vacuousCount:'空成功',failCount:'失敗',disabledCount:'無効',pendingCount:'未完'})
+                .map(([key,label])=>label+' '+(Number.isSafeInteger(counts[key])&&counts[key]>=0?counts[key]:'不明')).join(' · ')))
+              if(counts.nonvacuousPassCount===0)evidence.append(node('p','非空成功なし。義務の充足は未確認です。'))
+            }
+          }
         }
         evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
       }

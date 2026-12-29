@@ -25,6 +25,7 @@ class SvaProjectViewTest(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             result = attach(page, root, "RTL", "S", "P")["items"][0]["assertionResults"][0]
             self.assertEqual(result["status"], "nonvacuous_pass")
+            self.assertEqual((result["runId"], result["toolSemanticsRef"]), ("R1", "tool-v1"))
             checkpoint = attach(page, root, "RTL", "S", "P")["items"][0]["checkpointResults"][0]
             self.assertEqual((checkpoint["status"], checkpoint["autoPass"]), ("partial", False))
             self.assertNotIn("assertionResults", attach(page, root, "RTL", "old", "P")["items"][0])
