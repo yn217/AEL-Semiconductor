@@ -18,7 +18,7 @@ class StaleCursor(ValueError):
 
 def _iter_items(rows, unavailable):
     for row in rows:
-        if row["disposition"] != "extracted":
+        if row["disposition"] != "extracted" or row.get("diagnostics"):
             yield dict(id=row["id"], kind="unit", disposition=row["disposition"])
     for artifact in sorted(unavailable):
         yield dict(id=str(artifact), kind="artifact", disposition="unavailable")
@@ -65,7 +65,8 @@ def run(inventory, handler, *, cursor=None, budget=DEFAULT_BUDGET, unavailable=(
     if not isinstance(budget, int) or isinstance(budget, bool) or budget < 1:
         raise ValueError("budget must be a positive integer")
     unavailable = tuple(unavailable)
-    total = sum(row["disposition"] != "extracted" for row in inventory["units"]) + len(unavailable)
+    total = sum(row["disposition"] != "extracted" or bool(row.get("diagnostics"))
+                for row in inventory["units"]) + len(unavailable)
     digest = queue_digest(inventory["inventoryDigest"], _iter_items(inventory["units"], unavailable))
     start = _position(cursor, digest, total)
     results = []

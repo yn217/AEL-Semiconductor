@@ -52,6 +52,16 @@ class Queue(unittest.TestCase):
         inv = si.build("ART-Q", lines, anchor)
         self.assertEqual(sq.run(inv, ok)["total"], 1)
 
+    def test_anchored_but_unanalysed_image_remains_in_queue(self):
+        lines = ['![波形](wave.png)']
+        anchor = [('ANC-1', dict(startLine=1, startColumn=1, endLine=1, endColumn=len(lines[0])+1))]
+        inv = si.build('ART-Q', lines, anchor)
+        self.assertEqual(inv['units'][0]['disposition'], 'extracted')
+        self.assertTrue(inv['units'][0]['diagnostics'])
+        run = sq.run(inv, lambda item: ('blocked', 'image_unanalysed'))
+        self.assertEqual(run['total'], 1)
+        self.assertFalse(sq.completion(inv, run['results'])['evaluationComplete'])
+
     def test_blocked_and_failed_are_kept_and_never_count_as_evaluated(self):
         inv = inventory(4)
         seen = []
