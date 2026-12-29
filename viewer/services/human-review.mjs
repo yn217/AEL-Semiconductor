@@ -4,6 +4,7 @@ import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 import {createReviewDraftHistory,createScopedReviewDraftStore} from './review-draft-history.mjs'
 import {restoreDecisionFocus} from '../components/accessibility.mjs'
 import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
+import {changeNoticeKey,validChangeNotice} from './connection.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
@@ -91,7 +92,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const flushDrafts=()=>drafts.flush()
   window.addEventListener('pagehide',flushDrafts)
   const history=createReviewDraftHistory()
-  let composing=false,revoked=false,focusEpoch=0
+  let composing=false,revoked=false,focusEpoch=0,needsRefresh=false
+  function onWorkChange(event){
+    if(event.key!==changeNoticeKey||!validChangeNotice(event.newValue))return
+    needsRefresh=true;seq++;clear()
+    if(d.open)status.textContent='別の画面で変更が記録されました。下書きを保持しています。取得で一覧を更新してください。'
+  }
+  window.addEventListener('storage',onWorkChange)
   d.addEventListener('focusin',()=>focusEpoch++)
   const selected=new Map()
   let selectedGroup=null
@@ -306,6 +313,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(!metric.value){status.textContent='公開済み指標がありません。';return}
       const data=supplied||await post('page',{metric:metric.value,offset})
       if(id!==seq)return
+      needsRefresh=!data.fresh
       queuePage=data
       queueIdentity=identity
       for(const row of data.items){
@@ -350,7 +358,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     }catch(e){if(id===seq)status.textContent=e.message}
   }
   $('[data-preview]').onclick=async()=>{
-    clear();if(!chosen){status.textContent='対象を選択してください。';return}
+    clear()
+    if(needsRefresh){status.textContent='一覧を再取得してから判断を確認してください。';return}
+    if(!chosen){status.textContent='対象を選択してください。';return}
     const ticket=previewSeq
     const payload={metric:metric.value,target:chosen.target,version:chosen.version,actor:$('[data-actor]').value,
       decision:$('[data-decision]').value,reason:$('[data-reason]').value,key:crypto.randomUUID()}
@@ -362,7 +372,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     }catch(e){if(ticket===previewSeq)status.textContent=e.message}
   }
   async function commitReview(advance=false){
-    if(!token||!chosen||!queuePage)return
+    if(needsRefresh||!token||!chosen||!queuePage)return
     const origin=d.contains(document.activeElement)?document.activeElement:null
     const p=token,key=chosenKey,page=queuePage,target=chosen.target,scope=sc.value,m=metric.value
     let committed=false,focusNext=false
@@ -386,7 +396,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
       drafts.delete(key);history.clear(key);chosenKey=null;restoreDraft(null);historyControls()
       $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
-      if(destination){
+      if(destination&&!needsRefresh){
         focusNext=true
         if(destination.page!==page){offset=next;await load('first',destination.page)}
         else{
@@ -394,9 +404,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           b?.click();b?.focus()
         }
       }
-      status.textContent='記録しました · '+target+(destination?' · 次の対象を表示':'')
+      status.textContent='記録しました · '+target+(needsRefresh?' · 一覧を再取得してください':destination?' · 次の対象を表示':'')
     }catch(e){
-      if(!committed&&page===queuePage){
+      if(!committed&&!needsRefresh&&page===queuePage){
         token=p;$('[data-commit]').disabled=false
         $('[data-commit-next]').disabled=!(nextReviewTarget(page,target)||next!=null)
       }
@@ -411,6 +421,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-commit]').onclick=()=>commitReview(false)
   $('[data-commit-next]').onclick=()=>commitReview(true)
   $('[data-bulk-preview]').onclick=async()=>{
+    if(needsRefresh){status.textContent='一覧を再取得してから判断を確認してください。';return}
     clearBulk();if(selected.size<2){status.textContent='同等対象を 2 件以上選択してください。';return}
     const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
       reason:$('[data-reason]').value,key:crypto.randomUUID()}
@@ -456,7 +467,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-bulk-confirm]').onchange=updateBulkConfirmation
   $('[data-bulk-commit]').onclick=async()=>{
     const targets=bulkToken&&confirmedBulkTargets(bulkToken.targets,bulkChecked,$('[data-bulk-confirm]').checked)
-    if(!targets||bulkBusy)return
+    if(needsRefresh||!targets||bulkBusy)return
     const {targets:ignored,...payload}=bulkToken
     const p={...payload,commonConfirmed:true,confirmedTargets:targets}
     const origin=d.contains(document.activeElement)?document.activeElement:null
@@ -500,6 +511,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearExcerpt();clear();})
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;seq++;metricSeq++;summarySeq++;window.removeEventListener('pagehide',flushDrafts)
+    window.removeEventListener('storage',onWorkChange)
     drafts.clear();history.clearAll();selected.clear()
     chosen=null;chosenKey=null;queuePage=null;clearExcerpt();clear()
     for(const input of d.querySelectorAll('input,textarea'))input.value=''
