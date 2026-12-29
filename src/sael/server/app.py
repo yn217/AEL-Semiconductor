@@ -1328,6 +1328,11 @@ class State:
             except ValueError:
                 continue
             self.archive.pin(artifact, src)
+        # Pinning may take substantial time for large projects. Sidecars can
+        # change during that interval even when every pinned source is stable.
+        # Never publish the older model with a newer filesystem signature.
+        if self.signature(model, cancel_event=cancel_event) != stamp:
+            raise Changed
         versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
         # Serialize the final attachment and publication with cancellation.
         # Once this commit phase starts, a cancel is no longer accepted.

@@ -41,7 +41,7 @@ class RelocationReindexTest(unittest.TestCase):
                         return json.load(response)
                 try:
                     self.assertEqual(relocate(original.snapshot_id)['status'], 'candidate')
-                    moved_text = '// inserted 1\n// inserted 2\n// inserted 3\n' + original_text
+                    moved_text = '// 挿入 🙂\n// inserted 2\n// inserted 3\n' + original_text
                     rtl.write_text(moved_text, encoding='utf8')
                     moved = state.refresh()
                     self.assertNotEqual(moved.snapshot_id, original.snapshot_id)

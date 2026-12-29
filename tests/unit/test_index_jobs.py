@@ -133,6 +133,31 @@ class IndexJobTests(unittest.TestCase):
             self.assertEqual(len(state.versions), 1)
             self.assertEqual(state.stamp, stamp)
 
+    def test_sidecar_change_during_archive_pin_blocks_publication(self):
+        with TemporaryDirectory() as temporary:
+            project, state, initial = self._published_state(temporary)
+            old_stamp = state.stamp
+            spec = project / 'specs/fifo.md'
+            spec.write_bytes(spec.read_bytes() + b'\ninitial edit\n')
+            sidecar = project / '.sael/requirements/REQ-FIFO-006.json'
+            pin = state.archive.pin
+            changed = False
+
+            def pin_and_edit(*args, **kwargs):
+                nonlocal changed
+                result = pin(*args, **kwargs)
+                if not changed:
+                    sidecar.write_bytes(sidecar.read_bytes() + b'\n')
+                    changed = True
+                return result
+
+            with patch.object(state.archive, 'pin', side_effect=pin_and_edit):
+                with self.assertRaises(source_index.Changed):
+                    state.refresh()
+            self.assertTrue(changed)
+            self.assertIs(state.versions[0], initial)
+            self.assertEqual(state.stamp, old_stamp)
+
     def test_new_snapshot_is_published_only_after_success(self):
         with TemporaryDirectory() as temporary:
             project, state, initial = self._published_state(temporary)
