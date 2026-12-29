@@ -3,11 +3,20 @@ function fields(pattern){
   const steps=pattern.stimulus||[]
   const positions=new Map(steps.map((s,i)=>[s.id,i]))
   return {
+    method:pattern.method??null,
+    profiles:[...(pattern.profiles||[])].sort(),
+    requirements:[...(pattern.requirements||[])].sort(),
+    viewpoints:[...(pattern.viewpoints||[])].sort(),
     preconditions:(pattern.preconditions||[]).map(p=>p.text??null),
     stimulus:steps.map(s=>[s.event??null,s.action??null,s.repeat??null]),
     expected:(pattern.expected||[]).map(c=>[
       positions.has(c.stimulusRef)?positions.get(c.stimulusRef):['unresolved',c.stimulusRef??null],
       c.timing??null,c.expected??null]),
+    checkpoints:(pattern.expected||[]).map(c=>({
+      stimulus:positions.has(c.stimulusRef)?positions.get(c.stimulusRef):null,
+      timing:c.timing??null,expected:c.expected??null,
+      observables:[...(c.observables||[])].sort(),
+      obligations:[...(c.obligationRefs||[])].sort()})),
     observables:(pattern.expected||[]).map(c=>c.observables||[]),
     obligations:(pattern.expected||[]).map(c=>[...(c.obligationRefs||[])].sort()),
   }
@@ -16,7 +25,19 @@ function fields(pattern){
 export function comparePatterns(left,right){
   const a=fields(left),b=fields(right)
   return Object.keys(a).map(field=>({field,equal:JSON.stringify(a[field])===JSON.stringify(b[field]),
+    known:fieldKnown(field,a[field])&&fieldKnown(field,b[field]),
     left:a[field],right:b[field]}))
+}
+
+function fieldKnown(field,value){
+  const text=v=>typeof v==='string'&&!!v.trim()&&!/^(tbd|tbc|todo|未定|未確定|未判定)$/i.test(v.trim())
+  if(field==='method')return text(value)
+  if(!Array.isArray(value)||!value.length)return false
+  if(field==='checkpoints')return value.every(c=>c.stimulus!==null&&text(c.timing)&&text(c.expected)
+    &&c.observables.length>0&&c.obligations.length>0)
+  if(field==='expected')return value.every(([ref,timing,expected])=>Number.isInteger(ref)&&text(timing)&&text(expected))
+  if(field==='stimulus')return value.every(([event,action,repeat])=>text(event)&&text(action)&&Number.isInteger(repeat)&&repeat>0)
+  return value.every(v=>Array.isArray(v)?v.length>0&&v.every(text):text(v))
 }
 
 export function relatedPatternCandidates(draft,patterns,limit=20){

@@ -585,8 +585,11 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       const detail=el('details')
       detail.append(el('summary',pattern.id+' · '+pattern.title))
       for(const item of comparison){
-        const row=el('div',item.field+' · '+(item.equal?'一致':'相違'))
-        if(!item.equal){
+        const names={method:'検証方法',profiles:'プロファイル',requirements:'要求',viewpoints:'観点',
+          preconditions:'前提',stimulus:'刺激',expected:'期待と時点',checkpoints:'チェックポイント対応',
+          observables:'観測対象',obligations:'義務'}
+        const row=el('div',(names[item.field]||item.field)+' · '+(!item.equal?'相違':item.known?'記録値一致':'未確定'))
+        if(!item.equal||!item.known){
           row.append(el('pre','Draft: '+JSON.stringify(item.left,null,2)),
             el('pre',pattern.id+': '+JSON.stringify(item.right,null,2)))
         }
