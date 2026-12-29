@@ -9,6 +9,10 @@ export function mountChangeImpactPanel(container,request){
     <button data-history>履歴</button> <button data-build>差分計画を作成</button>
     <label>計画 <select data-plans></select></label> <button data-open>計画を開く</button>
     <p data-status role="status"></p><div data-progress></div>
+    <fieldset><legend>変更分析の網羅性</legend><p data-coverage></p>
+      <button data-unanalyzed>未分析を確認</button> <button data-unapproved>未承認を確認</button>
+      <button data-coverage-next disabled>次のページ</button><div data-coverage-list></div>
+    </fieldset>
     <button data-step disabled>依存探索を進める</button> <button data-finalize disabled>影響を集計</button>
     <button data-mode-changes>原文差分</button> <button data-mode-impact>影響一覧</button>
     <button data-mode-requeue disabled>再投入 manifest</button>
@@ -50,13 +54,15 @@ export function mountChangeImpactPanel(container,request){
   let plan='',state='',offset=0,items=[],nextOffset=null,preview=null,mode='changes',busy=false
   let selected=null,resOffset=0,resNext=null
   let pathHistory=[],pathNode=null,pathNext=null,pathRows=[]
-  let componentNext=null
+  let componentNext=null,coverageKind=null,coverageNext=null
   const message=s=>{el('status').textContent=s}
   function invalidate(){preview=null;el('confirm').disabled=true;el('preview').textContent=''}
   function clearSelection(){selected=null;resOffset=0;resNext=null;pathHistory=[];pathNode=null;pathNext=null;pathRows=[]
     clearComponent();el('path-box').hidden=true;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
   function clearComponent(){componentNext=null;el('component-status').textContent='';el('component-list').replaceChildren()}
-  function selectPlan(id){plan=id;state='';mode='changes';offset=0;items=[];nextOffset=null;clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
+  function selectPlan(id){plan=id;state='';mode='changes';offset=0;items=[];nextOffset=null
+    coverageKind=null;coverageNext=null;el('coverage').textContent='';el('coverage-list').replaceChildren()
+    clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
   function controls(){
     el('step').disabled=busy||state!=='IMPACT_ANALYSIS'
     el('finalize').disabled=busy||state!=='FINALIZING'
@@ -73,6 +79,8 @@ export function mountChangeImpactPanel(container,request){
     el('path-next').disabled=busy||pathNext==null
     el('component').disabled=busy||!pathNode
     el('component-next').disabled=busy||componentNext==null
+    el('unanalyzed').disabled=el('unapproved').disabled=busy||!plan
+    el('coverage-next').disabled=busy||coverageNext==null
   }
   async function run(fn){
     if(busy)return
@@ -97,6 +105,21 @@ export function mountChangeImpactPanel(container,request){
       list.append(b)
     }
   }
+  async function showCoverage(kind,offset=0){
+    const r=await call('coverage-page',{kind,offset})
+    coverageKind=kind;coverageNext=r.nextOffset
+    const list=el('coverage-list');list.replaceChildren()
+    if(!r.items.length)list.textContent='対象なし'
+    for(const item of r.items){
+      const b=document.createElement('button');b.textContent=item.sourceId+' · '+item.state
+      b.onclick=()=>run(async()=>{
+        const d=await call('detail',{sourceId:item.sourceId})
+        for(const side of ['before','after'])el(side).textContent=d.change[side].map(x=>
+          x.occurrenceId+' · '+x.locator+'\n'+(x.text??'原文取得不可')).join('\n\n')
+        el('detail').textContent=JSON.stringify(d.change.kinds,null,2)
+      });list.append(b)
+    }
+  }
   async function showComponent(offset=0){
     const node=pathNode
     if(!node)return
@@ -114,8 +137,16 @@ export function mountChangeImpactPanel(container,request){
   }
   async function show(){
     clearSelection()
+    coverageKind=null;coverageNext=null;el('coverage-list').replaceChildren()
     const summary=await call('summary')
     state=summary.state;el('old-label').textContent='旧版 '+(summary.oldSnapshot||'').slice(0,12)
+    const c=summary.changeCoverage
+    if(c){
+      const rate=v=>v==null?'—':(v*100).toFixed(1)+'%'
+      el('coverage').textContent='変更 '+c.expected+' · 分析 '+c.analyzed+' ('+rate(c.analysisRate)+')'
+        +' · 計画承認 '+c.approved+' ('+rate(c.approvalRate)+')'
+        +(c.analysisComplete?'':' · 分析途中')
+    }
     el('new-label').textContent='新版 '+(summary.newSnapshot||'').slice(0,12)
     el('progress').textContent='状態 '+state+' · 未探索 '+summary.frontier+' · 分類 '+JSON.stringify(summary.changes)+
       ' · 依存graphの完全性は未証明'
@@ -172,6 +203,9 @@ export function mountChangeImpactPanel(container,request){
     message('履歴 '+r.plans.length+' 件')
   }
   el('history').onclick=()=>run(history)
+  el('unanalyzed').onclick=()=>run(()=>showCoverage('UNANALYZED'))
+  el('unapproved').onclick=()=>run(()=>showCoverage('UNAPPROVED'))
+  el('coverage-next').onclick=()=>run(async()=>{if(coverageNext!=null)await showCoverage(coverageKind,coverageNext)})
   el('path-back').onclick=()=>run(async()=>{if(pathHistory.length)await showPath(pathHistory.pop())})
   el('path-next').onclick=()=>run(async()=>{if(pathNext!=null)await showPath(pathNode,pathNext)})
   el('component').onclick=()=>run(async()=>{await showComponent()})

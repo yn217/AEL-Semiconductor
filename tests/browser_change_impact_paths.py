@@ -24,7 +24,10 @@ def main():
               const marker=document.createElement('div');host.append(label,marker);document.body.append(host)
               const request=async (op,p)=>{
                 if(op==='change-history')return {plans:[{id:'plan',state:'REVIEW_PENDING'}]}
-                if(op==='change-summary')return {state:'REVIEW_PENDING',frontier:0,changes:{}}
+                if(op==='change-summary')return {state:'REVIEW_PENDING',frontier:0,changes:{},
+                  changeCoverage:{expected:2,analyzed:2,approved:0,analysisRate:1,approvalRate:0,analysisComplete:true}}
+                if(op==='change-coverage-page')return {items:[{sourceId:'source',state:'MODIFIED'}],nextOffset:null}
+                if(op==='change-detail')return {change:{before:[],after:[],kinds:[]}}
                 if(op==='change-page')return {items:[]}
                 if(op==='change-impact-page')return {items:[{id:'end',targetRef:'end',classification:'INDIRECT_IMPACT'}]}
                 if(op==='change-path')return p.targetRef==='end'
@@ -41,6 +44,10 @@ def main():
             panel.locator("summary").click()
             panel.locator("[data-history]").click()
             panel.locator("[data-open]").click()
+            expect(panel.locator("[data-coverage]")).to_contain_text("100.0%")
+            panel.locator("[data-unapproved]").click()
+            expect(panel.locator("[data-coverage-list] button")).to_have_count(1)
+            panel.locator("[data-coverage-list] button").click()
             panel.locator("[data-mode-impact]").click()
             panel.locator("[data-rows] button").click()
             expect(panel.locator("[data-path-status]")).to_contain_text("直前依存 2")

@@ -91,10 +91,18 @@ class ChangeWorkbenchTests(unittest.TestCase):
                 def call(op, actor="author", **p):
                     return change.action(root, new, op, actor, "test", p)
                 pid = call("change-build", oldGeneration=1)["planId"]
+                coverage = call("change-summary", planId=pid)["changeCoverage"]
+                self.assertEqual((coverage["expected"], coverage["analyzed"], coverage["approved"]), (1, 0, 0))
+                self.assertEqual(call("change-coverage-page", planId=pid, kind="UNANALYZED")["items"],
+                                 [dict(sourceId="s1", state="MODIFIED")])
                 while call("change-step", planId=pid, limit=1)["frontier"]:
                     pass
                 while not call("change-finalize", planId=pid, limit=1)["complete"]:
                     pass
+                coverage = call("change-summary", planId=pid)["changeCoverage"]
+                self.assertEqual((coverage["analysisRate"], coverage["approvalRate"]), (1, 0))
+                self.assertFalse(call("change-coverage-page", planId=pid, kind="UNANALYZED")["items"])
+                self.assertEqual(len(call("change-coverage-page", planId=pid, kind="UNAPPROVED")["items"]), 1)
                 summary = call("change-summary", planId=pid)
                 self.assertEqual((summary["oldSnapshot"], summary["newSnapshot"], summary["oldGeneration"]), ("r1", "r2", 1))
                 self.assertIsNone(call("change-page", planId=pid)["nextOffset"])
@@ -110,6 +118,8 @@ class ChangeWorkbenchTests(unittest.TestCase):
                     call("change-review-preview", planId=pid)
                 preview = call("change-review-preview", "reviewer", planId=pid)
                 call("change-review", "reviewer", planId=pid, previewDigest=preview["previewDigest"])
+                self.assertEqual(call("change-summary", planId=pid)["changeCoverage"]["approvalRate"], 1)
+                self.assertFalse(call("change-coverage-page", planId=pid, kind="UNAPPROVED")["items"])
                 preview = call("change-apply-preview", planId=pid)
                 call("change-apply", planId=pid, previewDigest=preview["previewDigest"])
                 self.assertEqual(change.completion_blockers(root, new)[0]["pending"], 2)

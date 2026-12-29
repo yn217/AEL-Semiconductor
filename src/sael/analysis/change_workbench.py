@@ -401,14 +401,40 @@ def component_page(db, pid, target, offset=0, limit=50, visit_limit=10000):
 
 
 def summary(db, pid):
-    states = {}
-    for raw, in db.execute("SELECT body FROM changes WHERE plan=?", (pid,)):
-        state = json.loads(raw)["state"]
-        states[state] = states.get(state, 0) + 1
+    states = dict(db.execute("""SELECT json_extract(body,'$.state'),COUNT(*)
+        FROM changes WHERE plan=? GROUP BY json_extract(body,'$.state')""", (pid,)))
     frontier = db.execute("SELECT COUNT(*) FROM frontier WHERE plan=? AND done=0", (pid,)).fetchone()[0]
     reached = db.execute("SELECT COUNT(*) FROM frontier WHERE plan=? AND done=1", (pid,)).fetchone()[0]
+    progress = db.execute("SELECT cursor,impactDigest FROM progress WHERE plan=?", (pid,)).fetchone()
+    cursor, complete = (progress[0], bool(progress[1])) if progress else ("", False)
+    expected = sum(n for state,n in states.items() if state != "UNCHANGED")
+    analyzed = db.execute("""SELECT COUNT(*) FROM changes WHERE plan=?
+        AND json_extract(body,'$.state')!='UNCHANGED' AND (? OR id<=?)""",
+        (pid, complete, cursor or "")).fetchone()[0]
+    reviewed = bool(db.execute("SELECT 1 FROM reviews WHERE plan=?", (pid,)).fetchone())
+    coverage = dict(expected=expected, analyzed=analyzed, approved=analyzed if reviewed else 0,
+        analysisRate=analyzed/expected if expected else None,
+        approvalRate=analyzed/expected if expected and reviewed else (0 if expected else None),
+        analysisComplete=complete, approvalScope="PLAN", planApproved=reviewed)
     return dict(changes=states, frontier=frontier, reached=reached, graphComplete=False,
-                fallback="ALL_CURRENT_OBLIGATIONS_IF_CHANGED")
+                changeCoverage=coverage, fallback="ALL_CURRENT_OBLIGATIONS_IF_CHANGED")
+
+
+def change_coverage_page(db, pid, kind, offset=0, limit=50):
+    """List changed sources still needing analysis or plan approval."""
+    if (kind not in ("UNANALYZED", "UNAPPROVED") or type(offset) is not int
+            or not 0 <= offset <= 10**9 or type(limit) is not int or not 1 <= limit <= 100):
+        raise ValueError("invalid change coverage page")
+    progress = db.execute("SELECT cursor,impactDigest FROM progress WHERE plan=?", (pid,)).fetchone()
+    cursor, complete = (progress[0], bool(progress[1])) if progress else ("", False)
+    approved = bool(db.execute("SELECT 1 FROM reviews WHERE plan=?", (pid,)).fetchone())
+    rows = db.execute("""SELECT id,json_extract(body,'$.state') FROM changes WHERE plan=?
+        AND json_extract(body,'$.state')!='UNCHANGED'
+        AND ((?='UNANALYZED' AND NOT ? AND id>?) OR (?='UNAPPROVED' AND NOT ?))
+        ORDER BY id LIMIT ? OFFSET ?""",
+        (pid, kind, complete, cursor or "", kind, approved, limit+1, offset)).fetchall()
+    return dict(items=[dict(sourceId=i, state=s) for i,s in rows[:limit]],
+                nextOffset=offset+limit if len(rows)>limit else None)
 
 
 def requeue_manifest(db, pid, scope, body, offset=0, limit=50):
@@ -556,6 +582,9 @@ def action(root, scope, operation, actor, reason, payload):
         if operation == "change-summary":
             return dict(planId=pid, state=state, oldSnapshot=body["oldSnapshot"], newSnapshot=body["newSnapshot"],
                         oldGeneration=body["oldGeneration"], **summary(db, pid))
+        if operation == "change-coverage-page":
+            return change_coverage_page(db, pid, payload.get("kind"), payload.get("offset", 0),
+                                        payload.get("limit", 50))
         if operation == "change-path":
             return path_page(db, pid, payload.get("targetRef"), payload.get("offset", 0),
                              payload.get("limit", 50))
