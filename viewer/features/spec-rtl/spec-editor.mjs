@@ -365,7 +365,7 @@ export async function restoreSpecDraft(editor,saved,check){
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
-export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0,onRevealAnchor}){
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, prepareRebase, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0,onRevealAnchor}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null, editing=null
   const mappings=new Map()
   const currentMapping=()=>{
@@ -403,7 +403,15 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     restoreDraft:typeof check==='function'?async file=>{
       try{
         if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
-        const saved=decodeSpecDraft(JSON.parse(await file.text()),check.profileId)
+        let saved=decodeSpecDraft(JSON.parse(await file.text()),check.profileId)
+        if(saved.baseSnapshotId!==editor.draft.baseSnapshotId||saved.baseDigest!==editor.draft.baseDigest){
+          if(!prepareRebase)throw Error('Draft の対象または版が一致しません')
+          const candidate=await prepareRebase(saved)
+          const moved=candidate.operations.filter((op,i)=>op.range.start!==saved.operations[i].range.start||
+            op.range.end!==saved.operations[i].range.end).length
+          if(!globalThis.confirm?.('原文が同一のアンカー '+candidate.operations.length+' 件を現行版へ再適用しますか？\n位置変更 '+moved+' 件'))return
+          saved=candidate
+        }
         await restoreSpecDraft(editor,saved,async draft=>{
           const result=await check(draft)
           if(editing)throw Error('原文の編集中です。反映または取消の後に再開してください')

@@ -87,6 +87,31 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
     return {ok:diagnostics.length===0,diagnostics}
   }
   check.profileId=profileId
+  // Build a candidate against this snapshot only when every original anchor
+  // still resolves to exactly the same content. Never relocate by text alone.
+  check.prepareRebase=async(saved,requestSignal)=>{
+    if(!current()||saved?.artifactId!==artifactId||!Array.isArray(saved.operations)||
+      !saved.operations.length||saved.operations.length>1000)throw Error('Draft の対象を確認できません')
+    const ids=[...new Set(saved.operations.map(op=>op?.targetAnchorRef))]
+    if(ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_:.\-]{1,160}$/.test(id)))
+      throw Error('Draft のアンカーが不正です')
+    const maps=new Map(anchors)
+    if(windowed)for(let i=0;i<ids.length;i+=32){
+      const page=await readWindow({anchors:ids.slice(i,i+32).join(',')},requestSignal)
+      if(!page||page.baseDigest!==payload.baseDigest)throw Error('原文の版が変わりました')
+      for(const e of page.elements)maps.set(e.sourceMap?.anchorRef,e.sourceMap)
+    }
+    const operations=saved.operations.map(op=>{
+      const map=maps.get(op.targetAnchorRef)
+      if(!map?.resolved||!map.byteSpan||map.digest!==op.expectedOldDigest)
+        throw Error('変更されたアンカーは自動で移動できません: '+op.targetAnchorRef)
+      return {...op,range:{...map.byteSpan},expectedOldDigest:map.digest}
+    })
+    const candidate={...saved,baseSnapshotId:snapshotId,baseDigest:payload.baseDigest,operations}
+    const result=await check(candidate,{signal:requestSignal})
+    if(!result.ok||result.diagnostics?.length)throw Error('再適用候補のアンカー検査に失敗しました')
+    return candidate
+  }
   const newOp=element=>{
     const replacement=requestReplacement(element.text)
     if(typeof replacement!=='string')return null
