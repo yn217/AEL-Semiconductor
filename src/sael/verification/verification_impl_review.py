@@ -18,6 +18,24 @@ ROLE_APPLICABILITY = {
     "reset": ("RESET_CONTROL", "MONITOR", "ASSERTION"),
 }
 
+# Conservative review policy for the implemented semantic aspects. A project
+# may require additional checks; these lists do not establish runtime PASS.
+ROLE_ASPECTS = {
+    "TEST": ("precondition", "ordering", "configuration", "timeout", "termination"),
+    "SEQUENCE": ("precondition", "stimulus", "ordering", "constraint", "configuration"),
+    "CONSTRAINT": ("precondition", "stimulus", "constraint", "unknown_values"),
+    "DRIVER": ("stimulus", "handshake", "sample_phase", "reset", "configuration"),
+    "MONITOR": ("observation", "sample_phase", "handshake", "transaction_id", "reset", "configuration"),
+    "PREDICTOR": ("precondition", "oracle", "ordering", "latency", "configuration"),
+    "SCOREBOARD": ("observation", "oracle", "latency", "transaction_id", "comparison_mask",
+                   "unknown_values", "timeout", "termination", "configuration"),
+    "ASSERTION": ("precondition", "observation", "sample_phase", "latency", "reset", "vacuity", "configuration"),
+    "COVERAGE": ("observation", "sample_phase", "configuration"),
+    "RESET_CONTROL": ("stimulus", "ordering", "reset", "configuration"),
+    "TIMEOUT": ("timeout", "reset", "configuration"),
+    "TERMINATION": ("termination", "timeout", "configuration"),
+}
+
 AXES = ("linked", "stimulus", "observation", "judgement", "semantic_match",
         "config_resolved", "executed", "result", "approved")
 AXIS_VALUES = ("NONE", "CANDIDATE", "YES", "NO", "UNKNOWN")

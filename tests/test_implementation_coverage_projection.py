@@ -18,7 +18,7 @@ class ProjectionTest(unittest.TestCase):
             with closing(sqlite3.connect(path / "verification-semantic.sqlite3")) as db:
                 db.execute("CREATE TABLE judgment(trace TEXT,aspect TEXT,version INTEGER,body TEXT)")
                 for tid in ("current", "stale"):
-                    for aspect in projection.ASPECTS:
+                    for aspect in projection.ROLE_ASPECTS["ASSERTION"]:
                         body = dict(snapshotId="s" if tid == "current" else "old",
                                     profileId="p", traceDigest=tid, state="MATCH")
                         db.execute("INSERT INTO judgment VALUES (?,?,?,?)", (tid, aspect, 1, json.dumps(body)))
@@ -27,18 +27,39 @@ class ProjectionTest(unittest.TestCase):
                                   expected=[dict(id="cp", obligationRefs=["a", "b"])]),
                        **{tid: dict(role="ASSERTION", **{"from": dict(fieldId="cp")})
                           for tid in ("current", "stale")}}
-            model = SimpleNamespace(root=root, profile="p", records=records)
+            model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records=records)
             def ctx(model, tid):
                 return dict(snapshotId="s", profileId="p", traceDigest=tid,
                             eligible=True, reviewState="approved")
             with patch.object(projection, "context", side_effect=ctx):
                 result = projection.project(model, {"vp": ["stale", "current"]}, "vp", "temporal")
             self.assertEqual(result["implemented"], 2)
-            self.assertIsNone(result["approved"])
+            self.assertEqual(result["approved"], 0)
             with patch.object(projection, "context", side_effect=ctx):
                 result = projection.project(model, {"vp": ["stale"]}, "vp", "temporal")
             self.assertEqual(result["implemented"], 0)
             self.assertEqual(result["items"][0]["missingRoles"], ["ASSERTION"])
+
+    def test_independent_decision_and_reopen(self):
+        from sael.verification import implementation_approval_store as approval
+        with tempfile.TemporaryDirectory() as root:
+            model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records={
+                "vp": dict(kind="VerificationPattern", profiles=["p"],
+                           expected=[dict(id="cp", obligationRefs=["a"])])})
+            row = projection.project(model, {}, "vp", "temporal")["items"][0]
+            payload = dict(patternId="vp", kind="temporal", obligationId="a", basis=row["basis"],
+                           version=0, key="test-key-123456789", decision="APPROVE", reason="review")
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                approval.write(model, {}, payload, "reviewer")
+            payload["decision"] = "EXCLUDE"
+            first = approval.write(model, {}, payload, "reviewer")
+            self.assertEqual(approval.write(model, {}, payload, "reviewer"), first)
+            self.assertEqual(projection.project(model, {}, "vp", "temporal")["excluded"], 1)
+            payload.update(decision="REOPEN", version=1, key="test-key-987654321")
+            approval.write(model, {}, payload, "reviewer")
+            self.assertEqual(projection.project(model, {}, "vp", "temporal")["remaining"], 1)
+            model.snapshot_id = "new"
+            self.assertEqual(projection.project(model, {}, "vp", "temporal")["items"][0]["decision"], "STALE")
 
 
 if __name__ == "__main__":

@@ -37,6 +37,11 @@ def main():
                 roles = dialog.locator("[data-roles]")
                 roles.get_by_role("button", name="義務単位の実装網羅率").click()
                 expect(roles).to_contain_text("暫定集計", timeout=15000)
+                decision = roles.locator("details").first
+                decision.locator("summary").first.click()
+                decision.get_by_role("textbox").fill("対象外であることを確認")
+                decision.get_by_role("button", name="除外", exact=True).click()
+                expect(roles).to_contain_text("実装判断 · EXCLUDE", timeout=15000)
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-obligation-coverage")
                     out.mkdir(parents=True, exist_ok=True)

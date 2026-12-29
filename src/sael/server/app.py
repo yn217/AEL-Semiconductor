@@ -6684,7 +6684,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
-                             "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
+                             "/api/v1/verification-semantic-review", "/api/v1/implementation-approval", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
                                  r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
             return self.error(404,"Unknown route")
@@ -6974,6 +6974,27 @@ class Handler(BaseHTTPRequestHandler):
                             raise
                 else:
                     return self.error(400, "Invalid specification review request")
+                return self.send(encode(result))
+            if self.path == "/api/v1/implementation-approval":
+                from sael.verification import implementation_approval_store as approval
+                from sael.verification.verification_source_inventory import build_index
+                if set(body) != {"snapshotId", "profileId", "decision"}:
+                    return self.error(400, "Invalid implementation approval request")
+                with self.state.lock, publication_lock(self.state.project):
+                    model = model_loader.load(self.state.project, self.state.profile,
+                        previous=self.state.versions[0] if self.state.versions else None, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if (not self.state.versions or model.snapshot_id != self.state.versions[0].snapshot_id
+                            or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile)):
+                        self.state.publish(model)
+                        return self.error(409, "Snapshot changed")
+                    try:
+                        result = approval.write(model, build_index(model), body["decision"], getpass.getuser())
+                    except ValueError as exc:
+                        if "conflict" in str(exc) or "changed" in str(exc):
+                            return self.error(409, str(exc))
+                        raise
                 return self.send(encode(result))
             if self.path == "/api/v1/verification-semantic-review":
                 import sael.verification.verification_semantic_store as semantic

@@ -46,10 +46,54 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const p=result.data
         coverageView.replaceChildren(node('strong','実装確認 '+p.implemented+' / '+p.denominator+
           (p.denominator?' ('+(100*p.implemented/p.denominator).toFixed(1)+'%)':' (割合なし)')),
-          node('p','必要roleの承認済み関連と全意味項目の現行MATCHを要求する暫定集計です。実装承認・除外は未集計です。'))
+          node('p','必要roleの承認済み関連と役割別の現行MATCHを要求する暫定集計です。'),
+          node('p','実装承認 '+p.approved+' · 除外 '+p.excluded+' · 残件 '+p.remaining))
         for(const row of p.items){
           const line=node('p',row.obligationId+' · '+(row.missingRoles.length?'未確認 '+row.missingRoles.join(', '):'確認済み'))
-          coverageView.append(line)
+          const review=node('details',''), summary=node('summary','実装判断 · '+row.decision)
+          const reason=node('input',''), status=node('span','')
+          reason.placeholder='判断理由';reason.setAttribute('aria-label',row.obligationId+' の判断理由')
+          review.append(summary)
+          if(row.decisionEvidence)review.append(node('p',row.decisionEvidence.actor+' · '+
+            row.decisionEvidence.at+' · '+row.decisionEvidence.reason))
+          const evidence=node('details',''), evidenceTitle=node('summary','必要な意味確認と関連')
+          evidence.append(evidenceTitle)
+          let populated=false
+          evidence.ontoggle=()=>{
+            if(!evidence.open||populated)return
+            populated=true
+            for(const [role,aspects] of Object.entries(p.requiredAspects||{})){
+              evidence.append(node('p',role+' · '+aspects.join(', ')))
+              for(const cp of row.checkpoints){
+                const inspect=node('button',cp+' · '+role)
+                inspect.onclick=()=>loadRole(cp,role,0)
+                evidence.append(inspect)
+              }
+            }
+            if(row.checkpointCount>row.checkpoints.length)evidence.append(node('p','他のチェックポイントは関連一覧で確認してください。'))
+          }
+          review.append(evidence)
+          review.append(reason)
+          for(const [decision,label] of [['APPROVE','実装承認'],['EXCLUDE','除外'],['REOPEN','再開']]){
+            const action=node('button',label)
+            action.disabled=decision==='APPROVE'&&row.missingRoles.length>0
+            action.onclick=async()=>{
+              if(!reason.value.trim()){status.textContent='判断理由を入力してください。';return}
+              action.disabled=true
+              try{
+                const response=await request('/api/v1/implementation-approval',{method:'POST',
+                  headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                  body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+                    decision:{patternId:data.patternId,kind:kind.value,obligationId:row.obligationId,
+                      basis:row.basis,version:row.decisionVersion,key:crypto.randomUUID(),decision,reason:reason.value}})})
+                const result=await response.json()
+                if(!response.ok)throw Error(result.message||'保存できませんでした。')
+                if(!signal.aborted)loadCoverage(start)
+              }catch(error){status.textContent=error.message;action.disabled=false}
+            }
+            review.append(action)
+          }
+          review.append(status);coverageView.append(line,review)
         }
         const prev=node('button','前の義務'),next=node('button','次の義務')
         prev.disabled=start===0;next.disabled=p.next===null
@@ -89,6 +133,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     async function loadRole(checkpoint,role,start){
       roleController?.abort();const signal=(roleController=new AbortController()).signal
       details.replaceChildren(node('p','関連を取得中…'))
+      details.scrollIntoView({block:'nearest'})
       try{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
           checkpoint,role,offset:String(start)})
