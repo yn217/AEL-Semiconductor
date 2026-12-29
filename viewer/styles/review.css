@@ -154,6 +154,7 @@ main section h2:has(.command-menu[open]){position:relative;z-index:5}
 
 .pane-shortcut-settings{position:absolute;z-index:13;inset-inline-end:0;top:calc(100% + 4px);display:grid;gap:6px;min-width:max-content;margin:0;padding:8px;border:1px solid var(--line);border-radius:5px;background:var(--panel);box-shadow:0 6px 14px #0003}
 .pane-shortcut-settings label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pane-shortcut-settings select{width:11rem;min-width:11rem;max-width:none}
 @media(max-width:1219px){.pane-shortcut-settings{position:static;margin-top:4px}}
 
 /* Source windows restore their own scroll positions when rows are reconciled. */

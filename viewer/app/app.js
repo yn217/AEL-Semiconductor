@@ -4194,6 +4194,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     const title=document.createElement('strong')
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
+    container.dataset.otherProfile=String(data.items.some(item=>item.freshness==='other_profile'))
     container.replaceChildren(title)
     const selectionKey=JSON.stringify([pattern,checkpoint])
     let selection=evidenceRunSelections.get(selectionKey)
@@ -5672,7 +5673,14 @@ document.onclick=async e=>{
     checkpointEvidence.setAttribute('aria-expanded',String(!result.hidden))
     if(result.hidden)inlineEvidenceRequests.get(result)?.abort()
     else loadCompareEvidence(result,checkpointEvidence.dataset.patternId,
-      checkpointEvidence.dataset.checkpointEvidence,0,false,true)
+      checkpointEvidence.dataset.checkpointEvidence,0,false,true).then(()=>{
+        const summary=result.querySelector('strong')
+        if(summary && result.dataset.evidenceKey===[checkpointEvidence.dataset.patternId,
+            checkpointEvidence.dataset.checkpointEvidence].join('/')){
+          checkpointEvidence.textContent=summary.textContent+
+            (result.dataset.otherProfile==='true'?' · 別Profileあり':'')
+        }
+      })
     return
   }
   const sectionPage=e.target.closest('[data-section-page]')
@@ -6371,7 +6379,7 @@ const relatedSteps=createRelatedStepQueue({
   context:()=>[navigation,selectionContext.value().revision,current.id,pinned?.id||'',rightKind].join('|'),
   cancel:()=>relatedNavigation?.abort(),
   move:step=>{
-    $('related-stepper').querySelector('small').textContent='F8 / Shift+F8'
+    $('related-stepper').querySelector('small').textContent=relatedShortcutHint()
     return rightKind==='rtl'?navigateRelated(step):navigateVerification(step)
   },
   boundary:step=>{
@@ -6551,7 +6559,7 @@ shortcutMenu.className='command-menu'
 shortcutSummary.textContent='移動キー設定'
 shortcutMenu.append(shortcutSummary,shortcutSettings)
 const shortcutLegend=document.createElement('legend')
-shortcutLegend.textContent='ペイン移動キー'
+shortcutLegend.textContent='比較ビューの操作キー'
 shortcutSettings.append(shortcutLegend)
 function refreshPaneShortcuts(){
   for(const side of ['spec','right']){
@@ -6560,6 +6568,9 @@ function refreshPaneShortcuts(){
     else button.removeAttribute('aria-keyshortcuts')
     button.title=(side==='spec'?'仕様原文':'比較対象')+'へフォーカス'+(binding?' ('+binding+')':'')
   }
+}
+function relatedShortcutHint(){
+  return ['related.next','related.previous'].map(id=>paneCommands.binding(id)).filter(Boolean).join(' / ')||'移動キー未設定'
 }
 for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
   const field=document.createElement('label'),select=document.createElement('select')
@@ -6577,8 +6588,31 @@ for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
   }
   field.append(select);shortcutSettings.append(field)
 }
+// Use the same registry for toolbar commands and personal shortcut settings.
+for(const [id,label,choices] of [
+  ['search.global','全体検索',['Ctrl+Shift+F','Ctrl+Shift+G','Ctrl+Alt+F','Ctrl+Alt+G']],
+  ['related.next','次の関連',['F7','F8','F9','Shift+F7','Shift+F8','Shift+F9']],
+  ['related.previous','前の関連',['F7','F8','F9','Shift+F7','Shift+F8','Shift+F9']]
+]){
+  const field=document.createElement('label'),select=document.createElement('select')
+  field.append(label+' ')
+  select.add(new Option('無効',''))
+  const currentBinding=paneCommands.binding(id)
+  for(const binding of new Set([...choices,...(currentBinding?[currentBinding]:[])]))select.add(new Option(binding,binding))
+  select.value=currentBinding||''
+  select.onchange=()=>{
+    const result=paneCommands.setBinding(id,select.value||null)
+    if(!result.ok){
+      select.value=paneCommands.binding(id)||''
+      $('notice').textContent='操作キーを設定できませんでした。重複または保存設定を確認してください。'
+    }
+    $('related-stepper').querySelector('small').textContent=relatedShortcutHint()
+  }
+  field.append(select);shortcutSettings.append(field)
+}
 $('work-extra').append(shortcutMenu)
 refreshPaneShortcuts()
+$('related-stepper').querySelector('small').textContent=relatedShortcutHint()
 function setCompactScroll(enabled,remember=false){
   const workspace=$('workspace')
   workspace.dataset.compareScroll=String(enabled)
