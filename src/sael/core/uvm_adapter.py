@@ -237,6 +237,8 @@ class SyntaxResult(dict):
         self.lock = threading.Lock()
         self.declarations = None
         self.intervals = None
+        self.searches = OrderedDict()
+        self.search_lock = threading.Lock()
 
     def _build_intervals(self):
         ordered = []
@@ -313,16 +315,53 @@ def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
                 parseDiagnostics=result["parseDiagnostics"], macrosExpanded=False)
 
 
+def syntax_page(result, offset, size, fields, search, kind=None):
+    """Cache only matching ordinals, scoped to this immutable parser job."""
+    rows = result["items"]
+    term = search.casefold()
+    if not term and not kind:
+        return rows[offset:offset+size], len(rows)
+
+    def matches(source):
+        for index in source:
+            row = rows[index]
+            if kind and row["kind"] != kind:
+                continue
+            if not term or term in " ".join(str(row.get(field, "")) for field in fields).casefold():
+                yield index
+
+    if not isinstance(result, SyntaxResult):
+        positions = array("I", matches(range(len(rows))))
+    else:
+        key = fields, kind, term
+        with result.search_lock:
+            positions = result.searches.get(key)
+            if positions is not None:
+                result.searches.move_to_end(key)
+            else:
+                # A narrower substring or a new kind filter can only remove
+                # candidates. Never reuse a kind-specific set for all kinds.
+                source = range(len(rows))
+                for (columns, prior_kind, prior_term), prior in result.searches.items():
+                    if (columns == fields and (not prior_kind or prior_kind == kind)
+                            and prior_term in term and len(prior) < len(source)):
+                        source = prior
+                positions = array("I", matches(source))
+                result.searches[key] = positions
+                # At MAX_NODES, eight 32-bit ordinal lists use under 1 MiB.
+                if len(result.searches) > 8:
+                    result.searches.popitem(last=False)
+    return [rows[index] for index in positions[offset:offset+size]], len(positions)
+
+
 def page(result, offset=0, kind=None, search=""):
     if (not 0 <= offset <= MAX_NODES or len(search) > 256
             or kind and kind not in {*KINDS.values(), "macro"}):
         raise ValueError("Invalid UVM page")
-    term = search.casefold()
-    items = [r for r in result["items"] if (not kind or r["kind"] == kind)
-             and (not term or term in " ".join(str(r.get(key, "")) for key in
-                 ("name", "scope", "role", "category", "base", "callArguments", "arguments")).casefold())]
-    return dict(**{k: v for k, v in result.items() if k != "items"}, items=items[offset:offset+100],
-                total=len(items), nextOffset=offset+100 if offset+100 < len(items) else None)
+    items, total = syntax_page(result, offset, 100,
+        ("name", "scope", "role", "category", "base", "callArguments", "arguments"), search, kind)
+    return dict(**{k: v for k, v in result.items() if k != "items"}, items=items,
+                total=total, nextOffset=offset+100 if offset+100 < total else None)
 
 
 class Jobs:

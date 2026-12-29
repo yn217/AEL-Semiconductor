@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-from uvm_adapter import Jobs, MAX_BYTES, mask, syntax_range
+from uvm_adapter import Jobs, MAX_BYTES, mask, syntax_page, syntax_range
 
 ASSERTIONS = {"AssertPropertyStatement": "assert", "AssumePropertyStatement": "assume",
               "CoverPropertyStatement": "cover", "RestrictPropertyStatement": "restrict"}
@@ -218,12 +218,10 @@ def _with_references(result, rows):
 def page(result, offset=0, search=""):
     if not 0 <= offset <= MAX_ITEMS or len(search) > 256:
         raise ValueError("Invalid SVA page")
-    term = search.casefold()
-    items = [r for r in result["items"] if not term or
-             term in (r["kind"] + " " + r["name"] + " " + r["scope"]).casefold()]
+    items, total = syntax_page(result, offset, 50, ("kind", "name", "scope"), search)
     return dict(**{k: v for k, v in result.items() if k != "items"},
-                items=_with_references(result, items[offset:offset+50]),
-                total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
+                items=_with_references(result, items),
+                total=total, nextOffset=offset+50 if offset+50 < total else None)
 
 
 def anchor_evidence(result, span, limit=30, *, offset=0):
