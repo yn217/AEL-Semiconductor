@@ -11,12 +11,25 @@ function traceDetails(id){
   const trace=scenarioTrace(id),detail=document.createElement('details')
   const summary=document.createElement('summary');summary.textContent='工程・受入義務の対応（候補）';detail.append(summary)
   const p=document.createElement('p');p.textContent=trace.workflows.map(w=>w.id+' '+w.name).join(' / ');detail.append(p)
-  const list=document.createElement('ul')
+  const groups=new Map()
   for(const o of trace.obligations){
-    const li=document.createElement('li');li.textContent=`${o.microStepId} · ${o.componentId} · ${o.obligationId} · ${o.reviewState} — ${o.expected}`
-    list.append(li)
+    const id=o.microStepId, group=id.startsWith('step-')?'操作':id.startsWith('pane-')?'同時表示':
+      id.startsWith('exception-')?'異常・分岐':id.startsWith('common-')?'共通条件':
+      id.startsWith('preserved-')?'保持項目':'開始・判断・終了'
+    if(!groups.has(group))groups.set(group,[])
+    groups.get(group).push(o)
   }
-  detail.append(list);return detail
+  for(const [group,items] of groups){
+    const section=document.createElement('details'), title=document.createElement('summary'), list=document.createElement('ul')
+    title.textContent=group+' · '+items.length+' 件';section.append(title,list)
+    for(const o of items){
+      const li=document.createElement('li');li.textContent=`${o.microStepId} · ${o.componentId} · ${o.obligationId} · ${o.reviewState} — ${o.expected}`
+      if(o.sourceAnchor){const anchor=document.createElement('small');anchor.textContent=' · '+o.sourceAnchor;li.append(anchor)}
+      list.append(li)
+    }
+    detail.append(section)
+  }
+  return detail
 }
 
 // Tab-local drafts are bound to the exact project, profile and snapshot.

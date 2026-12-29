@@ -27,6 +27,10 @@ def main():
                 dialog.locator("[data-scenario]").select_option("3")
                 assert "未定義" in dialog.locator("[data-description]").inner_text()
                 assert "終了条件" in dialog.locator("[data-description]").inner_text()
+                dialog.locator("summary").filter(has_text="工程・受入義務の対応（候補）").click()
+                dialog.locator("summary").filter(has_text="異常・分岐").first.click()
+                anchor = dialog.locator("[data-description] small").filter(has_text="gui-work-scenarios.json#/scenarios/2/exceptions/").first
+                anchor.wait_for(state="visible", timeout=5000)
                 if os.environ.get("SAEL_UI_EVIDENCE_DIR"):
                     dest = Path(os.environ["SAEL_UI_EVIDENCE_DIR"])
                     dest.mkdir(parents=True, exist_ok=True)
