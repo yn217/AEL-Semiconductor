@@ -1658,14 +1658,38 @@ function implementation(r){
       if(!owners.has(ancestor)){owners.add(ancestor);item.inheritedFrom.push(ancestor)}
     }
   }
-  const targets=[...groups.values()]
-  const value={direct,indirect,targets,followAnchor,previewAnchor,
-               followRanges:targets.filter(t=>t.anyApproved&&t.anchor?.valid).map(t=>t.anchor),
+  const targets=[],followRanges=[],active=[]
+  // Preserve insertion order for link-bar pagination. Reuse the grouping
+  // table for ID lookup and keep compact sorted offsets for sparse RTL links.
+  const large=groups.size>256
+  const rtlOffsets=large?new Uint32Array(groups.size):null
+  const proposedOffsets=large&&!followAnchor?new Uint32Array(groups.size):null
+  let rtlCount=0,proposedCount=0,weight=components.size
+  for(const [id,target] of groups){
+    const index=targets.length,anchor=target.anchor
+    targets.push(target)
+    if(large)groups.set(id,index)
+    weight+=1+target.refs.length+target.renderRefs.length+target.staleRefs.length
+    if(!anchor?.valid)continue
+    if(target.anyApproved)followRanges.push(anchor)
+    if(!target.anyActive)continue
+    active.push(anchor)
+    if(large&&db.get(anchor.artifact)?.artifactKind==='rtl'){
+      rtlOffsets[rtlCount++]=index
+      if(proposedOffsets&&target.anyProposed)proposedOffsets[proposedCount++]=index
+    }
+  }
+  const value={direct,indirect,targets,followAnchor,previewAnchor,followRanges,active,
                previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
-               components:[...components.values()],
-               active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
+               components:[...components.values()]}
+  if(large){
+    value.positions=groups
+    value.rtlOffsets=rtlOffsets.subarray(0,rtlCount)
+    if(proposedOffsets)value.proposedOffsets=proposedOffsets.subarray(0,proposedCount)
+    weight+=targets.length
+  }
   // Keep a weighted LRU and at most one oversized result.
-  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length+target.staleRefs.length,0))
+  weight=Math.max(1,weight)
   if(weight<=impactCacheBudget){
     const previous=impactCache.get(r.id)
     if(previous)impactCacheWeight-=previous.weight
@@ -6557,8 +6581,6 @@ async function navigateRelated(step,fromStart=false){
   let offset=impact.remoteId?(impact.offset||0):0, targets=impact.targets
   const candidateMode=candidatePreview&&!impact.followAnchor
   const focused=candidateMode?candidateFocus?.anchor.id||impact.previewAnchor?.id:lastJump?.id
-  let index=fromStart?-1:targets.findIndex(t=>t.anchor?.id===focused)
-  index=index<0?(step>0?0:targets.length-1):index+step
   let scanned=0
   try{
     if(impact.remoteId){
@@ -6597,6 +6619,22 @@ async function navigateRelated(step,fromStart=false){
       else render(anchor)
       if(hadLinkFocus)focusRelatedLink(anchor.id)
       return true
+    }
+    const position=fromStart||!focused?-1:impact.positions?
+      (impact.positions.get(focused)??-1):targets.findIndex(t=>t.anchor?.id===focused)
+    let index=position<0?(step>0?0:targets.length-1):position+step
+    const offsets=candidateMode?impact.proposedOffsets:impact.rtlOffsets
+    if(offsets){
+      // Seek from the original target ordinal even when the current anchor
+      // itself is no longer eligible for the chosen navigation mode.
+      let lo=0,hi=offsets.length
+      const threshold=step>0?index:index+1
+      while(lo<hi){
+        const mid=(lo+hi)>>>1
+        if(offsets[mid]<threshold)lo=mid+1
+        else hi=mid
+      }
+      index=offsets[step>0?lo:lo-1]??-1
     }
     while(true){
       if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
