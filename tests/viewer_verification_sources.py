@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
+from run_fifo_sim import register
 
 
 def main():
@@ -17,6 +18,10 @@ def main():
         project = shutil.copytree(serve.PROJECT, Path(tmp) / "fixture",
                                   ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
         fixture = project / ".sael/patterns/VP-FIFO-002-01.json"
+        report = "verif/fixture_hits.json"
+        (project / report).write_text(json.dumps(dict(metric="posedge_antecedent_hits",
+                                                      counts={"a_empty_reject": 0})), encoding="utf-8")
+        register(project, "ART-FIXTURE-HITS", "coverage", report)
         pattern = json.loads(fixture.read_text(encoding="utf-8"))
         pattern["expected"][0]["expected"] = "未確定"
         pattern["expected"].extend(dict(pattern["expected"][0], id=f"CP-{i:02}") for i in range(3, 14))
@@ -162,6 +167,9 @@ def main():
                 expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("空成功 100")
                 expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("非空成功なし")
                 expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("Run FIXTURE-EMPTY")
+                dialog.get_by_label("前件成立レポート").select_option("ART-FIXTURE-HITS")
+                dialog.get_by_role("button", name="前件成立回数を照合").click()
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("前件成立 0 回 · 同名候補")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-sva-vacuity")
                     out.mkdir(parents=True, exist_ok=True)

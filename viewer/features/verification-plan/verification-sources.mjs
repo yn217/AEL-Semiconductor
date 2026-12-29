@@ -3,7 +3,9 @@ import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence,svaAspectEvidence} from './verification-aspect-evidence.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
-export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
+import {antecedentSources,readAntecedents} from '../gap-review/antecedent-coverage.mjs'
+export function setupVerificationSources(button,{request,snapshot,files=[],getSelection=()=>null}){
+  const reports=antecedentSources(files)
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.setAttribute('aria-label','検証実装の根拠')
   dialog.innerHTML='<header><strong>検証実装の根拠</strong><button data-close>閉じる</button></header>'+
@@ -441,6 +443,26 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           if(!parts.length)evidence.append(node('p','この項目の構文根拠は未取得です。'))
           if(aspect.value==='vacuity'){
             evidence.append(node('p','attempt・antecedent hit・失敗数は構文から判断できません。'))
+            if(selectedSva.kind==='assert'&&selectedSva.name&&reports.length){
+              const name=selectedSva.name,picker=node('select',''),lookup=node('button','前件成立回数を照合')
+              const output=node('p','')
+              picker.setAttribute('aria-label','前件成立レポート')
+              for(const file of reports)picker.add(new Option(file.path,file.id))
+              picker.onchange=()=>{output.textContent=''}
+              lookup.onclick=async()=>{
+                const file=reports[picker.selectedIndex]
+                picker.disabled=lookup.disabled=true
+                output.textContent='取得中…'
+                try{
+                  const rows=await readAntecedents(file,request,signal)
+                  const hit=rows.find(row=>row.name===name)
+                  output.textContent=hit?name+' · 前件成立 '+hit.count+' 回 · 同名候補（Run・インスタンス未照合）':
+                    name+' · 同名の前件記録なし'
+                }catch(error){if(!signal.aborted)output.textContent=error.message}
+                finally{picker.disabled=lookup.disabled=false}
+              }
+              evidence.append(picker,lookup,output)
+            }
             const results=selectedSva.assertionResults||[]
             if(!results.length)evidence.append(node('p','選択版に対応する実行統計なし'))
             for(const result of results){

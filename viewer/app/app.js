@@ -2614,7 +2614,7 @@ verificationSourceButton.textContent='検証実装の根拠'
 $('verification-commands').append(verificationSourceButton)
 bindLazyButton(verificationSourceButton,async()=>{
   const {setupVerificationSources}=await import('../features/verification-plan/verification-sources.mjs')
-  setupVerificationSources(verificationSourceButton,{request:fetch,snapshot,getSelection:()=>({patternId:selectedPattern,checkpointId:selectedCheckpoint})})
+  setupVerificationSources(verificationSourceButton,{request:fetch,snapshot,files,getSelection:()=>({patternId:selectedPattern,checkpointId:selectedCheckpoint})})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(planButton,async()=>{
   const {setupVerificationPlan}=await import('../features/verification-plan/verification-plan.mjs')

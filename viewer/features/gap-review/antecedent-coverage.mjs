@@ -14,9 +14,28 @@ export function matchingAssertions(items,name){
     Number.isInteger(item.span?.startLine)&&Number.isInteger(item.span?.endLine))
 }
 
-export function setupAntecedentCoverage(files,snapshot){
-  const sources=files.filter(f=>f.artifactKind==='coverage'&&/\.json$/i.test(f.path)&&
+export function antecedentSources(files){
+  return files.filter(f=>f.artifactKind==='coverage'&&/\.json$/i.test(f.path)&&
     Number.isInteger(f.lines)&&f.lines>0&&f.lines<=2000)
+}
+
+export async function readAntecedents(file,request,signal){
+  let text='', first=1
+  while(first<=file.lines){
+    const response=await request('/api/lines/'+file.id+'/'+file.hash+'/'+first,{signal:signal})
+    if(!response.ok)throw Error('レポートの版を確認してください。')
+    const page=await response.json()
+    if(!Array.isArray(page)||!page.length||page.some(line=>typeof line!=='string'))throw Error('レポートを読み取れません。')
+    text+=page.join('\n')+'\n';first+=page.length
+    if(text.length>131072)throw Error('レポートが大きすぎます。')
+  }
+  const parsed=antecedentReport(JSON.parse(text))
+  if(!parsed)throw Error('対応する前件カバレッジ形式ではありません。')
+  return parsed
+}
+
+export function setupAntecedentCoverage(files,snapshot){
+  const sources=antecedentSources(files)
   if(!sources.length)return
   const button=document.createElement('button');button.textContent='前件カバレッジ';button.dataset.coverageOpen=''
   document.querySelector('header').append(button)
@@ -87,17 +106,7 @@ export function setupAntecedentCoverage(files,snapshot){
     rows=[];el('rows').replaceChildren();el('status').textContent='レポート取得中…'
     const file=sources.find(f=>f.id===el('file').value)
     try{
-      let text='', first=1
-      while(first<=file.lines){
-        const response=await fetch('/api/lines/'+file.id+'/'+file.hash+'/'+first,{signal:owner.signal})
-        if(!response.ok)throw Error('レポートの版を確認してください。')
-        const page=await response.json()
-        if(!Array.isArray(page)||!page.length||page.some(line=>typeof line!=='string'))throw Error('レポートを読み取れません。')
-        text+=page.join('\n')+'\n';first+=page.length
-        if(text.length>131072)throw Error('レポートが大きすぎます。')
-      }
-      const parsed=antecedentReport(JSON.parse(text))
-      if(!parsed)throw Error('対応する前件カバレッジ形式ではありません。')
+      const parsed=await readAntecedents(file,fetch,owner.signal)
       if(owner.signal.aborted)return
       rows=parsed;paint()
     }catch(error){if(!owner.signal.aborted)el('status').textContent=error.message}
