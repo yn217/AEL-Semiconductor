@@ -32,7 +32,8 @@ function setup(handlerSource = handler) {
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])
     const implementation=owner=>rows.get(owner.id)
     const linkBar=(owner,result,offset)=>owner.id+':'+offset+':'+result.targets.join(',')
-    const rightKind='rtl',artifactTabs={},rtlPrimaryAnchor=null
+    let relatedPageRequest=null
+    const relatedSteps={reset(){}},rightKind='rtl',artifactTabs={},rtlPrimaryAnchor=null
     ${between('let mountedLinks=null','function linkBar(')}
     let evidencePatternRequest=null
     ${cancelEvidence}

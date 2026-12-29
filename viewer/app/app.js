@@ -6131,6 +6131,7 @@ document.onclick=async e=>{
   }
   const linkPage=e.target.closest('[data-link-page]')?.dataset.linkPage
   if(linkPage){
+    relatedSteps.reset()
     const pageButton=e.target.closest('[data-link-page]')
     const restorePageFocus=e.detail===0&&document.activeElement===pageButton
     const owner=db.get($('links').dataset.owner)
@@ -6140,6 +6141,7 @@ document.onclick=async e=>{
       linkRequest?.abort()
       const controller=new AbortController(), intent=navigation
       linkRequest=controller
+      relatedPageRequest=controller
       const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
         navigation===intent&&$('links').dataset.owner===owner.id
       try{
@@ -6261,6 +6263,8 @@ document.onclick=async e=>{
   }
   if(id==='implementation'){
     rightKind='rtl';assertions=false;preserveSpecScroll=true
+    relatedSteps.reset()
+    relatedPageRequest?.abort()
     navigateRelated(1,true);return
   }
   if(id==='test')rightKind='pattern'
@@ -6397,7 +6401,7 @@ window.addEventListener('sael:source-jump',async event=>{
     }
   }
 })
-let relatedNavigation=null
+let relatedNavigation=null,relatedPageRequest=null
 const quickOpen=document.createElement('dialog')
 quickOpen.id='quick-open'
 quickOpen.setAttribute('aria-label','検索と操作')
@@ -6793,6 +6797,7 @@ const relatedSteps=createRelatedStepQueue({
   error:error=>{$('notice').textContent=error.message}
 })
 function stepRelated(step){
+  if(rightKind==='rtl')relatedPageRequest?.abort()
   if(!relatedSteps.enqueue(step))$('notice').textContent='関連範囲の移動待ちが上限に達しました。'
 }
 for(const button of document.querySelectorAll('[data-related-step]'))
