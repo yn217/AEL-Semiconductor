@@ -48,7 +48,7 @@ def questions_from_findings(findings):
         if kind is None:
             continue
         probe = finding.get("probe") or {}
-        missing_target = bool(probe) and any(not probe.get(k) for k in
+        missing_target = any(not probe.get(k) for k in
             ("targetKey", "caseRef", "observableRef", "phase"))
         if missing_target:
             kind = ("target_unknown", "Which target, case, observable and phase does the text apply to?")

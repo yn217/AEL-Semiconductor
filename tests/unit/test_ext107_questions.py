@@ -46,7 +46,7 @@ class Ext107QuestionsTest(unittest.TestCase):
     def test_incomplete_reading_keeps_source_evidence_without_expectation(self):
         rule = dict(id='R1', origin='direct', approved=True, applicable=None,
                     phase='same_edge', expected='include', sourceRefs=['A1'])
-        reading = dict(id='A', expected='include', sourceRefs=['A1'])
+        reading = dict(id='A', expected='include', sourceRefs=['A1'], scopeDigest=self.probe['scopeDigest'])
         finding = classify(self.probe, [rule], search_complete=False, missing_units=['D2'],
                            interpretations=[reading])
         self.assertIsNone(finding['expected'])

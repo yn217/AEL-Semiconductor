@@ -9,6 +9,7 @@ class GapQuestionsCandidateTest(unittest.TestCase):
                    "incomplete_search", "defined_direct")
         findings = [
             dict(probeRef=str(i), classification=c, sourceAnchorRefs=["REQ-1"],
+                 probe=dict(targetKey='T', caseRef='C', observableRef='O', phase='post'),
                  missingUnits=["REQ-2"], undecidedRules=["R3"],
                  alternativeInterpretations=["hold", "clear"], searchedVersion="v1")
             for i, c in enumerate(classes)
@@ -20,3 +21,5 @@ class GapQuestionsCandidateTest(unittest.TestCase):
         self.assertEqual(findings[0]["sourceAnchorRefs"], ["REQ-1"])
         self.assertEqual(result[1]["evidence"]["alternativeInterpretations"], ["hold", "clear"])
         self.assertEqual(result[3]["evidence"]["missingUnits"], ["REQ-2"])
+        unknown = questions_from_findings([dict(probeRef='x', classification='missing_candidate')])[0]
+        self.assertEqual(unknown['kind'], 'target_unknown')

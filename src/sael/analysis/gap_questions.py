@@ -61,13 +61,39 @@ def classify(probe, rules, *, search_complete, missing_units=(), interpretations
                 and rule.get('expected') is not None)
 
     undecided = [r['id'] for r in used if r.get('applicable') is not True or not grounded(r)]
-    if search_complete is not True or undecided:
+    for reading in interpretations:
+        refs = reading.get('sourceRefs') if isinstance(reading, dict) else None
+        if (not isinstance(refs, (list, tuple)) or not refs or
+                not all(isinstance(ref, str) and ref for ref in refs) or
+                reading.get('unresolvedRefs') or
+                (probe.get('scopeDigest') and reading.get('scopeDigest') != probe['scopeDigest'])):
+            undecided.append('interpretation:' + str(reading.get('id', 'unknown') if isinstance(reading, dict) else 'unknown'))
+    if search_complete is not True or evidence['missingUnits'] or undecided:
         evidence['missingUnits'] += undecided
         return _finding('incomplete_search', None, 'missing_material',
                         'Search incomplete or applicability undecided', evidence)
     applicable = list(used)
     evidence['sourceRefs'] = sorted({ref for r in applicable for ref in source_refs(r)})
-    priority = {r['id']: r['explicitPriority'] for r in applicable if r.get('explicitPriority')}
+    priority = {}
+    rule_ids = {r['id'] for r in applicable}
+    for r in applicable:
+        target = r.get('explicitPriority')
+        if not target:
+            continue
+        proof = r.get('priorityEvidence')
+        scope = ('targetKey', 'caseRef', 'observableRef', 'phase', 'scopeDigest')
+        refs = proof.get('sourceRefs') if isinstance(proof, dict) else None
+        if (target not in rule_ids or not isinstance(proof, dict) or proof.get('approved') is not True
+                or proof.get('overrides') != target or not probe.get('scopeDigest')
+                or any(proof.get(k) != probe.get(k) for k in scope)
+                or not isinstance(refs, (list, tuple)) or not refs
+                or not all(isinstance(ref, str) and ref for ref in refs)):
+            evidence['missingUnits'].append('priority:' + r['id'])
+            return _finding('incomplete_search', None, 'missing_material',
+                            'Priority authority or scope is unverified', evidence)
+        priority[r['id']] = target
+        evidence.setdefault('priorityEvidence', []).append(deepcopy(proof))
+        evidence['sourceRefs'] = sorted(set(evidence['sourceRefs']) | set(refs))
     visited = set()
     for start in priority:
         path, node = set(), start

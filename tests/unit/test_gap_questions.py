@@ -7,7 +7,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from gap_questions import classify
 
-PROBE = {'targetKey': 'T', 'caseRef': 'C', 'observableRef': 'O', 'phase': 'post'}
+PROBE = {'targetKey': 'T', 'caseRef': 'C', 'observableRef': 'O', 'phase': 'post', 'scopeDigest': 'v1'}
+
+
+def priority(target):
+    return dict(PROBE, overrides=target, approved=True, sourceRefs=['PRIORITY-1'])
 
 
 def rule(rid, expected, origin='direct', **kw):
@@ -59,7 +63,8 @@ class GapQuestionsTest(unittest.TestCase):
         self.assertIsNone(f['expected'])
 
     def test_ambiguous_interpretations(self):
-        alts = [{'id': 'A', 'expected': 1}, {'id': 'B', 'expected': 2}]
+        alts = [{'id': 'A', 'expected': 1, 'sourceRefs': ['A1'], 'scopeDigest': 'v1'},
+                {'id': 'B', 'expected': 2, 'sourceRefs': ['A2'], 'scopeDigest': 'v1'}]
         f = classify(PROBE, [], search_complete=True, interpretations=alts)
         self.assertEqual(f['classification'], 'ambiguous')
         self.assertEqual(len(f['evidence']['alternativeInterpretations']), 2)
@@ -71,8 +76,9 @@ class GapQuestionsTest(unittest.TestCase):
         self.assertEqual(f['evidence']['ignoredBasis'], ['R', 'T', 'I', 'U'])
 
     def test_explicit_priority_and_phase_mismatch(self):
-        f = classify(PROBE, [rule('A', 1), rule('B', 0, explicitPriority='A')], search_complete=True)
+        f = classify(PROBE, [rule('A', 1), rule('B', 0, explicitPriority='A', priorityEvidence=priority('A'))], search_complete=True)
         self.assertEqual((f['classification'], f['expected']), ('defined_direct', 0))
+        self.assertIn('PRIORITY-1', f['evidence']['sourceRefs'])
         with self.assertRaises(ValueError):
             classify(PROBE, [rule('A', 1, phase='pre')], search_complete=True)
 
@@ -83,13 +89,25 @@ class GapQuestionsTest(unittest.TestCase):
     def test_unverified_and_cyclic_priorities_withhold_expectation(self):
         f = classify(PROBE, [rule('A', 1, approved='false')], search_complete=True)
         self.assertIsNone(f['expected'])
-        f = classify(PROBE, [rule('A', 1, explicitPriority='B'),
-                             rule('B', 0, explicitPriority='A')], search_complete=True)
+        f = classify(PROBE, [rule('A', 1, explicitPriority='B', priorityEvidence=priority('B')),
+                             rule('B', 0, explicitPriority='A', priorityEvidence=priority('A'))], search_complete=True)
         self.assertEqual(f['classification'], 'conflict_candidate')
         self.assertIsNone(f['expected'])
         f = classify(PROBE, [rule('A', 1)], search_complete=True,
-                     interpretations=[{'id': 'B', 'expected': 0}])
+                     interpretations=[{'id': 'B', 'expected': 0, 'sourceRefs': ['B'], 'scopeDigest': 'v1'}])
         self.assertEqual(f['classification'], 'ambiguous')
+
+    def test_unverified_priority_and_unsearched_sources_do_not_resolve(self):
+        for proof in (None, dict(priority('A'), scopeDigest='old'), dict(priority('A'), sourceRefs=[])):
+            f = classify(PROBE, [rule('A', 1), rule('B', 0, explicitPriority='A', priorityEvidence=proof)],
+                         search_complete=True)
+            self.assertEqual(f['classification'], 'incomplete_search')
+            self.assertIsNone(f['expected'])
+        f = classify(PROBE, [rule('A', 1)], search_complete=True, missing_units=['unread'])
+        self.assertEqual(f['classification'], 'incomplete_search')
+        f = classify(PROBE, [rule('A', 1)], search_complete=True,
+                     interpretations=[dict(id='B', expected=1, sourceRefs=[])])
+        self.assertIsNone(f['expected'])
 
 
 if __name__ == '__main__':
