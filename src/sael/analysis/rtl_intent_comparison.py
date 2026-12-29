@@ -9,7 +9,7 @@ from . import rtl_intent_extraction as rtl
 
 
 def compare_candidate(candidate, spec, snapshot_id, profile_id):
-    result = dict(result="unknown", evidenceRefs=[], requirementRefs=[],
+    result = dict(result="unknown", evidenceRefs=[], requirementRefs=[], constraints=[],
                   classificationCandidates=[], classification=None, specChange=None,
                   adoption="separate design_proposal (79); not performed", reasons=[])
     if (not isinstance(candidate, dict) or not snapshot_id or not profile_id
@@ -41,10 +41,14 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
     outcomes = []
     for item in relevant:
         kind = item.get("kind")
+        assessment = dict(id=item.get("id"), evidenceRef=item.get("evidenceRef"), kind=kind,
+                          outcome="unknown", reason=None, counterexample=None)
+        result["constraints"].append(assessment)
         if not (item.get("id") and item.get("evidenceRef") and item.get("approved", True) is True and
                 item.get("snapshotId", snapshot_id) == snapshot_id and item.get("profileId", profile_id) == profile_id and
                 kind in ("necessary_guard", "guard_equivalent", "assignment_value")):
             outcomes.append("unknown")
+            assessment["reason"] = "current approved structured evidence required"
             continue
         result["evidenceRefs"].append(item["evidenceRef"])
         value = candidate.get("assignedValue")
@@ -56,14 +60,17 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
         if not (all(isinstance(x, str) and x for x in expressions)
                 and isinstance(signals, list) and all(isinstance(x, str) for x in signals)):
             outcomes.append("unknown")
+            assessment["reason"] = "Boolean expressions or signal declarations missing"
             continue
         names = [rtl.free_names(x) for x in expressions]
         if any(n is None for n in names):
             outcomes.append("unknown")
+            assessment["reason"] = "expression outside supported Boolean subset"
             continue
         variables = sorted(set().union(*names))
         if len(variables) > rtl.MAX_TRUTH_TABLE_SIGNALS or set(variables) - set(signals):
             outcomes.append("unknown")
+            assessment["reason"] = "signal bound exceeded or undeclared signal"
             continue
         asserted, violation, unsupported = False, False, False
         for bits in product((0, 1), repeat=len(variables)):
@@ -75,17 +82,28 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
             if kind == "guard_equivalent":
                 g, e = values
                 asserted = True
-                violation |= bool(g) != bool(e)
+                if bool(g) != bool(e):
+                    violation = True
+                    assessment["counterexample"] = dict(signals=env, guard=g, expected=e)
+                    break
                 continue
             v, g, e, condition = values
             if kind == "assignment_value" and g and condition:
                 asserted = True
-                violation |= bool(v) != bool(e)
+                if bool(v) != bool(e):
+                    violation = True
+                    assessment["counterexample"] = dict(signals=env, guard=g, actual=v, expected=e, when=condition)
+                    break
             elif kind == "necessary_guard" and v and g and condition:
                 asserted = True
                 if not e:
                     violation = True
+                    assessment["counterexample"] = dict(signals=env, guard=g, actual=v, expected=e, when=condition)
+                    break
         outcome = "unknown" if unsupported or not asserted else "different" if violation else "same"
+        assessment["outcome"] = outcome
+        if outcome == "unknown":
+            assessment["reason"] = "expression unsupported or no applicable assignment"
         outcomes.append(outcome)
         if outcome == "same":
             result["requirementRefs"].append(item["id"])
