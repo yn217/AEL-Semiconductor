@@ -65,7 +65,7 @@ import {setupSvFolding} from '../rendering/sv-folding.mjs'
 import {visibleFoldedSourceRows} from '../features/spec-rtl/source-window.mjs'
 import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,sourceJumpMatchesArtifact,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,primaryPaintSpan,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
-import {detachedSourceKey,captureMappedState,restoreMappedState} from '../features/spec-rtl/source-window.mjs'
+import {detachedSourceKey} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let accessRevoked=false
@@ -3113,8 +3113,7 @@ function rememberDetachedWindow(id,prior,pane){
   if(!prior?.windowKey||!pane.contains(prior.node))return
   let cache=detachedWindows.get(id)
   if(!cache){cache=newDetachedWindowCache();detachedWindows.set(id,cache)}
-  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens,
-    {...prior,mappedState:captureMappedState(pane)})
+  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens,prior)
 }
 const sourceLoadQueue=createSourceLoadQueue()
 function cancelSourceLoad(id){
@@ -3607,7 +3606,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(focused&&pane.contains(focused))focused.focus({preventScroll:true})
   }else if(cachedNodes)pane.replaceChildren(...cachedNodes)
   else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
-  if(!cachedNodes||!restoreMappedState(pane,cachedView?.mappedState))invalidateMappedRows(pane)
+  invalidateMappedRows(pane)
   syncMappedTabStop(pane)
   if(file.artifactKind==='spec'&&formattedMarkdown)syncMarkdownCellTabStops(pane)
   if(renderMetrics){

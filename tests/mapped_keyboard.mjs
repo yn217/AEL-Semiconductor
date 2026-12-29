@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import {captureMappedState,restoreMappedState} from '../viewer/features/spec-rtl/source-window.mjs'
 import {mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowFirst,sourceWindowStep,sourceWindowKey,createSelectionLookup} from '../viewer/features/spec-rtl/source-window.mjs'
 assert.equal(sourcePageForViewport(256,720),56)
 assert.equal(sourcePageForViewport(256,1080),59)
@@ -73,22 +72,3 @@ document.activeElement=rows[0]
 syncMappedTabStop(cachedPane)
 assert.deepEqual(rows.map(r=>r.tabIndex),[0,-1,-1])
 assert.equal(scans,3)
-
-// Reattach a cached window without scanning its unchanged rows again.
-const originalRoot={}, otherRoot={}, otherRows=[{dataset:{line:'9'},tabIndex:-1}]
-let currentRows=rows, windowScans=0
-const reattached={firstElementChild:originalRoot,childElementCount:4,
-  contains:r=>currentRows.includes(r),querySelectorAll:()=>{windowScans++;return currentRows}}
-document.activeElement=null
-syncMappedTabStop(reattached)
-const state=captureMappedState(reattached)
-currentRows=otherRows;reattached.firstElementChild=otherRoot;reattached.childElementCount=2
-invalidateMappedRows(reattached);syncMappedTabStop(reattached)
-assert.equal(restoreMappedState(reattached,state),false)
-currentRows=rows;reattached.firstElementChild=originalRoot;reattached.childElementCount=4
-assert.equal(restoreMappedState(reattached,state),true)
-syncMappedTabStop(reattached)
-assert.equal(windowScans,2)
-assert.equal(mappedRowIndex(reattached,rows[2]),2)
-reattached.childElementCount=3
-assert.equal(restoreMappedState(reattached,state),false)
