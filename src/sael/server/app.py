@@ -7450,8 +7450,20 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(422, "Invalid project")
                     if previous is None or model.snapshot_id != previous.snapshot_id:
                         model = self.state.publish(model)
+                    def verify_draft_basis():
+                        latest = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
+                        changed = latest.fatal or latest.snapshot_id != model.snapshot_id
+                        if not changed:
+                            try:
+                                changed = gap_drafts.context(latest, body['caseId'], body['expectationId'])['previewDigest'] != body['previewDigest']
+                            except (KeyError, ValueError):
+                                changed = True
+                        if changed:
+                            if not latest.fatal:
+                                self.state.publish(latest)
+                            raise gap_drafts.DraftConflict("Snapshot or preview changed")
                     try:
-                        result = gap_drafts.save(model, body)
+                        result = gap_drafts.save(model, body, verify_current=verify_draft_basis)
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))

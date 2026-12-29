@@ -5,6 +5,7 @@ import json
 import shutil
 import sys
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -133,6 +134,27 @@ class GapDraftCanonical(unittest.TestCase):
         self.assertEqual(status, 200, listing)                                         # the old revision is intact, not rewritten
         self.assertEqual([row['revision'] for row in listing['history']], [1])
 
+
+    def test_external_edit_during_save_rolls_back_the_draft(self):
+        import sael.analysis.gap_drafts as drafts
+        _, ctx = self.context()
+        preview = self.project / 'analysis' / 'interaction-preview.json'
+        original_json = drafts._json
+        def edit_before_insert(value):
+            if isinstance(value, dict) and value.get('status') == 'draft':
+                data = json.loads(preview.read_text(encoding='utf-8'))
+                data['title'] += ' (external edit)'
+                preview.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+            return original_json(value)
+        with patch.object(drafts, '_json', side_effect=edit_before_insert):
+            status, result = self.call('/api/v1/gap-drafts', self.body(ctx))
+        self.assertEqual((status, result['message']), (409, 'Snapshot or preview changed'), result)
+        status, fresh = self.context()
+        self.assertEqual(status, 200, fresh)
+        self.assertNotEqual(fresh['previewDigest'], ctx['previewDigest'])
+        self.assertEqual(fresh['draftCount'], 0)
+        status, saved = self.call('/api/v1/gap-drafts', self.body(fresh))
+        self.assertEqual((status, saved['revision']), (200, 1), saved)
 
     def test_a_changed_base_with_a_still_resolved_anchor_needs_an_explicit_rebase(self):
         _, ctx = self.context()

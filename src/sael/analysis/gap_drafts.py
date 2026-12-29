@@ -396,7 +396,7 @@ def _proposal(value):
     return result
 
 
-def save(model, body):
+def save(model, body, *, verify_current=None):
     required ={'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
     if (not required <= set(body) <= required | {'rebase', 'proposal'}
@@ -446,6 +446,8 @@ def save(model, body):
         if previous:
             if previous[0] != request_digest:
                 raise DraftConflict('Request ID reused with different content')
+            if verify_current:
+                verify_current()
             return json.loads(previous[1])
         draft_id = body['draftId'] or 'GDR-' + body['requestId'].upper()
         head = db.execute('SELECT revision,payload FROM draft_revision WHERE draft_id=? ORDER BY revision DESC LIMIT 1',
@@ -470,4 +472,8 @@ def save(model, body):
                       proposal=proposal, createdAt=datetime.now(timezone.utc).isoformat())
         db.execute('INSERT INTO draft_revision VALUES (?,?,?,?,?,?,?)', (draft_id, result['revision'],
             body['requestId'], request_digest, body['caseId'], body['expectationId'], _json(result)))
+        # External editors do not participate in the publication lock. Check
+        # again inside the transaction so a changed basis rolls back the insert.
+        if verify_current:
+            verify_current()
     return result
