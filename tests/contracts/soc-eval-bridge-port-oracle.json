@@ -1,0 +1,24 @@
+{
+  "id": "ORC-BRIDGE-IP-PORTS-1",
+  "note": "Source interface checks only. FIFO WIDTH=64 is a bridge assumption, not an instantiated override.",
+  "modules": {
+    "axi_write_arbiter": {
+      "parameters": {"DATA_W": 32, "ID_W": 4, "ADDR_W": 32},
+      "ports": {"clk": ["input", 1], "rst_n": ["input", 1], "m_wdata": ["output", 32], "m_awaddr": ["output", 32], "m_awid": ["output", 4]}
+    },
+    "noc_credit": {
+      "parameters": {"C": 4, "FIFO_DEPTH": 4},
+      "ports": {"clk": ["input", 1], "rst_n": ["input", 1], "out_data": ["output", 64], "credit_return": ["input", 2]}
+    },
+    "l2_mshr": {
+      "parameters": {"N": 4, "WAITERS": 2, "ID_W": 4, "ADDR_W": 32, "DATA_W": 512},
+      "ports": {"clk": ["input", 1], "rst_n": ["input", 1], "req_addr": ["input", 32], "resp_data": ["output", 512], "req_id": ["input", 4]}
+    },
+    "async_fifo": {
+      "parameters": {"WIDTH": 32, "DEPTH": 8},
+      "ports": {"wclk": ["input", 1], "rclk": ["input", 1], "arst_n": ["input", 1], "wr_data": ["input", 32], "rd_data": ["output", 32]},
+      "candidateOverrides": {"WIDTH": 64},
+      "candidatePorts": {"wr_data": ["input", 64], "rd_data": ["output", 64]}
+    }
+  }
+}

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import soc_eval_manifest
 import soc_evaluation_fixture as fixture
+import soc_bridge_ip_inspection
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ('from', 'to', 'status', 'inputWidth', 'outputWidth', 'conversion', 'ordering', 'reset', 'credit')
@@ -66,8 +67,14 @@ def check(candidate, oracle):
         findings.append('credit_total_mismatch')
     if candidate.get('executionStatus') != 'not_run' or manifest['executionStatus'] != 'not_run':
         findings.append('unbacked_execution')
+    port_oracle_path = HERE / 'soc-eval-bridge-port-oracle.json'
+    if soc_eval_manifest.digest(port_oracle_path) != oracle['portOracleDigest']:
+        findings.append('port_oracle_version')
+    port_inspection = soc_bridge_ip_inspection.check_ports(ROOT, json.loads(port_oracle_path.read_text('utf8')))
+    findings.extend(port_inspection['findings'])
     return dict(status='invalid' if findings else 'candidate_checked', findings=findings,
                 oracleId=oracle['oracleId'], rtlExecution='not_run', formalContract='not_adopted',
+                ipBoundaryInspection=port_inspection,
                 openItems=manifest['openItems'])
 
 

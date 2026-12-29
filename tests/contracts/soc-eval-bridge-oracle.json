@@ -1,5 +1,6 @@
 {
   "oracleId": "ORC-BRIDGE-BOUNDARY-1",
+  "portOracleDigest": "sha256:fb454a631c6d7a9aa3dbf91b236473bd7df42737bf80db01f57290b7f5a3bd69",
   "source": "examples/soc_eval/specs/bridge-contract.md",
   "sourceDigest": "sha256:b0e4f3dc439815b381f63f542c2993162d02a42bce6428a60b5ed531cd18be0f",
   "expected": {
