@@ -75,8 +75,10 @@ def decide(ob, action, *, expected_version, current_digest, approved_scope=None,
                 len(set(approved_scope)) != len(approved_scope) or
                 ("all" in approved_scope and len(approved_scope) != 1)):
             raise DecisionError("invalid_approved_scope")
-        if list(approved_scope) == ["condition"] and ob["reviewKind"] != "condition":
-            raise DecisionError("partial_not_whole", "a condition-only approval is not a whole requirement approval")
+        # Each obligation represents one review kind. A broader scope must be
+        # reviewed separately, even when the target ID is the same.
+        if list(approved_scope) != [ob["reviewKind"]]:
+            raise DecisionError("partial_not_whole", "approval must match the obligation's review kind")
     new = dict(ob, state=ACTIONS[action]["state"], version=ob["version"] + 1, reason=reason,
                approvedScope=list(approved_scope) if action == "approve" else None,
                approvedDigest=current_digest if action == "approve" else None)

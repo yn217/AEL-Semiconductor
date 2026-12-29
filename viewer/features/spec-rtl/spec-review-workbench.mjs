@@ -297,7 +297,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       el('summary').textContent = '対象版 ' + result.snapshotId + ' · ' + result.profileId + ' · ' +
         el('kind').value + ' · 登録要求の期待義務 ' + result.summary.denominator + ' 件（原文全体の分母は暫定） · ' +
         '未処理 ' + result.summary.unprocessedCount + ' / 保留 ' + counts.on_hold + ' / 承認 ' + counts.approved +
-        ' / 却下 ' + counts.rejected + ' / 修正要求 ' + counts.revision_requested + ' / 失効 ' + counts.expired
+        ' / 却下 ' + counts.rejected + ' / 修正要求 ' + counts.revision_requested + ' / 失効 ' + counts.expired +
+        (result.summaryBasis==='queue_created'?' · キュー作成時の集計（対象一覧を更新すると再集計）':'')
       el('status').textContent = '現在の状態・優先度フィルター：' + result.total + ' 件'
       for (const item of result.items) {
         const row = document.createElement('button')

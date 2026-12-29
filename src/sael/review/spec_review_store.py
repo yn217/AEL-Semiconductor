@@ -26,6 +26,7 @@ def database(model):
     db.execute("""CREATE INDEX IF NOT EXISTS decisions_queue_scope ON decisions (
         json_extract(body,'$.profileId'), json_extract(body,'$.reviewKind'), json_extract(body,'$.scope'))""")
     db.execute("CREATE TABLE IF NOT EXISTS review_queues (id TEXT PRIMARY KEY, created REAL, binding TEXT, members TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS review_queue_summaries (id TEXT PRIMARY KEY, body TEXT)")
     return db
 
 
@@ -66,12 +67,14 @@ def latest_many(db, obligations):
     if not obligations:
         return []
     first = obligations[0]
+    targets = json.dumps([ob["targetId"] for ob in obligations])
     rows = db.execute("""SELECT d.rowid, d.body FROM decisions d
         JOIN (SELECT id, MAX(version) AS version FROM decisions
               WHERE json_extract(body,'$.profileId')=? AND json_extract(body,'$.reviewKind')=?
-                AND json_extract(body,'$.scope')=? GROUP BY id) latest
+                AND json_extract(body,'$.scope')=?
+                AND json_extract(body,'$.targetId') IN (SELECT value FROM json_each(?)) GROUP BY id) latest
           ON d.id=latest.id AND d.version=latest.version ORDER BY d.rowid""",
-        (first["profileId"], first["reviewKind"], first["scope"])).fetchall()
+        (first["profileId"], first["reviewKind"], first["scope"], targets)).fetchall()
     by_id, by_target = {}, {}
     for _, body in rows:
         decision = json.loads(body)
@@ -116,7 +119,7 @@ def base_queue(model, kind):
                      key=lambda r: source_order(model, r))
     obligations = [obligation(model, record["id"], kind) for record in records]
     with _base_cache_lock:
-        cache[key] = (records, obligations)
+        cache[key] = (records, obligations, {ob["id"]: (r, ob) for r, ob in zip(records, obligations)})
         cache.move_to_end(key)
         while len(cache) > 2:
             cache.popitem(last=False)
@@ -131,35 +134,55 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
     if queue_id is not None and (not isinstance(queue_id, str) or len(queue_id) != 32):
         raise ValueError("Queue changed or expired")
     binding = json.dumps([model.snapshot_id, model.profile, kind, order, state, priority])
-    records, obligations = base_queue(model, kind)
+    records, obligations, by_id = base_queue(model, kind)
     with closing(database(model)) as db:
-        queue = list(zip(records, latest_many(db, obligations)))
-        # The registered requirement set does not establish complete source extraction.
-        counts = decisions.aggregate((ob["id"] for _, ob in queue), (ob for _, ob in queue),
-                                     source_fully_analyzed=False)
-        counts["unprocessedCount"] = counts["counts"]["pending"] + counts["counts"]["unprocessed"]
+        summary_basis = "queue_created"
         if queue_id is None:
+            queue = list(zip(records, latest_many(db, obligations)))
+            # Registered requirements do not establish complete source extraction.
+            counts = decisions.aggregate((ob["id"] for _, ob in queue), (ob for _, ob in queue),
+                                         source_fully_analyzed=False)
+            counts["unprocessedCount"] = counts["counts"]["pending"] + counts["counts"]["unprocessed"]
             if order == "priority":
                 queue.sort(key=lambda pair: decisions.PRIORITIES.index(pair[1]["priority"]))
             queue = [(r, ob) for r, ob in queue if (state == "all" or ob["state"] == state)
                      and (priority == "all" or ob["priority"] == priority)]
             queue_id = uuid.uuid4().hex
             now = time.time()
-            db.execute("DELETE FROM review_queues WHERE created < ?", (now - 7200,))
-            db.execute("INSERT INTO review_queues VALUES (?,?,?,?)",
-                       (queue_id, now, binding, json.dumps([ob["id"] for _, ob in queue])))
-            db.execute("DELETE FROM review_queues WHERE id IN (SELECT id FROM review_queues ORDER BY created DESC LIMIT -1 OFFSET 1000)")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.execute("DELETE FROM review_queues WHERE created < ?", (now - 7200,))
+                db.execute("INSERT INTO review_queues VALUES (?,?,?,?)",
+                           (queue_id, now, binding, json.dumps([ob["id"] for _, ob in queue])))
+                db.execute("INSERT INTO review_queue_summaries VALUES (?,?)", (queue_id, json.dumps(counts)))
+                db.execute("DELETE FROM review_queues WHERE id IN (SELECT id FROM review_queues ORDER BY created DESC LIMIT -1 OFFSET 1000)")
+                db.execute("DELETE FROM review_queue_summaries WHERE id NOT IN (SELECT id FROM review_queues)")
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+            total = len(queue)
+            page_queue = queue[offset:offset + 50]
         else:
             frozen = db.execute("SELECT created,binding,members FROM review_queues WHERE id=?", (queue_id,)).fetchone()
             if not frozen or frozen[0] < time.time() - 7200 or frozen[1] != binding:
                 raise ValueError("Queue changed or expired")
-            by_id = {ob["id"]: (r, ob) for r, ob in queue}
             members = json.loads(frozen[2])
-            if any(i not in by_id for i in members):
+            if any(i not in by_id for i in members[offset:offset + 50]):
                 raise ValueError("Queue changed or expired")
-            queue = [by_id[i] for i in members]
+            summary = db.execute("SELECT body FROM review_queue_summaries WHERE id=?", (queue_id,)).fetchone()
+            if summary:
+                counts = json.loads(summary[0])
+            else:
+                current = latest_many(db, obligations)
+                counts = decisions.aggregate((ob["id"] for ob in current), current, source_fully_analyzed=False)
+                counts["unprocessedCount"] = counts["counts"]["pending"] + counts["counts"]["unprocessed"]
+                summary_basis = "current"
+            total = len(members)
+            selected = [by_id[i] for i in members[offset:offset + 50]]
+            page_queue = [(r, ob) for (r, _), ob in zip(selected, latest_many(db, [ob for _, ob in selected]))]
         items = []
-        for record, ob in queue[offset:offset + 50]:
+        for record, ob in page_queue:
             items.append(dict(obligation=ob, title=record.get("title"), statement=record.get("statement"),
                               prioritySource="record" if record.get("priority") in decisions.PRIORITIES else "default",
                               anchors=[dict(id=a, span=model.anchor_spans[a],
@@ -167,8 +190,9 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
                                             hash=getattr(model.sources.get(model.records[a].get("artifact")), "hash", None))
                                        for a in ob["expectedBasis"] if a in model.anchor_spans]))
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, kinds=decisions.REVIEW_KINDS,
-                total=len(queue), queueId=queue_id, summary=counts, filters=dict(order=order, state=state, priority=priority),
-                items=items, next=offset+50 if offset+50 < len(queue) else None)
+                total=total, queueId=queue_id, summary=counts, summaryBasis=summary_basis,
+                filters=dict(order=order, state=state, priority=priority),
+                items=items, next=offset+50 if offset+50 < total else None)
 
 
 def history(model, target, kind, target_digest, before=None):
