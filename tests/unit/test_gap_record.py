@@ -30,6 +30,21 @@ def model():
 
 
 class GapRecordTest(unittest.TestCase):
+    def test_interaction_gap_rejects_other_profile_even_when_expectation_exists(self):
+        from gap_record import check_canonical
+        reports = []
+        m = model()
+        m.profiles = {'default', 'other'}
+        case = dict(kind='InteractionCase', profileId='other', expectations=[dict(id='E1')])
+        m.ref = lambda rid, ref, kind: case if kind == 'InteractionCase' else None
+        m.report = lambda *args: reports.append(args)
+        check_canonical(m, GAP)
+        self.assertEqual(reports, [('REF-001', 'GAP-1', 'Interaction case profile differs from gap')])
+        reports.clear()
+        case['profileId'] = 'default'
+        check_canonical(m, GAP)
+        self.assertEqual(reports, [])
+
     def test_candidate_id_preserves_existing_journal_identity(self):
         self.assertEqual(candidate_id("IC-1", "missing", ["E2", "E1"], ["A2", "A1"]),
                          "GAP-CDE82231A65F049D")

@@ -180,8 +180,11 @@ def check_canonical(model, record):
                         model.report("REF-001", rid, "Unknown decision cell")
             else:
                 case = model.ref(rid, target["caseRef"], "InteractionCase")
-                if case and target["expectationId"] not in {e["id"] for e in case["expectations"]}:
-                    model.report("REF-001", rid, "Unknown interaction expectation")
+                if case:
+                    if case.get("profileId") != record["profileId"]:
+                        model.report("REF-001", rid, "Interaction case profile differs from gap")
+                    if target["expectationId"] not in {e["id"] for e in case["expectations"]}:
+                        model.report("REF-001", rid, "Unknown interaction expectation")
     else:
         if _invalid_recheck_binding(record):
             model.report('REV-002', rid, 'Current recheck evidence required')
