@@ -8,6 +8,27 @@ from run_ledger import LedgerError
 
 
 class RunWorkbenchTest(unittest.TestCase):
+    def test_cancel_requires_current_state_and_exact_stop_confirmation(self):
+        entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
+        task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=[entry],
+                    supplementary=[], dependencies=[], passId='primary')
+        shard = dict(plan=dict(planId='plan', scopeDigest='scope', projectId='project', snapshotId='snap',
+                               profileId='profile', tasks=[task]), occurrenceRefs={'A': dict(digest='a')})
+        with tempfile.TemporaryDirectory() as root, patch('run_workbench.load', return_value=('digest', shard)):
+            def act(op, payload=None):
+                return rw.action(root, 'snap', 'profile', 'T', op, 'worker', 'test', 'digest', payload)
+            act('initialize')
+            lease = act('claim')
+            with self.assertRaises(LedgerError):
+                act('cancel', dict(state='READY', generation=lease['generation']))
+            state = act('cancel', dict(state='RUNNING', generation=lease['generation']))
+            self.assertEqual(state['state'], 'CANCEL_REQUESTED')
+            with self.assertRaises(ValueError):
+                act('confirm-cancel', dict(attempt=lease['attempt'], generation=lease['generation'], stopped=False))
+            state = act('confirm-cancel', dict(attempt=lease['attempt'], generation=lease['generation'], stopped=True))
+            self.assertEqual(state['state'], 'CANCELLED')
+            self.assertEqual(len(state['remaining']), 1)
+
     def test_structured_contract_gates_registration(self):
         entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
         task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=[entry],

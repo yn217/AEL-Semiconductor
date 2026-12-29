@@ -17,9 +17,10 @@ test('pages are bounded and detail excludes raw payload',()=>{
 })
 
 test('queue controls respect live attempts and count committed obligations only',()=>{
-  assert.deepEqual(queueActions({initialized:true,state:'PAUSE_REQUESTED'}),[])
-  assert.deepEqual(queueActions({initialized:true,state:'PAUSED'}),['resume'])
-  assert.deepEqual(queueActions({initialized:true,state:'RUNNING'}),['pause'])
+  assert.deepEqual(queueActions({initialized:true,state:'PAUSE_REQUESTED'}),['cancel'])
+  assert.deepEqual(queueActions({initialized:true,state:'PAUSED'}),['resume','cancel'])
+  assert.deepEqual(queueActions({initialized:true,state:'RUNNING'}),['pause','cancel'])
+  assert.deepEqual(queueActions({initialized:true,state:'CANCEL_REQUESTED'}),['confirm-cancel'])
   assert.deepEqual(queueActions({initialized:true,state:'COMPLETE'}),[])
   assert.deepEqual(queueSummary({committed:[{key:'A'}],remaining:['B'],staged:[{key:'B'}],
     attempts:[{state:'COMMITTED'},{state:'RUNNING'}]}),

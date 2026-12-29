@@ -18,10 +18,11 @@ def _file_digest(path):
 TASK_TRANSITIONS = {
     "PLANNED": {"READY", "CANCELLED", "STALE", "SUPERSEDED"},
     "READY": {"LEASED", "PAUSED", "BLOCKED", "CANCELLED", "STALE", "SUPERSEDED"},
-    "LEASED": {"RUNNING", "READY", "PAUSE_REQUESTED", "CANCELLED", "STALE"},
-    "RUNNING": {"PARTIAL", "COMPLETE", "READY", "PAUSE_REQUESTED", "RETRY_WAIT", "FAILED",
+    "LEASED": {"RUNNING", "READY", "PAUSE_REQUESTED", "CANCEL_REQUESTED", "CANCELLED", "STALE"},
+    "RUNNING": {"PARTIAL", "COMPLETE", "READY", "PAUSE_REQUESTED", "CANCEL_REQUESTED", "RETRY_WAIT", "FAILED",
                 "BLOCKED", "CANCELLED", "STALE"},
-    "PAUSE_REQUESTED": {"PAUSED", "PARTIAL", "COMPLETE", "READY", "CANCELLED", "STALE"},
+    "PAUSE_REQUESTED": {"PAUSED", "PARTIAL", "COMPLETE", "READY", "CANCEL_REQUESTED", "CANCELLED", "STALE"},
+    "CANCEL_REQUESTED": {"CANCELLED"},
     "PAUSED": {"READY", "CANCELLED", "STALE"},
     "PARTIAL": {"READY", "PAUSED", "CANCELLED", "STALE", "BLOCKED"},
     "RETRY_WAIT": {"READY", "FAILED", "CANCELLED", "STALE"},
@@ -500,6 +501,36 @@ class RunLedger:
         with self._tx():
             st = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()[0]
             self._set_task(task_id, "PAUSE_REQUESTED" if st in LIVE_TASK else "PAUSED", "USER_PAUSE", now)
+
+    def request_cancel(self, task_id, now=0.0, *, expected_state=None, generation=None, actor=None, reason=None):
+        """Fence active output immediately; external stop still needs confirmation."""
+        with self._tx():
+            row = self.db.execute("SELECT state,attempt_id,lease_gen FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if not row:
+                raise LedgerError("unknown task")
+            if expected_state is not None and (row["state"], row["lease_gen"]) != (expected_state, generation):
+                raise LedgerError("task changed before cancellation")
+            if row["state"] == "CANCEL_REQUESTED":
+                raise LedgerError("external stop confirmation required")
+            if row["state"] in LIVE_TASK:
+                self._set_task(task_id, "CANCEL_REQUESTED", "USER_CANCEL_REQUEST", now, expires=None)
+            else:
+                self._set_task(task_id, "CANCELLED", "USER_CANCEL", now, expires=None, worker=None)
+                if row["attempt_id"] is not None:
+                    self._checkpoint(task_id, row["attempt_id"], "CANCELLED", "USER_CANCEL")
+            self._event(task_id, "CANCEL_REQUEST", dict(actor=actor, reason=reason), now)
+
+    def confirm_cancel(self, task_id, attempt_id, generation, now=0.0, *, actor=None, reason=None):
+        """Record an operator-confirmed stop for the exact fenced attempt."""
+        with self._tx():
+            row = self.db.execute("SELECT state,attempt_id,lease_gen FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if (not row or row["state"] != "CANCEL_REQUESTED" or row["attempt_id"] != attempt_id
+                    or row["lease_gen"] != generation):
+                raise LedgerError("cancel request or attempt changed")
+            self._set_attempt(attempt_id, "INTERRUPTED")
+            self._set_task(task_id, "CANCELLED", "USER_CANCEL_CONFIRMED", now, expires=None, worker=None)
+            self._checkpoint(task_id, attempt_id, "CANCELLED", "USER_CANCEL_CONFIRMED")
+            self._event(task_id, "CANCEL_CONFIRMED", dict(attempt=attempt_id, actor=actor, reason=reason), now)
 
     def request_plan_pause(self, plan_id):
         """Stops new leases for the whole plan; running attempts finish to a safe checkpoint."""

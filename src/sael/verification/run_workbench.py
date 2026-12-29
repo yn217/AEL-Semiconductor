@@ -284,6 +284,17 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             ledger.start(att, gen)
         elif operation == 'pause':
             ledger.request_pause(task_id, now)
+        elif operation == 'cancel':
+            if (not isinstance(payload, dict) or set(payload) != {'state', 'generation'}
+                    or not isinstance(payload['state'], str) or type(payload['generation']) is not int):
+                raise ValueError('current task state and generation required')
+            ledger.request_cancel(task_id, now, expected_state=payload['state'], generation=payload['generation'],
+                                  actor=actor, reason=reason)
+        elif operation == 'confirm-cancel':
+            if (not isinstance(payload, dict) or set(payload) != {'attempt', 'generation', 'stopped'}
+                    or payload['stopped'] is not True or type(payload['generation']) is not int):
+                raise ValueError('explicit external stop confirmation required')
+            ledger.confirm_cancel(task_id, payload['attempt'], payload['generation'], now, actor=actor, reason=reason)
         elif operation == 'resume':
             ledger.requeue(task_id, now, 'MANUAL_RESUME')
         elif operation == 'recover':

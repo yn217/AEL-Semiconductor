@@ -70,6 +70,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
     '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
+    '<option value="cancel">取消要求</option><option value="confirm-cancel">外部停止を確認して取消確定</option>'+
     '<option value="recover">期限切れ lease 復旧</option>'+
     '<option value="preview-output">JSONL 完全性プレビュー</option>'+
     '<option value="preview-contract">構造化 JSONL プレビュー</option><option value="submit-contract">構造化 JSONL 検査・登録</option>'+
@@ -1326,6 +1327,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const op=$('[data-run-op]').value, d=runView
     const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
       pause:'選択タスクの停止を要求します',resume:'選択タスクを再開待ちに戻します',
+      cancel:'選択タスクの結果受付を停止します。実行中の外部処理は別途停止確認が必要です',
+      'confirm-cancel':'対象 Attempt の外部処理が停止したことを確認し、取消を確定します',
       recover:'期限切れ lease を検査します','preview-output':'出力を検査します。結果の確定は行いません',
       'preview-contract':'構造化出力を検査します。結果の確定は行いません'}
     $('[data-run-impact]').textContent=(labels[op]||'選択タスクに操作を適用します')+
@@ -1381,8 +1384,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
       if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
       const operation=$('[data-run-op]').value
-      const payload=(operation.includes('output')||operation.includes('contract'))?JSON.parse($('[data-run-payload]').value):null
-      if(!window.confirm('選択タスクに操作 '+operation+' を実行しますか？'))return
+      const payload=operation==='confirm-cancel'?{attempt:runView?.attempt,generation:runView?.generation,stopped:true}:
+        operation==='cancel'?{state:runView?.state,generation:runView?.generation}:
+        (operation.includes('output')||operation.includes('contract'))?JSON.parse($('[data-run-payload]').value):null
+      const prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
+        '選択タスクに操作 '+operation+' を実行しますか？'
+      if(!window.confirm(prompt))return
       const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})

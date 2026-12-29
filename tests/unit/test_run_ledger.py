@@ -76,6 +76,30 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_cancel_fences_live_attempt_until_explicit_stop_confirmation(self):
+        self.plan(2)
+        tid, att, gen = self.run_attempt()
+        self.led.request_cancel(tid, 1)
+        self.assertEqual(self.led.db.execute("SELECT state FROM tasks").fetchone()[0], "CANCEL_REQUESTED")
+        with self.assertRaisesRegex(LedgerError, "stop confirmation required"):
+            self.led.request_cancel(tid, 2)
+        with self.assertRaisesRegex(LedgerError, "stale lease"):
+            self.led.heartbeat(att, gen, 2, 10)
+        with self.assertRaisesRegex(LedgerError, "stale lease"):
+            self.led.commit_result(att, gen, 2)
+        with self.assertRaises(LedgerError):
+            self.led.confirm_cancel(tid, att, gen + 1, 2)
+        self.led.confirm_cancel(tid, att, gen, 3)
+        self.assertEqual(self.led.db.execute("SELECT state FROM tasks").fetchone()[0], "CANCELLED")
+        self.assertEqual(self.led.db.execute("SELECT state FROM attempts").fetchone()[0], "INTERRUPTED")
+        self.assertEqual(len(self.led.remaining(tid)), 2)
+
+    def test_cancel_waiting_task_needs_no_external_confirmation(self):
+        self.plan(2)
+        self.led.request_cancel("T0", 1)
+        self.assertEqual(self.led.db.execute("SELECT state FROM tasks").fetchone()[0], "CANCELLED")
+        self.assertIsNone(self.led.lease("w", 2, 10))
+
     def test_full_cycle_complete(self):
         self.plan(5)
         tid, att, gen = self.run_attempt()

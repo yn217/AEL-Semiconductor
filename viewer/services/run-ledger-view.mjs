@@ -55,6 +55,9 @@ export function queueActions(data={}) {
   const actions=[]
   if(['READY','LEASED','RUNNING','PARTIAL'].includes(data.state))actions.push('pause')
   if(['PAUSED','PARTIAL','RETRY_WAIT','FAILED'].includes(data.state))actions.push('resume')
+  if(['PLANNED','READY','LEASED','RUNNING','PAUSE_REQUESTED','PAUSED','PARTIAL','RETRY_WAIT','FAILED','BLOCKED'].includes(data.state))
+    actions.push('cancel')
+  if(data.state==='CANCEL_REQUESTED')actions.push('confirm-cancel')
   return actions
 }
 
@@ -76,11 +79,13 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
     ' · Attempt '+counts.attempts+'（実行中 '+counts.active+'）')
   const actions=make('div')
   if(onSelectAction)for(const op of queueActions(data)){
-    const button=make('button',op==='pause'?'停止要求を準備':'再開を準備')
+    const labels={pause:'停止要求を準備',resume:'再開を準備',cancel:'取消要求を準備','confirm-cancel':'外部停止の確認を準備'}
+    const button=make('button',labels[op])
     button.onclick=()=>onSelectAction(op)
     actions.append(button)
   }
   if(data.state==='PAUSE_REQUESTED')actions.append(make('p','停止要求済みです。実行中の処理が安全な区切りに達するまで再開できません。'))
+  if(data.state==='CANCEL_REQUESTED')actions.append(make('p','結果の受付を停止しました。外部処理の停止を確認してから取消を確定してください。'))
   const select=make('select');select.setAttribute('aria-label','台帳の表示対象')
   for(const group of groups){const option=make('option',group.label+' ('+group.items.length+')')
     option.value=group.key;select.append(option)}
