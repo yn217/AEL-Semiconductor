@@ -55,9 +55,17 @@ def registered_gap_reviews(model, gaps):
         safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite' + suffix)
     if not path.exists():
         return {}
+    ids = list(dict.fromkeys(gap['id'] for gap in gaps))
+    if not ids:
+        return {}
+    heads = {}
     with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
         try:
-            heads = dict(db.execute('SELECT gap_id,state FROM gap_state'))
+            # Bound both SQLite parameters and work to the requested page.
+            for start in range(0, len(ids), 500):
+                batch = ids[start:start + 500]
+                marks = ','.join('?' for _ in batch)
+                heads.update(db.execute('SELECT gap_id,state FROM gap_state WHERE gap_id IN (' + marks + ')', batch))
         except sqlite3.OperationalError as error:
             if 'no such table: gap_state' in str(error):
                 return {}
@@ -100,10 +108,15 @@ def registered_gap_actions(model, gap_id, head):
     from sael.combination.gap_record import gap_action_issues
     record = model.records[gap_id]
     expected = digest(record)
+    index = getattr(model, '_registered_gap_action_index', None)
+    if index is None:
+        index = {}
+        for action in getattr(model, 'by_kind', {}).get('GapAction', ()):
+            index.setdefault((action.get('gapRef'), action.get('previousActionId')), []).append(action)
+        model._registered_gap_action_index = index
     actions = []
-    for action in getattr(model, 'by_kind', {}).get('GapAction', ()):
-        if (action.get('gapRef') != gap_id or action.get('previousActionId') != head
-                or action.get('action') in ('recheck', 'resolve')):
+    for action in index.get((gap_id, head), ()):
+        if action.get('action') in ('recheck', 'resolve'):
             continue
         if not gap_action_issues(model, action, record, expected, registered=True):
             actions.append({key: action[key] for key in ('id', 'action', 'reason')})

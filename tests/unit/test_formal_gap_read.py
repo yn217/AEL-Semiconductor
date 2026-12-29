@@ -67,6 +67,27 @@ class FormalGapReadTest(unittest.TestCase):
             record['revision'] = 3
             self.assertEqual(registered_gap_reviews(model, gaps)['GAP-A']['review'], 'stale')
 
+    def test_requested_heads_across_sqlite_batches(self):
+        import json
+        import sqlite3
+        from contextlib import closing
+        from tempfile import TemporaryDirectory
+        from sael.source.model_loader import digest
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / '.sael-workbench' / 'canonical-gap-actions.sqlite'
+            path.parent.mkdir()
+            records = {f'GAP-{i}': dict(id=f'GAP-{i}', revision=1) for i in range(1100)}
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE gap_state (gap_id TEXT PRIMARY KEY, state TEXT NOT NULL)')
+                db.executemany('INSERT INTO gap_state VALUES (?,?)',
+                    [(key, json.dumps(dict(revision=1, digest=digest(record), profile='p',
+                        review='confirmed', disposition='open', head='A'))) for key, record in records.items()])
+            model = SimpleNamespace(root=root, profile='p', snapshot_id='S', records=records)
+            result = registered_gap_reviews(model, list(records.values())[:1001])
+            self.assertEqual(len(result), 1001)
+            self.assertNotIn('GAP-1001', result)
+
     def test_http_filters_registered_records_without_promoting_candidates(self):
         import json
         import shutil
