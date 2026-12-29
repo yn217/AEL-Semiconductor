@@ -31,6 +31,8 @@ def main():
                   ?{reached:true,depth:2,root:'root',processed:true,alternativeCount:2,
                     alternatives:[{node:'a',edge:'ra'},{node:'b',edge:'rb'}],nextOffset:null}
                   :{reached:true,depth:1,root:'root',processed:true,alternativeCount:0,alternatives:[],nextOffset:null}
+                if(op==='change-component')return {status:'COMPLETE',cyclic:true,memberCount:2,
+                  members:['end','a'],nextOffset:null}
                 throw Error(op)
               }
               mountChangeImpactPanel(marker,request)
@@ -46,6 +48,8 @@ def main():
             expect(panel.locator("[data-path-status]")).to_contain_text("深さ 1")
             panel.locator("[data-path-back]").click()
             expect(panel.locator("[data-path-status]")).to_contain_text("深さ 2")
+            panel.locator("[data-component]").click()
+            expect(panel.locator("[data-component-status]")).to_contain_text("循環あり")
             if os.environ.get("SAEL_UI_EVIDENCE"):
                 out = Path("evidence/browser/change-impact-paths")
                 out.mkdir(parents=True, exist_ok=True)

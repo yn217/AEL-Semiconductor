@@ -8,6 +8,28 @@ import change_workbench as change
 
 
 class ChangeWorkbenchTests(unittest.TestCase):
+    def test_component_search_bounds_and_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = change.db_open(Path(tmp))
+            try:
+                db.executemany("INSERT INTO nodes VALUES (?,?,?)",
+                               [("p", n, "{}") for n in ("a", "b", "c", "tail")])
+                db.executemany("INSERT INTO edges VALUES (?,?,?,?)",
+                               [("p", a, b, a+b) for a,b in
+                                (("a","b"),("b","c"),("c","a"),("c","tail"))])
+                first = change.component_page(db, "p", "a", limit=2)
+                last = change.component_page(db, "p", "a", first["nextOffset"], limit=2)
+                self.assertEqual(first["members"] + last["members"], ["a","b","c"])
+                self.assertTrue(first["cyclic"])
+                self.assertIsNone(last["nextOffset"])
+                self.assertFalse(change.component_page(db, "p", "tail")["cyclic"])
+                cut = change.component_page(db, "p", "a", visit_limit=2)
+                self.assertEqual(cut["status"], "FRONTIER_LIMIT")
+                self.assertEqual(cut["members"], [])
+                self.assertEqual(change.component_page(db, "p", "missing")["status"], "UNRESOLVED")
+            finally:
+                db.close()
+
     def test_path_pages_preserve_alternative_predecessors_without_cycles(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = change.db_open(Path(tmp))

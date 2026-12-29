@@ -363,6 +363,43 @@ def path_page(db, pid, target, offset=0, limit=50):
                 nextOffset=offset+limit if offset+limit<count else None)
 
 
+def component_page(db, pid, target, offset=0, limit=50, visit_limit=10000):
+    """Find the SCC in the stored traversal graph by forward/reverse reachability.
+
+    A bounded search cannot certify a component when either frontier is cut.
+    The graph includes conservative reverse edges; this is not a hardware loop
+    detector or proof of semantic dependence.
+    """
+    if (not isinstance(target, str) or not target or len(target) > 1000
+            or type(offset) is not int or not 0 <= offset <= 10**9
+            or type(limit) is not int or not 1 <= limit <= 100
+            or type(visit_limit) is not int or not 1 <= visit_limit <= 10000):
+        raise ValueError("invalid component page")
+    if not db.execute("SELECT 1 FROM nodes WHERE plan=? AND id=? UNION ALL "
+                      "SELECT 1 FROM frontier WHERE plan=? AND id=? LIMIT 1",
+                      (pid, target, pid, target)).fetchone():
+        return dict(target=target, status="UNRESOLVED", members=[], nextOffset=None)
+
+    def reachable(source, destination):
+        # Column names are internal constants, never request values.
+        sql = f"""WITH RECURSIVE reach(id) AS (
+            SELECT ? UNION SELECT e.{destination} FROM edges e JOIN reach r ON e.{source}=r.id
+            WHERE e.plan=? LIMIT ?) SELECT id FROM reach"""
+        return {row[0] for row in db.execute(sql, (target, pid, visit_limit+1))}
+
+    forward, backward = reachable("src", "dst"), reachable("dst", "src")
+    if len(forward) > visit_limit or len(backward) > visit_limit:
+        return dict(target=target, status="FRONTIER_LIMIT", forwardVisited=len(forward),
+                    reverseVisited=len(backward), members=[], nextOffset=None)
+    members = sorted(forward & backward)
+    end = min(offset+limit, len(members))
+    return dict(target=target, status="COMPLETE", memberCount=len(members),
+                cyclic=len(members)>1 or bool(db.execute(
+                    "SELECT 1 FROM edges WHERE plan=? AND src=? AND dst=? LIMIT 1",
+                    (pid, target, target)).fetchone()), members=members[offset:end],
+                nextOffset=end if end<len(members) else None)
+
+
 def summary(db, pid):
     states = {}
     for raw, in db.execute("SELECT body FROM changes WHERE plan=?", (pid,)):
@@ -522,6 +559,9 @@ def action(root, scope, operation, actor, reason, payload):
         if operation == "change-path":
             return path_page(db, pid, payload.get("targetRef"), payload.get("offset", 0),
                              payload.get("limit", 50))
+        if operation == "change-component":
+            return component_page(db, pid, payload.get("targetRef"), payload.get("offset", 0),
+                                  payload.get("limit", 50))
         if operation == "change-detail":
             sid = payload.get("sourceId")
             row = db.execute("SELECT body FROM changes WHERE plan=? AND id=?", (pid, sid)).fetchone()

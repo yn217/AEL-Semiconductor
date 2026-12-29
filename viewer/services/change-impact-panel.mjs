@@ -28,6 +28,9 @@ export function mountChangeImpactPanel(container,request){
       <p data-path-status role="status"></p><button data-path-back disabled>経路を戻る</button>
       <button data-path-next disabled>別の直前依存を表示</button>
       <div data-path-list></div>
+      <button data-component>現在ノードの循環グループを確認</button>
+      <button data-component-next disabled>グループの次ページ</button>
+      <p data-component-status role="status"></p><div data-component-list></div>
     </fieldset>
     <fieldset data-resolution disabled><legend>選択した影響の対応</legend>
       <label>判断 <select data-decision><option value="REANALYZED">再解析済み</option>
@@ -47,10 +50,12 @@ export function mountChangeImpactPanel(container,request){
   let plan='',state='',offset=0,items=[],nextOffset=null,preview=null,mode='changes',busy=false
   let selected=null,resOffset=0,resNext=null
   let pathHistory=[],pathNode=null,pathNext=null,pathRows=[]
+  let componentNext=null
   const message=s=>{el('status').textContent=s}
   function invalidate(){preview=null;el('confirm').disabled=true;el('preview').textContent=''}
   function clearSelection(){selected=null;resOffset=0;resNext=null;pathHistory=[];pathNode=null;pathNext=null;pathRows=[]
-    el('path-box').hidden=true;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
+    clearComponent();el('path-box').hidden=true;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
+  function clearComponent(){componentNext=null;el('component-status').textContent='';el('component-list').replaceChildren()}
   function selectPlan(id){plan=id;state='';mode='changes';offset=0;items=[];nextOffset=null;clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
   function controls(){
     el('step').disabled=busy||state!=='IMPACT_ANALYSIS'
@@ -66,6 +71,8 @@ export function mountChangeImpactPanel(container,request){
     el('res-next').disabled=busy||resNext==null
     el('path-back').disabled=busy||!pathHistory.length
     el('path-next').disabled=busy||pathNext==null
+    el('component').disabled=busy||!pathNode
+    el('component-next').disabled=busy||componentNext==null
   }
   async function run(fn){
     if(busy)return
@@ -75,6 +82,7 @@ export function mountChangeImpactPanel(container,request){
   const call=(op,p={})=>request('change-'+op,{...p,planId:plan||undefined})
   async function showPath(node,offset=0){
     const r=await call('path',{targetRef:node,offset})
+    if(pathNode!==node)clearComponent()
     pathNode=node;pathNext=r.nextOffset;el('path-box').hidden=false
     if(offset===0)pathRows=[]
     pathRows.push(...r.alternatives||[])
@@ -86,6 +94,21 @@ export function mountChangeImpactPanel(container,request){
     for(const edge of pathRows){
       const b=document.createElement('button');b.textContent=edge.node+' · '+edge.edge
       b.onclick=()=>run(async()=>{const previous=pathNode;await showPath(edge.node);pathHistory.push(previous)})
+      list.append(b)
+    }
+  }
+  async function showComponent(offset=0){
+    const node=pathNode
+    if(!node)return
+    const r=await call('component',{targetRef:node,offset})
+    componentNext=r.nextOffset
+    el('component-status').textContent=r.status==='COMPLETE'
+      ?'探索グラフ · '+(r.cyclic?'循環あり':'循環なし')+' · '+r.memberCount+' ノード'
+      :r.status==='FRONTIER_LIMIT'?'探索上限に到達しました。グループは未確定です。':'対象を解決できません。'
+    const list=el('component-list');if(offset===0)list.replaceChildren()
+    for(const member of r.members||[]){
+      const b=document.createElement('button');b.textContent=member
+      b.onclick=()=>run(async()=>{const previous=pathNode;await showPath(member);pathHistory.push(previous)})
       list.append(b)
     }
   }
@@ -151,6 +174,8 @@ export function mountChangeImpactPanel(container,request){
   el('history').onclick=()=>run(history)
   el('path-back').onclick=()=>run(async()=>{if(pathHistory.length)await showPath(pathHistory.pop())})
   el('path-next').onclick=()=>run(async()=>{if(pathNext!=null)await showPath(pathNode,pathNext)})
+  el('component').onclick=()=>run(async()=>{await showComponent()})
+  el('component-next').onclick=()=>run(async()=>{if(componentNext!=null)await showComponent(componentNext)})
   el('build').onclick=()=>run(async()=>{
     const oldGeneration=Number(el('generation').value)
     if(!Number.isSafeInteger(oldGeneration)||oldGeneration<1)throw Error('旧世代を指定してください。')
