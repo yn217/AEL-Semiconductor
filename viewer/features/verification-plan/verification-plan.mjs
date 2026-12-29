@@ -32,11 +32,13 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     '<details><summary>観点別の集合集計</summary><div data-plan-axes></div></details></section>'+
     '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
-    '<button data-next-unplanned type="button" disabled>ページ内の次の未計画義務</button>'+
+    '<button data-next-unplanned type="button" disabled>次の未計画義務</button>'+
     '<section data-detail aria-label="選択した観点"></section>'
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
   let controller=null,detailController=null,history=[],cursor=null,following=null
+  let unplanned=[],chosenUnplanned=-1,seekRevision=0
+  const proposals=new Map()
   async function page(token){
     controller?.abort()
     detailController?.abort()
@@ -136,18 +138,11 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
                   warning.textContent='参照はありますが、要求・観点またはチェックポイントの必須情報を確認できていません。'
                   detail.append(warning)
                 }
-                const draft=document.createElement('button');draft.type='button';draft.textContent='パタン下書き候補を出力'
-                draft.onclick=()=>{
-                  // A sidecar proposal preserves unknowns for the editor/reviewer.
-                  const proposal={kind:'VerificationPatternProposal',status:'draft',snapshotId:snapshot.snapshotId,
-                    profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
-                    requirementSourceAnchors:ob.requirementSourceAnchors||[],precondition:ob.condition||'TBD',
-                    stimulus:'TBD',expected:'TBD',observables:'TBD',timing:'TBD',
-                    checker:'TBD',reviewState:'unreviewed'}
-                  const url=URL.createObjectURL(new Blob([JSON.stringify(proposal,null,2)],{type:'application/json'}))
-                  const a=document.createElement('a');a.href=url;a.download='pattern-proposal.json';a.click()
-                  setTimeout(()=>URL.revokeObjectURL(url),1000)
-                }
+                const draft=document.createElement('button');draft.type='button'
+                draft.textContent=proposals.has(ob.id)?'パタン下書きを編集':'パタン下書きを作成'
+                draft.onclick=()=>openProposalEditor({snapshot,row,ob,cell,proposals,onSaved:()=>{
+                  draft.textContent='パタン下書きを編集'
+                }})
                 detail.append(draft)
               }
               if(links){
@@ -178,15 +173,10 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       // Arrow keys move between adjacent viewpoint cells. Tab remains available
       // for the requirement links and the review controls.
       const gridRows=[...$('tbody').rows].map(tr=>[...tr.cells].slice(1).map(td=>td.querySelector('button')))
-      const unplanned=gridRows.flat().filter(control=>control.hasAttribute('data-unplanned'))
-      let chosenUnplanned=-1
-      $('[data-next-unplanned]').disabled=!unplanned.length
-      $('[data-next-unplanned]').onclick=()=>{
-        if(!unplanned.length)return
-        chosenUnplanned=(chosenUnplanned+1)%unplanned.length
-        const target=unplanned[chosenUnplanned]
-        target.focus();target.click();target.scrollIntoView({block:'nearest',inline:'nearest'})
-      }
+      unplanned=gridRows.flat().filter(control=>control.hasAttribute('data-unplanned'))
+      chosenUnplanned=-1
+      for(const [i,control] of unplanned.entries())
+        control.addEventListener('focus',()=>{chosenUnplanned=i})
       let activeCell=gridRows[0]?.[0]
       for(const [r,controls] of gridRows.entries())for(const [c,control] of controls.entries()){
         control.tabIndex=control===activeCell?0:-1
@@ -204,14 +194,102 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
         })
       }
       following=result.nextCursor;$('[data-next]').disabled=!following
+      $('[data-next-unplanned]').disabled=!unplanned.length&&!following
+      return true
     }catch(error){if(!active.signal.aborted)$('[role=status]').textContent=error.message}
   }
+  function revealUnplanned(){
+    const target=unplanned[chosenUnplanned]
+    if(!target)return
+    target.focus();target.click();target.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  $('[data-next-unplanned]').onclick=async()=>{
+    const revision=++seekRevision,seen=new Set()
+    if(chosenUnplanned+1<unplanned.length){chosenUnplanned++;revealUnplanned();return}
+    while(following&&revision===seekRevision){
+      const next=following
+      if(seen.has(next)){$('[role=status]').textContent='ページカーソルが進みません。';return}
+      seen.add(next);history.push(cursor)
+      if(!await page(next)||revision!==seekRevision)return
+      if(unplanned.length){chosenUnplanned=0;revealUnplanned();return}
+    }
+    if(revision===seekRevision)$('[role=status]').textContent='以降のページに未計画義務はありません。'
+  }
   $('[data-close]').onclick=()=>dialog.close()
-  $('[data-filter]').onchange=()=>{history=[];page(null)}
-  dialog.onclose=()=>{controller?.abort();detailController?.abort()}
-  $('[data-prev]').onclick=()=>{if(history.length)page(history.pop())}
-  $('[data-next]').onclick=()=>{if(following){history.push(cursor);page(following)}}
-  button.onclick=()=>{history=[];dialog.showModal();page(null)}
+  $('[data-filter]').onchange=()=>{++seekRevision;history=[];page(null)}
+  dialog.onclose=()=>{++seekRevision;controller?.abort();detailController?.abort()}
+  $('[data-prev]').onclick=()=>{++seekRevision;if(history.length)page(history.pop())}
+  $('[data-next]').onclick=()=>{++seekRevision;if(following){history.push(cursor);page(following)}}
+  button.onclick=()=>{++seekRevision;history=[];dialog.showModal();page(null)}
+}
+
+// Proposals remain separate from registered patterns and approvals. The plan
+// session retains them across page changes; export provides an explicit handoff.
+function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
+  const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
+  const initial={kind:'VerificationPatternProposal',status:'draft',snapshotId:snapshot.snapshotId,
+    profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
+    requirementSourceAnchors:ob.requirementSourceAnchors||[],precondition:ob.condition||'',
+    stimulus:'',expected:'',observables:'',timing:'',termination:'',checker:'',reviewState:'unreviewed'}
+  const saved=proposals.get(ob.id)||initial
+  const dialog=make('dialog'),form=make('form'),status=make('p'),fields=new Map()
+  dialog.className='decision-preview';dialog.style.cssText='width:min(760px,94vw);max-height:90vh;overflow:auto'
+  dialog.setAttribute('aria-label','検証パタン下書き')
+  status.setAttribute('role','status')
+  form.append(make('h3','検証パタン下書き · '+row.requirementId),
+    make('p','原文参照 · '+(initial.requirementSourceAnchors.join(' / ')||'未記録')),
+    make('p','未確定の項目は空欄で保持します。保存はこの画面のセッション内に限ります。'))
+  for(const [key,label] of Object.entries({precondition:'前提条件',stimulus:'刺激・イベント順序',
+    expected:'期待動作',observables:'観測対象',timing:'観測 phase・許容時間',termination:'終了条件',checker:'判定条件'})){
+    const wrapper=make('label',label+' '),input=make('textarea')
+    input.rows=2;input.maxLength=4000;input.value=saved[key]||'';fields.set(key,input)
+    wrapper.append(input);form.append(wrapper)
+  }
+  const group=make('fieldset'),checks=new Map()
+  group.append(make('legend','対象義務'))
+  for(const item of cell.obligations||[]){
+    if(item.applicability!=='applicable')continue
+    const label=make('label'),check=make('input');check.type='checkbox'
+    check.checked=saved.obligationRefs.includes(item.id);checks.set(item.id,check)
+    label.append(check,document.createTextNode(item.id+' · '+(item.condition||'条件未記録')))
+    group.append(label)
+  }
+  const save=make('button','下書きを保存'),reset=make('button','入力を戻す'),exportButton=make('button','JSON を出力'),close=make('button','閉じる')
+  save.type='submit';reset.type=exportButton.type=close.type='button'
+  const collect=()=>{
+    const refs=[...checks].filter(([,c])=>c.checked).map(([id])=>id)
+    if(!refs.length)throw Error('対象義務を選択してください。')
+    const draft={...initial,obligationRefs:refs}
+    for(const [key,input] of fields)draft[key]=input.value
+    return draft
+  }
+  const restore=()=>{
+    const value=proposals.get(ob.id)||initial
+    for(const [key,input] of fields)input.value=value[key]||''
+    for(const [id,check] of checks)check.checked=value.obligationRefs.includes(id)
+  }
+  const fingerprint=()=>JSON.stringify([[...fields].map(([key,input])=>[key,input.value]),
+    [...checks].map(([id,check])=>[id,check.checked])])
+  let baseline=fingerprint()
+  form.onsubmit=event=>{
+    event.preventDefault()
+    try{proposals.set(ob.id,collect());baseline=fingerprint();onSaved()
+      status.textContent='セッション内に保存しました。期待値・観測条件の承認は未実施です。'
+    }catch(error){status.textContent=error.message}
+  }
+  reset.onclick=()=>{restore();baseline=fingerprint();status.textContent='保存済みの入力に戻しました。'}
+  exportButton.onclick=()=>{
+    try{
+      const draft=collect(),url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}))
+      const a=make('a');a.href=url;a.download='pattern-proposal.json';a.click()
+      setTimeout(()=>URL.revokeObjectURL(url),1000)
+    }catch(error){status.textContent=error.message}
+  }
+  const mayClose=()=>fingerprint()===baseline||window.confirm('未保存の入力を破棄して閉じますか？')
+  close.onclick=()=>{if(mayClose())dialog.close()}
+  dialog.addEventListener('cancel',event=>{if(!mayClose())event.preventDefault()})
+  form.append(group,save,reset,exportButton,close,status);dialog.append(form);document.body.append(dialog)
+  dialog.onclose=()=>dialog.remove();dialog.showModal()
 }
 
 async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved}){
