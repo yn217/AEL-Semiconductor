@@ -40,13 +40,22 @@ class CheckpointEvidence:
         for key, items in self.rows.items():
             items.sort(key=lambda item: (item["runId"], item["recordId"]))
             current = [item for item in items if item["freshness"] == "current" and item["provenance"] != "synthetic"]
+            verdicts = defaultdict(set)
+            for item in current:
+                verdicts[item["runId"]].add(item["status"])
+            conflicting = {rid for rid, values in verdicts.items() if {"pass", "fail"} <= values}
+            for item in current:
+                if item["runId"] in conflicting and item["status"] == "pass":
+                    item["warnings"].append("contradictory_run_verdicts")
+                    audit = item["resultAudit"]
+                    item["resultAudit"] = dict(status="SUSPECT", reasons=["contradictory_run_verdicts", *audit["reasons"]])
             state = ("multiple" if len(current) > 1 else current[0]["status"] if current else
                      "stale" if any(item["freshness"] == "stale" for item in items) else
                      "demo" if any(item["freshness"] == "demo" for item in items) else
                      "blocked" if any(item["freshness"] == "blocked" for item in items) else
                      "other_profile" if any(item["freshness"] == "other_profile" for item in items) else "not_run")
             self.states[key] = state, len(current)
-            self.audit_states[key] = ("AMBIGUOUS" if len(current) > 1 else current[0]["resultAudit"]["status"]
+            self.audit_states[key] = ("CONFLICT" if conflicting else "AMBIGUOUS" if len(current) > 1 else current[0]["resultAudit"]["status"]
                                       if current else "NO_CURRENT")
             self.failures[key] = [item for item in items if item["status"] == "fail"]
 

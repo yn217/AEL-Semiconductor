@@ -8,6 +8,20 @@ from checkpoint_evidence import CheckpointEvidence
 
 
 class CheckpointEvidenceTest(unittest.TestCase):
+    def test_same_run_conflicting_verdicts_flag_pass_without_rewriting(self):
+        runs = [dict(id=rid, runId="RUN", profileId="p", provenance="tool",
+                     results=[dict(patternId="VP", checkpointId="CP", status=status, reason="recorded")])
+                for rid, status in (("record1", "pass"), ("record2", "fail"))]
+        model = SimpleNamespace(by_kind={"EvidenceRun": runs}, profile="p",
+                                runs={r["id"]: "current" for r in runs},
+                                command_checks={r["id"]: "matched" for r in runs})
+        page = CheckpointEvidence(model).page("VP", "CP")
+        self.assertEqual(page["auditState"], "CONFLICT")
+        passed = next(r for r in page["items"] if r["status"] == "pass")
+        self.assertEqual(passed["resultAudit"]["status"], "SUSPECT")
+        self.assertIn("contradictory_run_verdicts", passed["resultAudit"]["reasons"])
+        self.assertEqual({r["status"] for r in page["items"]}, {"pass", "fail"})
+
     def test_group_pages_include_all_groups_and_members(self):
         runs = []
         states = {}

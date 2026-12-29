@@ -12,6 +12,7 @@ export function auditEvidence(run = {}) {
   for(const reason of run.resultAudit?.reasons||[]){
     const labels={synthetic:'合成データです。',noncurrent:'現行版の証跡ではありません。',
       command_unverified:'コマンド記録が未照合です。',source_locator_missing:'原文範囲が不足しています。',
+      contradictory_run_verdicts:'同じ Run・チェックポイントに PASS と FAIL が記録されています。',
       comparison_counts_not_recorded:'非空比較数と終了時の未比較数は記録されていません。'}
     if(labels[reason])notes.push(labels[reason])
   }
