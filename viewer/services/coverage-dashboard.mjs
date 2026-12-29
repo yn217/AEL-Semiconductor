@@ -28,7 +28,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     '<p role="status" data-status></p><section data-content></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
-  let generation=0, controller, state={mode:'overview'}, history=[], overview, resolution=null, metricCache=null
+  let generation=0, controller, state={mode:'overview'}, history=[], overview, resolution=null, boardCache=null
+  const metricCache=new Map()
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   const action=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b}
   async function api(mode,extra={},signal){
@@ -137,9 +138,11 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
           return response.json()
         }
         const runQuery=state.run?'?'+new URLSearchParams({run:state.run}):''
-        const board=await read(base+runQuery)
+        const boardKey=snapshot.snapshotId+'/'+(state.run||'')
+        const board=boardCache?.key===boardKey?boardCache.data:await read(base+runQuery)
         if(id!==generation)return
         if(board.snapshotId!==snapshot.snapshotId||board.profileId!==snapshot.profileId)throw Error('集計の版が一致しません。')
+        boardCache={key:boardKey,data:board}
         const run=el('select');run.setAttribute('aria-label','実行範囲')
         for(const value of ['',...board.runs]){
           const opt=el('option',value||'実行指定なし');opt.value=value;run.append(opt)
@@ -153,12 +156,15 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('h3','登録義務の指標詳細 · profile 全体'),run,metric)
         const q=new URLSearchParams({metric:metric.value,digest:board.scopeDigest})
         if(state.run)q.set('run',state.run)
-        const cacheKey=board.scopeDigest+'/'+metric.value
-        const response=metricCache?.key===cacheKey?metricCache.response:await read(base+'/members?'+q)
-        metricCache={key:cacheKey,response}
+        const page=Math.max(0,state.memberPage||0),offset=page*100
+        const cacheKey=board.scopeDigest+'/'+metric.value+'/'+offset
+        const pageQuery=new URLSearchParams(q);pageQuery.set('offset',String(offset))
+        const response=metricCache.get(cacheKey)??await read(base+'/members?'+pageQuery)
         if(id!==generation)return
         const data=response.data
         if(response.snapshotId!==snapshot.snapshotId||data.scopeDigest!==board.scopeDigest)throw Error('集計と詳細の範囲が一致しません。')
+        metricCache.delete(cacheKey);metricCache.set(cacheKey,response)
+        while(metricCache.size>4)metricCache.delete(metricCache.keys().next().value)
         status.textContent='範囲 '+data.scopeDigest+' · 分母 '+(data.rate?.denominator??'不明')+
           ' · 内訳 '+JSON.stringify(data.denominatorBreakdown)+' · 未判定 '+data.unknownCount
         content.append(action('同一範囲を CSV 出力',async()=>{
@@ -170,10 +176,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             setTimeout(()=>URL.revokeObjectURL(url),1000)
           }catch(error){if(id===generation)status.textContent=error.message}
         }))
-        const pageSize=100
-        const page=Math.max(0,Math.min(state.memberPage||0,Math.max(0,Math.ceil(data.members.length/pageSize)-1)))
-        const visible=data.members.slice(page*pageSize,(page+1)*pageSize)
-        content.append(table(['要求','義務','分母','達成','根拠','Checkpoint / Compare'],visible.map(row=>{
+        content.append(table(['要求','義務','分母','達成','根拠','Checkpoint / Compare'],data.members.map(row=>{
           const req=action(row.requirementId,()=>{dialog.close();openRequirement(row.requirementId)})
           const cps=el('div')
           for(const cp of row.checkpoints)cps.append(action(cp.patternId+' / '+cp.checkpointId,()=>{
@@ -185,8 +188,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         })))
         const nav=el('nav')
         if(page>0)nav.append(action('前へ',()=>{state.memberPage=page-1;load()}))
-        nav.append(el('span',` ${page*pageSize+1}–${Math.min((page+1)*pageSize,data.members.length)} / ${data.members.length} `))
-        if((page+1)*pageSize<data.members.length)nav.append(action('次へ',()=>{state.memberPage=page+1;load()}))
+        nav.append(el('span',data.total?` ${offset+1}–${offset+data.members.length} / ${data.total} `:' 0 / 0 '))
+        if(data.nextOffset!=null)nav.append(action('次へ',()=>{state.memberPage=page+1;load()}))
         content.append(nav)
         return
       }
@@ -348,7 +351,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
   $('[data-quality]').onclick=()=>navigate({mode:'quality'})
   $('[data-matrix]').onclick=()=>{if(state.sid)navigate({mode:'matrix',sid:state.sid,offset:0});else status.textContent='指標一覧の「行列」から対象を選択してください。'}
   $('[data-back]').onclick=()=>{if(history.length){state=history.pop();load()}}
-  $('[data-refresh]').onclick=()=>{metricCache=null;load()}
-  scope.onchange=()=>{metricCache=null;history=[];state={mode:'overview'};load()}
+  $('[data-refresh]').onclick=()=>{metricCache.clear();boardCache=null;load()}
+  scope.onchange=()=>{metricCache.clear();boardCache=null;history=[];state={mode:'overview'};load()}
   button.onclick=()=>{dialog.showModal();load()}
 }
