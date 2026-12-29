@@ -2484,7 +2484,7 @@ class State:
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
                                   if value["state"] not in {"queued", "running"}
-                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
+                                  and "_pat" not in value), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
@@ -2537,7 +2537,7 @@ class State:
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
                                   if value["state"] not in {"queued", "running"}
-                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
+                                  and "_pat" not in value), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)

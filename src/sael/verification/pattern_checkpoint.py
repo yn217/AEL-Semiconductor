@@ -36,6 +36,8 @@ class PatternCheckpoints:
                 summary TEXT NOT NULL, inputs BLOB NOT NULL, progress BLOB NOT NULL)""")
 
     def save(self, job_id, summary, progress, inputs=None):
+        summary = dict(summary, _resumable=(summary.get("state") == "canceled" or
+                       (summary.get("state") == "completed" and bool(progress.get("failed")))))
         summary = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
         progress = _pack(progress)
         inputs = _pack(inputs) if inputs is not None else None
@@ -53,7 +55,16 @@ class PatternCheckpoints:
             for old_id, encoded in reversed(rows):
                 if excess <= 0:
                     break
-                if json.loads(encoded).get("state") not in {"queued", "running"}:
+                # Canceled jobs retain their frozen inputs and are resumable.
+                # Evicting one here makes the advertised resume action fail after
+                # a restart, even though the in-memory job is still available.
+                old = json.loads(encoded)
+                resumable = old.get("_resumable")
+                if resumable is None and old.get("state") == "completed":
+                    # Older checkpoints did not record the retention flag.
+                    blob = db.execute("SELECT progress FROM pattern_jobs WHERE job_id=?", (old_id,)).fetchone()[0]
+                    resumable = bool(_unpack(blob).get("failed"))
+                if old.get("state") not in {"queued", "running", "canceled"} and not resumable:
                     db.execute("DELETE FROM pattern_jobs WHERE job_id=?", (old_id,))
                     excess -= 1
 
