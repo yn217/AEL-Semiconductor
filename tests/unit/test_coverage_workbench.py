@@ -23,6 +23,21 @@ def bind_fixture(scope):
 
 
 class CoverageWorkbenchTests(unittest.TestCase):
+    def test_completion_residual_counts_approval_exclusion_union(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".sael", "coverage").mkdir(parents=True)
+            db = wb.open_db(tmp)
+            try:
+                db.executemany("INSERT INTO members(binding,snapshot,id,ordinal,processed,approved,excluded) "
+                               "VALUES (?,?,?,?,?,?,?)",
+                               [("b", "s", "a", 0, 1, 1, 1), ("b", "s", "b", 1, 0, 0, 1),
+                                ("b", "s", "c", 2, 0, 0, 0)])
+                db.execute("INSERT INTO counters VALUES (?,?,?,?,?,?,?,?)", ("b", "s", 3, 1, 1, 1, 2, 1))
+                stats = wb._stats(db, "b", "s", "PROCESSED", "FIXED", [])
+                self.assertEqual((stats["remaining"], stats["completionRemaining"]), (2, 1))
+            finally:
+                db.close()
+
     def test_historical_comparison_is_scope_bound(self):
         scope = dict(coverageScopeId="scope", projectId="project", snapshotId="old", profileId="p",
             generation=1, storeVersion=1, denominatorState="FIXED",
