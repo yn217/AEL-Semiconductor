@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "Artifact",
+  "id": "ART-STRUCTURAL-INSPECTION",
+  "title": "NoC credit structural inspection receipt",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "artifactKind": "log",
+  "path": "verif/structural-inspection.log",
+  "contentHash": "51062bc8d56644301ac7f0924709b379646f24c0ea8abb2e193d6d6743ee1892",
+  "profiles": [
+    "default"
+  ]
+}

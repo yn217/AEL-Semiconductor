@@ -14,6 +14,21 @@ from sael.verification.noc_credit_workbench import inspect_noc, receipt_bytes, e
 
 
 class NocInspectionEvidenceTests(unittest.TestCase):
+    def test_checked_in_receipt_is_current_and_excludes_noncurrent_runs(self):
+        model = model_loader.load(ROOT / "examples/noc_credit")
+        evidence.evaluate(model)
+        run = model.records["EV-NOC-STRUCTURAL-01"]
+        self.assertEqual(model.runs[run["id"]], "current")
+        self.assertTrue(all(r["status"] == "inconclusive" for r in run["results"]))
+        self.assertNotEqual(model.execution.get("REQ-NOC-002"), "pass")
+        current = evidence.input_digests(model)
+        stale = dict(run, inputs=dict(run["inputs"], rtlDigest="0" * 64))
+        demo = dict(run, provenance="synthetic")
+        other = dict(run, profileId="other-profile")
+        self.assertEqual(evidence.validate_run(model, stale, current)[0], "stale")
+        self.assertEqual(evidence.validate_run(model, demo, current)[0], "demo")
+        self.assertEqual(evidence.validate_run(model, other, current)[0], "other_profile")
+
     def test_receipt_import_and_stale_rejection(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = shutil.copytree(ROOT / "examples/noc_credit", Path(tmp) / "noc")

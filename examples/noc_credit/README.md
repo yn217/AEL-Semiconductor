@@ -5,7 +5,7 @@ REQ-NOC-001〜007の実装関連、VP-NOC-01〜11のパタンと実現箇所(smo
 SVA(`verif/noc_credit_sva.sv`)は成果物 ART-SVA-NOC として登録し、REQ-NOC-002/004/005 に
 `verified_by` を付け、アンカーは検査しているアサーション行に置いた。SVAの実行はVerilator必須で、
 この登録は実行成功を示さない。REQ-NOC-007(進行性)は仮定付きformal/解析が必要で、パタンもSVAも付けていない。
-実行成功を示すEvidenceRunは登録していない。
+構造検査の版付き証跡は末尾の手順を参照。RTL・SVA の実行成功を示す EvidenceRun は登録していない。
 
 ## 独立Oracleと SVA の実行記録(REM-050)
 
@@ -38,7 +38,7 @@ SVA(`verif/noc_credit_sva.sv`)は成果物 ART-SVA-NOC として登録し、REQ-
 ## 未対応範囲
 
 - REQ-NOC-007(進行性): 仮定付きの formal または解析が未作成。仮定の選定は仕様判断が必要なため、このfixtureでは実装していない。
-- 実行証跡(EvidenceRun)は未登録。上記の未実行の結果を成功として登録しない。
+- RTL・SVA の実行証跡は未登録。上記の未実行の結果を成功として登録しない。
 - Windows での RTL 実行は行っていない。
 
 ## 補足
@@ -49,3 +49,15 @@ SVA(`verif/noc_credit_sva.sv`)は成果物 ART-SVA-NOC として登録し、REQ-
 Workbenchには `python sael.py --project examples/noc_credit serve` で接続する。
 原文を変更した場合はハッシュと範囲を再確認する。`create_draft_records.py` は名前付きdraftを上書きするため、
 手動レビュー済みの編集を保護した上で意図的に再生成するときだけ実行する。
+
+## Workbench の版付き構造検査証跡
+
+基準 `47c48238`、Windows 10.0.19045、Python 3.10.9 で FX-07/08 のリンク範囲を検査した。
+`verif/structural-inspection.log` は実際の検査結果で、`EV-NOC-STRUCTURAL-01` が入力ダイジェストと結び付ける。
+構造チェックの成功はシミュレーションや SVA の成功を示さない。該当する 6 パタンの実行判定はすべて判定不能とする。
+REQ-NOC-007 の進行性は環境仮定の合意待ちであり、証跡によって充足としない。
+
+`python -B tests/browser_noc_credit_trace.py` で Edge の要求・RTL・SVA・パタン・証跡への移動を確認する。
+検査を再生成する場合は `python -B -m sael.verification.noc_credit_workbench --project examples/noc_credit` で
+JSON を標準出力に得る。新しいログを登録した後、`evidence noc-manifest` にログ ID、実際の開始・終了時刻、
+新しい run ID と出力先を指定し、通常の `evidence import` で取り込む。入力変更後の旧版は現行証跡に計上しない。
