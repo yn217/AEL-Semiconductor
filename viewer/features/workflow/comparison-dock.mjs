@@ -14,7 +14,14 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
   const result=(partial=false)=>({...context,pairs:[...pairs],
     warnings:[...warnings,...(partial?[{severity:'info',message:'残りの関連付け・仕様原文を取得中です。'}]:[])],
     axes:pairs.some(p=>p.reviewState==='approved')?{rtlCorrespondence:'present'}:{}})
-  async function fetchSources(owner){
+  const sourceRequests=new Map()
+  function fetchSources(owner){
+    if(sourceRequests.has(owner))return sourceRequests.get(owner)
+    const pending=loadSources(owner)
+    sourceRequests.set(owner,pending)
+    return pending
+  }
+  async function loadSources(owner){
     const anchors=[]
     let start=0
     for(let page=0;page<maxPages;page++){
@@ -45,9 +52,12 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
       if(pairs.length>=256){truncated=true;return}
       const {row,rtl}=eligible[i],trace=row.trace
       if(!sources.has(row.owner)){
-        if(pairs.length)onProgress(result(true))
-        const owners=[...new Set(eligible.slice(i).map(x=>x.row.owner))].filter(id=>!sources.has(id)).slice(0,8)
-        await Promise.all(owners.map(fetchSources))
+        // Start nearby reads together, then consume in display order without
+        // waiting for the slowest member of the batch. Attach rejection handlers
+        // immediately so a later read cannot become an unhandled rejection.
+        const owners=[...new Set(eligible.slice(i,i+8).map(x=>x.row.owner))]
+        for(const id of owners)fetchSources(id).catch(()=>{})
+        await fetchSources(row.owner)
       }
       const specs=sources.get(row.owner)||[]
       for(const spec of specs){
@@ -58,6 +68,7 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
         pairs.push({id,traceId:trace.id,reviewState:trace.reviewState,owner:row.owner,spec,rtl,
           association:specs.length>1?'requirement':'single'})
       }
+      if(pairs.length&&i%8===0)onProgress(result(true))
     }
   }
   let frontier=['approved','proposed','reproposed','stale'].map(state=>({state,start:0}))
