@@ -29,6 +29,41 @@ module axi_write_arbiter_directed_tb;
     rst_n = 1;
   endtask
 
+  // Enter each phase through external handshakes before resetting it.
+  // Requester 1 owns the transaction, so the next grant checks pointer reset.
+  task automatic reset_in_phase(input int phase);
+    s_awlen[1] = 0;
+    s_awvalid = 2'b10;
+    s_wvalid = 2'b10;
+    s_wlast = 2'b10;
+    s_bready = 0;
+    m_awready = 1;
+    m_wready = 1;
+    #1;
+    if (s_awready != 2'b10) $fatal(1, "setup AW grant");
+    @(negedge clk);
+    s_awvalid = 0;
+    #1;
+    if (!m_awvalid || (|s_wready)) $fatal(1, "setup AW_PENDING");
+    if (phase >= 1) begin
+      @(negedge clk);
+      #1;
+      if (!m_wvalid || s_wready != 2'b10) $fatal(1, "setup WRITE");
+    end
+    if (phase >= 2) begin
+      @(negedge clk);
+      m_bvalid = 1;
+      #1;
+      if (s_bvalid != 2'b10 || m_bready) $fatal(1, "setup RESP");
+    end
+    reset_check();
+    s_awvalid = 2'b11;
+    #1;
+    if (s_awready != 2'b01 || m_awvalid || m_wvalid || (|s_bvalid))
+      $fatal(1, "reset did not clear transaction and pointer");
+    reset_check();
+  endtask
+
   initial begin
     @(negedge clk);
     reset_check();
@@ -82,22 +117,10 @@ module axi_write_arbiter_directed_tb;
     #1;
     if (s_bvalid != 2'b10 || !m_bready || s_bid != 7) $fatal(1, "second B owner");
     @(negedge clk);
-    m_bvalid = 0; s_awvalid = 1;
-    @(negedge clk);
-    s_awvalid = 0;
+    m_bvalid = 0;
     // Reset in AW_PENDING, WRITE and RESP independently.
     reset_check();
-    s_awvalid = 1;
-    @(negedge clk);
-    s_awvalid = 0;
-    @(negedge clk);
-    reset_check();
-    s_awvalid = 1; s_wvalid = 1; s_wlast = 1;
-    @(negedge clk);
-    s_awvalid = 0;
-    @(negedge clk);
-    @(negedge clk);
-    reset_check();
+    for (int phase = 0; phase < 3; phase++) reset_in_phase(phase);
     #1;
     if (|s_awready) $fatal(1, "unexpected grant after reset");
     $display("PASS directed AXI stalls and resets");
