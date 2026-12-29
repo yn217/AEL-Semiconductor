@@ -64,10 +64,26 @@ class QueueIgnoresAiClaimsTests(unittest.TestCase):
                                       (lease['targetKey'],)).fetchone()[0], 'running')
         self.assertEqual(finalize(conn, 'R', T3), 'partial')
 
-    def test_the_same_claims_do_not_block_a_run_that_really_finished(self):
+    def test_self_claims_do_not_validate_all_registered_outputs(self):
         conn = run_with(6)
         work(conn, 6)
-        self.assertEqual(finalize(conn, 'R', T3), 'completed')
+        self.assertEqual(finalize(conn, 'R', T3), 'partial')
+
+    def test_core_validated_context_is_bound_to_the_target(self):
+        conn = run_with(1, exhausted=False)
+        lease = acquire(conn, 'R', 'L', T1, T3)
+        key = lease['targetKey']
+        output = json.dumps(dict(snapshotId='S', profileId='default', inputDigest='d',
+            records=[dict(candidate={}, independent=dict(generator='G', reviewer='V',
+                checks=dict(sideEffect=True, retention=True, conditionInversion=True)))]))
+        detail = json.dumps(dict(outputRef=dict(runId='R', targetKey=key)))
+        with self.assertRaises(QueueError):
+            commit_item(conn, 'R', key, 'L', 'needs_review', T2, output, detail,
+                        validated_context=('S', 'default', 'd', 'wrong'))
+        commit_item(conn, 'R', key, 'L', 'needs_review', T2, output, detail,
+                    validated_context=('S', 'default', 'd', key))
+        row = conn.execute('SELECT evaluation_status FROM exploration_item WHERE target_key=?', (key,)).fetchone()
+        self.assertEqual(row[0], 'valid')
 
 
 class StatusIgnoresAiClaimsTests(unittest.TestCase):

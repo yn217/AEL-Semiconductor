@@ -169,7 +169,7 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
                 q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', clock(),
                               json.dumps({'records': records, 'inputDigest': input_digest,
                                           'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True),
-                              detail)
+                              detail, validated_context=(snapshot_id, profile_id, input_digest, key))
             else:
                 ended = clock()
                 q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended,

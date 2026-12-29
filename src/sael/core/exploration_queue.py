@@ -257,7 +257,7 @@ def acquire(conn, run_id, token, now, lease_until):
         raise
 
 
-def commit_item(conn, run_id, target_key, token, status, now, output_json=None, detail_json=None):
+def commit_item(conn, run_id, target_key, token, status, now, output_json=None, detail_json=None, *, validated_context=None):
     """Record a worker's result. Refused unless the caller holds the live lease for the target.
 
     detail_json is kept on the attempt row, so reasons survive a later retry that clears the item output.
@@ -277,10 +277,37 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None, 
                            (run_id, target_key)).fetchone()
         if row is None or row['status'] != 'running' or row['lease_token'] != token or row['lease_until'] <= now:
             raise QueueError('Lease is not held')  # lost, replaced or expired: late commits change nothing
+        evaluation = 'failed' if status == 'failed' else 'unknown'
+        if status in DONE and validated_context is not None:
+            run = conn.execute('SELECT snapshot_id,profile_id,input_digest FROM exploration_run WHERE run_id=?',
+                               (run_id,)).fetchone()
+            expected = (run['snapshot_id'], run['profile_id'], run['input_digest'], target_key)
+            try:
+                output, detail = json.loads(output_json), json.loads(detail_json)
+                records = output['records']
+                ref = detail['outputRef']
+                checks = ('sideEffect', 'retention', 'conditionInversion')
+                valid = (tuple(validated_context) == expected
+                         and (output['snapshotId'], output['profileId'], output['inputDigest']) == expected[:3]
+                         and (ref['runId'], ref['targetKey']) == (run_id, target_key)
+                         and isinstance(records, list) and bool(records)
+                         and all(isinstance(r.get('candidate'), dict)
+                                 and isinstance(r.get('independent'), dict)
+                                 and isinstance(r['independent'].get('reviewer'), str)
+                                 and r['independent']['reviewer'].strip()
+                                 and isinstance(r['independent'].get('generator'), str)
+                                 and r['independent']['generator'].strip()
+                                 and r['independent'].get('reviewer') != r['independent'].get('generator')
+                                 and all(r['independent'].get('checks', {}).get(k) is True for k in checks)
+                                 for r in records))
+            except (TypeError, ValueError, KeyError, AttributeError):
+                valid = False
+            if not valid:
+                raise QueueError('Invalid validated evaluation context')
+            evaluation = 'valid'
         conn.execute('UPDATE exploration_item SET status=?, lease_token=NULL, lease_until=NULL, output_json=?, '
                      'evaluation_status=? WHERE run_id=? AND target_key=?',
-                     (status, output_json, 'failed' if status == 'failed' else 'unknown' if status == 'blocked' else 'valid',
-                      run_id, target_key))
+                     (status, output_json, evaluation, run_id, target_key))
         conn.execute('UPDATE exploration_attempt SET ended_at=?, result=?, detail_json=? WHERE run_id=? AND lease_token=?',
                      (now, status, detail_json, run_id, token))
         _propagate_blocks(conn, run_id)
@@ -395,7 +422,9 @@ def finalize(conn, run_id, now, budget_stopped=False):
             'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
         enumerated = bool(run['exhausted']) and run['total'] is not None and run['next_ordinal'] == run['total'] \
             and str(sum(counts.values())) == run['total']
-        finished = enumerated and not budget_stopped and counts and all(status in DONE for status in counts)
+        invalid = conn.execute("SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND evaluation_status<>'valid'",
+                               (run_id,)).fetchone()[0]
+        finished = enumerated and not budget_stopped and not invalid and counts and all(status in DONE for status in counts)
         state = 'completed' if finished else 'partial'
         conn.execute('UPDATE exploration_run SET state=?, updated_at=? WHERE run_id=?', (state, now, run_id))
         _commit(conn, nested)

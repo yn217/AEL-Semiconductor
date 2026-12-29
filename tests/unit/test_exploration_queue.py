@@ -304,7 +304,7 @@ class BudgetTests(unittest.TestCase):
             lease = acquire(exact, 'R', f'e{n}', T1, T3)
             commit_item(exact, 'R', lease['targetKey'], f'e{n}', 'proposed', T2, '{}')
         self.assertFalse(progress(exact, 'R')['budgetExhausted'])
-        self.assertEqual(finalize(exact, 'R', T2), 'completed')
+        self.assertEqual(finalize(exact, 'R', T2), 'partial')
 
     def test_retrying_or_re_leasing_a_started_target_does_not_spend_more_budget(self):
         conn = self.make(1, 2)
@@ -403,8 +403,8 @@ class DependencyAndFinalizeTests(unittest.TestCase):
             lease = acquire(conn, 'R', f'w{n}', T1, T3)
             commit_item(conn, 'R', lease['targetKey'], f'w{n}', status, T2, '{}')
         self.assertEqual(finalize(conn, 'R', T2, budget_stopped=True), 'partial')      # a budget stop is never complete
-        self.assertEqual(finalize(conn, 'R', T3), 'completed')
-        self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'completed')
+        self.assertEqual(finalize(conn, 'R', T3), 'partial')  # unvalidated output
+        self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'partial')
 
     def test_finalize_is_partial_for_blocked_items_unknown_totals_and_short_enumerations(self):
         self.run_one('a', 'blocked')
