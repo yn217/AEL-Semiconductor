@@ -563,6 +563,17 @@ def require_same_record(*records):
     return require_parts(records, PROFILE_PARTS)
 
 
+def same_declared_profile(first, second):
+    """Compare the requested profiles, retaining define and source order."""
+    try:
+        def declared(model):
+            return json.dumps([model.profile, model.profiles[model.profile]], ensure_ascii=False,
+                              separators=(",", ":"))
+        return declared(first) == declared(second)
+    except (AttributeError, KeyError, TypeError):
+        return True  # Without evidence of a configuration change, reject a mismatch.
+
+
 def require_parts(records, keys):
     first = records[0]
     for other in records[1:]:

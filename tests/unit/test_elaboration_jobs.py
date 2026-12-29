@@ -47,7 +47,8 @@ class ElaborationJobTests(unittest.TestCase):
     def test_completed_result_is_reused(self):
         model = SimpleNamespace(snapshot_id='snapshot')
         jobs = ElaborationJobs(threading.BoundedSemaphore(1))
-        publishable = {'status': 'elaborated', 'items': []}
+        publishable = {'status': 'elaborated', 'items': [
+            dict(path='top', parent=None, artifactId='ART-RTL', line=1)]}
         with patch('elaboration_jobs.elaboration.run', return_value=publishable) as run:
             job = jobs.start(model)
             self.wait_for(jobs, job, 'completed')

@@ -231,14 +231,23 @@ def failed_scopes(result):
     return scopes
 
 
+def diagnostic_lists(result, limit=100):
+    """Keep unresolved references separate from unselected generate branches."""
+    unresolved = result.get("unresolved") or []
+    unselected = result.get("unselected") or []
+    return dict(configDigest=result.get("configDigest"), configParts=result.get("configParts"),
+                unresolved=unresolved[:limit], unresolvedTotal=len(unresolved),
+                unresolvedTruncated=bool(result.get("errorsTruncated") or len(unresolved) > limit),
+                unselected=unselected[:limit], unselectedTotal=len(unselected),
+                unselectedTruncated=bool(result.get("unselectedTruncated") or len(unselected) > limit))
+
+
 def publish(previous, result):
     """Return (current, outcome). A non-publishable result never replaces the previous snapshot."""
     if publishable(result):
         return result, dict(published=True, failedScopes=[], stages=stage_report(result))
-    unselected = result.get("unselected") or []
     return previous, dict(published=False, failedScopes=failed_scopes(result),
-                          unselected=unselected[:100], unselectedTotal=len(unselected),
-                          unselectedTruncated=bool(result.get("unselectedTruncated") or len(unselected) > 100),
+                          **diagnostic_lists(result),
                           stages=stage_report(result), protected=previous is not None)
 
 

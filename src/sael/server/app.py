@@ -4479,13 +4479,15 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             except ValueError:
                 return self.error(400, "Invalid offset")
             query = dict(pairs)
-            if (len(query) != len(pairs) or set(query) - {"offset", "definition"}
+            if (len(query) != len(pairs) or set(query) - {"offset", "definition", "selected"}
                     or not re.fullmatch(r"[0-9]{1,5}", query.get("offset", "0"))
-                    or ("definition" in query and not 1 <= len(query["definition"]) <= 512)):
+                    or ("definition" in query and not 1 <= len(query["definition"]) <= 512)
+                    or ("selected" in query and ("definition" not in query or "offset" in query
+                                                 or not 1 <= len(query["selected"]) <= 512))):
                 return self.error(400, "Invalid offset")
             offset = int(query.get("offset", "0"))
             result = getattr(model, "elaboration_result", None)
@@ -4497,17 +4499,22 @@ class Handler(BaseHTTPRequestHandler):
                     if result is None:
                         result = elaboration.run(model)
                         older = versions[versions.index(model) + 1:]
-                        previous = next((m.elaboration_result for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        previous_model = next((m for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        previous = previous_model.elaboration_result if previous_model is not None else None
                         if previous is not None:
                             try:
                                 elaboration.require_same_record(previous, result)
                             except ValueError:
-                                return self.error(409, "Stored elaboration uses another profile")
+                                if elaboration.same_declared_profile(previous_model, model):
+                                    return self.error(409, "Stored elaboration uses another profile")
+                                previous = None  # The new profile needs its own result.
+                                result.pop("_impact", None)
                         outcome = elaborated_design.publish(previous, result)[1]
                         model.elaboration_publication = outcome
                         if not outcome["published"]:
                             return self.send(encode(dict(snapshotId=model.snapshot_id, status="failed", items=[], total=0,
-                                offset=0, diagnostics=result.get("diagnostics", ""), publication=outcome)))
+                                offset=0, diagnostics=result.get("diagnostics", ""), publication=outcome,
+                                **elaborated_design.diagnostic_lists(result))))
                         model.elaboration_result = result
                 except (ValueError, subprocess.TimeoutExpired):
                     return self.error(422, "Profile exceeds elaboration limits or has unsupported inputs")
@@ -4520,14 +4527,17 @@ class Handler(BaseHTTPRequestHandler):
                 if cached is None or cached[0] is not result:
                     cached = (result, definition_index(result))
                     model.definition_instance_index = cached
-                comparison = definition_instances(result, query["definition"], offset, limit=8, index=cached[1])
+                comparison = definition_instances(result, query["definition"], offset, limit=8, index=cached[1],
+                                                  selected=query.get("selected"))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, **comparison)))
             impact = None
             # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.
             previous = next((m for m in versions[1:] if getattr(m, "elaboration_result", None) is not None), None) \
                 if versions and versions[0].snapshot_id == model.snapshot_id and offset == 0 else None
-            if previous is not None and previous.elaboration_result.get("status") != "error":
+            if (previous is not None and previous.elaboration_result.get("status") != "error"
+                    and elaboration.same_declared_profile(previous, model)):
                 try:
+                    elaboration.require_same_record(previous.elaboration_result, result)
                     if result.get("_baselineSnapshotId") == previous.snapshot_id and "_impact" in result:
                         # The background worker already compared the same baseline using its input.
                         impact = dict(result["_impact"])
@@ -4550,6 +4560,8 @@ class Handler(BaseHTTPRequestHandler):
                 configDigest=result.get("configDigest"), configParts=result.get("configParts"), fileDigests=result.get("fileDigests"),
                 errorCount=result.get("errorCount", 0),
                 unresolved=result.get("unresolved", [])[:100],
+                unresolvedTotal=len(result.get("unresolved") or []),
+                unresolvedTruncated=bool(result.get("errorsTruncated") or len(result.get("unresolved") or []) > 100),
                 unselected=result.get("unselected", [])[:100],
                 unselectedTotal=len(result.get("unselected", [])),
                 unselectedTruncated=bool(result.get("unselectedTruncated")),

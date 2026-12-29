@@ -28,3 +28,12 @@ test('unknown width does not imply a width change',()=>{
   ])
   assert.equal(absent.find(r=>r.key==='port width data').values[1].state,'absent')
 })
+
+test('frontend direction enums compare with canonical directions',()=>{
+  const rows=compareInstanceFields([
+    {ports:[{name:'a',width:8,direction:'ArgumentDirection.In'}]},
+    {ports:[{name:'a',width:16,direction:'input'}]}
+  ])
+  assert.equal(rows.find(r=>r.key==='port direction a').state,'same')
+  assert.equal(rows.find(r=>r.key==='port width a').state,'different')
+})

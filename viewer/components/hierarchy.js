@@ -35,6 +35,8 @@ export function elaborationNotes(data){
       ?'未解決の参照があるため部分結果です。解決できた階層だけを表示しています（エラー '+(data.errorCount||0)+' 件）。':'',
     limited:data.status==='limit'||Boolean(data.truncated),
     unresolved,
+    unresolvedTotal:Number.isInteger(data.unresolvedTotal)?data.unresolvedTotal:unresolved.length,
+    unresolvedTruncated:Boolean(data.unresolvedTruncated),
     unselected:{total,shown:rows.length,truncated:Boolean(data.unselectedTruncated)||total>rows.length,capped:Boolean(data.unselectedTruncated),
       items:rows.map(item=>({label:item.path+(item.name?'':' (無名)'),artifactId:id(item.artifactId),
         line:Number.isInteger(item.line)?item.line:null}))}
@@ -194,6 +196,31 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       if(nav.childElementCount)container.append(nav)
     }catch(error){if(container.isConnected&&container.ticket===ticket)container.textContent=error.message}
   }
+  function appendElaborationNotes(container,data){
+    const notes=elaborationNotes(data)
+  if(notes.unresolved.length){
+      const list=element('details'), title=element('summary','未解決の参照 '+notes.unresolvedTotal+(notes.unresolvedTruncated?' 件以上':' 件'))
+    list.append(title)
+    for(const item of notes.unresolved){
+      const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
+      if(item.artifactId&&item.line){const open=element('button','該当箇所を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
+      list.append(line)
+    }
+    if(notes.unresolvedTruncated)list.append(element('small','先頭 '+notes.unresolved.length+' 件を表示しています。'))
+    container.append(list)
+  }
+  if(notes.unselected.total){
+    const list=element('details'), title=element('summary','非選択の枝 '+notes.unselected.total+' 件（選択した parameter / define では展開されていません）')
+    list.append(title)
+    for(const item of notes.unselected.items){
+      const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
+      if(item.artifactId&&item.line){const open=element('button','定義を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
+      list.append(line)
+    }
+    if(notes.unselected.truncated)list.append(element('small','先頭 '+notes.unselected.shown+' 件のみ表示しています（全体 '+notes.unselected.total+(notes.unselected.capped?' 件以上':' 件')+'）。'))
+    container.append(list)
+  }
+  }
   async function elaborated(container,offset=0){
     const ticket=Symbol();container.ticket=ticket
     container.textContent='プロファイルを展開中…'
@@ -222,7 +249,24 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       }
       if(!container.isConnected||container.ticket!==ticket)return
       if(job.state==='canceled'){container.textContent='展開をキャンセルしました。';return}
-      if(job.state!=='completed')throw Error(job.message||'展開に失敗しました。入力と解析上限を確認してください。')
+      if(job.state!=='completed'){
+        container.replaceChildren(element('strong',job.message||'展開に失敗しました。入力と解析上限を確認してください。'))
+        try{
+          const previous=JSON.parse(sessionStorage.getItem(elaborationStorageKey(location.hash))||'null')
+          const note=invalidationNote(previous,job)
+          if(note)container.append(element('p',note.text))
+        }catch(error){console.debug('elaboration notice unavailable',error)}
+        appendElaborationNotes(container,job)
+        if(Array.isArray(job.failedScopes)&&job.failedScopes.length){
+          const details=element('details'), summary=element('summary','公開を妨げた診断 '+job.failedScopes.length+' 件')
+          details.append(summary)
+          for(const scope of job.failedScopes.slice(0,100))
+            details.append(element('div',[scope.kind,scope.name||scope.problem||'',scope.file||'',scope.line||''].filter(Boolean).join(' · ')))
+          if(job.failedScopes.length>100)details.append(element('small','先頭 100 件を表示しています。'))
+          container.append(details)
+        }
+        return
+      }
       const response=await fetch('/api/elaboration/'+snapshotId+'?offset='+offset,{headers})
       if(!response.ok)throw Error(response.status===503?'展開処理中です。再試行してください。':
         '展開できません。入力または解析上限を確認してください。')
@@ -252,27 +296,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
         container.append(list)
       }
       if(notes.partial)container.append(element('p',notes.partialText))
-      if(notes.unresolved.length){
-        const list=element('details'), title=element('summary','未解決の参照 '+notes.unresolved.length+' 件')
-        list.append(title)
-        for(const item of notes.unresolved){
-          const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
-          if(item.artifactId&&item.line){const open=element('button','該当箇所を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
-          list.append(line)
-        }
-        container.append(list)
-      }
-      if(notes.unselected.total){
-        const list=element('details'), title=element('summary','非選択の枝 '+notes.unselected.total+' 件（選択した parameter / define では展開されていません）')
-        list.append(title)
-        for(const item of notes.unselected.items){
-          const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
-          if(item.artifactId&&item.line){const open=element('button','定義を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
-          list.append(line)
-        }
-        if(notes.unselected.truncated)list.append(element('small','先頭 '+notes.unselected.shown+' 件のみ表示しています（全体 '+notes.unselected.total+(notes.unselected.capped?' 件以上':' 件')+'）。'))
-        container.append(list)
-      }
+      appendElaborationNotes(container,data)
       for(const item of data.items){
         const row=element('details'), title=element('summary',item.path+' · '+item.module)
         const parameters=Object.entries(item.parameters||{})
@@ -295,7 +319,9 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
               const ticket=++request
               panel.textContent='比較を取得中…'
               try{
-                const params=new URLSearchParams({definition:item.definitionRef,offset:String(offset)})
+                const params=new URLSearchParams({definition:item.definitionRef})
+                if(offset===null)params.set('selected',item.path)
+                else params.set('offset',String(offset))
                 const response=await fetch('/api/elaboration/'+snapshotId+'?'+params,{headers})
                 if(!response.ok)throw Error('インスタンスを取得できません。')
                 const data=await response.json()
@@ -303,7 +329,12 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 panel.replaceChildren(element('p','展開済み '+data.total+' 件'+(data.partial?' · 部分結果':'')))
                 const table=element('table'), head=element('tr')
                 head.append(element('th','項目'))
-                for(const instance of data.items)head.append(element('th',instance.path))
+                if(data.selectionFound===false)panel.append(element('p','選択インスタンスは比較結果にありません。'))
+                for(const instance of data.items){
+                  const cell=element('th',instance.path+(instance.path===item.path?' · 選択中':''))
+                  if(instance.path===item.path)cell.setAttribute('aria-current','true')
+                  head.append(cell)
+                }
                 table.append(head)
                 for(const field of compareInstanceFields(data.items)){
                   const tr=element('tr'), heading=element('th',field.key)
@@ -320,11 +351,12 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 const scroll=element('div');scroll.style.overflow='auto';scroll.append(table);panel.append(scroll)
                 panel.append(element('small','差分と一致は表示中の比較ページ内の既知値に基づきます。'))
                 if(data.items.some(i=>i.portsTruncated))panel.append(element('small','一部のポートは表示上限に達しています。'))
-                if(offset){const prev=element('button','前の比較');prev.onclick=()=>show(Math.max(0,offset-8));panel.append(prev)}
+                if(data.offset){const prev=element('button','前の比較');prev.onclick=()=>show(Math.max(0,data.offset-8));panel.append(prev)}
                 if(data.nextOffset!=null){const next=element('button','次の比較');next.onclick=()=>show(data.nextOffset);panel.append(next)}
+                const selected=element('button','選択インスタンスへ');selected.onclick=()=>show(null);panel.append(selected)
               }catch(error){if(ticket===request)panel.textContent=error.message}
             }
-            compare.onclick=()=>void show(0)
+            compare.onclick=()=>void show(null)
             row.append(compare,panel)
           }
           for(const port of item.ports)row.append(element('div',port.name+' · '+port.direction+' · '+port.type))

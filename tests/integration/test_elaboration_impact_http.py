@@ -90,10 +90,28 @@ class ElaborationImpactHttp(unittest.TestCase):
                 job = json.loads(response.read())['data']
         self.assertEqual(job['state'], 'failed')
         self.assertEqual(job['errorCode'], 'not_publishable')
+        self.assertEqual(len(job['configDigest']), 64)
+        self.assertTrue(any(s['kind'] == 'package' and s['name'] == 'missing_pkg' for s in job['unresolved']))
+        self.assertEqual(job['unresolvedTotal'], len(job['unresolved']))
         self.assertTrue(any(s['kind'] == 'package' and s['name'] == 'missing_pkg' for s in job['failedScopes']))
         self.assertTrue(any(s['name'] == 'unused_branch' for s in job['unselected']))
         self.assertFalse(any(s.get('name') == 'unused_branch' for s in job['failedScopes']))
         self.assertIsNone(getattr(self.state.versions[0], 'elaboration_result', None))
+
+    def test_changed_profile_publishes_new_result_without_comparing_old_hierarchy(self):
+        old = self.state.versions[0]
+        first = self.elaborate(old.snapshot_id)
+        config = self.project / 'sael.project.yaml'
+        data = json.loads(config.read_text(encoding='utf-8'))
+        data['profiles'][0]['parameterOverrides']['WIDTH'] = '16'
+        config.write_text(json.dumps(data), encoding='utf-8')
+        current = model_loader.load(self.project)
+        self.state.publish(current)
+        second = self.elaborate(current.snapshot_id)
+        self.assertEqual(second['status'], 'elaborated')
+        self.assertNotEqual(first['configDigest'], second['configDigest'])
+        self.assertNotEqual(first['configParts']['parameters'], second['configParts']['parameters'])
+        self.assertNotEqual(first['items'][0]['parameters'], second['items'][0]['parameters'])
 
     def test_background_impact_reuses_worker_input(self):
         baseline = self.state.versions[0]

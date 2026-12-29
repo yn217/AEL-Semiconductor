@@ -25,3 +25,16 @@ class InstanceComparisonTests(unittest.TestCase):
         for definition, offset, limit in [('', 0, 1), ('x', -1, 1), ('x', 0, 51)]:
             with self.assertRaises(ValueError):
                 definition_instances({}, definition, offset, limit)
+
+    def test_selected_instance_opens_its_own_page(self):
+        rows = [dict(path=f'top.u{i}', definitionRef='A#leaf', parameters={'WIDTH': '16' if i == 10 else '8'},
+                     ports=[dict(name='a', width=dict(resolved=16 if i == 10 else 8))]) for i in range(12)]
+        result = dict(status='elaborated', items=rows)
+        page = definition_instances(result, 'A#leaf', limit=8, selected='top.u10')
+        self.assertTrue(page['selectionFound'])
+        self.assertEqual(page['offset'], 8)
+        self.assertIn('top.u10', [r['path'] for r in page['items']])
+        self.assertEqual(next(r for r in page['items'] if r['path'] == 'top.u10')['ports'][0]['width'], 16)
+        self.assertFalse(definition_instances(result, 'A#leaf', limit=8, selected='top.missing')['selectionFound'])
+        with self.assertRaises(ValueError):
+            definition_instances(result, 'A#leaf', selected='')

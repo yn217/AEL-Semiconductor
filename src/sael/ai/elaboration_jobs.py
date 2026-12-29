@@ -36,7 +36,7 @@ class ElaborationJobs:
                 with self.lock:
                     job['state'] = 'running'
                 options = dict(cancel_event=event)
-                if baseline is not None:
+                if baseline is not None and elaboration.same_declared_profile(baseline, model):
                     options['baseline'] = baseline.elaboration_result
                 result = elaboration.run(model, **options)
                 with self.lock:
@@ -45,8 +45,16 @@ class ElaborationJobs:
                     else:
                         previous = baseline.elaboration_result if baseline is not None else None
                         if previous is not None:
-                            elaboration.require_same_record(previous, result)
-                        if baseline is not None and '_impact' in result:
+                            try:
+                                elaboration.require_same_record(previous, result)
+                            except ValueError:
+                                if elaboration.same_declared_profile(baseline, model):
+                                    raise
+                                # A new configuration can be published, but its
+                                # hierarchy cannot be compared to this baseline.
+                                previous = None
+                                result.pop('_impact', None)
+                        if previous is not None and baseline is not None and '_impact' in result:
                             result['_baselineSnapshotId'] = baseline.snapshot_id
                         outcome = elaborated_design.publish(previous, result)[1]
                         model.elaboration_publication = outcome
@@ -57,7 +65,10 @@ class ElaborationJobs:
                             job.update(state='failed', errorCode='not_publishable', message='公開条件を満たさないため、現行の展開結果は変わりません。',
                                        failedScopes=outcome['failedScopes'], unselected=outcome['unselected'],
                                        unselectedTotal=outcome['unselectedTotal'],
-                                       unselectedTruncated=outcome['unselectedTruncated'])
+                                       unselectedTruncated=outcome['unselectedTruncated'],
+                                       unresolved=outcome['unresolved'], unresolvedTotal=outcome['unresolvedTotal'],
+                                       unresolvedTruncated=outcome['unresolvedTruncated'],
+                                       configDigest=outcome['configDigest'], configParts=outcome['configParts'])
             except IndexCancelled:
                 with self.lock:
                     job['state'] = 'canceled'

@@ -1,6 +1,8 @@
 // Compare only the returned page. Missing width evidence is never a width difference.
 const known=value=>value!==null&&value!==undefined&&
   (typeof value==='string'&&value.length>0||typeof value==='number'&&Number.isFinite(value)||typeof value==='boolean')
+const directions=new Map([['ArgumentDirection.In','input'],['ArgumentDirection.Out','output'],
+  ['ArgumentDirection.InOut','inout'],['ArgumentDirection.Ref','ref']])
 
 export function compareInstanceFields(instances) {
   const fields=new Map()
@@ -14,7 +16,7 @@ export function compareInstanceFields(instances) {
     for(const port of instance.ports||[]){
       if(!port?.name)continue
       for(const [field,label] of [['width','port width '],['direction','port direction ']]){
-        const value=port[field]
+        const value=field==='direction'?(directions.get(port[field])??port[field]):port[field]
         const resolved=field==='width'?(typeof value==='number'&&Number.isSafeInteger(value)&&value>0||
           typeof value==='string'&&/^[1-9][0-9]*$/.test(value)):
           ['input','output','inout','ref','interface'].includes(value)
