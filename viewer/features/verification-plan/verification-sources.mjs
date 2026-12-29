@@ -180,8 +180,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
               if(row.reference){
                 const ref=row.reference
                 if(ref.span){
-                  const link=node('button','宣言候補 · '+ref.name)
+                  const link=node('button','同一スコープの宣言候補 · '+ref.name)
                   link.onclick=()=>jumpTo(ref.span);item.append(link)
+                  if(row.referencedProperty)item.append(node('p','参照先の構文を意味比較に表示できます。clock・disable は別々に確認してください。'))
                 }else item.append(node('p','宣言参照未解決 · '+ref.name))
               }
             }

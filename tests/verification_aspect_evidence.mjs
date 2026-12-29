@@ -12,6 +12,10 @@ test('SVA evidence follows the selected aspect without inventing execution',()=>
   assert.equal(svaAspectEvidence(property,'vacuity')[0].text,'empty')
   assert.equal(svaAspectEvidence(property,'latency')[1].text,'##1')
   assert.deepEqual(svaAspectEvidence(property,'transaction_id'),[])
+  const assertion={reference:{status:'local_declaration'},components:{expression:{text:'p',span}},
+    referencedProperty:{name:'p',components:property.components}}
+  assert.deepEqual(svaAspectEvidence(assertion,'vacuity'),[{label:'p · antecedent',text:'empty',span}])
+  assert.deepEqual(svaAspectEvidence(assertion,'oracle'),[])
 })
 test('shows only recorded plan facts for the selected aspect',()=>{
   assert.deepEqual(verificationAspectEvidence(ctx,'precondition'),['P · empty'])

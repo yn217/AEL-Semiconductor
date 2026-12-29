@@ -192,13 +192,33 @@ def inspect_bytes(raw, base_line=1, base_column=1):
                 parseDiagnostics=len(tree.diagnostics), level="syntax_only")
 
 
+def _with_references(result, rows):
+    """Expose a uniquely resolved local declaration separately from assertion syntax.
+
+    This does not elaborate the assertion or merge clocking/disable semantics.
+    """
+    declarations = {(r["scope"], r["name"], r["span"]["startLine"], r["span"]["startColumn"]): r
+                    for r in result["items"] if r["kind"] == "property"}
+    out = []
+    for row in rows:
+        ref = row.get("reference") or {}
+        span = ref.get("span")
+        declaration = (declarations.get((row["scope"], ref.get("name"), span["startLine"], span["startColumn"]))
+                       if ref.get("status") == "local_declaration" and span else None)
+        if declaration:
+            row = dict(row, referencedProperty={k: declaration[k] for k in ("name", "span", "components")})
+        out.append(row)
+    return out
+
+
 def page(result, offset=0, search=""):
     if not 0 <= offset <= MAX_ITEMS or len(search) > 256:
         raise ValueError("Invalid SVA page")
     term = search.casefold()
     items = [r for r in result["items"] if not term or
              term in (r["kind"] + " " + r["name"] + " " + r["scope"]).casefold()]
-    return dict(**{k: v for k, v in result.items() if k != "items"}, items=items[offset:offset+50],
+    return dict(**{k: v for k, v in result.items() if k != "items"},
+                items=_with_references(result, items[offset:offset+50]),
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
@@ -213,7 +233,7 @@ def anchor_evidence(result, span, limit=30):
     matches = [row for row in result["items"]
                if point(row["span"]) < end and start < point(row["span"], True)]
     cap = max(1, min(50, limit))
-    return dict(items=matches[:cap], total=len(matches), truncated=len(matches) > cap,
+    return dict(items=_with_references(result, matches[:cap]), total=len(matches), truncated=len(matches) > cap,
                 level="syntax_only", conditional=result["conditional"],
                 parseDiagnostics=result["parseDiagnostics"], unexpandedMacros=result["unexpandedMacros"])
 

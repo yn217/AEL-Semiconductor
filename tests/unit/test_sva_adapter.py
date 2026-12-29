@@ -118,6 +118,12 @@ class SvaTests(unittest.TestCase):
         self.assertIn("posedge clk", prop["clock"]["text"])
         self.assertIn("disable iff", prop["disable"]["text"])
         self.assertEqual(rows["a_ack"]["reference"]["status"], "local_declaration")
+        public = sva.page(result, search="a_ack")["items"][0]
+        self.assertEqual(public["referencedProperty"]["components"]["antecedent"]["text"], "req")
+        self.assertEqual(public["referencedProperty"]["span"], rows["p_ack"]["span"])
+        evidence = sva.anchor_evidence(result, rows["a_ack"]["span"])["items"][0]
+        self.assertEqual(evidence["referencedProperty"]["name"], "p_ack")
+        self.assertNotIn("referencedProperty", rows["a_same"])
         self.assertEqual(rows["a_same"]["components"]["implication"], "|->")
         self.assertTrue(rows["c_req"]["components"]["temporal"])
         span = prop["antecedent"]["span"]

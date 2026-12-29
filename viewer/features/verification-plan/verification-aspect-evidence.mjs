@@ -32,18 +32,23 @@ export function verificationAspectEvidence(context, aspect, limit=12) {
 
 // Syntax excerpts remain candidates. No execution counts are inferred from a property.
 export function svaAspectEvidence(property,aspect){
-  const c=property?.components||{}
   const fields={
     sample_phase:['clock'],reset:['disable'],vacuity:['antecedent','disable'],
     handshake:['antecedent','consequent'],oracle:['consequent','expression'],
     latency:['implication','temporal'],ordering:['implication','temporal'],
     stimulus:['antecedent'],precondition:['antecedent','disable']
   }[aspect]||[]
-  return fields.flatMap(key=>{
-    const value=c[key]
-    if(key==='temporal')return Array.isArray(value)?value.filter(v=>v?.span&&typeof v.text==='string')
-      .map(v=>({label:v.kind||key,text:v.text,span:v.span})):[]
-    if(typeof value==='string')return [{label:key,text:value}]
-    return value?.span?[{label:key,text:value.text,span:value.span}]:[]
-  })
+  function parts(c,prefix='',skipExpression=false){
+    return fields.flatMap(key=>{
+      if(key==='expression'&&skipExpression)return []
+      const value=c?.[key],label=prefix+key
+      if(key==='temporal')return Array.isArray(value)?value.filter(v=>v?.span&&typeof v.text==='string')
+        .map(v=>({label:prefix+(v.kind||key),text:v.text,span:v.span})):[]
+      if(typeof value==='string')return [{label,text:value}]
+      return value?.span?[{label,text:value.text,span:value.span}]:[]
+    })
+  }
+  const ref=property?.referencedProperty
+  return [...parts(property?.components,'',!!property?.reference),
+    ...(ref?parts(ref.components,ref.name+' · '):[])]
 }
