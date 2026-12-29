@@ -305,9 +305,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       openSource.onclick=()=>{
         const anchor=selectedAnchor||ctx.anchors[0]
         if(!anchor)return
-        dialog.close()
-        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
-          span:anchor.span,search:true,relatedIds:[ctx.patternId]}}))
+        jumpFromReview(ctx.artifactId,anchor.span,ctx.patternId)
       }
       const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
       syntax.setAttribute('aria-label','静的UVM構文')
@@ -342,9 +340,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
           if(result.attemptImportError)syntax.append(node('p','SVA実行統計の候補ファイルを読み込めません。'))
           const jumpTo=span=>{
-            dialog.close()
-            window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
-              span,search:true,relatedIds:[ctx.patternId]}}))
+            jumpFromReview(ctx.artifactId,span,ctx.patternId)
           }
           for(const row of result.items){
             const item=node('details',''), caption=node('summary',
@@ -441,9 +437,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           for(const lead of leads){
             const jump=node('button','L'+lead.span.startLine+' · '+lead.text)
             jump.onclick=()=>{
-              dialog.close()
-              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
-                span:lead.span,search:true,relatedIds:[ctx.patternId]}}))
+              jumpFromReview(ctx.artifactId,lead.span,ctx.patternId)
             }
             evidence.append(jump,node('p',lead.note))
           }
@@ -455,9 +449,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             const b=node('button',part.label+' · '+part.text)
             b.disabled=!part.span
             if(part.span)b.onclick=()=>{
-              dialog.close()
-              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
-                span:part.span,search:true,relatedIds:[ctx.patternId]}}))
+              jumpFromReview(ctx.artifactId,part.span,ctx.patternId)
             }
             evidence.append(b)
           }
@@ -729,9 +721,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         for(const anchor of item.anchors){
           const jump=node('button',anchor.id+' · L'+anchor.span.startLine)
           jump.onclick=()=>{
-            dialog.close()
-            window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:item.artifactId,
-              span:anchor.span,search:true,relatedIds:[pattern]}}))
+            jumpFromReview(item.artifactId,anchor.span,pattern)
           }
           row.append(jump)
         }
@@ -746,9 +736,31 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();pattern=$('pattern').value.trim();load()}
   $('prev').onclick=()=>load(Math.max(0,offset-50))
   $('next').onclick=()=>{if(following!==null)load(following)}
+  const resume=node('button','検証実装の比較に戻る')
+  resume.hidden=true
+  resume.style.cssText='position:fixed;right:1rem;bottom:2.5rem;z-index:1000'
+  document.body.append(resume)
+  let returnPoint=null
+  function jumpFromReview(artifact,span,patternId){
+    returnPoint={focus:document.activeElement,top:dialog.scrollTop,left:dialog.scrollLeft}
+    resume.hidden=false
+    dialog.close()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true,
+      relatedIds:[patternId],sourceContext:{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+        projectId:snapshot.projectId}}}))
+  }
+  resume.onclick=()=>{
+    if(!returnPoint||dialog.open)return
+    const {focus,top,left}=returnPoint
+    returnPoint=null;resume.hidden=true
+    dialog.showModal()
+    if(dialog.contains(focus))focus.focus({preventScroll:true})
+    dialog.scrollTo(left,top)
+  }
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{controller?.abort();reviewController?.abort();roleController?.abort();coverageController?.abort()}
+  dialog.onclose=()=>{if(returnPoint||dialog.open)return;controller?.abort();reviewController?.abort();roleController?.abort();coverageController?.abort()}
   function open(){
+    returnPoint=null;resume.hidden=true
     const selected=getSelection()
     dialog.showModal()
     if(selected?.patternId){

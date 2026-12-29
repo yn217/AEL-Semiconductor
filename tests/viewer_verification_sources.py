@@ -210,6 +210,20 @@ def main():
                         dialog.screenshot(path=str(out / (theme + ".png")))
                 anchor.click()
                 expect(dialog).not_to_be_visible()
+                resume = page.get_by_role("button", name="検証実装の比較に戻る")
+                expect(resume).to_be_visible()
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-source-return")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        page.screenshot(path=str(out / (theme + ".png")))
+                resume.click()
+                expect(anchor).to_be_focused()
+                expect(dialog.get_by_label("確認項目", exact=True)).to_have_value("vacuity")
+                expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("前件成立 0 回")
+                expect(filters).to_have_value("missing")
+                expect(resume).to_be_hidden()
             finally:
                 browser.close()
                 server.shutdown()
