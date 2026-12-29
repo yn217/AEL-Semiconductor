@@ -23,6 +23,23 @@ class CanonicalCombinationReadTest(unittest.TestCase):
         })
         self.assertEqual(canonical.specification_anchors(model), {"A-SPEC"})
 
+    def test_matrix_evaluates_only_requested_page_cases(self):
+        import interaction_preview as preview
+        cases = {f'C{i}': dict(expectations=[dict(expectation=dict(sourceAnchorRefs=['A']))]) for i in range(1000)}
+        pairs = {('before', f'OP-{i:04}', 'OP-Z'): {f'C{i}'} for i in range(1000)}
+        model = SimpleNamespace(profile='default')
+        view = SimpleNamespace(model=model, snapshot='S', key=b'test')
+        index = SimpleNamespace(operations=['OP-Z'])
+        with patch.object(api, '_interaction', return_value=({'canonical': True}, cases, pairs, 'D', index)), \
+             patch.object(canonical, 'specification_anchors', return_value={'A'}), \
+             patch.object(canonical, 'gap_codes', return_value=['unknown']) as gaps, \
+             patch.object(preview, 'case_plan', return_value=({'state': 'unplanned'}, set(), {})) as plan:
+            page, cursor, _ = api._matrix(view, dict(relationKind='before', limit='1'))
+        self.assertEqual((page['uniqueCaseCount'], page['totalCells']), ('1000', '1000'))
+        self.assertEqual((page['cells'][0]['unknownCount'], page['cells'][0]['unplannedCount']), ('1', '1'))
+        self.assertIsNotNone(cursor)
+        self.assertEqual((gaps.call_count, plan.call_count), (1, 1))
+
     def test_canonical_plan_counts_only_explicit_approved_links(self):
         import interaction_preview as preview
         trace = {'to': {'id': 'VP-1', 'fieldId': 'CP-1'}}

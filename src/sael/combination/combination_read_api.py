@@ -386,23 +386,24 @@ def _matrix(view, params):
     if kind not in RELATIONS:
         raise Error(400, "relationKind is required")
     query = _Query(view, "matrix", dict(kind=kind), params, digest)
-    if data.get("canonical"):
-        from canonical_combination_read import gap_codes
-        from canonical_combination_read import specification_anchors
-        refs = {a for case in cases.values() for item in case["expectations"]
-                for a in item["expectation"]["sourceAnchorRefs"]}
-        spec_anchors = specification_anchors(view.model, refs)
-        gaps = {key: gap_codes(case, spec_anchors) for key, case in cases.items()}
-    else:
-        gaps = _gap_index(view.model, cases, pairs, digest)[0]
     cells = sorted((left, right) for k, left, right in pairs if k == kind)
     unique = {case for left, right in cells for case in pairs[(kind, left, right)]}
     keys, token = _page_by_key(query, [list(cell) for cell in cells])
+    page_cases = {case for left, right in keys for case in pairs[(kind, left, right)]}
+    if data.get("canonical"):
+        from canonical_combination_read import gap_codes, specification_anchors
+        refs = {a for key in page_cases for item in cases[key]["expectations"]
+                for a in item["expectation"]["sourceAnchorRefs"]}
+        spec_anchors = specification_anchors(view.model, refs)
+        gaps = {key: gap_codes(cases[key], spec_anchors) for key in page_cases}
+    else:
+        gaps = _gap_index(view.model, cases, pairs, digest)[0]
+    plan_states = {key: case_plan(view.model, cases[key])[0]["state"] for key in page_cases}
     page = []
     for left, right in keys:
         ids = pairs[(kind, left, right)]
         groups = [{GAP_GROUPS.get(code, code) for code in gaps[case]} for case in ids]
-        unplanned = str(sum(case_plan(view.model, cases[case])[0]["state"] != "planned" for case in ids))
+        unplanned = str(sum(plan_states[case] != "planned" for case in ids))
         page.append(dict(operationA=left, operationB=right, caseCount=str(len(ids)),
                          undefinedCount=str(sum("undefined" in g for g in groups)),
                          conflictCount=str(sum("conflict" in g for g in groups)),
