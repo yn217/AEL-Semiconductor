@@ -27,7 +27,7 @@ def measurements(model, requirement_ids=None, run_id=None):
                        percent=round(100 * item["covered"] / total, 2) if total else None)
 
 
-def report(model, by="requirement", run_id=None, *, summary_only=False, requirement_ids=None):
+def report(model, by="requirement", run_id=None, *, summary_only=False, requirement_ids=None, row_sink=None):
     if by not in {"requirement", "obligation", "pattern"}:
         raise ValueError("invalid coverage grouping")
     records, profile = model.records, model.profile
@@ -185,6 +185,8 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                                                if a in checker_ids and approved(a))
                 add_count(summary_counts, row)
                 add_gaps(summary_gaps, row)
+                if row_sink is not None:
+                    row_sink(row)
                 if not summary_only:
                     rows.append(row)
                 if by == "pattern" and not summary_only:
