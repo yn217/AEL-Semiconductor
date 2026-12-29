@@ -123,8 +123,11 @@ def dependencies(scope, sid, target, pol, pd, src, db, state_cache=None):
                 blocked=any(d["state"] != "APPROVED" for d in result))
 
 
-def queue_order(src, configs):
-    """Order the entire metric before paging. Unknown severity remains visible first."""
+DEFAULT_QUEUE_RANK = (-1, 0, float("inf"), float("inf"))
+
+
+def queue_ranks(configs):
+    """Compute ranks only for explicitly configured targets."""
     ranks = {}
     def timestamp(value):
         if value is None: return None
@@ -141,9 +144,52 @@ def queue_order(src, configs):
                          -len(cfg.get("dependencies", [])),
                          timestamp(cfg.get("due")) or float("inf"),
                          timestamp(cfg.get("created")) or float("inf"))
-    default = (-1, 0, float("inf"), float("inf"))
-    for i in range(4):
-        src.create_function("queue_rank" + str(i), 1, lambda target, i=i: ranks.get(target, default)[i])
+    return {target: rank for target, rank in ranks.items() if rank != DEFAULT_QUEUE_RANK}
+
+
+def review_page_rows(src, binding, sid, ranks, offset, limit):
+    """Page sparse ranked targets alongside the ordinal-indexed default group."""
+    columns = "id,refs,processed,defined,approved,reachable,passed,decided,executed"
+    if not ranks:
+        return src.execute("SELECT " + columns + " FROM members WHERE binding=? AND snapshot=? "
+                           "ORDER BY ordinal LIMIT ? OFFSET ?", (binding, sid, limit, offset)).fetchall()
+    configured = []
+    targets = list(ranks)
+    for start in range(0, len(targets), 400):
+        batch = targets[start:start + 400]
+        marks = ",".join("?" for _ in batch)
+        configured.extend((ranks[target], ordinal, target) for target, ordinal in src.execute(
+            "SELECT id,ordinal FROM members WHERE binding=? AND snapshot=? AND id IN (" + marks + ")",
+            (binding, sid, *batch)))
+    configured.sort()
+    before = [target for rank, _, target in configured if rank < DEFAULT_QUEUE_RANK]
+    after = [target for rank, _, target in configured if rank > DEFAULT_QUEUE_RANK]
+    # TEMP tables are connection-local, including on a read-only main database.
+    src.execute("CREATE TEMP TABLE IF NOT EXISTS review_ranked_ids (id TEXT PRIMARY KEY) WITHOUT ROWID")
+    src.execute("DELETE FROM review_ranked_ids")
+    src.executemany("INSERT INTO review_ranked_ids VALUES (?)", ((target,) for _, _, target in configured))
+    middle = (" FROM members INDEXED BY member_order WHERE binding=? AND snapshot=? "
+              "AND NOT EXISTS (SELECT 1 FROM review_ranked_ids r WHERE r.id=members.id)")
+    selected = before[offset:offset + limit]
+    remaining = limit - len(selected)
+    if remaining:
+        middle_offset = max(0, offset - len(before))
+        default_ids = [row[0] for row in src.execute(
+            "SELECT id" + middle + " ORDER BY ordinal LIMIT ? OFFSET ?",
+            (binding, sid, remaining, middle_offset))]
+        selected.extend(default_ids)
+        remaining -= len(default_ids)
+        if remaining:
+            count = src.execute("SELECT count(*)" + middle, (binding, sid)).fetchone()[0]
+            after_offset = max(0, offset - len(before) - count)
+            selected.extend(after[after_offset:after_offset + remaining])
+    if not selected:
+        return []
+    marks = ",".join("?" for _ in selected)
+    rows = src.execute("SELECT " + columns + " FROM members WHERE binding=? AND snapshot=? AND id IN ("
+                       + marks + ")", (binding, sid, *selected))
+    by_id = {row[0]: row for row in rows}
+    return [by_id[target] for target in selected]
 
 
 def bulk_classification(pol, binding, sid, family, target):
@@ -173,11 +219,7 @@ def read_page(root, scope, sid, offset=0, limit=50):
     try:
         db.execute("BEGIN")
         configs = pol.get("reviewQueue", {}).get(scope_binding(scope), {}).get(sid, {})
-        queue_order(src, configs)
-        rows = src.execute("""SELECT id,refs,processed,defined,approved,reachable,passed,decided,executed
-            FROM members WHERE binding=? AND snapshot=?
-            ORDER BY queue_rank0(id),queue_rank1(id),queue_rank2(id),queue_rank3(id),ordinal LIMIT ? OFFSET ?""",
-            (scope_binding(scope), sid, limit+1, offset)).fetchall()
+        rows = review_page_rows(src, scope_binding(scope), sid, queue_ranks(configs), offset, limit+1)
         binding = scope_binding(scope)
         ids = [digest([binding, sid, row[0], pd]) for row in rows[:limit]]
         histories = {}

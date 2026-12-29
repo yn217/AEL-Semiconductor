@@ -11,6 +11,32 @@ from reference_workbench import scope_binding
 
 
 class HumanReviewStoreTest(unittest.TestCase):
+    def test_sparse_ranked_pages_match_full_sort_on_readonly_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "metrics.sqlite"
+            db = sqlite3.connect(path)
+            db.execute("""CREATE TABLE members(binding,snapshot,id,ordinal,refs,processed,defined,
+                       approved,reachable,passed,decided,executed,PRIMARY KEY(binding,snapshot,id))""")
+            db.execute("CREATE INDEX member_order ON members(binding,snapshot,ordinal)")
+            db.executemany("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                           [("b", "s", str(i), i, "[]", 0, 0, 0, 0, 0, 0, 0) for i in range(80)])
+            db.commit()
+            db.close()
+            configs = {"2": {"due": "2026-01-01T00:00:00Z"}, "7": {"severity": "P0"},
+                       "30": {"severity": "P2"}, "50": {"dependencies": ["x"]},
+                       "99": {"severity": "P0"}, "12": {}}
+            ranks = reviews.queue_ranks(configs)
+            db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+            try:
+                expected = sorted(range(80), key=lambda i: (ranks.get(str(i), reviews.DEFAULT_QUEUE_RANK), i))
+                for offset in range(0, 90, 7):
+                    rows = reviews.review_page_rows(db, "b", "s", ranks, offset, 7)
+                    self.assertEqual([int(row[0]) for row in rows], expected[offset:offset + 7])
+                self.assertEqual([int(row[0]) for row in reviews.review_page_rows(db, "b", "s", {}, 2, 3)],
+                                 [2, 3, 4])
+            finally:
+                db.close()
+
     def test_dependency_order_and_unresolved(self):
         scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1, documents=[])
         binding = scope_binding(scope)
@@ -24,9 +50,8 @@ class HumanReviewStoreTest(unittest.TestCase):
             q = reviews.dependencies(scope, "m", "U", pol, "pd", src, db)
             self.assertTrue(q["blocked"])
             self.assertEqual([d["state"] for d in q["dependencies"]], ["PENDING", "UNRESOLVED"])
-            reviews.queue_order(src, cfg)
-            self.assertLess(src.execute("SELECT queue_rank0('U')").fetchone()[0],
-                            src.execute("SELECT queue_rank0('T')").fetchone()[0])
+            ranks = reviews.queue_ranks(cfg)
+            self.assertLess(ranks["U"], ranks["T"])
         finally:
             src.close()
             db.close()
