@@ -1,5 +1,5 @@
 // Shared identity and request fencing for the active workspace selection.
-export function createSelectionContext(project){
+export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheEntryBytes=512*1024}={}){
   let base=Object.freeze({...project})
   let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
   const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set(), paneGenerations=new Map()
@@ -14,26 +14,76 @@ export function createSelectionContext(project){
       focusId:typeof v.focusId==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v.focusId)?v.focusId:null})
   }
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
+  const byteLimit=Number.isSafeInteger(cacheMaxBytes)&&cacheMaxBytes>=0?cacheMaxBytes:0
+  const entryLimit=Math.min(byteLimit,Number.isSafeInteger(cacheEntryBytes)&&cacheEntryBytes>=0?cacheEntryBytes:0)
+  let cacheBytes=0
+  // Bound traversal as well as retained data. Unknown or cyclic results are
+  // never cached; the active query can still display them.
+  function estimateBytes(value){
+    const stack=[value],seen=new WeakSet()
+    let bytes=0
+    while(stack.length){
+      const item=stack.pop(),type=typeof item
+      if(item===null||type==='boolean'||type==='number'){bytes+=8}
+      else if(type==='string')bytes+=16+item.length*2
+      else if(type==='object'){
+        if(seen.has(item))return Infinity
+        seen.add(item)
+        if(ArrayBuffer.isView(item))bytes+=32+item.byteLength
+        else if(Array.isArray(item)){
+          bytes+=32+item.length*8
+          if(bytes>entryLimit)return Infinity
+          for(const child of item)stack.push(child)
+        }else{
+          if(Object.getPrototypeOf(item)!==Object.prototype&&Object.getPrototypeOf(item)!==null)return Infinity
+          bytes+=32
+          for(const key in item)if(Object.hasOwn(item,key)){
+            bytes+=16+key.length*2
+            if(bytes>entryLimit)return Infinity
+            stack.push(item[key])
+          }
+        }
+      }else return Infinity
+      if(bytes>entryLimit)return Infinity
+    }
+    return bytes
+  }
+  function removeCached(key){
+    const entry=cache.get(key)
+    if(entry){cacheBytes-=entry.bytes;cache.delete(key)}
+  }
+  function clearCache(){cache.clear();cacheBytes=0}
   function stop(lane){
     const entry=lanes.get(lane)
     if(entry){entry.controller.abort();lanes.delete(lane)}
   }
   function reset(){for(const lane of [...lanes.keys()])stop(lane);views.clear()}
+  function canonicalRange(value,depth=0){
+    if(depth>8)throw Error('Query range is too deep')
+    if(value===null||typeof value==='string'||typeof value==='boolean'||Number.isFinite(value))return value
+    if(Array.isArray(value))return value.map(item=>canonicalRange(item,depth+1))
+    if(value&&Object.getPrototypeOf(value)===Object.prototype)
+      return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalRange(value[key],depth+1)]))
+    throw Error('Invalid query range')
+  }
   function queryKey(options){
-    const range=options.range==null?null:JSON.stringify(options.range)
+    const range=options.range==null?null:canonicalRange(options.range)
     const pane=options.pane??null
     const target=options.target??(pane?panes[pane]?.id:null)??primary?.id??null
     return JSON.stringify([base.project,base.revisionId,base.profile,options.instance??base.instance??null,
       target,pane,pane?panes[pane]?.kind??null:null,range,options.analysis??null,options.scope??null,
-      base.snapshotId??null,base.domain??null,comparison])
+      base.snapshotId??null,base.domain??null,base.permissionRevision??null,comparison])
   }
   function put(key,value){
-    cache.delete(key);cache.set(key,value)
-    while(cache.size>limit)cache.delete(cache.keys().next().value)
+    removeCached(key)
+    const bytes=estimateBytes(value.data)+key.length*2+32
+    if(bytes>entryLimit)return
+    cache.set(key,{...value,bytes});cacheBytes+=bytes
+    while(cache.size>limit||cacheBytes>byteLimit)removeCached(cache.keys().next().value)
   }
   function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison,paneViews})}
   function identity(){
-    return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain'].map(k=>base[k]??null))
+    return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain','permissionRevision'].map(k=>base[k]??null))
   }
   function comparisonEndpoint(endpoint){
     const fields=['snapshotId','profileId','instanceId','domain']
@@ -42,6 +92,7 @@ export function createSelectionContext(project){
   }
   return {
     value,
+    cacheStats(){return Object.freeze({entries:cache.size,bytes:cacheBytes,maxBytes:byteLimit})},
     // A checkpoint contains positions and identifiers only. Responses and
     // permission-scoped caches are never restored from history.
     checkpoint(){
@@ -77,7 +128,7 @@ export function createSelectionContext(project){
         const v=cleanPaneView(saved.paneViews?.[name])
         if(v)restoredViews[name]=v
       }
-      reset();cache.clear();paneViews=Object.freeze(restoredViews)
+      reset();clearCache();paneViews=Object.freeze(restoredViews)
       primary=saved.primary?Object.freeze({kind:saved.primary.kind,id:saved.primary.id}):null
       mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
       return true
@@ -86,11 +137,11 @@ export function createSelectionContext(project){
       const leftEndpoint=comparisonEndpoint(left),rightEndpoint=comparisonEndpoint(right)
       if(!leftEndpoint||!rightEndpoint)throw Error('Complete comparison endpoint required')
       const next=Object.freeze({left:leftEndpoint,right:rightEndpoint})
-      if(JSON.stringify(next)!==JSON.stringify(comparison)){comparison=next;revision++;reset();cache.clear()}
+      if(JSON.stringify(next)!==JSON.stringify(comparison)){comparison=next;revision++;reset();clearCache()}
       return value()
     },
     clearComparison(){
-      if(comparison){comparison=null;revision++;reset();cache.clear()}
+      if(comparison){comparison=null;revision++;reset();clearCache()}
       return value()
     },
     select(kind,id){
@@ -131,15 +182,16 @@ export function createSelectionContext(project){
     },
     context(next){
       // A different backend identity invalidates every outstanding response and cached value.
-      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
+      reset();clearCache();base=Object.freeze({...next});primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
       return value()
     },
     begin(lane,options={}){
       if(accessRevoked||revoked.has(options.scope??null))throw Error('Query permission revoked')
       const pane=options.pane??null
       if(pane!==null&&!['spec','rtl','verification'].includes(pane))throw Error('Invalid query pane')
+      const key=queryKey(options)
       stop(lane)
-      const controller=new AbortController(), key=queryKey(options)
+      const controller=new AbortController()
       const paneGeneration=pane===null?null:(paneGenerations.get(pane)||0)
       const ticket=Object.freeze({lane,revision,key,pane,paneGeneration,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
       lanes.set(lane,{ticket,controller})
@@ -169,12 +221,12 @@ export function createSelectionContext(project){
       // Revoke both pending requests and previously displayed/cached data.
       if(scope===undefined){
         accessRevoked=true
-        reset();cache.clear();primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
+        reset();clearCache();primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
         return value()
       }
       revoked.add(scope)
       for(const [lane,entry] of [...lanes])if(entry.ticket.scope===scope)stop(lane)
-      for(const [key,entry] of cache)if(entry.scope===scope)cache.delete(key)
+      for(const [key,entry] of cache)if(entry.scope===scope)removeCached(key)
       for(const [lane,view] of views)if(view.scope===scope)views.set(lane,Object.freeze({...view,status:'expired',data:undefined}))
       return value()
     },
