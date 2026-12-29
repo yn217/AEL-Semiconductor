@@ -36,10 +36,18 @@ def status(record):
     return STATUS[record["lifecycle"]]
 
 
-def _basis_issues(model, record, kind):
+def _basis_issues(model, record, kind, *, registered=False):
+    # A registered record retains its creation snapshot as provenance.
+    # Its current identity, profile and anchors are checked against the loaded
+    # model; approval separately requires the reviewer's current snapshot.
     if not isinstance(record, dict) or record.get("kind") != kind or not _validators()[kind].is_valid(record):
         return ["invalid_schema"]
-    if record["profileId"] != model.profile or record["baseSnapshotId"] != model.snapshot_id:
+    if record["profileId"] != model.profile:
+        return ["snapshot_or_profile"]
+    if registered:
+        if model.records.get(record["id"]) != record:
+            return ["unregistered_record"]
+    elif record["baseSnapshotId"] != model.snapshot_id:
         return ["snapshot_or_profile"]
     if any(a not in model.resolved or model.records.get(a, {}).get("kind") != "Anchor"
            for a in record["sourceAnchorRefs"]):
@@ -47,8 +55,8 @@ def _basis_issues(model, record, kind):
     return []
 
 
-def gap_record_issues(model, record, other_ids=()):
-    issues = _basis_issues(model, record, "GapRecord")
+def gap_record_issues(model, record, other_ids=(), *, registered=False):
+    issues = _basis_issues(model, record, "GapRecord", registered=registered)
     if not issues and record["id"] in other_ids:
         issues.append("duplicate_id")
     if not issues and set(record['searchScope']['inspectedUnitRefs']) & set(record['searchScope']['missingUnitRefs']):
@@ -59,9 +67,9 @@ def gap_record_issues(model, record, other_ids=()):
     return issues
 
 
-def gap_state(model, record, digest):
+def gap_state(model, record, digest, *, registered=False):
     """Initial candidate state for a valid, non-expired record; None otherwise."""
-    if gap_record_issues(model, record) or status(record) == "expired":
+    if gap_record_issues(model, record, registered=registered) or status(record) == "expired":
         return None
     scope = record["searchScope"]
     targets = tuple(sorted(json.dumps(t, sort_keys=True, separators=(",", ":")) for t in record["targets"]))
@@ -69,12 +77,12 @@ def gap_state(model, record, digest):
                     tuple(scope["inspectedUnitRefs"]), tuple(scope["missingUnitRefs"]))
 
 
-def gap_action_issues(model, action, record, digest):
+def gap_action_issues(model, action, record, digest, *, registered=False):
     """Check an action's schema and exact gap version binding. Authority is not checked here."""
-    issues = _basis_issues(model, action, "GapAction")
+    issues = _basis_issues(model, action, "GapAction", registered=registered)
     if issues:
         return issues
-    if gap_record_issues(model, record):
+    if gap_record_issues(model, record, registered=registered):
         return ["invalid_gap_record"]
     if status(record) == "expired":
         return ["gap_expired"]
