@@ -79,10 +79,56 @@ def _checker_text(name, vif_type, binding, observables):
     return text, None
 
 
+def _driver_text(name, item_type, vif_type, binding, stimulus, stimulus_bindings):
+    """Generate a single-outstanding ready/valid driver only for explicit bindings."""
+    if not isinstance(binding, dict) or not _ident(item_type) or not _ident(vif_type):
+        return None, "item and virtual interface types are required"
+    if (not all(_ident(binding.get(k)) for k in ("clockingBlock", "resetSignal", "validSignal", "readySignal"))
+            or type(binding.get("resetActive")) is not int or binding["resetActive"] not in (0, 1)
+            or type(binding.get("timeoutCycles")) is not int or not 1 <= binding["timeoutCycles"] <= 1000000):
+        return None, "clocking block, reset polarity, ready/valid and timeout are required"
+    fields = binding.get("fields")
+    controls = {binding[k] for k in ("resetSignal", "validSignal", "readySignal")}
+    if (len(controls) != 3 or not isinstance(fields, list) or not fields
+            or not all(_ident(f) for f in fields) or len(set(fields)) != len(fields) or controls.intersection(fields)):
+        return None, "distinct payload fields and control signals are required"
+    for step in stimulus:
+        entry = stimulus_bindings.get(step.get("id"))
+        assignments = _assignments(entry.get("assignments") if isinstance(entry, dict) else None)
+        if assignments is None or {s for s, _ in assignments} != set(fields):
+            return None, "each stimulus must bind every driver field"
+    cb = binding["clockingBlock"]
+    reset = f"vif.{cb}.{binding['resetSignal']}"
+    valid = f"vif.{cb}.{binding['validSignal']}"
+    ready = f"vif.{cb}.{binding['readySignal']}"
+    inactive = 1 - binding["resetActive"]
+    drives = "".join(f"          vif.{cb}.{field} <= req.{field};\n" for field in fields)
+    text = (f"class {name} extends uvm_driver #({item_type});\n"
+            f"  `uvm_component_utils({name})\n  virtual {vif_type} vif;\n"
+            f"  function new(string name, uvm_component parent);\n    super.new(name, parent);\n  endfunction\n"
+            f'  function void build_phase(uvm_phase phase);\n    super.build_phase(phase);\n'
+            f'    if (!uvm_config_db#(virtual {vif_type})::get(this, "", "vif", vif))\n'
+            f'      `uvm_fatal("{name}", "Virtual interface not configured")\n  endfunction\n'
+            f"  task run_phase(uvm_phase phase);\n    bit sent;\n    int cycles;\n"
+            f"    @(vif.{cb});\n    {valid} <= 1'b0;\n    forever begin\n"
+            f"      seq_item_port.get_next_item(req);\n      sent = 0;\n      cycles = 0;\n"
+            f"      do begin\n        @(vif.{cb});\n        cycles++;\n"
+            f"      end while ({reset} !== 1'b{inactive} && cycles < {binding['timeoutCycles']});\n"
+            f"      if ({reset} === 1'b{inactive}) begin\n{drives}          {valid} <= 1'b1;\n"
+            f"        cycles = 0;\n        do begin\n          @(vif.{cb});\n          cycles++;\n"
+            f"          if ({reset} === 1'b{inactive} && {ready} === 1'b1) sent = 1;\n"
+            f"        end while (!sent && {reset} === 1'b{inactive} && cycles < {binding['timeoutCycles']});\n"
+            f"        {valid} <= 1'b0;\n      end\n"
+            f'      if (!sent) `uvm_error("{name}", "Transaction aborted or handshake timed out")\n'
+            f"      seq_item_port.item_done();\n    end\n  endtask\nendclass")
+    return text, None
+
+
 def convert(pattern, bindings):
     """bindings: {itemType, vifType, stimulus:{stimId:{assignments:[{signal,value}]}},
     checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?, checker?}}}.
-    checker requires clockingBlock, resetSignal, resetActive, offset, inputsStable,
+    driver requires clockingBlock, resetSignal, resetActive, validSignal, readySignal,
+    timeoutCycles and fields. checker requires clockingBlock, resetSignal, resetActive, offset, inputsStable,
     unknownPolicy, antecedent/result binary terms. expectedMapped and timingMapped
     explicitly attest the translation; without them the checkpoint remains unmapped.
     Returns a GenerationResult-like dict."""
@@ -148,8 +194,14 @@ def convert(pattern, bindings):
             unconverted.append(dict(stimulusRef=sid, field=key, text=st[key]))
     if stimuli:
         drv_id = "drv_" + re.sub(r"[^A-Za-z0-9_]", "_", str(pattern.get("id")))
+        driver = bindings.get("driver")
+        driver_text, driver_error = _driver_text(drv_id, item_type, vif_type, driver, stimuli, stim_bind) \
+            if driver is not None else (None, None)
+        if driver_error:
+            needs_input.append(dict(role="driver_adapter", reason=driver_error))
         add(drv_id, "driver_adapter",
-            "// STUB: driver protocol/clocking/handshake unresolved; not executable", "stub",
+            driver_text or "// STUB: driver protocol/clocking/handshake unresolved; not executable",
+            "draft" if driver_text else "stub",
             stimulusRefs=[s.get("id") for s in stimuli], checkpointRefs=[], obligationRefs=[], sourceAnchorRefs=[],
             preconditionRefs=[p.get("id") for p in pattern.get("preconditions", [])])
 
@@ -236,6 +288,6 @@ def convert(pattern, bindings):
                 unsupported=unsupported, needsInput=needs_input, unconvertedSyntax=unconverted,
                 autoApproved=False, autoExecuted=False, compileRefs=[], controlRunRefs=[], reviewRef=None,
                 limitations=["candidate text only; no UVM compile/simulation performed",
-                             "driver is a non-executable stub",
+                             "driver requires explicit ready/valid clocking bindings; otherwise it is a stub",
                              "checker requires an existing virtual interface and clocking block; no coverage generated",
                              "existing UVM environment/factory/sequencer not resolved"])
