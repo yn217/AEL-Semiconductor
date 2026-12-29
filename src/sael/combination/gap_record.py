@@ -173,7 +173,9 @@ def check_canonical(model, record):
                 table = model.ref(rid, target["tableRef"], "DecisionTable")
                 if table:
                     axes = {a["id"]: {p["id"] for p in a["partitions"]} for a in table["axes"]}
-                    if (target["outputId"] not in {o["id"] for o in table["outputs"]}
+                    if (table.get("profileId") != record["profileId"]
+                            or set(target["selections"]) != set(axes)
+                            or target["outputId"] not in {o["id"] for o in table["outputs"]}
                             or any(a not in axes or p not in axes[a] for a, p in target["selections"].items())):
                         model.report("REF-001", rid, "Unknown decision cell")
             else:

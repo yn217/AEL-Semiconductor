@@ -33,6 +33,29 @@ class GapCanonicalTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model_loader.validate(record)
 
+    def test_decision_target_requires_all_axes_and_same_profile(self):
+        gap = copy.deepcopy(next(c["record"] for c in CASES if c["valid"] and c["record"]["kind"] == "GapRecord"))
+        target = next(t for t in gap["targets"] if t["kind"] == "decision_cell")
+        table = dict(profileId=gap["profileId"], axes=[dict(id="A", partitions=[dict(id="P")]),
+                     dict(id="B", partitions=[dict(id="Q")])], outputs=[dict(id="O")])
+        target.update(outputId="O", selections={"A": "P"})
+        errors = []
+        class Model:
+            profiles = {gap["profileId"]: {}}
+            def ref(self, owner, ref, kind):
+                return table if kind == "DecisionTable" else None
+            def report(self, rule, owner, message):
+                errors.append(message)
+        check_canonical(Model(), gap)
+        self.assertIn("Unknown decision cell", errors)
+        target["selections"]["B"] = "Q"
+        errors.clear()
+        check_canonical(Model(), gap)
+        self.assertNotIn("Unknown decision cell", errors)
+        table["profileId"] = "other"
+        check_canonical(Model(), gap)
+        self.assertIn("Unknown decision cell", errors)
+
     def test_action_cannot_reference_an_operation(self):
         action = next(c["record"] for c in CASES if c["valid"] and c["record"]["kind"] == "GapAction")
         errors = []
