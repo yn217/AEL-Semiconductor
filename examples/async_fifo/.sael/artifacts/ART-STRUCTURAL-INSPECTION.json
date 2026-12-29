@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "Artifact",
+  "id": "ART-STRUCTURAL-INSPECTION",
+  "title": "Async FIFO structural inspection receipt",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "artifactKind": "log",
+  "path": "verif/structural-inspection.log",
+  "contentHash": "588f57c6bd79f46effcb437bd6b2526b6b5ddc5fb75428ed91b7f287c5f280c5",
+  "profiles": [
+    "default"
+  ]
+}

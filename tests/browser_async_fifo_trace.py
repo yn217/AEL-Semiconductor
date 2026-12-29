@@ -29,7 +29,9 @@ def main():
                 expect(card).to_be_visible()
                 expect(card.locator('[data-checkpoint-evidence]').first).to_be_visible()
                 card.locator('[data-checkpoint-evidence]').first.click()
-                expect(card.locator('.checkpoint-evidence')).to_contain_text('未実行')
+                state = 'PASS' if req == 'REQ-AF-003' else '判定不能'
+                expect(card.locator('.checkpoint-evidence')).to_contain_text(state)
+                expect(card.locator('.checkpoint-evidence')).to_contain_text('AF-STRUCTURAL-01')
                 if req == 'REQ-AF-003':
                     page.locator('#right-kind').select_option('sva')
                     expect(page.locator('#verification')).to_be_visible()
