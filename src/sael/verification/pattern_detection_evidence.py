@@ -15,6 +15,7 @@ def registered_plan_quality(model):
     These are planned links, not executed coverage. Textual observables and
     conditions cannot establish structural mapping or partition completeness.
     """
+    from sael.verification.plan_coverage import planned_obligation_refs
     leaves = {r["id"]: r for r in model.by_kind.get("Requirement", [])
               if r.get("verificationScope") == "leaf" and r.get("lifecycle") != "deprecated"
               and model.profile in r.get("applicability", {}).get("profiles", [])}
@@ -28,11 +29,7 @@ def registered_plan_quality(model):
         if (pattern.get("lifecycle") != "approved" or model.profile not in pattern.get("profiles", [])
                 or model.reviews.get(pattern["id"], {}).get("decision") != "approved"):
             continue
-        stimuli = {s["id"] for s in pattern.get("stimulus", [])}
-        for checkpoint in pattern.get("expected", []):
-            if (checkpoint.get("stimulusRef") in stimuli and checkpoint.get("timing")
-                    and checkpoint.get("expected") and checkpoint.get("observables")):
-                linked.update(set(checkpoint.get("obligationRefs", [])) & obligations.keys())
+        linked.update(planned_obligation_refs(pattern, obligations))
     requirements = {o.get("requirementId") for o in obligations.values()}
     refs = {a for rid in requirements for a in leaves.get(rid, {}).get("sourceAnchors", [])}
     anchors = {a["id"] for a in model.by_kind.get("Anchor", [])}

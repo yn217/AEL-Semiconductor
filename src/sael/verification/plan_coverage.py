@@ -69,6 +69,24 @@ def expectation_defined(value):
     return isinstance(value, str) and value.strip().casefold() not in ('', 'tbd', 'todo', '未定', '未確定')
 
 
+def planned_obligation_refs(pattern, obligations):
+    """Explicit, scoped links with a usable checkpoint; never infer from RTL."""
+    stimuli = {s['id'] for s in pattern.get('stimulus', [])}
+    requirements = set(pattern.get('requirements', []))
+    viewpoints = set(pattern.get('viewpoints', []))
+    refs = set()
+    for cp in pattern.get('expected', []):
+        if not (cp.get('stimulusRef') in stimuli and expectation_defined(cp.get('timing'))
+                and expectation_defined(cp.get('expected')) and
+                any(expectation_defined(v) for v in (cp.get('observables') or []))):
+            continue
+        for oid in cp.get('obligationRefs', []):
+            ob = obligations.get(oid)
+            if ob and ob.get('requirementId') in requirements and ob.get('viewpoint') in viewpoints:
+                refs.add(oid)
+    return refs
+
+
 def registered_sets(model, obligations):
     """Project explicit current links. Inventory completeness remains provisional."""
     from model_loader import approved_na
@@ -84,16 +102,7 @@ def registered_sets(model, obligations):
         if (model.profile not in pattern.get('profiles', [])
                 or pattern.get('lifecycle') not in ('draft', 'reviewed', 'approved')):
             continue
-        stimuli = {s['id'] for s in pattern.get('stimulus', [])}
-        refs = set()
-        for cp in pattern.get('expected', []):
-            value = cp.get('expected')
-            if (cp.get('stimulusRef') in stimuli and cp.get('timing') and cp.get('observables')
-                    and expectation_defined(value)):
-                refs.update(cp.get('obligationRefs', []))
-        refs = {oid for oid in refs if oid in applicable
-                and applicable[oid]['requirementId'] in pattern.get('requirements', [])
-                and applicable[oid]['viewpoint'] in pattern.get('viewpoints', [])}
+        refs = planned_obligation_refs(pattern, applicable)
         planned.update(refs)
         review = model.reviews.get(pattern['id'], {})
         if pattern['lifecycle'] == 'approved' and review.get('decision') == 'approved':
