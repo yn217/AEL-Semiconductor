@@ -362,7 +362,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
-  let returnToGap=null, restoreExcerpts=new Set()
+  let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
   editor.className='interaction-preview'
@@ -1059,12 +1059,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-csv').onclick=()=>exportAll('csv')
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()
+  function offerCaseReturn(){
+    if(!caseResume||gapPos.group!==null)return
+    const saved={...caseResume,context:{...evidenceContext,previewDigest:digest},digest}
+    returnToCase?.remove()
+    returnToCase=action('動作組合の観測点へ戻る',()=>{
+      returnToCase?.remove();returnToCase=null
+      if(!interactionContextMatches(saved.context,snapshot,saved.digest)){
+        status.textContent='元の版を確認できません。';return
+      }
+      dialog.showModal()
+      detail(saved.id,saved.start,null,saved.expectation,saved.digest)
+    })
+    const notice=document.getElementById('notice')
+    if(notice)notice.after(returnToCase)
+    else document.body.prepend(returnToCase)
+  }
   function jump(artifact,span,relatedIds=[]){
     if(!interactionContextMatches(evidenceContext,snapshot)){
       status.textContent='根拠のプロジェクトまたは版を確認できません。候補を開き直してください。'
       return
     }
     gapPos.resume=gapPos.group!==null
+    if(!gapPos.resume)offerCaseReturn()
     if(gapPos.resume){
       restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
         .map(item=>item.dataset.sourceAnchor))
@@ -1386,10 +1403,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
   let timelineZoom=56
-  async function detail(id,start=0,focusStep=null){
+  async function detail(id,start=0,focusStep=null,restoreExpectation=null,restoreDigest=null){
     const signal=begin();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
+      if(restoreDigest&&data.previewDigest!==restoreDigest)throw Error('候補の版が変わりました。開き直してください。')
+      caseResume={id,start,expectation:null}
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
       out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
       const lifecycle=lifecycleSection(c.lifecycle);if(lifecycle)out.append(lifecycle)
@@ -1504,6 +1523,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       })
       function inspect(e){
         selectedExpectation=e.id
+        caseResume={id,start,expectation:e.id}
         const rowIndex=expectationRows.get(e.id)??-1
         const laneIndex=expectationLanes.get(e.id)??-1
         const moveRow=rowIndex>=0&&rowPage!==Math.floor(rowIndex/40)
@@ -1559,7 +1579,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
-              ()=>{dialog.close();openPattern(link.patternId,link.requirementId)}))
+              ()=>{offerCaseReturn();dialog.close();openPattern(link.patternId,link.requirementId)}))
           }
           for(const link of data.relatedLinks[ref]?.items||[]){
             const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
@@ -1578,6 +1598,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       function inspectCell(row,label){
         selectedExpectation=null
+        caseResume={id,start,expectation:null}
         selectionBar.textContent=row.label+' · '+label+' · 入力刺激または動作'
         for(const control of out.querySelectorAll('[data-expectation]'))control.setAttribute('aria-pressed','false')
         const panel=el('detail')
@@ -1749,6 +1770,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       controls.append(search,previous,count,next);out.append(controls,waveBox)
       showRows()
       out.append(selectionBar,table)
+      if(restoreExpectation){
+        const restored=c.expectations.find(e=>e.id===restoreExpectation)
+        if(restored)inspect(restored)
+        else status.textContent='選択した期待はこの範囲にありません。'
+      }
       if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50))))
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
     }catch(error){fail(error,signal)}
@@ -1780,6 +1806,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   button.onclick=()=>{
     returnToGap?.remove();returnToGap=null
+    returnToCase?.remove();returnToCase=null;caseResume=null
     if(gapPos.resume){
       gapPos.resume=false;dialog.showModal()
       matrix().then(()=>gapList(gapPos.group,gapPos.start,gapPos.id));return

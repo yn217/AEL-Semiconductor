@@ -30,6 +30,9 @@ def main():
             expect(dialog).to_be_hidden()
             context = page.evaluate("window.lastInteractionContext")
             assert context and context["projectId"] and context["snapshotId"] and context["profileId"], context
+            page.get_by_role("button", name="動作組合の観測点へ戻る").click()
+            expect(dialog).to_be_visible()
+            expect(dialog.locator("[data-expectation][aria-pressed=true]").first).to_be_visible()
         finally:
             browser.close()
 
