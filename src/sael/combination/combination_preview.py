@@ -186,7 +186,18 @@ def related_execution_evidence(model, anchor_ids):
     return results
 
 
+def decision_review_context(model, table_id, digest):
+    import decision_rule_review
+    import decision_case_review
+    from hashlib import sha256
+    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, table_id, digest))
+    case_generation = decision_case_review.generation(model)
+    review_digest = sha256(json.dumps([reviews, case_generation], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return reviews, review_digest
+
+
 def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search=""):
+    from hashlib import sha256
     if draft:
         import decision_drafts
         from hashlib import sha256
@@ -201,16 +212,12 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
     table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
-    import decision_rule_review
-    from hashlib import sha256
-    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, table["id"], digest))
+    reviews, review_digest = decision_review_context(model, table["id"], digest)
     approved = tuple(sorted(key for key, review in reviews.items() if review["decision"] == "approved"))
     if approved:
         _, preview, _ = _compile_preview(raw, approved)
     page = preview.page(start, size, filters, gaps_only, search)
     import decision_case_review
-    case_generation = decision_case_review.generation(model)
-    review_digest = sha256(json.dumps([reviews, case_generation], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     classifications = decision_case_review.read(model, digest, table['id'], [row['id'] for row in page['rows']])
     for row in page['rows']:
         review = classifications.get(row['id'])

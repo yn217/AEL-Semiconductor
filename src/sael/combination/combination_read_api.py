@@ -189,6 +189,23 @@ def _decision_page(view, table, preview, generation, start, size):
                                 previewDigest=generation))
 
 
+def _case_generation(view, table, digest):
+    if table["id"] in _canonical_records(view, "DecisionTable"):
+        return digest
+    from combination_preview import decision_review_context
+    _, reviews = decision_review_context(view.model, table["id"], digest)
+    return hashlib.sha256((digest + ":" + reviews).encode()).hexdigest()
+
+
+def _check_case_page(view, table, digest, generation, page):
+    actual = page.get("previewDigest")
+    if table["id"] not in _canonical_records(view, "DecisionTable"):
+        review = page.get("reviewDigest")
+        actual = hashlib.sha256((str(actual) + ":" + str(review)).encode()).hexdigest()
+    if actual != generation:
+        raise Error(409, "Index generation changed; restart from the first page")
+
+
 def _cases(view, table_id, params):
     table, preview, digest = _require_table(view, table_id)
     sort = params.get("sort", "ordinal")
@@ -197,7 +214,8 @@ def _cases(view, table_id, params):
     state = params.get("state")
     if state not in (None, "defined", "undefined", "unknown", "conflict", "needs_review"):
         raise Error(400, "Invalid state filter")
-    query = _Query(view, "cases:" + table_id, dict(state=state, sort=sort), params, digest)
+    generation = _case_generation(view, table, digest)
+    query = _Query(view, "cases:" + table_id, dict(state=state, sort=sort), params, generation)
     if sort == "id":
         return _cases_by_id(view, table, preview, query, state, digest)
     ordinal = 0
@@ -207,8 +225,7 @@ def _cases(view, table_id, params):
     while len(items) < query.limit and ordinal < preview.total and scanned < SCAN_BUDGET:
         size = min(100, SCAN_BUDGET - scanned, preview.total - ordinal)
         page = _decision_page(view, table, preview, digest, ordinal, size)
-        if page["previewDigest"] != digest:
-            raise Error(409, "Index generation changed; restart from the first page")
+        _check_case_page(view, table, digest, query.generation, page)
         for index, row in enumerate(page["rows"]):
             position = ordinal + index
             if state is None or any(cell["specificationState"] == state for cell in row["cells"]):
@@ -238,7 +255,9 @@ def _cases_by_id(view, table, preview, query, state, digest):
     items, scanned, diagnostics = [], 0, []
     while position < len(keys) and len(items) < query.limit and scanned < SCAN_BUDGET:
         case_id = keys[position]
-        row = _decision_page(view, table, preview, digest, ordinals[case_id], 1)["rows"][0]
+        page = _decision_page(view, table, preview, digest, ordinals[case_id], 1)
+        _check_case_page(view, table, digest, query.generation, page)
+        row = page["rows"][0]
         position += 1
         scanned += 1
         if state is None or any(cell["specificationState"] == state for cell in row["cells"]):

@@ -68,6 +68,23 @@ class CombinationReadApiTest(unittest.TestCase):
         self.assertEqual(self.pages("interaction-cases", lambda d: [x["id"] for x in d]), ids)
         self.assertEqual(self.get("decision-tables")["data"][0]["id"], "DT-FIFO-PREVIEW")
 
+    def test_case_cursor_rejects_changed_review_generation(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        cursor = self.get(path, limit="1")["nextCursor"]
+        with patch.object(api, "_case_generation", return_value="changed-review"):
+            self.assertEqual(self.get(path, status=409, cursor=cursor)["code"], "HTTP_409")
+
+    def test_case_scan_rejects_mixed_review_pages_in_both_sorts(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        original = api._decision_page
+        def changed(*args):
+            page = original(*args)
+            page["reviewDigest"] = "changed-during-scan"
+            return page
+        with patch.object(api, "_decision_page", side_effect=changed):
+            for sort in ("ordinal", "id"):
+                self.assertEqual(self.get(path, status=409, sort=sort, limit="1")["code"], "HTTP_409")
+
     def test_cases_page_by_ordinal_and_state_filter(self):
         path = "decision-tables/DT-FIFO-PREVIEW/cases"
         whole = self.get(path, limit="200")["data"]
