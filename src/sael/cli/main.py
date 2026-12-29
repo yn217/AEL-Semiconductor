@@ -272,12 +272,28 @@ def contract(m, selection):
     patterns = {k for k in ids if m.records.get(k, {}).get("kind") == "VerificationPattern"}
     for pid in patterns:
         requirements.update(m.records[pid]["requirements"])
+    # A pattern can declare its requirement before a verified_by trace exists.
+    # Keep it discoverable in this contract view without implying trace approval.
+    for pattern in m.by_kind["VerificationPattern"]:
+        if (m.profile in pattern.get("profiles", [m.profile])
+                and requirements.intersection(pattern["requirements"])):
+            patterns.add(pattern["id"])
+    pattern_traces = {}
     for t in m.by_kind["Trace"]:
         if m.profile in t["scope"] and t["relation"] == "verified_by" and t["from"]["id"] in requirements:
-            patterns.add(t["to"]["id"])
+            pid = t["to"]["id"]
+            patterns.add(pid)
+            pattern_traces.setdefault(pid, []).append(t)
     selection["requirements"] = [m.records[k] for k in sorted(requirements) if k in m.records]
     selection["patterns"] = [m.records[k] for k in sorted(patterns)
                              if m.records.get(k, {}).get("kind") == "VerificationPattern"]
+    selection["patternRelations"] = [
+        dict(patternId=p["id"], declaredRequirementIds=sorted(requirements.intersection(p["requirements"])),
+             traces=[dict(id=t["id"], requirementId=t["from"]["id"],
+                          resolved=t["id"] in m.valid_traces,
+                          reviewState=m.reviews.get(t["id"], {}).get("decision", "proposed"))
+                     for t in sorted(pattern_traces.get(p["id"], []), key=lambda t: t["id"])])
+        for p in selection["patterns"]]
     selection["constraintCandidates"] = [
         dict(requirementId=r["id"], acceptance=ac) for r in selection["requirements"]
         for ac in r.get("acceptance", [])
