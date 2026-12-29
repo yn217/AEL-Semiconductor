@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from '../viewer/features/ai-review/ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockLayoutState,aiDockAvailableWidth,clampAiDockSize} from '../viewer/features/ai-review/ai-dock-placement.mjs'
 
 assert.equal(aiDockPlacement('right', 1016, 776), 'right')
 assert.equal(aiDockPlacement('right', 1015, 776), 'bottom')
@@ -8,6 +8,9 @@ assert.equal(aiDockPlacement('right', 1280, 1040), 'right')
 assert.equal(aiDockPlacement('bottom', 2000, 776), 'bottom')
 // A temporary narrow viewport leaves the preferred placement intact.
 const preferred = 'right'
+assert.deepEqual(aiDockLayoutState(preferred, 900, 776), {placement:'right',suggestBottom:true})
+assert.deepEqual(aiDockLayoutState(preferred, 1400, 776), {placement:'right',suggestBottom:false})
+assert.deepEqual(aiDockLayoutState('bottom', 1400, 776), {placement:'bottom',suggestBottom:false})
 assert.equal(aiDockPlacement(preferred, 900, 776), 'bottom')
 assert.equal(aiDockPlacement(preferred, 1400, 776), 'right')
 // The DOM still has the old layout when the maximize handler runs.

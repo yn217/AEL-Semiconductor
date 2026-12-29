@@ -3,6 +3,13 @@ export function aiDockPlacement(preferred, availableWidth, minimumWorkspace) {
   return preferred === 'right' && availableWidth >= minimumWorkspace + 240 ? 'right' : 'bottom'
 }
 
+// A recommendation must never move an already placed dock.
+export function aiDockLayoutState(preferred, availableWidth, minimumWorkspace) {
+  const placement = preferred === 'right' ? 'right' : 'bottom'
+  return {placement, suggestBottom: placement === 'right' &&
+    aiDockPlacement('right', availableWidth, minimumWorkspace) === 'bottom'}
+}
+
 export function clampAiDockSize(value, min, max) {
   const size = Number(value)
   if (!Number.isFinite(size)) return min

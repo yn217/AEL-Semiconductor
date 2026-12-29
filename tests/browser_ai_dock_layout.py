@@ -72,12 +72,16 @@ def main():
             assert not dock.evaluate("el => el.classList.contains('maximized')")
             assert comparison_visible()
             page.set_viewport_size({'width': 950, 'height': 800})
-            page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'bottom'")
+            dock.locator('[data-ai-width-hint]').wait_for(state='visible')
+            assert dock.get_attribute('data-placement') == 'right'
             assert right.is_disabled()
             assert 'Layout candidate' in dock.inner_text()
-            assert page.locator('#workspace').bounding_box()['height'] >= 60
             assert page.locator('#workspace').is_visible()
+            dock.get_by_role('button', name='下', exact=True).click()
+            page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'bottom'")
             page.set_viewport_size({'width': 1440, 'height': 900})
+            assert dock.get_attribute('data-placement') == 'bottom'
+            right.click()
             page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'right'")
             assert comparison_visible()
             assert not errors, errors

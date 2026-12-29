@@ -1,5 +1,5 @@
 import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
-import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize,aiDockArrivalMode} from './ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockLayoutState,aiDockAvailableWidth,clampAiDockSize,aiDockArrivalMode} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
 import {createAiDecisionSession,judgmentAnswerIdentity,immutableJudgment} from './ai-judgment-evidence.mjs'
@@ -24,7 +24,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   },{once:true})
   let splitterEl=null
   area.after(panel)
-  let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=280, rightSize=320
+  let requirement=null, pinned=null, follow=true, preferredPlacement='bottom', placement='bottom', maximized=false, size=280, rightSize=320
   let sourceFirst=false, revealed=new Set()
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const button=(text,fn,focusKey=text)=>{const el=node('button',text);el.onclick=fn;el.dataset.focusKey=focusKey;return el}
@@ -46,9 +46,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   function minimumWorkspace(){return workspace.classList.contains('three-pane')?1126:756}
   function canPlaceRight(){return availableWidth()>=minimumWorkspace()+240}
   function layout(){
-    const resolved=aiDockPlacement(preferredPlacement,availableWidth(),minimumWorkspace())
+    // Width informs the suggestion. Only an explicit user action changes placement.
+    const resolved=aiDockLayoutState(preferredPlacement,availableWidth(),minimumWorkspace()).placement
     if(resolved!==placement){placement=resolved;maximized=false}
-    const displayedSize=placement==='right'?Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace())):size
+    const displayedSize=placement==='right'?Math.max(240,Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace()))):size
     const anchor=placement==='right'&&!maximized?workspace:area
     if(anchor.nextElementSibling!==panel)anchor.after(panel)
     panel.dataset.placement=placement;panel.classList.toggle('maximized',maximized)
@@ -66,6 +67,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     right.title=right.disabled?'比較領域の幅が不足しています':''
     right.dataset.aiRight='true'
     const bottom=button('下',()=>{preferredPlacement='bottom';maximized=false;save();layout();render()})
+    const widthHint=node('span','比較領域の幅が不足しています。下側への切替を推奨します。')
+    widthHint.dataset.aiWidthHint='true'
+    widthHint.hidden=placement!=='right'||aiDockPlacement('right',availableWidth(),minimumWorkspace())==='right'
     const maximize=button(maximized?'元に戻す':'最大化',()=>{maximized=!maximized;layout();render()},'maximize')
     const close=button('閉じる',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()})
     const followButton=button(follow?'選択に追従 ON':'対象を固定中',()=>{
@@ -84,7 +88,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
       sourceFirst=!sourceFirst;revealed.clear();render()
     },'source-first')
     sourceMode.setAttribute('aria-pressed',String(sourceFirst))
-    header.append(title,right,bottom,maximize,followButton,sourceMode,task,refresh,close)
+    header.append(title,right,bottom,widthHint,maximize,followButton,sourceMode,task,refresh,close)
     pending.delete(currentKey());syncPending()
     const content=node('div','');content.className='ai-dock-content'
     const scope=currentKey(), rows=results.get(scope)||[]
@@ -149,6 +153,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     if(wasRight!==(placement==='right'))render()
     const right=panel.querySelector('[data-ai-right]')
     if(right){right.disabled=!canPlaceRight();right.title=right.disabled?'比較領域の幅が不足しています':''}
+    const hint=panel.querySelector('[data-ai-width-hint]')
+    if(hint)hint.hidden=placement!=='right'||canPlaceRight()
   }
   let frame=0
   const scheduleLayout=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;refreshLayout()})}
