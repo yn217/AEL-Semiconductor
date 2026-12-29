@@ -10,6 +10,7 @@ class CheckpointEvidence:
         self.rows = defaultdict(list)
         self.states = {}
         self.audit_states = {}
+        self.conflicts = {}
         self.failures = {}
         self.failure_group_cache = {}
         self.failure_group_lookup = {}
@@ -44,11 +45,23 @@ class CheckpointEvidence:
             for item in current:
                 verdicts[item["runId"]].add(item["status"])
             conflicting = {rid for rid, values in verdicts.items() if {"pass", "fail"} <= values}
-            for item in current:
-                if item["runId"] in conflicting and item["status"] == "pass":
+            if conflicting:
+                positions = {}
+                for index, item in enumerate(items):
+                    if (item["runId"] not in conflicting or item["freshness"] != "current"
+                            or item["provenance"] == "synthetic" or item["status"] not in ("pass", "fail")):
+                        continue
                     item["warnings"].append("contradictory_run_verdicts")
+                    positions.setdefault(item["runId"], {}).setdefault(item["status"], index)
+                    if item["status"] != "pass":
+                        continue
                     audit = item["resultAudit"]
                     item["resultAudit"] = dict(status="SUSPECT", reasons=["contradictory_run_verdicts", *audit["reasons"]])
+                self.conflicts[key] = positions
+                for item in current:
+                    if item["runId"] in positions and item["status"] in ("pass", "fail"):
+                        other = "fail" if item["status"] == "pass" else "pass"
+                        item["oppositeVerdictIndex"] = positions[item["runId"]][other]
             state = ("multiple" if len(current) > 1 else current[0]["status"] if current else
                      "stale" if any(item["freshness"] == "stale" for item in items) else
                      "demo" if any(item["freshness"] == "demo" for item in items) else
@@ -71,6 +84,11 @@ class CheckpointEvidence:
         result = dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
                       auditState=self.audit_states.get((pattern, checkpoint), "NO_CURRENT"),
                       filter=status_filter, start=start, items=items[start:start + size])
+        conflicts = self.conflicts.get((pattern, checkpoint))
+        if conflicts:
+            first = next(iter(conflicts))
+            result["conflictCount"] = len(conflicts)
+            result["conflictExample"] = dict(runId=first, **conflicts[first])
         if status_filter == "fail":
             key = pattern, checkpoint
             if key not in self.failure_group_cache:

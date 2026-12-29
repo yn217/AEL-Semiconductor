@@ -4306,10 +4306,22 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     const title=document.createElement('strong')
     title.textContent='チェックポイント記録 · '+(labels[data.state]||data.state)+
       (data.auditState==='SUSPECT'?' · 証跡要確認':data.auditState==='UNVERIFIED'?' · 比較件数未確認':
+        data.auditState==='CONFLICT'?' · 同一 Run の PASS / FAIL 矛盾 '+data.conflictCount+' 件':
         data.auditState==='AMBIGUOUS'?' · 複数記録':'')
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.dataset.otherProfile=String(data.items.some(item=>item.freshness==='other_profile'))
     container.replaceChildren(title)
+    if(data.conflictExample){
+      const conflict=data.conflictExample,nav=document.createElement('nav')
+      nav.textContent='矛盾した記録 · '+conflict.runId+' '
+      for(const verdict of ['pass','fail']){
+        const index=conflict[verdict],jump=document.createElement('button')
+        jump.textContent=evidenceStates[verdict]+' を表示（全件中 '+(index+1)+' 件目）'
+        jump.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,Math.floor(index/20)*20,dedicated,inline)
+        nav.append(jump)
+      }
+      container.append(nav)
+    }
     const selectionKey=JSON.stringify([pattern,checkpoint])
     let selection=evidenceRunSelections.get(selectionKey)
     if(!selection){
@@ -4371,9 +4383,15 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       auditTitle.textContent='証跡の確認事項'
       audit.append(auditTitle,renderEvidenceAudit(item));row.append(audit)
       const auditLabel=checkpointAuditLabel(item.resultAudit)
+      if(Number.isInteger(item.oppositeVerdictIndex)){
+        const opposite=document.createElement('button')
+        opposite.textContent='同じ Run の '+(item.status==='pass'?'FAIL':'PASS')+' を先頭に表示'
+        opposite.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,item.oppositeVerdictIndex,dedicated,inline)
+        row.append(opposite)
+      }
       if(auditLabel){const note=document.createElement('small');note.textContent=' · '+auditLabel;row.append(note)}
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
-        command_unverified:'コマンド記録未照合'}
+        command_unverified:'コマンド記録未照合',contradictory_run_verdicts:'同一 Run 内で PASS と FAIL が矛盾'}
       if(item.warnings?.length){
         const warning=document.createElement('small')
         warning.textContent=' · 要確認：'+item.warnings.map(w=>warningLabels[w]||w).join(' / ')
