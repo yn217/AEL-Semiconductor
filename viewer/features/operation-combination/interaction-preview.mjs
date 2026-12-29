@@ -1211,18 +1211,41 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             ...standing('RTL',i.rtl,'rtl'),...standing('検証',i.verification,'verification'),node('p','実行結果: 未評価'))
           if(i.remainingWork){
             const work=i.remainingWork
-            impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'+(work.truncated?'（先頭50件）':'')))
-            for(const item of work.items){
-              const action=value=>value==='review_existing_link'?'既存リンクを再確認':'リンクを確認・追加'
-              impactPanel.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)+
-                ' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')+
-                ' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
-              for(const [id,state] of Object.entries(item.obligationWork||{})){
-                impactPanel.append(node('p',id+' · RTL: '+(linkStates[state.rtl]||state.rtl)
-                  +' · 検証: '+(linkStates[state.verification]||state.verification)
-                  +' · パタン: '+(state.patternIds.join(', ')||'未登録')))
+            impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'))
+            const rows=node('section',''), more=action('残作業の次の50件',async()=>{
+              more.disabled=true
+              try{
+                const q=new URLSearchParams({snapshot:snapshot.snapshotId,profile:snapshot.profileId,
+                  case:caseId,expectation:expectationId,draft:d.draftId,revision:String(d.revision),offset:String(offset)})
+                const response=await request('/api/v1/gap-draft-work?'+q,{signal,headers:sessionHeaders})
+                if(!response.ok)throw Error('版または原文が変わりました。影響範囲を開き直してください。')
+                const page=await response.json()
+                if(signal.aborted||selection.value!==d.draftId)return
+                if(page.offset!==offset||page.revision!==d.revision||page.snapshotId!==snapshot.snapshotId)
+                  throw Error('影響範囲の版が変わりました。')
+                renderWork(page.items)
+                offset=page.nextOffset
+                more.hidden=offset===null
+              }catch(error){if(!signal.aborted)status.textContent=error.message}
+              finally{more.disabled=false}
+            })
+            let offset=work.items.length
+            const renderWork=items=>{
+              for(const item of items){
+                const action=value=>value==='review_existing_link'?'既存リンクを再確認':'リンクを確認・追加'
+                rows.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)
+                  +' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')
+                  +' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
+                for(const [id,state] of Object.entries(item.obligationWork||{})){
+                  rows.append(node('p',id+' · RTL: '+(linkStates[state.rtl]||state.rtl)
+                    +' · 検証: '+(linkStates[state.verification]||state.verification)
+                    +' · パタン: '+(state.patternIds.join(', ')||'未登録')))
+                }
               }
             }
+            renderWork(work.items)
+            more.type='button';more.hidden=offset>=work.total
+            impactPanel.append(rows,more)
           }
         }catch(error){if(!signal.aborted)status.textContent=error.message}
         finally{impactButton.disabled=false}

@@ -75,6 +75,24 @@ class GapDraftCanonical(unittest.TestCase):
                     requestId='a' * 32, replacement=ctx['anchors'][ANCHOR]['text'] + ' (draft)', reason='clarify')
         return dict(base, **changes)
 
+    def test_draft_work_endpoint_is_bound_to_current_revision_and_profile(self):
+        from jsonschema import Draft202012Validator
+        _, ctx = self.context()
+        _, draft = self.call('/api/v1/gap-drafts', self.body(ctx))
+        params = dict(snapshot=ctx['snapshotId'], profile=ctx['profileId'], case=CASE, expectation=EXPECTATION,
+                      draft=draft['draftId'], revision='1', offset='0')
+        def fetch(**changes):
+            return self.call('/api/v1/gap-draft-work?' + urlencode(dict(params, **changes)))
+        status, page = fetch()
+        self.assertEqual(status, 200, page)
+        contract = json.loads((ROOT / 'contracts/api/openapi.json').read_text(encoding='utf8'))
+        schema = contract['paths']['/api/v1/gap-draft-work']['get']['responses']['200']['content']['application/json']['schema']
+        Draft202012Validator(schema).validate(page)
+        self.assertEqual((page['anchorId'], page['draftId'], page['revision']), (ANCHOR, draft['draftId'], 1))
+        self.assertEqual(fetch(profile='other')[0], 409)
+        self.assertEqual(fetch(revision='2')[0], 409)
+        self.assertEqual(fetch(offset='-1')[0], 400)
+
     def test_saving_a_draft_changes_nothing_canonical_and_a_failed_save_changes_nothing_at_all(self):
         status, ctx = self.context()
         self.assertEqual(status, 200, ctx)

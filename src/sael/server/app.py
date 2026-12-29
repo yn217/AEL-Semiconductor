@@ -5955,6 +5955,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(gap_workbench.view(model, params["gap"])))
                 except (KeyError, ValueError, OSError, sqlite3.Error):
                     return self.error(409, "Gap review unavailable")
+            if url.path == "/api/v1/gap-draft-work":
+                required = {"snapshot", "profile", "case", "expectation", "draft", "revision", "offset"}
+                if (set(params) != required
+                        or not all(re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k]) for k in ("case", "expectation"))
+                        or not re.fullmatch(r"GDR-[A-F0-9]{32}", params["draft"])
+                        or not re.fullmatch(r"[1-9][0-9]{0,14}", params["revision"])
+                        or not re.fullmatch(r"[0-9]{1,7}", params["offset"])):
+                    return self.error(400, "Invalid draft work context")
+                model = versions[0] if versions else None
+                if model is None or (model.snapshot_id, model.profile) != (params["snapshot"], params["profile"]):
+                    return self.error(409, "Snapshot or profile changed")
+                import sael.analysis.gap_drafts as gap_drafts
+                try:
+                    return self.send(encode(gap_drafts.draft_work_page(model, params["case"], params["expectation"],
+                        params["draft"], int(params["revision"]), int(params["offset"]))))
+                except gap_drafts.DraftConflict as exc:
+                    return self.error(409, str(exc))
+                except (KeyError, ValueError, OSError, sqlite3.Error):
+                    return self.error(400, "Draft work unavailable")
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"},

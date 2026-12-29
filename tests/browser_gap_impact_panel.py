@@ -65,6 +65,14 @@ def main():
                         expect(impact).to_contain_text('実行結果: 未評価')
                         expect(impact).to_contain_text('RTL · ')
                         expect(impact).to_contain_text('検証 · ')
+                        evidence = ROOT / 'evidence/browser'
+                        evidence.mkdir(parents=True, exist_ok=True)
+                        for light in (False, True):
+                            page.evaluate("""light => {
+                              if(document.body.classList.contains('light') !== light)
+                                document.getElementById('theme').click()
+                            }""", light)
+                            detail.screenshot(path=str(evidence / ('gap-draft-work-' + ('light' if light else 'dark') + '.png')))
                         text = impact.inner_text()
                         requirements = count_of(text, '要求')
                         obligations = count_of(text, '検証義務')
