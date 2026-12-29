@@ -10,12 +10,17 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
   let residualReady=false,residualIndex=-1
+  function clearSelection(){
+    selected.clear()
+    controller?.abort()
+    detail.replaceChildren()
+  }
   const choose=el('select');choose.setAttribute('aria-label','残件の分類')
   for(const [v,label] of Object.entries({remaining:'承認・除外の残件',unprocessed:'未処理',unmet:'指標未達',
     unapproved:'未承認',excluded:'承認済み除外',all:'元の分母全体'})){
     const o=el('option',label);o.value=v;choose.append(o)
   }
-  choose.onchange=()=>{view=choose.value;mode='residual';offset=0;detail.replaceChildren();load()}
+  choose.onchange=()=>{clearSelection();view=choose.value;mode='residual';offset=0;load()}
   const historySelect=el('select');historySelect.setAttribute('aria-label','比較元の版');historySelect.hidden=true
   const compareButton=button('版を比較',async()=>{
     if(historySelect.hidden){
@@ -26,7 +31,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   })
   const residualButton=button('残件へ戻る',()=>{mode='residual';offset=0;detail.replaceChildren();load()})
   const groupButton=button('グループ集計',()=>{mode='groups';offset=0;detail.replaceChildren();load()})
-  const clearGroup=button('グループ絞り込み解除',()=>{group=null;mode='residual';offset=0;load()})
+  const clearGroup=button('グループ絞り込み解除',()=>{clearSelection();group=null;mode='residual';offset=0;load()})
   controls.append(choose,historySelect,compareButton,groupButton,residualButton,clearGroup)
   const prev=button('前へ',()=>{offset=Math.max(0,offset-50);load()})
   const following=button('次へ',()=>{if(next!=null){offset=next;load()}})
@@ -38,7 +43,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     const target=targets[residualIndex]
     target.focus();target.scrollIntoView({block:'nearest'})
   })
-  const clear=button('選択を解除',()=>{selected.clear();updateActions();load()})
+  const clear=button('選択を解除',()=>{clearSelection();updateActions();load()})
   const csv=button('表示条件を CSV 出力',async()=>{
     if(!downloadCsv||mode!=='residual')return
     downloadController?.abort();downloadController=new AbortController();const signal=downloadController.signal
@@ -108,7 +113,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
             if(check.checked)selectedGroups.add(x.groupId);else selectedGroups.delete(x.groupId)
             status.textContent='選択を変更しました。集計を更新してください。'}
           cell(r,check);cell(r,x.groupId);cell(r,x.members);cell(r,x.met);cell(r,x.approved);cell(r,x.excluded)
-          cell(r,button('詳細',()=>{group=x.groupId;mode='residual';offset=0;load()}));b.append(r)}
+          cell(r,button('詳細',()=>{clearSelection();group=x.groupId;mode='residual';offset=0;load()}));b.append(r)}
         detail.replaceChildren(button('選択グループの集計を更新',()=>load()),button('グループ選択を解除',()=>{
           selectedGroups.clear();load()}))
       }else if(mode==='compare'){
@@ -133,6 +138,8 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
           check.setAttribute('aria-label',x.id+' を選択');check.checked=selected.has(x.id)
           check.disabled=x.approved||x.excluded||!data.fresh||['UNKNOWN','SUPERSEDED'].includes(data.denominatorState)
           check.onchange=()=>{if(check.checked&&selected.size>=200){check.checked=false;status.textContent='選択は200件までです。';return}
+            // A preview belongs to the exact selected set at request time.
+            controller?.abort();detail.replaceChildren()
             if(check.checked)selected.add(x.id);else selected.delete(x.id);updateActions()}
           const target=button(x.id,()=>openTarget(x.id,x.refs))
           if(!x.approved&&!x.excluded)target.dataset.residualTarget=''
