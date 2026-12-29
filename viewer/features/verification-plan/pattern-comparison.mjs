@@ -21,9 +21,11 @@ export function comparePatterns(left,right){
 
 export function relatedPatternCandidates(draft,patterns,limit=20){
   const refs=new Set((draft.expected||[]).flatMap(c=>c.obligationRefs||[]))
-  if(!refs.size)return []
-  return patterns.filter(p=>p.id!==draft.id&&(p.expected||[]).some(c=>
-    (c.obligationRefs||[]).some(id=>refs.has(id))))
+  const stimulus=JSON.stringify(fields(draft).stimulus)
+  const hasStimulus=(draft.stimulus||[]).length>0
+  return patterns.filter(p=>p.id!==draft.id&&((p.expected||[]).some(c=>
+    (c.obligationRefs||[]).some(id=>refs.has(id)))||
+    (hasStimulus&&JSON.stringify(fields(p).stimulus)===stimulus)))
     .slice(0,limit)
     .map(pattern=>({pattern,comparison:comparePatterns(draft,pattern)}))
 }

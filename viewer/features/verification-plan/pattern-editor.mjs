@@ -540,8 +540,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       '引継ぎ保留 · '+transfer.issues.join(' / ')))
     const section=el('section'), candidates=relatedPatternCandidates(session.draft,patterns)
     section.append(el('strong','重複候補との比較'))
-    section.append(el('p','共通義務を持つ登録済みパタンの先頭20件を比較します。記録上の一致は意味の同等性を保証しません。'))
-    if(!candidates.length)section.append(el('p','共通義務の候補はありません。義務未設定のパタンは比較対象外です。'))
+    section.append(el('p','取得済みパタンから共通義務または同一刺激を持つ先頭20件を比較します。記録上の一致は意味の同等性を保証しません。'))
+    if(!candidates.length)section.append(el('p','取得済みパタンに共通義務・同一刺激の候補はありません。'))
     for(const {pattern,comparison} of candidates){
       const detail=el('details')
       detail.append(el('summary',pattern.id+' · '+pattern.title))

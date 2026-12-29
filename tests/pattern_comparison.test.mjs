@@ -13,3 +13,7 @@ b.stimulus.reverse()
 assert.equal(comparePatterns(a,b).find(x=>x.field==='stimulus').equal,false)
 assert.deepEqual(relatedPatternCandidates(a,[a,b,{...b,id:'VP-C',expected:[]}]).map(x=>x.pattern.id),['VP-B'])
 assert.equal(relatedPatternCandidates(a,[b],0).length,0)
+const sameStimulus=structuredClone(a)
+sameStimulus.id='VP-D';sameStimulus.expected[0].obligationRefs=[]
+sameStimulus.expected[0].observables=['data']
+assert.equal(relatedPatternCandidates(a,[sameStimulus])[0].comparison.find(x=>x.field==='observables').equal,false)
