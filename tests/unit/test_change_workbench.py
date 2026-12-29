@@ -8,6 +8,37 @@ import change_workbench as change
 
 
 class ChangeWorkbenchTests(unittest.TestCase):
+    def test_graph_delta_seeds_deleted_edges_without_resurrecting_old_ordinals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp, ".sael", "coverage")
+            folder.mkdir(parents=True)
+            graph = sqlite3.connect(folder / "semantic-graph.sqlite3")
+            graph.executescript("""
+                CREATE TABLE versions(binding TEXT,version INTEGER,body TEXT);
+                CREATE TABLE graph_edges(binding TEXT,version INTEGER,ordinal INTEGER,src TEXT,dst TEXT,body TEXT);
+                INSERT INTO versions VALUES ('b',1,'{}'),('b',2,'{}'),('b',3,NULL);
+            """)
+            for version, ordinal, src, dst in ((1, 0, "a", "b"), (1, 1, "b", "c"),
+                                               (2, 0, "a", "b"), (3, 0, "a", "d")):
+                graph.execute("INSERT INTO graph_edges VALUES (?,?,?,?,?,?)",
+                              ("b", version, ordinal, src, dst, '{"edgeId":"e%d"}' % ordinal))
+            graph.commit()
+            graph.close()
+            db = change.db_open(Path(tmp))
+            try:
+                with patch.object(change, "scope_binding", return_value="b"):
+                    change.add_graph(db, Path(tmp), "p", {}, [1, "old"], "OLD")
+                    change.add_graph(db, Path(tmp), "p", {}, [3, "new"], "NEW")
+                change.seed_graph_delta(db, "p")
+                self.assertEqual({r[0] for r in db.execute("SELECT id FROM frontier WHERE plan='p'")},
+                                 {"a", "b", "c", "d"})
+                self.assertFalse(db.execute("SELECT 1 FROM graph_links WHERE side='NEW' AND point='c'").fetchone())
+                self.assertEqual(change.path_page(db, "p", "c")["rootChange"]["side"], "OLD")
+                self.assertEqual(change.path_page(db, "p", "d")["rootChange"]["side"], "NEW")
+                self.assertEqual(change.summary(db, "p")["graphChangedPoints"], 4)
+            finally:
+                db.close()
+
     def test_component_search_bounds_and_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = change.db_open(Path(tmp))

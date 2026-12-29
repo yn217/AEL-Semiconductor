@@ -44,6 +44,10 @@ def db_open(root):
       CREATE TABLE IF NOT EXISTS edges(plan TEXT,src TEXT,dst TEXT,ref TEXT,PRIMARY KEY(plan,src,dst,ref));
       CREATE INDEX IF NOT EXISTS edge_src ON edges(plan,src);
       CREATE INDEX IF NOT EXISTS edge_dst ON edges(plan,dst,src,ref);
+      CREATE TABLE IF NOT EXISTS graph_links(plan TEXT,side TEXT,signature TEXT,point TEXT,
+        PRIMARY KEY(plan,side,signature,point));
+      CREATE TABLE IF NOT EXISTS graph_changes(plan TEXT,point TEXT,side TEXT,signature TEXT,
+        PRIMARY KEY(plan,point,side,signature));
       CREATE TABLE IF NOT EXISTS frontier(plan TEXT,id TEXT,depth INTEGER,root TEXT,via TEXT,ref TEXT,
         done INTEGER DEFAULT 0,PRIMARY KEY(plan,id));
       CREATE INDEX IF NOT EXISTS frontier_ready ON frontier(plan,done,depth,id);
@@ -245,7 +249,7 @@ def fresh(root, scope, body):
     return old
 
 
-def add_graph(db, root, pid, scope, version):
+def add_graph(db, root, pid, scope, version, side):
     if not version:
         return
     graph = readonly(root, "semantic-graph.sqlite3")
@@ -253,11 +257,16 @@ def add_graph(db, root, pid, scope, version):
     try:
         for ordinal, src, dst, raw in graph.execute("""SELECT e.ordinal,e.src,e.dst,e.body FROM graph_edges e
                 WHERE e.binding=? AND e.version=(SELECT MAX(x.version) FROM graph_edges x
-                WHERE x.binding=e.binding AND x.ordinal=e.ordinal AND x.version<=?) ORDER BY e.ordinal""",
-                (binding, version[0])):
+                WHERE x.binding=e.binding AND x.ordinal=e.ordinal AND x.version<=?
+                AND x.version>=(SELECT MAX(v.version) FROM versions v WHERE v.binding=e.binding
+                  AND v.version<=? AND v.body IS NOT NULL)) ORDER BY e.ordinal""",
+                (binding, version[0], version[0])):
             edge = json.loads(raw)
             ref = edge.get("edgeId") or str(ordinal)
             points = [p for p in (src, dst, *edge.get("sourceOccurrenceRefs", [])) if p]
+            signature = digest([src, dst, edge])
+            db.executemany("INSERT OR IGNORE INTO graph_links VALUES (?,?,?,?)",
+                           ((pid, side, signature, point) for point in points))
             for point in points:
                 db.execute("INSERT OR IGNORE INTO nodes VALUES (?,?,?)",
                            (pid, point, canonical(dict(kind="GRAPH", id=point))))
@@ -270,11 +279,21 @@ def add_graph(db, root, pid, scope, version):
         graph.close()
 
 
+def seed_graph_delta(db, pid):
+    """Seed both endpoints of added and removed dependencies, including source anchors."""
+    db.execute("""INSERT OR IGNORE INTO graph_changes(plan,point,side,signature)
+        SELECT plan,point,side,signature FROM graph_links g WHERE plan=? AND NOT EXISTS (
+          SELECT 1 FROM graph_links other WHERE other.plan=g.plan AND other.side!=g.side
+          AND other.signature=g.signature AND other.point=g.point)""", (pid,))
+    db.execute("""INSERT OR IGNORE INTO frontier(plan,id,depth,root,via,ref)
+        SELECT plan,point,0,point,NULL,NULL FROM graph_changes WHERE plan=?""", (pid,))
+
+
 def build(root, scope, db, generation, actor, reason):
     old = old_scope(root, scope, generation)
     changes = correspond(root, old, scope)
     old_graph, new_graph = graph_version(root, old), graph_version(root, scope)
-    body = dict(version="SEC028-1", oldGeneration=generation, oldSnapshot=old["snapshotId"],
+    body = dict(version="SEC028-2", oldGeneration=generation, oldSnapshot=old["snapshotId"],
                 newSnapshot=scope["snapshotId"], oldStamp=stamp(old), newStamp=stamp(scope),
                 oldGraph=old_graph, newGraph=new_graph, policy="CONSERVATIVE-1",
                 policyVersion=scope.get("policyVersion"),
@@ -301,8 +320,9 @@ def build(root, scope, db, generation, actor, reason):
                     db.execute("INSERT OR IGNORE INTO edges VALUES (?,?,?,?)", (pid, oid, eid, "SOURCE_BINDING"))
                     if change["state"] != "UNCHANGED":
                         seeds.add(oid)
-        add_graph(db, root, pid, old, old_graph)
-        add_graph(db, root, pid, scope, new_graph)
+        add_graph(db, root, pid, old, old_graph, "OLD")
+        add_graph(db, root, pid, scope, new_graph, "NEW")
+        seed_graph_delta(db, pid)
         for seed in sorted(seeds):
             db.execute("INSERT OR IGNORE INTO frontier(plan,id,depth,root,via,ref) VALUES (?,?,0,?,NULL,NULL)",
                        (pid, seed, seed))
@@ -357,7 +377,10 @@ def path_page(db, pid, target, offset=0, limit=50):
     alternatives = db.execute("""SELECT e.src,e.ref FROM edges e JOIN frontier f
         ON f.plan=e.plan AND f.id=e.src WHERE e.plan=? AND e.dst=? AND f.depth=?
         ORDER BY e.src,e.ref LIMIT ? OFFSET ?""", (pid, target, depth-1, limit, offset)).fetchall()
+    graph_seed = db.execute("SELECT side,signature FROM graph_changes WHERE plan=? AND point=? ORDER BY side,signature LIMIT 1",
+                            (pid, root)).fetchone()
     return dict(target=target, reached=True, depth=depth, root=root, via=via, edge=ref,
+                rootChange=dict(kind="GRAPH_DELTA", side=graph_seed[0], signature=graph_seed[1]) if graph_seed else None,
                 processed=bool(done), alternativeCount=count,
                 alternatives=[dict(node=n, edge=e) for n,e in alternatives],
                 nextOffset=offset+limit if offset+limit<count else None)
@@ -416,7 +439,8 @@ def summary(db, pid):
         analysisRate=analyzed/expected if expected else None,
         approvalRate=analyzed/expected if expected and reviewed else (0 if expected else None),
         analysisComplete=complete, approvalScope="PLAN", planApproved=reviewed)
-    return dict(changes=states, frontier=frontier, reached=reached, graphComplete=False,
+    graph_points = db.execute("SELECT COUNT(DISTINCT point) FROM graph_changes WHERE plan=?", (pid,)).fetchone()[0]
+    return dict(changes=states, frontier=frontier, reached=reached, graphChangedPoints=graph_points, graphComplete=False,
                 changeCoverage=coverage, fallback="ALL_CURRENT_OBLIGATIONS_IF_CHANGED")
 
 
@@ -578,6 +602,10 @@ def action(root, scope, operation, actor, reason, payload):
                 "SELECT id,state,created FROM plans WHERE binding=? ORDER BY created DESC LIMIT 100", (scope_binding(scope),))])
         pid = payload.get("planId")
         body, state = load_plan(db, pid, scope)
+        if body.get("version") != "SEC028-2" and operation not in (
+                "change-summary", "change-detail", "change-impact-page", "change-coverage-page",
+                "change-path", "change-component", "change-resolution-page"):
+            raise ValueError("change plan uses an older graph traversal; rebuild required")
         fresh(root, scope, body)
         if operation == "change-summary":
             return dict(planId=pid, state=state, oldSnapshot=body["oldSnapshot"], newSnapshot=body["newSnapshot"],
@@ -659,6 +687,14 @@ def action(root, scope, operation, actor, reason, payload):
             db.execute("BEGIN IMMEDIATE")
             try:
                 db.execute("UPDATE plans SET state='APPLIED' WHERE id=?", (pid,))
+                # A rebuilt plan replaces only the same revision pair after its own approval.
+                db.execute("""UPDATE plans SET state='SUPERSEDED' WHERE id!=? AND binding=?
+                    AND json_extract(body,'$.version')='SEC028-1'
+                    AND json_extract(body,'$.oldStamp')=? AND json_extract(body,'$.newStamp')=?
+                    AND json_extract(body,'$.oldGraph') IS json_extract(?,'$.oldGraph')
+                    AND json_extract(body,'$.newGraph') IS json_extract(?,'$.newGraph')
+                    AND state IN ('APPLIED','APPROVED','REVIEW_PENDING','IMPACT_ANALYSIS')""",
+                    (pid, scope_binding(scope), body["oldStamp"], body["newStamp"], canonical(body), canonical(body)))
                 event(db, pid, "APPLIED", actor, reason)
                 db.commit()
             except BaseException:
