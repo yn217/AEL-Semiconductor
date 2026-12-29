@@ -18,6 +18,12 @@ class InteractionPreviewTest(unittest.TestCase):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
 
+    def test_pages_identify_project_profile_and_snapshot(self):
+        self.model.config = {'projectId': 'PROJECT'}
+        page = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=2)
+        self.assertEqual((page['projectId'], page['profileId'], page['snapshotId']),
+                         ('PROJECT', 'default', 'S'))
+
     def test_matrix_counts_match_filtered_pair_lists(self):
         import interaction_preview as preview
         def status(model, case):

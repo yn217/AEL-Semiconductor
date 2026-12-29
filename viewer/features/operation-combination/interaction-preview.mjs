@@ -5,6 +5,12 @@ import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {basisLines} from './gap-basis.mjs'
 import {timingNavigation} from './timing-navigation.mjs'
 
+export function interactionContextMatches(data,snapshot,digest=null){
+  return !!data&&!!data.projectId&&data.projectId===snapshot.projectId&&
+    data.snapshotId===snapshot.snapshotId&&data.profileId===snapshot.profileId&&
+    (!digest||data.previewDigest===digest)
+}
+
 // CLI reports are local, untrusted files. Matching a snapshot establishes
 // compatibility only; it does not authenticate the report or approve a case.
 export function parseCombinationReport(text,snapshotId,profileId){
@@ -355,7 +361,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
   let returnToGap=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
@@ -457,9 +463,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(!res.ok)throw Error('動作組合せを取得できません。')
     const data=await res.json()
     if(signal.aborted)throw Error('cancelled')
-    if(data.snapshotId!==snapshot.snapshotId||digest&&data.previewDigest!==digest)
+    if(!interactionContextMatches(data,snapshot,digest))
       throw Error('候補の版が変わりました。閉じて開き直してください。')
     digest=data.previewDigest
+    evidenceContext={projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId}
     return data
   }
   function fail(error,signal){if(!signal.aborted)status.textContent=error.message}
@@ -1053,6 +1060,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()
   function jump(artifact,span,relatedIds=[]){
+    if(!interactionContextMatches(evidenceContext,snapshot)){
+      status.textContent='根拠のプロジェクトまたは版を確認できません。候補を開き直してください。'
+      return
+    }
     gapPos.resume=gapPos.group!==null
     if(gapPos.resume){
       restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
@@ -1065,7 +1076,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       else document.body.prepend(returnToGap)
     }
     dialog.close()
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true,focusSource:true}}))
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true,focusSource:true,
+      sourceContext:{...evidenceContext}}}))
   }
   async function editDraft(caseId,expectationId,anchorId,previewDigest){
     const signal=begin(), panel=el('detail')
@@ -1774,7 +1786,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
-    row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
+    row=col=0;kind='same_edge';digest=null;evidenceContext=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
   }
   return {openCase(id){

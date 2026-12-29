@@ -364,7 +364,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         preview_digest = sha256(raw).hexdigest()
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
-    common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)
+    common = dict(title=data['title'], snapshotId=model.snapshot_id, profileId=model.profile,
+                  projectId=getattr(model, 'config', {}).get('projectId'), previewDigest=preview_digest)
     statuses = {}
 
     def state_of(key):
