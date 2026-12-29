@@ -1,4 +1,4 @@
-import {createDiagramPaint,revealDiagramBounds,createDiagramBoundsCache} from '../../rendering/diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds,createDiagramBoundsCache,createDiagramSpatialIndex} from '../../rendering/diagram-paint.mjs'
 import {request} from '../../services/connection.mjs'
 import {mountDiagramWaveCandidates} from '../waveform/diagram-wave-candidates.mjs'
 
@@ -25,6 +25,70 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
   let paintFrame=0
   function clearWaveCandidates(){waveCandidates?.dispose();waveCandidates=null}
   let paint=createDiagramPaint(byId)
+  const viewportPanel=document.createElement('details'),viewportTitle=document.createElement('summary')
+  const viewportList=document.createElement('div'),viewportStatus=document.createElement('p')
+  viewportTitle.textContent='表示範囲の回路要素'
+  viewportList.style.cssText='max-height:160px;overflow:auto;display:flex;flex-wrap:wrap;gap:4px'
+  viewportPanel.append(viewportTitle,viewportStatus,viewportList);panel.append(viewportPanel)
+  let spatial=null,spatialOwner=null,viewportTimer=0,lastViewportKey=''
+  function refreshViewport(){
+    if(!viewportPanel.open||!spatial||!box)return
+    const result=spatial.query(box,100)
+    const key=JSON.stringify([spatial.size,result.more,result.items.map(i=>i.id)])
+    if(key===lastViewportKey)return
+    lastViewportKey=key
+    viewportList.replaceChildren()
+    viewportStatus.textContent='索引済み '+spatial.size+' 要素 · 表示 '+result.items.length+
+      (result.more?'+':'')+' 件'
+    for(const item of result.items){
+      const button=node('button',item.id)
+      button.onclick=()=>{reveal([item.id]);void selectElement(item.id)}
+      viewportList.append(button)
+    }
+  }
+  viewportPanel.ontoggle=()=>{
+    if(!viewportPanel.open){spatialOwner=null;spatial=null;lastViewportKey='';return}
+    if(svg&&original&&!spatial)indexDiagram(svg,mapped,original)
+    else refreshViewport()
+  }
+  function scheduleViewport(){
+    if(!viewportPanel.open||viewportTimer)return
+    viewportTimer=setTimeout(()=>{viewportTimer=0;refreshViewport()},100)
+  }
+  function indexDiagram(owner,ids,bounds){
+    const index=createDiagramSpatialIndex(bounds)
+    spatialOwner=owner;spatial=index
+    const iterator=ids[Symbol.iterator]()
+    function slice(){
+      if(spatialOwner!==owner||!panel.open||svg!==owner)return
+      const deadline=performance.now()+5
+      let done=false
+      while(performance.now()<deadline){
+        const step=iterator.next()
+        if(step.done){done=true;break}
+        const b=measureBounds(step.value)
+        if(b)index.add(step.value,b)
+      }
+      if(viewportPanel.open)viewportStatus.textContent='回路要素を索引中… '+index.size
+      if(done){refreshViewport();return}
+      requestAnimationFrame(slice)
+    }
+    requestAnimationFrame(slice)
+  }
+  function measureBounds(id){
+    if(!svg)return null
+    const el=byId.get(id),root=svg.getCTM()?.inverse()
+    if(!el?.getBBox||!root)return null
+    try{return boundsCache.get(id,()=>{
+      const matrix=el.getCTM()
+      if(!matrix)return null
+      const b=el.getBBox(),transform=root.multiply(matrix)
+      const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
+        [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
+      return [Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
+        Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
+    })}catch{return null}
+  }
   const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+
     (params?'?'+new URLSearchParams(params):'')
   async function get(params){
@@ -37,6 +101,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
     paintFrame=requestAnimationFrame(()=>{
       paintFrame=0
       if(svg&&box)svg.setAttribute('viewBox',box.join(' '))
+      scheduleViewport()
     })
   }
   function zoom(factor,point){
@@ -65,15 +130,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       const el=byId.get(id)
       if(!el?.getBBox)continue
       try{
-        const bounds=boundsCache.get(id,()=>{
-          const matrix=el.getCTM()
-          if(!matrix)return null
-          const b=el.getBBox(), transform=root.multiply(matrix)
-          const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
-            [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
-          return [Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
-            Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
-        })
+        const bounds=measureBounds(id)
         if(!bounds)continue
         const next=revealDiagramBounds(box,bounds)
         if(next[0]===box[0]&&next[1]===box[1])return
@@ -123,6 +180,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
   }
   async function load(){
     const t=++ticket;clearWaveCandidates()
+    spatialOwner=null;spatial=null;lastViewportKey='';viewportList.replaceChildren();viewportStatus.textContent=''
     boundsCache.clear()
     if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0}
     svg=null;box=null;byId=new Map();mapped=new Set();paint=createDiagramPaint(byId)
@@ -160,6 +218,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       svg=nextSvg;byId=nextById;mapped=nextMapped;paint=createDiagramPaint(byId)
       original=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number)
       box=[...original];canvas.append(svg)
+      if(viewportPanel.open)indexDiagram(svg,mapped,original)
       $('info').textContent=(data.viewId||'SVG')+' · rev '+data.revision+(data.stale?' · 要更新':'')+
         (data.missingElementIds?.length?' · 欠落要素 '+data.missingElementIds.length:'')
       $('info').title=(data.missingElementIds||[]).join(', ')
@@ -195,7 +254,8 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
   }
   button.onclick=()=>{panel.show();load()}
   $('close').onclick=()=>panel.close()
-  panel.onclose=()=>{ticket++;clearWaveCandidates()}
+  panel.onclose=()=>{ticket++;spatialOwner=null;spatial=null;lastViewportKey=''
+    clearTimeout(viewportTimer);viewportTimer=0;clearWaveCandidates()}
   file.onchange=load
   $('fit').onclick=()=>{if(original){box=[...original];applyBox()}}
   $('in').onclick=()=>zoom(.8)

@@ -76,3 +76,44 @@ export function revealDiagramBounds(box,bounds){
   }
   return [offset(x,w,left,right),offset(y,h,top,bottom),w,h]
 }
+
+// A fixed grid for immutable diagram coordinates. Large elements are kept in
+// an overflow list so one background shape cannot fill every cell.
+export function createDiagramSpatialIndex(bounds, divisions=64){
+  const [x,y,w,h]=bounds
+  if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||
+    !Number.isSafeInteger(divisions)||divisions<1||divisions>256)throw RangeError('Invalid diagram bounds')
+  const cells=new Map(), overflow=[], entries=new Map()
+  const cellX=v=>Math.floor((v-x)/w*divisions),cellY=v=>Math.floor((v-y)/h*divisions)
+  function add(id,b){
+    if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1]||entries.has(id))return
+    const item={id,bounds:b};entries.set(id,item)
+    const [l,t,r,bt]=[cellX(b[0]),cellY(b[1]),cellX(b[2]),cellY(b[3])]
+    if(l<0||t<0||r>=divisions||bt>=divisions||(r-l+1)*(bt-t+1)>64){overflow.push(item);return}
+    for(let j=t;j<=bt;j++)for(let i=l;i<=r;i++){
+      const key=j*divisions+i
+      if(!cells.has(key))cells.set(key,[])
+      cells.get(key).push(item)
+    }
+  }
+  function query(view,limit=100){
+    if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid result limit')
+    const [vx,vy,vw,vh]=view, right=vx+vw,bottom=vy+vh
+    const found=[],seen=new Set()
+    function visit(item){
+      if(seen.has(item.id))return false
+      seen.add(item.id)
+      const [l,t,r,b]=item.bounds
+      if(r<vx||b<vy||l>right||t>bottom)return false
+      found.push(item)
+      return found.length>limit
+    }
+    for(const item of overflow)if(visit(item))return {items:found.slice(0,limit),more:true}
+    const l=Math.max(0,cellX(vx)),t=Math.max(0,cellY(vy))
+    const r=Math.min(divisions-1,cellX(right)),b=Math.min(divisions-1,cellY(bottom))
+    for(let j=t;j<=b;j++)for(let i=l;i<=r;i++)
+      for(const item of cells.get(j*divisions+i)||[])if(visit(item))return {items:found.slice(0,limit),more:true}
+    return {items:found,more:false}
+  }
+  return {add,query,get size(){return entries.size}}
+}
