@@ -61,6 +61,23 @@ export function uvmAspectEvidence(rows,aspect){
   let cached=uvmLeadCache.get(rows)
   if(!cached){cached=new Map();uvmLeadCache.set(rows,cached)}
   if(cached.has(aspect))return cached.get(aspect)
+  let roles=cached.get('__roles')
+  if(!roles){
+    roles=new Map()
+    for(const row of rows)if(row.kind==='class'&&row.role)
+      roles.set([row.scope,row.name].filter(Boolean).join('.'),row.role)
+    cached.set('__roles',roles)
+  }
+  function ownerRole(scope){
+    let name=scope||''
+    while(name){
+      if(roles.has(name))return roles.get(name)
+      const dot=name.lastIndexOf('.')
+      if(dot<0)break
+      name=name.slice(0,dot)
+    }
+    return null
+  }
   const leads=[]
   for(const row of rows){
     if(!row.span)continue
@@ -84,6 +101,24 @@ export function uvmAspectEvidence(rows,aspect){
     }else if(row.kind==='call'&&['raise_objection','drop_objection','set_drain_time'].includes(name)){
       aspects=['termination']
       note='終了制御。未比較トランザクションの有無は未確認'
+    }
+    const role=ownerRole(row.scope)
+    if(role==='uvm_driver'&&row.kind==='call'&&['get_next_item','item_done'].includes(name)){
+      aspects=[...aspects,'handshake','stimulus']
+      note='Driver の項目受渡し候補。DUT への駆動と受理は実行証跡で確認'
+    }else if(role==='uvm_monitor'&&row.kind==='call'&&name==='write'){
+      aspects=[...aspects,'observation','sample_phase','handshake']
+      note='Monitor の転送候補。実際のサンプル時点と接続先は未確認'
+    }else if(role==='uvm_scoreboard'&&['task','function'].includes(row.kind)&&name!=='new'){
+      const lower=name.toLowerCase()
+      if(/compare|check|scoreboard|match/.test(lower)||name==='write'){
+        aspects=[...aspects,'oracle','observation']
+        note='Scoreboard の比較入口候補。期待値と実測値の比較実行は未確認'
+      }
+      if(/predict|expected|reference/.test(lower)){
+        aspects=[...aspects,'oracle','stimulus']
+        note='Scoreboard の期待値生成候補。仕様由来の期待値との一致は未確認'
+      }
     }
     if(aspects.includes(aspect))leads.push({span:row.span,note,
       text:[row.scope,row.name+(row.callArguments||row.arguments||'')].filter(Boolean).join(' · ')})
