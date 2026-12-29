@@ -64,6 +64,8 @@ class T(unittest.TestCase):
         self.assertEqual(len([r for r in ev if r['outputs'][0]['value'] == 1]), 2)
         self.assertTrue(all(r['reachability'] == 'UNTESTED' for r in ev))
         self.assertEqual(coverage(16, 16, ev)['rowDefinitionRate'], 0.625)
+        duplicated = ev[:-1] + [ev[0]]
+        self.assertIsNone(coverage(16, 16, duplicated)['rowDefinitionRate'])
 
     def test_logic4_vs_unknown(self):
         self.assertEqual(domain_values(dict(id='x', type='logic4')), ['0', '1', 'X', 'Z'])

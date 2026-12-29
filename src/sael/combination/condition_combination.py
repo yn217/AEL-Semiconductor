@@ -367,7 +367,9 @@ def coverage(total, generated, evaluated_rows, expected_obligations=None):
     def n(s):
         return sum(1 for o in outs if o['definitionState'] == s)
     rows_defined = sum(1 for r in evaluated_rows if r['rowState'] == 'DEFINED')
-    full = total is not None and generated == total and len(evaluated_rows) == total
+    indices = {r.get('index') for r in evaluated_rows if type(r.get('index')) is int}
+    full = (total is not None and generated == total and len(evaluated_rows) == total
+            and len(indices) == total and (not indices or min(indices) == 0 and max(indices) == total - 1))
     return dict(fullProductRows=None if total is None else str(total), generatedRows=generated,
                 evaluatedRows=len(evaluated_rows), expectedObligations=expected_obligations,
                 outputObligations=len(outs), outputsDefined=n('DEFINED'),
