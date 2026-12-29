@@ -6618,7 +6618,7 @@ for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','�
 paneCommands.register({id:'search.commands',label:'コマンドパレット',scope:'workbench',ariaLabel:'コマンドパレット',
   defaultBinding:'Ctrl+K',enabledPredicate:()=>!quickOpen.open,execute:()=>openQuick('commands')})
 const searchOpenButton=document.createElement('button')
-searchOpenButton.textContent='検索を開く';searchOpenButton.onclick=()=>openQuick('all')
+searchOpenButton.textContent='検索を開く';searchOpenButton.onclick=()=>openQuick()
 $('ai-open').before(searchOpenButton)
 const commandPaletteButton=document.createElement('button')
 commandPaletteButton.textContent='コマンドパレット';commandPaletteButton.onclick=()=>openQuick('commands')
