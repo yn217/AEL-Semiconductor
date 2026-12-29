@@ -1,89 +1,82 @@
-// Trace-dock rows retain the owning requirement, including child requirements.
-// Resolve each owner's specification separately before showing a comparison.
+// Resolve source ranges in bounded batches. Review-state pages are read in
+// parallel so the first comparisons can be used while later pages are loading.
 export async function loadDockComparison({requirementId,profileId,snapshotId,instance,condition,get,
   resolveArtifact=()=>null,maxPages=5,onProgress=()=>{}}){
-  const rows=[],warnings=[]
-  let truncated=false
-  // Each review state is an independent index. Fetch them concurrently while
-  // preserving deterministic state/page order in the resulting rows.
-  const states=['approved','proposed','reproposed','stale']
-  const pages=await Promise.all(states.map(async state=>{
-    const selected=[]
-    let start=0,limited=false
-    for(let page=0;page<maxPages;page++){
-      const data=await get('trace-dock/'+requirementId+'?'+new URLSearchParams({start:String(start),state}))
-      if(!Array.isArray(data.items)||!Number.isInteger(data.total))throw Error('関連付け応答が不正です。')
-      selected.push(...data.items.filter(row=>row.trace?.relation==='implemented_by'&&
-        (!row.trace.scope?.length||row.trace.scope.includes(profileId))))
-      const next=start+data.items.length
-      if(next>=data.total)break
-      if(next<=start)throw Error('関連付けページを進められません。')
-      start=next
-      if(page===maxPages-1)limited=true
-    }
-    return {selected,limited}
-  }))
-  for(const page of pages){rows.push(...page.selected);truncated ||= page.limited}
+  const warnings=[],pairs=[],seen=new Set(),sources=new Map()
+  const context={snapshotId,profileId,requirementId,instance,condition}
+  let truncated=false,matched=0
   const view=a=>{
     const file=resolveArtifact(a?.artifact)
     if(!a?.valid||!a.snapshot?.span||!file?.hash||
       (file.contentHash&&file.contentHash!==a.snapshot.contentHash))return null
     return {id:a.id,artifact:a.artifact,hash:file.hash,span:a.snapshot.span,path:file.path}
   }
-  const eligible=[]
-  for(const row of rows){
-    const trace=row.trace
-    if(trace.reviewState==='stale'){warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue}
-    const rtl=view(row.anchor)
-    if(rtl&&trace.from?.id===row.owner&&trace.to?.id===rtl.artifact)eligible.push({row,rtl})
+  const result=(partial=false)=>({...context,pairs:[...pairs],
+    warnings:[...warnings,...(partial?[{severity:'info',message:'残りの関連付け・仕様原文を取得中です。'}]:[])],
+    axes:pairs.some(p=>p.reviewState==='approved')?{rtlCorrespondence:'present'}:{}})
+  async function fetchSources(owner){
+    const anchors=[]
+    let start=0
+    for(let page=0;page<maxPages;page++){
+      const data=await get('trace-dock-sources/'+owner+'?start='+start)
+      if(!Array.isArray(data.items)||!Number.isInteger(data.total))throw Error('仕様原文の応答が不正です。')
+      anchors.push(...data.items.map(item=>item.anchor).filter(a=>a?.valid&&a.snapshot?.span))
+      const next=start+data.items.length
+      if(next>=data.total)break
+      if(next<=start)throw Error('仕様原文のページを進められません。')
+      start=next
+      if(page===maxPages-1)truncated=true
+    }
+    sources.set(owner,anchors.map(view).filter(Boolean))
   }
-  const owners=[...new Set(eligible.map(({row})=>row.owner))]
-  const ownerIndex=new Map(owners.map((owner,index)=>[owner,index]))
-  const sources=new Map()
-  let fetched=0
-  async function fetchNextOwners(){
-    const batch=owners.slice(fetched,fetched+8)
-    fetched+=batch.length
-    await Promise.all(batch.map(async owner=>{
-      const anchors=[]
-      let start=0
-      for(let page=0;page<maxPages;page++){
-        const data=await get('trace-dock-sources/'+owner+'?start='+start)
-        if(!Array.isArray(data.items)||!Number.isInteger(data.total))throw Error('仕様原文の応答が不正です。')
-        anchors.push(...data.items.map(item=>item.anchor).filter(a=>a?.valid&&a.snapshot?.span))
-        const next=start+data.items.length
-        if(next>=data.total)break
-        if(next<=start)throw Error('仕様原文のページを進められません。')
-        start=next
-        if(page===maxPages-1)truncated=true
+  async function addRows(rows){
+    const eligible=[]
+    for(const row of rows){
+      const trace=row.trace
+      if(trace?.relation!=='implemented_by'||trace.scope?.length&&!trace.scope.includes(profileId))continue
+      matched++
+      if(trace.reviewState==='stale'){
+        warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue
       }
-      sources.set(owner,anchors.map(view).filter(Boolean))
+      const rtl=view(row.anchor)
+      if(rtl&&trace.from?.id===row.owner&&trace.to?.id===rtl.artifact)eligible.push({row,rtl})
+    }
+    for(let i=0;i<eligible.length;i++){
+      if(pairs.length>=256){truncated=true;return}
+      const {row,rtl}=eligible[i],trace=row.trace
+      if(!sources.has(row.owner)){
+        if(pairs.length)onProgress(result(true))
+        const owners=[...new Set(eligible.slice(i).map(x=>x.row.owner))].filter(id=>!sources.has(id)).slice(0,8)
+        await Promise.all(owners.map(fetchSources))
+      }
+      const specs=sources.get(row.owner)||[]
+      for(const spec of specs){
+        const id=trace.id+'-'+rtl.id+'-'+spec.id
+        if(seen.has(id))continue
+        if(pairs.length>=256){truncated=true;return}
+        seen.add(id)
+        pairs.push({id,traceId:trace.id,reviewState:trace.reviewState,owner:row.owner,spec,rtl,
+          association:specs.length>1?'requirement':'single'})
+      }
+    }
+  }
+  let frontier=['approved','proposed','reproposed','stale'].map(state=>({state,start:0}))
+  for(let page=0;page<maxPages&&frontier.length;page++){
+    const pages=await Promise.all(frontier.map(async ({state,start})=>{
+      const data=await get('trace-dock/'+requirementId+'?'+new URLSearchParams({start:String(start),state}))
+      if(!Array.isArray(data.items)||!Number.isInteger(data.total))throw Error('関連付け応答が不正です。')
+      const next=start+data.items.length
+      if(next<data.total&&next<=start)throw Error('関連付けページを進められません。')
+      return {items:data.items,continuation:next<data.total?{state,start:next}:null}
     }))
+    await addRows(pages.flatMap(p=>p.items))
+    frontier=pages.map(p=>p.continuation).filter(Boolean)
+    if(pairs.length>=256){if(frontier.length)truncated=true;break}
+    if(frontier.length&&page+1<maxPages)onProgress(result(true))
   }
-  const pairs=[],seen=new Set()
-  for(const {row,rtl} of eligible){
-    if(pairs.length>=256){truncated=true;break}
-    while(ownerIndex.get(row.owner)>=fetched){
-      if(fetched)onProgress({snapshotId,profileId,requirementId,instance,condition,
-        pairs:[...pairs],warnings:[...warnings,{severity:'info',message:'残りの仕様原文を取得中です。'}],
-        axes:pairs.some(p=>p.reviewState==='approved')?{rtlCorrespondence:'present'}:{}})
-      await fetchNextOwners()
-    }
-    const trace=row.trace
-    const specs=sources.get(row.owner)||[]
-    // Multiple source ranges share a requirement-level trace, not a direct range link.
-    for(const spec of specs){
-      const id=trace.id+'-'+rtl.id+'-'+spec.id
-      if(seen.has(id))continue
-      if(pairs.length>=256){truncated=true;break}
-      seen.add(id)
-      pairs.push({id,traceId:trace.id,reviewState:trace.reviewState,owner:row.owner,spec,rtl,
-        association:specs.length>1?'requirement':'single'})
-    }
-  }
+  if(frontier.length)truncated=true
   if(truncated)warnings.push({severity:'warning',message:'関連付けの表示上限に達しました。'})
-  if(rows.length&&!pairs.length)warnings.push({severity:'warning',message:'版固定の仕様原文とRTLの対応を確定できません。'})
+  if(matched&&!pairs.length)warnings.push({severity:'warning',message:'版固定の仕様原文とRTLの対応を確定できません。'})
   if(pairs.some(p=>p.reviewState!=='approved'))warnings.push({severity:'warning',message:'未承認の関連付けを含みます。'})
-  return {snapshotId,profileId,requirementId,instance,condition,pairs,warnings,
-    axes:pairs.some(p=>p.reviewState==='approved')?{rtlCorrespondence:'present'}:{}}
+  return result()
 }
