@@ -53,6 +53,7 @@ class GapApprovalTest(unittest.TestCase):
         root = self.path.parent
         m = model()
         m.root = root
+        m.fatal = False
         m.records.update({GAP["id"]: GAP, ACTION["id"]: ACTION})
         install_gap_policy(root)
         args = ["--project", str(root), "gap-approve-record", ACTION["id"], "--actor", "reviewer",
@@ -67,6 +68,26 @@ class GapApprovalTest(unittest.TestCase):
                 invalid = list(args)
                 invalid[5] = "unknown"
                 sael.execute(sael.parse(invalid))
+
+    def test_cli_rejects_invalid_or_concurrently_published_project(self):
+        from unittest.mock import patch
+        from sael.project.project_write_lock import publication_lock, WriteBusy
+        import sael
+        root = self.path.parent
+        m = model()
+        m.root, m.fatal = root, True
+        m.records.update({GAP['id']: GAP, ACTION['id']: ACTION})
+        args = ['--project', str(root), 'gap-approve-record', ACTION['id'], '--actor', 'reviewer',
+                '--expected-digest', DIGEST, '--apply']
+        with (patch('sael.cli.main.project_dir', return_value=root),
+              patch('sael.source.model_loader.load', return_value=m)):
+            with self.assertRaisesRegex(ValueError, 'Invalid project'):
+                sael.execute(sael.parse(args))
+            m.fatal = False
+            with publication_lock(root):
+                with self.assertRaises(WriteBusy):
+                    sael.execute(sael.parse(args))
+        self.assertFalse((root / '.sael-workbench/canonical-gap-actions.sqlite').exists())
 
     def test_approval_records_time_reason_and_states(self):
         self.approve()

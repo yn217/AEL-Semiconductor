@@ -451,25 +451,30 @@ def execute(args):
     if args.command == "gap-approve-record":
         from sael.review.gap_approval import approve, authorize_local
         from sael.combination.gap_journal import GapJournal
+        from sael.project.project_write_lock import publication_lock
         from dataclasses import asdict
-        action = m.records.get(args.action_id)
-        if not args.apply or not action or action.get("kind") != "GapAction":
-            raise ValueError("A registered GapAction and --apply are required")
-        if action.get("action") in ("recheck", "resolve"):
-            raise ValueError("Recheck evidence must be supplied through the review workflow")
-        gap = m.records.get(action["gapRef"])
-        if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != m.profile:
-            raise ValueError("A canonical gap in the selected profile is required")
-        for suffix in ("", "-journal", "-wal", "-shm"):
-            loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite" + suffix)
-        path = loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite")
-        authorize_local(m.root, args.actor, action["action"])
-        path.parent.mkdir(exist_ok=True)
-        state, applied = approve(GapJournal(path), m, gap, args.expected_digest, action,
-            actor_id=args.actor, limited_scope_acknowledged=args.ack_limited,
-            authorize=lambda actor, a: authorize_local(m.root, actor, a["action"]),
-            references={ref: m.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
-            snapshot_id=m.snapshot_id, rechecks={})
+        with publication_lock(m.root):
+            m = loader.load(project, args.profile, previous=m, verify=True)
+            if m.fatal:
+                raise ValueError("Invalid project cannot approve gaps")
+            action = m.records.get(args.action_id)
+            if not args.apply or not action or action.get("kind") != "GapAction":
+                raise ValueError("A registered GapAction and --apply are required")
+            if action.get("action") in ("recheck", "resolve"):
+                raise ValueError("Recheck evidence must be supplied through the review workflow")
+            gap = m.records.get(action["gapRef"])
+            if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != m.profile:
+                raise ValueError("A canonical gap in the selected profile is required")
+            for suffix in ("", "-journal", "-wal", "-shm"):
+                loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite" + suffix)
+            path = loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite")
+            authorize_local(m.root, args.actor, action["action"])
+            path.parent.mkdir(exist_ok=True)
+            state, applied = approve(GapJournal(path), m, gap, args.expected_digest, action,
+                actor_id=args.actor, limited_scope_acknowledged=args.ack_limited,
+                authorize=lambda actor, a: authorize_local(m.root, actor, a["action"]),
+                references={ref: m.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
+                snapshot_id=m.snapshot_id, rechecks={})
         return dict(state=asdict(state), applied=applied, journal=str(path)), 0
     result = report(m, getattr(args, "rule", None))
     if args.command == "check" and args.verify_repeatability:
