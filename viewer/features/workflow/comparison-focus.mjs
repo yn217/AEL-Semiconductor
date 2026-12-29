@@ -177,16 +177,24 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
   // Keyboard navigation is active only while focus is in this panel.
   panel.addEventListener('keydown',keydown)
   return {
-    update(next){
+    update(next,{incremental=false}={}){
       if(disposed)return
-      const oldId=contextKey(context)===contextKey(next)&&context?.instance===next?.instance&&
-        context?.condition===next?.condition?model.pairs[index]?.id:null
-      context=next||null;model=comparisonModel(context)
+      const same=contextKey(context)===contextKey(next)&&context?.instance===next?.instance&&
+        context?.condition===next?.condition
+      const oldPair=same?model.pairs[index]:null,oldId=oldPair?.id
+      // Keep the active source requests and keyboard focus when more pairs arrive.
+      if(incremental&&same&&context&&next)Object.assign(context,next)
+      else context=next||null
+      model=comparisonModel(context)
       warningPage=0
       index=Math.max(0,model.pairs.findIndex(p=>p.id===oldId))
       $('title').textContent=context?.requirementId||'対象未選択'
       $('version').textContent=[context?.snapshotId,context?.profileId,context?.instance,context?.condition].filter(Boolean).join(' · ')
-      drawWarnings();drawAxes();drawPair()
+      drawWarnings();drawAxes()
+      if(incremental&&same&&oldPair&&model.pairs[index]===oldPair){
+        $('count').textContent=`${index+1} / ${model.pairs.length}`
+        $('prev').disabled=index===0;$('next').disabled=index+1>=model.pairs.length
+      }else drawPair()
     },
     destroy(){disposed=true;stop();panel.removeEventListener('keydown',keydown);panel.remove();css.remove()}
   }

@@ -1,7 +1,7 @@
 // Trace-dock rows retain the owning requirement, including child requirements.
 // Resolve each owner's specification separately before showing a comparison.
 export async function loadDockComparison({requirementId,profileId,snapshotId,instance,condition,get,
-  resolveArtifact=()=>null,maxPages=5}){
+  resolveArtifact=()=>null,maxPages=5,onProgress=()=>{}}){
   const rows=[],warnings=[]
   let truncated=false
   // Each review state is an independent index. Fetch them concurrently while
@@ -63,7 +63,12 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
   const pairs=[],seen=new Set()
   for(const {row,rtl} of eligible){
     if(pairs.length>=256){truncated=true;break}
-    while(ownerIndex.get(row.owner)>=fetched)await fetchNextOwners()
+    while(ownerIndex.get(row.owner)>=fetched){
+      if(fetched)onProgress({snapshotId,profileId,requirementId,instance,condition,
+        pairs:[...pairs],warnings:[...warnings,{severity:'info',message:'残りの仕様原文を取得中です。'}],
+        axes:pairs.some(p=>p.reviewState==='approved')?{rtlCorrespondence:'present'}:{}})
+      await fetchNextOwners()
+    }
     const trace=row.trace
     const specs=sources.get(row.owner)||[]
     // Multiple source ranges share a requirement-level trace, not a direct range link.

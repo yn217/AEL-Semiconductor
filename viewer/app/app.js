@@ -2170,17 +2170,23 @@ bindLazyButton(focusButton,async()=>{
     const owner=current,controller=comparisonRequest=new AbortController()
     const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
       requirementId:owner.id,instance:snapshot.instanceId,condition:owner.applicability?.condition}
+    let latestPartial=null
     focus.update({...context,warnings:[{severity:'info',message:'対応範囲を取得中です。'}]})
     try{
-      const result=await loadDockComparison({...context,resolveArtifact:id=>db.get(id)||snapshot.records.find(r=>r.id===id),get:async path=>{
+      const result=await loadDockComparison({...context,onProgress:partial=>{
+        if(!controller.signal.aborted&&current===owner){
+          latestPartial=partial
+          focus.update(partial,{incremental:true})
+        }
+      },resolveArtifact:id=>db.get(id)||snapshot.records.find(r=>r.id===id),get:async path=>{
         const response=await fetch(browse+path,{signal:controller.signal})
         if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
         return response.json()
       }})
-      if(!controller.signal.aborted&&current===owner)focus.update(result)
+      if(!controller.signal.aborted&&current===owner)focus.update(result,{incremental:true})
     }catch(error){
       if(!controller.signal.aborted&&current===owner)
-        focus.update({...context,warnings:[{severity:'error',message:error.message}]})
+        focus.update({...context,...latestPartial,warnings:[{severity:'error',message:error.message}]},{incremental:true})
     }
   }
   dialog.addEventListener('close',()=>comparisonRequest?.abort())
