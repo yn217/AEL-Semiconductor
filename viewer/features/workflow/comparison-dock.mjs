@@ -24,10 +24,27 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
     return {selected,limited}
   }))
   for(const page of pages){rows.push(...page.selected);truncated ||= page.limited}
-  const owners=[...new Set(rows.filter(r=>r.trace.reviewState!=='stale').map(r=>r.owner))]
+  const view=a=>{
+    const file=resolveArtifact(a?.artifact)
+    if(!a?.valid||!a.snapshot?.span||!file?.hash||
+      (file.contentHash&&file.contentHash!==a.snapshot.contentHash))return null
+    return {id:a.id,artifact:a.artifact,hash:file.hash,span:a.snapshot.span,path:file.path}
+  }
+  const eligible=[]
+  for(const row of rows){
+    const trace=row.trace
+    if(trace.reviewState==='stale'){warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue}
+    const rtl=view(row.anchor)
+    if(rtl&&trace.from?.id===row.owner&&trace.to?.id===rtl.artifact)eligible.push({row,rtl})
+  }
+  const owners=[...new Set(eligible.map(({row})=>row.owner))]
+  const ownerIndex=new Map(owners.map((owner,index)=>[owner,index]))
   const sources=new Map()
-  for(let i=0;i<owners.length;i+=8){
-    await Promise.all(owners.slice(i,i+8).map(async owner=>{
+  let fetched=0
+  async function fetchNextOwners(){
+    const batch=owners.slice(fetched,fetched+8)
+    fetched+=batch.length
+    await Promise.all(batch.map(async owner=>{
       const anchors=[]
       let start=0
       for(let page=0;page<maxPages;page++){
@@ -40,22 +57,15 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
         start=next
         if(page===maxPages-1)truncated=true
       }
-      sources.set(owner,anchors)
+      sources.set(owner,anchors.map(view).filter(Boolean))
     }))
   }
-  const view=a=>{
-    const file=resolveArtifact(a?.artifact)
-    if(!a?.valid||!a.snapshot?.span||!file?.hash||
-      (file.contentHash&&file.contentHash!==a.snapshot.contentHash))return null
-    return {id:a.id,artifact:a.artifact,hash:file.hash,span:a.snapshot.span,path:file.path}
-  }
-  const sourceViews=new Map([...sources].map(([owner,anchors])=>[owner,anchors.map(view).filter(Boolean)]))
   const pairs=[],seen=new Set()
-  for(const row of rows){
+  for(const {row,rtl} of eligible){
+    if(pairs.length>=256){truncated=true;break}
+    while(ownerIndex.get(row.owner)>=fetched)await fetchNextOwners()
     const trace=row.trace
-    if(trace.reviewState==='stale'){warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue}
-    const rtl=view(row.anchor),specs=sourceViews.get(row.owner)||[]
-    if(!rtl||trace.from?.id!==row.owner||trace.to?.id!==rtl.artifact)continue
+    const specs=sources.get(row.owner)||[]
     // Multiple source ranges share a requirement-level trace, not a direct range link.
     for(const spec of specs){
       const id=trace.id+'-'+rtl.id+'-'+spec.id
