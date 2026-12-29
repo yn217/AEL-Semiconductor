@@ -92,23 +92,27 @@ def parse_trace(text):
     trace, done = [], None
     for line in text.splitlines():
         if line.startswith("DONE "):
-            done = dict(kv.split("=") for kv in line.split()[1:])
+            if done is not None:
+                raise ValueError("duplicate DONE")
+            done = dict(kv.split("=", 1) for kv in line.split()[1:])
             continue
         if not line.startswith("TR "):
             continue
+        if done is not None:
+            raise ValueError("trace after DONE")
         tok = line.split()[1:]
         if len(tok) != FIELDS:
             raise ValueError("malformed trace line: " + line)
-        if tok[0] == "0":
-            trace.append(dict(rst_n=0, in_valid=[0, 0], in_ready=[0, 0], in_vc=[0, 0], in_type=[0, 0],
-                              in_data=[0, 0], out_valid=0, out_ready=0, out_vc=0, out_type=0,
-                              out_data=0, credit_return=[0, 0], credit_violation=[0, 0]))
-            continue
+        for i in (0, 1, 2, 3, 4, 5, 6, 11, 12, 13, 16, 17, 18, 19):
+            if tok[i] not in ("0", "1"):
+                raise ValueError("invalid bit in trace: " + line)
+        if any(tok[i] not in ("0", "1", "2", "3") for i in (7, 8, 14)):
+            raise ValueError("invalid flit type in trace: " + line)
         d = [int(tok[i]) for i in (1, 2, 3, 4, 5, 6, 7, 8)] + [int(tok[9], 16), int(tok[10], 16)]
         o = [int(tok[i]) for i in (11, 12, 13, 14)] + [int(tok[15], 16)]
         r = [int(tok[i]) for i in (16, 17, 18, 19)]
         trace.append(dict(
-            rst_n=1, in_valid=d[0:2], in_ready=d[2:4], in_vc=d[4:6], in_type=d[6:8], in_data=d[8:10],
+            rst_n=int(tok[0]), in_valid=d[0:2], in_ready=d[2:4], in_vc=d[4:6], in_type=d[6:8], in_data=d[8:10],
             out_valid=o[0], out_ready=o[1], out_vc=o[2], out_type=o[3], out_data=o[4],
             credit_return=r[0:2], credit_violation=r[2:4]))
     return trace, done
@@ -117,11 +121,8 @@ def parse_trace(text):
 def format_trace(trace):
     lines = []
     for r in trace:
-        if not r["rst_n"]:
-            lines.append("TR 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0")
-            continue
         lines.append("TR %d %d %d %d %d %d %d %d %d %x %x %d %d %d %d %x %d %d %d %d" % (
-            1, *r["in_valid"], *r["in_ready"], *r["in_vc"], *r["in_type"], *r["in_data"],
+            r["rst_n"], *r["in_valid"], *r["in_ready"], *r["in_vc"], *r["in_type"], *r["in_data"],
             r["out_valid"], r["out_ready"], r["out_vc"], r["out_type"], r["out_data"],
             *r["credit_return"], *r["credit_violation"]))
     return "\n".join(lines) + "\n"
@@ -132,18 +133,32 @@ def judge_trace(text):
     o = orc.check(trace)
     return dict(edges=len(trace), accepted=o.accepted, oracle_errors=len(o.errors),
                 first_oracle_error=list(o.errors[0]) if o.errors else None,
-                env_violations=len(o.env_violations), packet_env_violations=len(o.packet_env_violations), done=done)
+                env_violations=len(o.env_violations), packet_env_violations=len(o.packet_env_violations),
+                unknown=len(o.unknown), done=done)
 
 
 def classify(result, kind):
-    """normal: PASS only if neither the oracle nor the SVA complains. fault: DETECTED if either does."""
-    flagged = result["oracle_errors"] > 0 or result["sva_failed"]
+    """Require complete execution and the intended oracle rule for fault detection."""
+    done = result.get("done")
+    complete = (isinstance(done, dict) and str(done.get("cycles", "")).isdigit()
+                and int(done["cycles"]) > 0 and "bad_returns" in done
+                and result.get("edges", 0) == int(done["cycles"]))
+    valid = (complete and result.get("sim_returncode") == 0
+             and result.get("sva_returncode") == 0
+             and not result.get("env_violations", 0)
+             and not result.get("packet_env_violations", 0)
+             and not result.get("sva_env_violations", 0)
+             and not result.get("unknown", 0)
+             and result.get("accepted", 0) > 0)
+    if not valid:
+        return "INVALID"
     if kind == "normal":
-        incomplete = (result.get("sim_returncode", 0) != 0
-                      or ("done" in result and result["done"] is None))
-        return "FAIL" if (flagged or incomplete or result.get("env_violations", 0)
-                          or result.get("packet_env_violations", 0) or result["accepted"] == 0) else "PASS"
-    return "DETECTED" if flagged else "MISSED"
+        return "FAIL" if result["oracle_errors"] or result["sva_failed"] or int(done["bad_returns"]) else "PASS"
+    intended = INTENDED.get(result.get("fault"), set())
+    first = result.get("first_oracle_error")
+    if result["oracle_errors"] and first and first[1] in intended:
+        return "DETECTED"
+    return "MISSED"
 
 
 def write_logs(log_dir, normal, faults):
@@ -177,6 +192,10 @@ class TraceParserAndLogTest(unittest.TestCase):
     def test_malformed_line_is_rejected(self):
         with self.assertRaises(ValueError):
             parse_trace("TR 1 0 0\n")
+        with self.assertRaises(ValueError):
+            parse_trace("DONE cycles=1 bad_returns=0\nDONE cycles=1 bad_returns=0\n")
+        with self.assertRaises(ValueError):
+            parse_trace("DONE cycles=1 bad_returns=0\nTR " + "0 " * 20)
 
     def test_non_trace_lines_are_ignored_and_done_is_read(self):
         trace, done = parse_trace("noise\nTR " + "0 " * 20 + "\nDONE cycles=5 bad_returns=1\n")
@@ -184,20 +203,26 @@ class TraceParserAndLogTest(unittest.TestCase):
         self.assertEqual(done["bad_returns"], "1")
 
     def test_classification_and_separate_logs(self):
-        ok = dict(judge_trace(stand_in()), sva_failed=False)
-        bad = dict(judge_trace(stand_in("owner_leaks", 2)), sva_failed=False)
+        ok = dict(judge_trace(stand_in()), sva_failed=False, sim_returncode=0, sva_returncode=0)
+        bad = dict(ok, oracle_errors=1, first_oracle_error=[2, "REQ-NOC-004", "injected"],
+                   fault="owner_follows_presentation")
         self.assertEqual(classify(ok, "normal"), "PASS")
         self.assertEqual(classify(bad, "normal"), "FAIL")
         self.assertEqual(classify(bad, "fault"), "DETECTED")
-        self.assertEqual(classify(ok, "fault"), "MISSED")
+        self.assertEqual(classify(dict(ok, fault="owner_follows_presentation"), "fault"), "MISSED")
+        for invalid in (dict(bad, done=None), dict(bad, sim_returncode=1),
+                        dict(bad, sva_returncode=1), dict(bad, unknown=1),
+                        dict(bad, env_violations=1), dict(bad, edges=0)):
+            self.assertEqual(classify(invalid, "fault"), "INVALID")
+        self.assertEqual(classify(dict(bad, first_oracle_error=[2, "REQ-NOC-002", "other"]), "fault"), "MISSED")
         with tempfile.TemporaryDirectory() as tmp:
-            normal_log, fault_log = write_logs(tmp, ok, {"owner_leaks": bad, "none": ok})
+            normal_log, fault_log = write_logs(tmp, ok, {"owner_follows_presentation": bad, "none": ok})
             self.assertNotEqual(normal_log, fault_log)
             normal = json.loads(normal_log.read_text(encoding="utf8"))
             fault = json.loads(fault_log.read_text(encoding="utf8"))
             self.assertEqual(normal["verdict"], "PASS")
             self.assertNotIn("entries", normal)
-            self.assertEqual(fault["entries"]["owner_leaks"]["verdict"], "DETECTED")
+            self.assertEqual(fault["entries"]["owner_follows_presentation"]["verdict"], "DETECTED")
             self.assertEqual(fault["entries"]["none"]["verdict"], "MISSED")
 
 
@@ -327,7 +352,7 @@ class NocCreditRtlOracleTest(unittest.TestCase):
         self.assertEqual(result["env_violations"], 1, result)
         self.assertEqual(result["oracle_errors"], 0, result)
         self.assertEqual(result["done"]["bad_returns"], "1")
-        self.assertEqual(classify(dict(result, sva_failed=False), "normal"), "FAIL")
+        self.assertEqual(classify(dict(result, sva_failed=False), "normal"), "INVALID")
         failed, env = split_sva_failures(sva_text)
         self.assertEqual(sva_code, 0, sva_text[-2000:])
         self.assertEqual(failed + env, [])
@@ -341,7 +366,7 @@ class NocCreditRtlOracleTest(unittest.TestCase):
         self.assertEqual([entry[2] for entry in oracle.packet_env_violations], [orc.BODY, orc.TAIL])
         self.assertEqual(oracle.errors, [])
         self.assertGreater(oracle.accepted, 0)  # valid single after reset
-        self.assertEqual(classify(dict(judge_trace(text), sva_failed=False), "normal"), "FAIL")
+        self.assertEqual(classify(dict(judge_trace(text), sva_failed=False), "normal"), "INVALID")
         self.assertEqual(done["cycles"], "25")
 
     def test_normal_and_fault_controls_with_oracle_and_sva(self):

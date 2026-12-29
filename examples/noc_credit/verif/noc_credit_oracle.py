@@ -55,6 +55,9 @@ class Oracle:
     def step(self, r):
         self.cycle += 1
         if not r["rst_n"]:
+            # Reset is synchronous, but these interface signals are gated by rst_n.
+            if r["out_valid"] or any(r["in_ready"]) or any(r["credit_violation"]):
+                self.fail("REQ-NOC-001", "reset must suppress transfer and violation outputs")
             self.reset()
             return
         # Recovery from malformed input packets is unspecified. Resume checking
