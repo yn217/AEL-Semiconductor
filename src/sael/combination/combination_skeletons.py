@@ -67,6 +67,13 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
             raise queue.QueueError("A new run must start at ordinal zero")
         conn.execute("BEGIN IMMEDIATE")
         try:
+            # Another process may have created this run after the first lookup.
+            # Re-enter the normal validation/replay path after releasing the lock.
+            created = conn.execute("SELECT 1 FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+            if created:
+                conn.execute("COMMIT")
+                return register_page(model, entries, kind, operations, conn, run_id, size,
+                                     at_ordinal=at_ordinal, budget=budget)
             run_spec = dict(runId=run_id, projectId=model.config["projectId"],
                 snapshotId=model.snapshot_id, profileId=model.profile, planId=run_id,
                 planRevision=1, inputDigest=plan["id"], total=first["total"],
@@ -76,7 +83,8 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
                          (json.dumps(_frozen_scope(model, entries, kind, first, run_spec["budget"]), sort_keys=True), run_id))
             conn.execute("COMMIT")
         except BaseException:
-            conn.execute("ROLLBACK")
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
             raise
     state = queue.progress(conn, run_id)
     if at_ordinal is not None and int(at_ordinal) != int(state["enumerated"]):
@@ -102,7 +110,16 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
     result = explore(model, entries, kind, operations, cursor, size)
     end = result["cursor"]
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
-    queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
+    try:
+        queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
+    except queue.QueueError:
+        # A concurrent process may have committed exactly this page. Replay
+        # the original ordinal rather than advancing or registering a gap.
+        latest = queue.progress(conn, run_id)
+        if int(latest["enumerated"]) > int(state["enumerated"]):
+            return register_page(model, entries, kind, operations, conn, run_id, size,
+                                 at_ordinal=state["enumerated"], budget=budget)
+        raise
     return dict(runId=run_id, progress=_progress(conn, run_id), page=result, scope=_stored_scope(conn, run_id),
                 evaluated=False)
 
@@ -159,7 +176,7 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
                 raise queue.QueueError("leaseSeconds must be 1..86400")
             until = (datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ") + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
             held = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item WHERE run_id=? AND lease_token=? "
-                                "AND status='running' AND lease_until>=?", (run_id, params.get("token"), now)).fetchone()
+                                "AND status='running' AND lease_until>?", (run_id, params.get("token"), now)).fetchone()
             if held:   # the acquire took effect but its receipt was lost: hand back the same lease
                 return dict(action=action, item=dict(targetKey=held["target_key"], ordinal=held["ordinal"],
                                                      attempt=held["attempts"], leaseToken=params["token"]))
