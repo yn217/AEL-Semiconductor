@@ -11,7 +11,7 @@ from array import array
 from itertools import chain
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
-from contextlib import closing, nullcontext, contextmanager
+from contextlib import closing, nullcontext, contextmanager, ExitStack
 from dataclasses import replace
 import re
 import secrets
@@ -6795,7 +6795,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/implementation-approval", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/pattern-editor/generation-preview", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/source-range-batch", "/api/v1/pattern-editor/draft", "/api/v1/pattern-editor/generation-preview", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6880,6 +6880,47 @@ class Handler(BaseHTTPRequestHandler):
                     except (ValueError, TypeError, KeyError) as exc:
                         return self.error(400, str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
+            if self.path == "/api/v1/source-range-batch":
+                if (set(body) != {"snapshotId", "ranges"} or not isinstance(body["ranges"], list)
+                        or not 1 <= len(body["ranges"]) <= 64):
+                    return self.error(400, "Invalid source range batch")
+                model = self.state.versions[0] if self.state.versions else None
+                if not model or body["snapshotId"] != model.snapshot_id:
+                    return self.error(409, "Snapshot changed")
+                readers, items, total = {}, [], 0
+                try:
+                    with ExitStack() as stack:
+                        for index, item in enumerate(body["ranges"]):
+                            if (not isinstance(item, dict) or set(item) != {"artifact", "hash", "span"}
+                                    or not isinstance(item["artifact"], str) or not isinstance(item["hash"], str)
+                                    or not isinstance(item["span"], dict)):
+                                raise ValueError("Invalid source range")
+                            span = item["span"]
+                            keys = ("startLine", "startColumn", "endLine", "endColumn")
+                            if set(span) != set(keys) or any(type(span[k]) is not int or not 1 <= span[k] < 10**12 for k in keys):
+                                raise ValueError("Invalid source coordinates")
+                            source = model.sources.get(item["artifact"])
+                            if source is None or source.hash != item["hash"]:
+                                items.append(dict(index=index, status="stale"))
+                                continue
+                            if item["artifact"] not in readers:
+                                if len(readers) >= 16:
+                                    raise ValueError("Too many source files")
+                                readers[item["artifact"]] = stack.enter_context(source_index.ValidationReader(source))
+                            try:
+                                text = readers[item["artifact"]].range_text(*(span[k] for k in keys))
+                            except (ValueError, UnicodeError):
+                                items.append(dict(index=index, status="invalid"))
+                                continue
+                            total += len(text.encode("utf-8"))
+                            if total > 512 * 1024:
+                                raise ValueError("Source range batch exceeds limit")
+                            items.append(dict(index=index, status="ok", text=text))
+                except (Changed, OSError):
+                    return self.error(409, "Source changed")
+                except ValueError as exc:
+                    return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, items=items)))
             if self.path == "/api/v1/pattern-editor/generation-preview":
                 from sael.verification import pattern_editor_store, pattern_to_sva, pattern_to_uvm
                 with self.state.lock:

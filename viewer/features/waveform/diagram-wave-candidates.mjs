@@ -37,7 +37,7 @@ export function identifierLocations(text,span){
   return result
 }
 
-export async function collectCandidateSources(anchors,files,read,signal){
+export async function collectCandidateSources(anchors,files,read,signal,readBatch=null){
   const byId=new Map(files.map(file=>[file.id,file])),seen=new Set()
   const tasks=anchors.slice(0,12).flatMap(a=>{
     const file=byId.get(a.artifactId), span=a.span
@@ -46,8 +46,19 @@ export async function collectCandidateSources(anchors,files,read,signal){
     const path=[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
     if(seen.has(path))return []
     seen.add(path)
-    return [{file,span,path}]
+    return [{file,span,path,range:{startLine:span.startLine,startColumn:span.startColumn,
+      endLine:end,endColumn:end===span.endLine?span.endColumn:1}}]
   })
+  if(readBatch&&tasks.length){
+    const items=await readBatch(tasks.map(({file,range})=>({artifact:file.id,hash:file.hash,span:range})),signal)
+    if(signal.aborted)return []
+    return items.flatMap(item=>{
+      const task=tasks[item.index]
+      if(!task||item.status!=='ok'||typeof item.text!=='string')return []
+      const {file,span}=task
+      return identifierLocations(item.text,span).map(location=>({...location,artifact:file.id,hash:file.hash,path:file.path}))
+    })
+  }
   const rows=new Array(tasks.length)
   let next=0
   async function worker(){
@@ -118,7 +129,18 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   function begin(){controller?.abort();clearTimeout(timer);controller=new AbortController();serial++;return controller.signal}
   async function identifiers(){
     const signal=begin()
-    sourceRows=await collectCandidateSources(anchors,files,(path,options)=>request(path,{...options,headers}),signal)
+    try{
+      sourceRows=await collectCandidateSources(anchors,files,(path,options)=>request(path,{...options,headers}),signal,
+        async(ranges,signal)=>{
+          const response=await request('/api/v1/source-range-batch',{method:'POST',signal,
+            headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,ranges})})
+          if(!response.ok)throw Error('RTL 原文の版または範囲を確認してください。')
+          const data=await response.json()
+          if(data.snapshotId!==snapshot.snapshotId||!Array.isArray(data.items))throw Error('RTL 原文の版が一致しません。')
+          return data.items
+        })
+    }catch(error){if(!signal.aborted)status.textContent=error.message;return}
     if(signal.aborted||disposed)return
     const words=sourceRows.map(row=>row.word)
     names.replaceChildren(...[...new Set(words)].slice(0,24).map(w=>new Option(w,w)))

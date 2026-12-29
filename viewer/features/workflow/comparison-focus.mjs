@@ -69,7 +69,7 @@ export function warningPageModel(warnings,page=0){
   return {pinned,importantCount:important.length,pages,index,items:rest.slice(index*30,(index+1)*30)}
 }
 
-export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=()=>{}}){
+export function mountComparisonFocus(host,{request,sessionId='',jumpPair=()=>{},jumpEvidence=()=>{}}){
   const doc=host.ownerDocument,css=doc.createElement('link')
   css.rel='stylesheet';css.href=new URL('./comparison-focus.css',import.meta.url).href;doc.head.append(css)
   const panel=doc.createElement('section');panel.className='comparison-focus'
@@ -126,7 +126,7 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
       }
     }
   }
-  async function excerpt(anchor,side,owner,signal,id){
+  async function excerpt(anchor,side,owner,signal,id,batch){
     const target=$(side),button=$(side+'-jump')
     $(side+'-label').textContent=anchor?([anchor.path||anchor.artifact,anchor.id].filter(Boolean).join(' · ')):'対応範囲未登録'
     button.disabled=!anchor?.span
@@ -134,13 +134,11 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     const page=sourcePage(anchor)
     if(!page||!anchor?.artifact||!anchor?.hash){target.textContent='版固定の原文範囲を取得できません。';return}
     target.textContent='取得中…'
-    const path=[anchor.artifact,anchor.hash,page.startLine,page.startColumn,page.endLine,page.endColumn]
-      .map(encodeURIComponent).join('/')
     try{
-      const response=await request('/api/range/'+path,{signal})
-      if(!response.ok)throw Error('原文範囲を取得できません。')
-      const data=await response.json()
-      if(!signal.aborted&&id===serial&&context===owner)target.textContent=data.text
+      const data=await batch
+      const item=data[side]
+      if(item?.status!=='ok')throw Error('原文範囲を取得できません。')
+      if(!signal.aborted&&id===serial&&context===owner)target.textContent=item.text
     }catch(e){if(!signal.aborted&&id===serial)target.textContent=e.message}
   }
   function drawPair(){
@@ -162,7 +160,25 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     }
     controller=new AbortController()
     const signal=controller.signal,id=++serial
-    excerpt(pair.spec,'spec',owner,signal,id);excerpt(pair.rtl,'rtl',owner,signal,id)
+    const ranges=[],sides=[]
+    for(const side of ['spec','rtl']){
+      const anchor=pair[side],page=sourcePage(anchor)
+      if(!page||!anchor?.artifact||!anchor?.hash)continue
+      sides.push(side)
+      ranges.push({artifact:anchor.artifact,hash:anchor.hash,span:{
+        startLine:page.startLine,startColumn:page.startColumn,endLine:page.endLine,endColumn:page.endColumn}})
+    }
+    const batch=(async()=>{
+      if(!ranges.length)return {}
+      const response=await request('/api/v1/source-range-batch',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':sessionId,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:owner.snapshotId,ranges})})
+      if(!response.ok)throw Error('原文範囲を取得できません。版を確認してください。')
+      const result=await response.json()
+      if(result.snapshotId!==owner.snapshotId||!Array.isArray(result.items))throw Error('原文の版が一致しません。')
+      return Object.fromEntries(result.items.filter(item=>sides[item.index]).map(item=>[sides[item.index],item]))
+    })()
+    excerpt(pair.spec,'spec',owner,signal,id,batch);excerpt(pair.rtl,'rtl',owner,signal,id,batch)
   }
   function move(delta){
     const n=index+delta

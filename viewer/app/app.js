@@ -2168,7 +2168,7 @@ bindLazyButton(focusButton,async()=>{
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,
       hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
   }
-  const focus=mountComparisonFocus(host,{request:fetch,jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
+  const focus=mountComparisonFocus(host,{request:fetch,sessionId:snapshot.session||'',jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
   let comparisonRequest=null
   async function update(){
     comparisonRequest?.abort()
