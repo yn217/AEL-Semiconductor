@@ -6584,19 +6584,44 @@ async function navigateRelated(step,fromStart=false){
   let scanned=0
   try{
     if(impact.remoteId){
-      const query=new URLSearchParams({direction:String(step),state:candidateMode?'proposed':'all'})
-      if(!fromStart&&focused)query.set('anchor',focused)
-      let response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
-      if(response.status===404&&query.has('anchor')){
-        // A manual source jump may have left the current related ranges.
-        // Restart explicitly and tell the user why the position changed.
-        query.delete('anchor')
-        response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
-        if(!controller.signal.aborted&&(pinned||current).id===owner)
-          $('notice').textContent='現在位置は関連範囲に含まれません。関連範囲の端から移動します。'
+      // undefined means the mounted page cannot prove the next position.
+      // null means the entire remaining interval is known to be empty.
+      function pageStep(){
+        if(!targets.length)return
+        let index
+        if(!fromStart&&focused){
+          const position=targets.findIndex(target=>target.anchor?.id===focused)
+          if(position<0)return
+          index=position+step
+        }else{
+          if(step>0?offset!==0:offset+targets.length!==total)return
+          index=step>0?0:targets.length-1
+        }
+        for(;index>=0&&index<targets.length;index+=step){
+          const target=targets[index],anchor=target.anchor
+          if(!anchor?.valid||target.anyActive===false||candidateMode&&!target.anyProposed)continue
+          const kind=db.get(anchor.artifact)?.artifactKind
+          if(!kind)return
+          if(kind==='rtl')return {anchor,offset}
+        }
+        if(step>0?offset+targets.length===total:offset===0)return null
       }
-      if(!response.ok)throw Error('関連範囲を取得できません。')
-      const result=await response.json()
+      let result=pageStep()
+      if(result===undefined){
+        const query=new URLSearchParams({direction:String(step),state:candidateMode?'proposed':'all'})
+        if(!fromStart&&focused)query.set('anchor',focused)
+        let response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+        if(response.status===404&&query.has('anchor')){
+          // A manual source jump may have left the current related ranges.
+          // Restart explicitly and tell the user why the position changed.
+          query.delete('anchor')
+          response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+          if(!controller.signal.aborted&&(pinned||current).id===owner)
+            $('notice').textContent='現在位置は関連範囲に含まれません。関連範囲の端から移動します。'
+        }
+        if(!response.ok)throw Error('関連範囲を取得できません。')
+        result=await response.json()
+      }
       if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
       if(!result){
         if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}
