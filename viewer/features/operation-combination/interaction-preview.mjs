@@ -1486,7 +1486,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           }
           for(const link of data.relatedLinks[ref]?.items||[]){
             const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via,
+            const location=' · '+link.artifact+' L'+link.span.startLine+':'+link.span.startColumn
+            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via+location,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
           }
           for(const evidence of data.relatedEvidence?.[ref]||[]){
