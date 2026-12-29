@@ -36,9 +36,8 @@ def main():
                     component = palette.get_by_role('button', name='CMP-FIFO', exact=False)
                     expect(component).to_be_visible(timeout=15000)
                     palette.locator('[data-close]').click()
-                    page.keyboard.press('Control+k')
-                    expect(palette.get_by_role('searchbox')).to_have_value('')
-                    palette.locator('[data-scope]').select_option('components')
+                    page.keyboard.press('Control+p')
+                    expect(palette.locator('[data-scope]')).to_have_value('components')
                     expect(palette.get_by_role('searchbox')).to_have_value('sync_fifo')
                     expect(component).to_be_visible(timeout=15000)
                     if os.environ.get('SAEL_PALETTE_SCREENSHOT_DIR'):

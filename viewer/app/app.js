@@ -6146,7 +6146,7 @@ const quickScope=quickOpen.querySelector('[data-scope]')
 for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
 let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
 const quickHistory=createPaletteHistory()
-let quickSelected=null,quickActiveScope='all'
+let quickSelected=null,quickActiveScope='all',lastSearchScope='all'
 function rememberQuick(selected=null){
   quickSelected=selected
   quickHistory.save(quickActiveScope,{term:quickInput.value,offset:quickOffset,selected})
@@ -6155,8 +6155,9 @@ function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
   return {relatedTarget:owner?owner.id+' · '+rightKind:null,projectTarget:snapshot.projectId+' · '+snapshot.snapshotId}
 }
-function openQuick(scope='all'){
+function openQuick(scope=lastSearchScope){
   quickOpener=document.activeElement
+  if(scope!=='commands')lastSearchScope=scope
   const previous=quickHistory.read(scope)
   quickActiveScope=scope;quickSelected=previous.selected
   quickOffset=previous.offset;quickScope.value=scope;quickInput.value=previous.term
@@ -6205,6 +6206,7 @@ function searchQuick(){
 quickInput.oninput=()=>{quickOffset=0;rememberQuick();searchQuick()}
 quickScope.onchange=()=>{
   rememberQuick(quickSelected);quickActiveScope=quickScope.value
+  if(quickActiveScope!=='commands')lastSearchScope=quickActiveScope
   const previous=quickHistory.read(quickScope.value)
   quickSelected=previous.selected;quickInput.value=previous.term;quickOffset=previous.offset;searchQuick()
 }
