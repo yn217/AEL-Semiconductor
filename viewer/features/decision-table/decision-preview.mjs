@@ -226,10 +226,16 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
     const pending=fetchPage(cursor)
     pending.catch(()=>{})
     let stopListener
-    const data=await (stopSignal?Promise.race([pending,new Promise(resolve=>{
-      stopListener=()=>resolve(null)
-      if(stopSignal.aborted)stopListener();else stopSignal.addEventListener('abort',stopListener,{once:true})
-    })]).finally(()=>stopSignal.removeEventListener('abort',stopListener)):pending)
+    let data
+    try{
+      data=await (stopSignal?Promise.race([pending,new Promise(resolve=>{
+        stopListener=()=>resolve(null)
+        if(stopSignal.aborted)stopListener();else stopSignal.addEventListener('abort',stopListener,{once:true})
+      })]).finally(()=>stopSignal.removeEventListener('abort',stopListener)):pending)
+    }catch(error){
+      if(stopSignal?.aborted&&!signal.aborted){stopped=true;break}
+      throw error
+    }
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted||data===null){stopped=true;break}
     const count=BigInt(data.total)
@@ -1201,7 +1207,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(gaps)query.set('gaps','1')
         if(querySearch)query.set('q',querySearch)
         const response=await request('/api/v1/decision-preview?'+query,{
-          signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+          signal:AbortSignal.any([active.signal,stop.signal]),headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('マトリクスを取得できません。')
         const result=await response.json()
         if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)

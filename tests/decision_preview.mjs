@@ -291,6 +291,19 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(stoppedBeforeFirst.stopped,true)
   assert.equal(stoppedBeforeFirst.total,5000n)
   assert.equal(stoppedBeforeFirst.scanned,0n)
+  // Transport cancellation must still return the accumulated partial result.
+  const transportStop=new AbortController()
+  const cancelled=collectDecisionMatrix(cursor=>cursor===0n?
+    Promise.resolve({total:'5000',rows:[mkRow(0)],next:'1000'}):
+    new Promise((_,reject)=>transportStop.signal.addEventListener('abort',()=>
+      reject(new DOMException('Aborted','AbortError')),{once:true})),
+    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:transportStop.signal})
+  await new Promise(resolve=>setTimeout(resolve,0))
+  transportStop.abort()
+  const cancelledResult=await cancelled
+  assert.equal(cancelledResult.stopped,true)
+  assert.equal(cancelledResult.scanned,1000n)
+  assert.equal(cancelledResult.cells.size,1)
   await new Promise(r=>setTimeout(r,40))
 }
 {

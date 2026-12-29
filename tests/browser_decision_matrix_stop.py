@@ -1,6 +1,7 @@
 """DT-AT-07: stop on a real multi-page fixture and reject a late response."""
 from pathlib import Path
 import json
+import os
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import serve
 
 TOTAL = "216"
-EVIDENCE = ROOT / "evidence" / "browser"
+EVIDENCE = Path(os.environ.get("SAEL_EVIDENCE_DIR", ROOT / "evidence" / "browser"))
 
 
 def main():
