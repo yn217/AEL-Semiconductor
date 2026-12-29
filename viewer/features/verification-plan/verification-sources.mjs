@@ -282,7 +282,12 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue,'first'):move(after,'first')
       if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
-      mountLinkedAttempts(host,ctx,request,snapshot.session,signal)
+      mountLinkedAttempts(host,ctx,request,snapshot.session,signal,id=>{
+        const log=files.find(f=>f.id===id&&f.artifactKind==='log')
+        if(!log||!log.lines||log.stale)return false
+        jumpFromReview(log.id,{startLine:1,startColumn:1,endLine:1,endColumn:1},ctx.patternId)
+        return true
+      })
       if(!ctx.expectationDefined){
         host.append(node('strong','期待値未確定 · 期待値の一致判定と実装確認の集計対象外です。'))
       }

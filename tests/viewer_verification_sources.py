@@ -23,6 +23,8 @@ def main():
         (project / report).write_text(json.dumps(dict(metric="posedge_antecedent_hits",
                                                       counts={"a_empty_reject": 0})), encoding="utf-8")
         register(project, "ART-FIXTURE-HITS", "coverage", report)
+        (project / "verif/fixture.log").write_text("fixture checkpoint failure", encoding="utf-8")
+        register(project, "ART-FIXTURE-LOG", "log", "verif/fixture.log")
         pattern = json.loads(fixture.read_text(encoding="utf-8"))
         pattern["expected"][0]["expected"] = "未確定"
         pattern["expected"].extend(dict(pattern["expected"][0], id=f"CP-{i:02}") for i in range(3, 14))
@@ -127,6 +129,36 @@ def main():
                 expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
                 review.get_by_role("button", name="対応する実行結果を確認").click()
                 expect(review.get_by_label("検証実装に対応する実行結果")).to_contain_text("対応する実行記録は未確認")
+                from sael.verification.regression_management import target_key
+                target = dict(testRef="fixture", profileId=model.profile, seed=7, compileDigest="C", runOptionsDigest="O")
+                key = target_key(target)
+                scope = dict(snapshotId=model.snapshot_id, profileId=model.profile, runId="R1")
+                plan = dict(id="B", revision=1, snapshotId=model.snapshot_id, profileRefs=[model.profile],
+                            testRefs=["fixture"], seedPolicy={}, runnerPolicy={}, requiredTargets=[target])
+                trial = dict(attemptId="A1", targetKey=key, runId="R1", start="2026-01-01T00:00:00Z",
+                             executionStatus="completed", exitCode=1, diagnostics=[])
+                batch = dict(plan=plan, attempts=[trial], requiredCheckpointIds={key: ["VP-FIFO-002-01/CP-01"]})
+                results = [dict(patternId="VP-FIFO-002-01", checkpointId=cp, status=status)
+                           for cp, status in [("CP-01", "pass"), ("CP-02", "fail")]]
+                data = dict(kind="regression-management-candidate", snapshotId=model.snapshot_id, batches=[batch],
+                            manifests=[dict(scope, revision=1, compileOk=True, logRef="ART-FIXTURE-LOG", toolVersion="fixture-v1")],
+                            evidenceRuns=[dict(scope, provenance="simulation", results=results)])
+                (project / "analysis/regression-management.json").write_text(json.dumps(data), encoding="utf-8")
+                review.get_by_role("button", name="対応する実行結果を確認").click()
+                linked = review.get_by_label("検証実装に対応する実行結果")
+                expect(linked).to_contain_text("チェックポイント pass")
+                expect(linked).to_contain_text("実行全体の判定 fail")
+                linked.get_by_text("実行条件と証跡").click()
+                expect(linked).to_contain_text("fixture-v1")
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-linked-run")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        linked.screenshot(path=str(out / (theme + ".png")))
+                linked.get_by_role("button", name="登録ログを開く").click()
+                page.get_by_role("button", name="検証実装の比較に戻る").click()
+                expect(linked).to_contain_text("fixture-v1")
                 roles.get_by_role("row").filter(has_text="MONITOR").get_by_role("button", name="関連を確認").click()
                 roles.get_by_role("button", name="TR-Z-MONITOR-050", exact=False).click()
                 expect(review).to_contain_text("CP-01 · MONITOR · 50 / 51")

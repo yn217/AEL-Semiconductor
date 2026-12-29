@@ -23,13 +23,13 @@ export function linkedAttempts(data,ctx){
       const outcome=verdict(attempt)
       for(const id of required)matches.push({id,batch:batch.id,attempt:attempt.attemptId,
         test:attempt.testRef,seed:attempt.seed,run:attempt.runId,execution:executionStatus(attempt),
-        checkpoint:actual.get(id)??'未記録',outcome})
+        checkpoint:actual.get(id)??'未記録',outcome,configuration:attempt})
     }
   }
   return matches
 }
 
-export function mountLinkedAttempts(host,ctx,request,session,signal){
+export function mountLinkedAttempts(host,ctx,request,session,signal,openLog){
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   const show=node('button','対応する実行結果を確認'),panel=node('section','')
   panel.setAttribute('aria-label','検証実装に対応する実行結果')
@@ -53,7 +53,28 @@ export function mountLinkedAttempts(host,ctx,request,session,signal){
           line.append(node('strong',r.id+' · チェックポイント '+r.checkpoint),
             node('p',r.batch+' · '+r.test+' · seed '+(r.seed??'不明')+' · Attempt '+r.attempt+' · Run '+(r.run||'未記録')),
             node('p','実行状態 '+r.execution+' · 実行全体の判定 '+r.outcome))
-          panel.append(line)
+          const detail=node('details',''),a=r.configuration
+          detail.append(node('summary','実行条件と証跡'))
+          detail.ontoggle=()=>{
+            if(!detail.open||detail.childElementCount>1)return
+            for(const [key,label] of Object.entries({toolVersion:'ツール版',rtlHash:'RTL',specHash:'仕様',
+              verifHash:'検証環境',compileDigest:'コンパイル設定',runOptionsDigest:'実行設定',
+              retryOf:'再実行元',exitCode:'終了コード',logRef:'ログ参照',waveRef:'波形参照'})){
+              const value=a[key]
+              detail.append(node('p',label+' · '+(['string','number'].includes(typeof value)?value:'未記録')))
+            }
+            if(typeof a.logRef==='string'&&openLog){
+              const jump=node('button','登録ログを開く')
+              jump.onclick=()=>{
+                if(!openLog(a.logRef)){
+                  jump.disabled=true
+                  detail.append(node('p','この版の登録ログを特定できません。'))
+                }
+              }
+              detail.append(jump)
+            }
+          }
+          line.append(detail);panel.append(line)
         }
         if(items.length>20){
           const prev=node('button','前の実行記録'),next=node('button','次の実行記録')
