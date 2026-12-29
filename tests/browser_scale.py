@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from workbench_scale import summarize
 import serve
 from acceptance_audit import evidence_fingerprint
+from browser_follow_oracle import follow_oracle
 
 
 def probe_scale_windows(base, snapshot, samples=30):
@@ -73,10 +74,13 @@ def selection_report(selection, auto_follow, warm_selection=False):
     """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
     def measured(values):
         return summarize(values) if values and all(isinstance(v, (int, float)) for v in values) else None
-    report = {"selectionToSpecPaint": summarize(selection["spec"])}
+    verified = bool(selection.get("domOracleVerified")) and all(selection["domOracleVerified"])
+    report = {"selectionToSpecPaint": summarize(selection["spec"], correctness_verified=auto_follow and verified)}
     if auto_follow:
-        report["selectionToApprovedRTLPaint"] = summarize(selection["rtl"])
-        report["selectionToBothPanesPaint"] = summarize(selection["total"])
+        report["selectionToApprovedRTLPaint"] = summarize(selection["rtl"], correctness_verified=verified)
+        report["selectionToBothPanesPaint"] = summarize(selection["total"], correctness_verified=verified)
+        report["domOracle"] = {"verifiedSamples": sum(selection.get("domOracleVerified", [])),
+                               "scope": "Generated requirement identity and visible source ranges"}
         report["approvedFollowBreakdown"] = {
             "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
             "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
@@ -90,8 +94,11 @@ def selection_report(selection, auto_follow, warm_selection=False):
                                              if warm_selection else None),
             "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
                           if warm_selection else None)}
-        report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}
+        report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()
+                                if key != "domOracleVerified"}
                                if warm_selection else None)
+        if warm_selection:
+            report["domOracle"]["firstPassVerifiedSamples"] = sum(selection["firstPass"].get("domOracleVerified", []))
         report["windowRequestOrigins"] = {origin: selection.get("windowOrigin", []).count(origin)
             for origin in ("selection-request", "prefetch", "previous-selection", "missing")}
         report["windowOriginCore"] = window_core_summary(selection.get("windowOriginCoreMs", []))
@@ -120,6 +127,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
         raise ValueError("Warm selection requires at least two distinct requirements")
     if startup_samples < 0:
         raise ValueError("startup_samples must be nonnegative")
+    oracle = follow_oracle(project, samples if warm_selection else samples + 2) if auto_follow else None
     # Hash outside the timed operations. A reused server may run different code.
     source_fingerprint = evidence_fingerprint() if not url else None
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
@@ -184,7 +192,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 cdp = page.context.new_cdp_session(page)
                 before = cdp.send("Runtime.getHeapUsage")
                 if auto_follow:
-                    selection = page.evaluate("""async ({samples,warm}) => {
+                    oracle_script = (ROOT / 'tests/browser_follow_dom_oracle.js').read_text('utf8')
+                    page.evaluate("() => { window.__saelDomOracle = (" + oracle_script + "); }")
+                    selection = page.evaluate("""async ({samples,warm,oracle}) => {
                       const select=document.querySelector('#jump')
                   // Keep the warm-up inside the same approved sample set.
                   const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-')).slice(0,samples+2)
@@ -193,7 +203,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
                       const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs','windowWireCacheHits',
-                        'windowOrigin','windowOriginCoreMs']
+                        'windowOrigin','windowOriginCoreMs','domOracleVerified']
                       const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
                       const times=make(), first=make()
                       const union=spans=>{
@@ -224,19 +234,19 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         const id=chosen[(chosen.indexOf(select.value)+1)%chosen.length]
                         const sample=await new Promise((resolve,reject)=>{
                           const start=performance.now()
-                          let specMs=null,rtlMs=null,done=false
+                          let specMs=null,rtlMs=null,done=false,oracleFailure=null
                           const timer=setTimeout(()=>finish(Error('Follow timeout '+JSON.stringify({id,specMs,rtlMs,
                             follow:document.querySelector('#follow')?.getAttribute('aria-pressed'),
-                            notice:document.querySelector('#notice')?.textContent}))),15000)
-                          function finish(error){
+                            notice:document.querySelector('#notice')?.textContent,oracleFailure}))),15000)
+                          function finish(error,paintEnd){
                             if(done)return
                             done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
                             if(error)reject(error);else{
-                              const now=performance.now()
+                              const now=paintEnd??performance.now()
                               const timing=window.__saelWindowTiming(performance.getEntriesByType('resource'),id,start,now,selected.has(id))
                               selected.add(id)
                               resolve({spec:specMs,rtl:rtlMs,total:now-start,...split(start,now),
-                                windowOrigin:timing.origin,windowOriginCoreMs:timing.coreMs})
+                                windowOrigin:timing.origin,windowOriginCoreMs:timing.coreMs,domOracleVerified:true})
                             }
                           }
                           function on(e){
@@ -244,7 +254,12 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                             if(d.requirementId!==id||!d.hydrated)return
                             if(d.pane==='spec'&&!d.windowMove&&d.linked&&specMs===null)specMs=performance.now()-start
                             if(d.pane==='rtl'&&d.linked&&d.painted)rtlMs=performance.now()-start
-                            if(specMs!==null&&rtlMs!==null)finish()
+                            if(specMs!==null&&rtlMs!==null){
+                              const paintEnd=performance.now()
+                              const check=window.__saelDomOracle(id,oracle[id])
+                              if(check.ok)finish(null,paintEnd)
+                              else{oracleFailure=check.reason;rtlMs=null}
+                            }
                           }
                           window.addEventListener('sael:pane-rendered',on)
                           select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
@@ -255,7 +270,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                     }else if(i>=2)for(const key of Object.keys(times))times[key].push(sample[key])
                       }
                       return warm?{...times,firstPass:first}:times
-                    }""", {"samples": samples, "warm": warm_selection})
+                    }""", {"samples": samples, "warm": warm_selection, "oracle": oracle})
                 else:
                     selection = page.evaluate("""async (samples) => {
                       const select=document.querySelector('#jump')

@@ -21,7 +21,8 @@ const links={
 const context={
   document:{querySelector:s=>s==='#follow'?{getAttribute:()=> 'true'}:s==='#jump'?select:s==='#links'?links:s==='#rtl'?{
     getBoundingClientRect:()=>({top:0,bottom:100}),querySelector:()=>({getBoundingClientRect:()=>({top:20,bottom:40})})}:null},
-  window:{addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)},
+  window:{addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn),
+    __saelWindowTiming:()=>({origin:'missing',coreMs:null}),__saelDomOracle:(id,expected)=>({ok:expected?.id===id,reason:'identity'})},
   Event:class {},performance,location:{href:'http://127.0.0.1/'},URL,setTimeout,clearTimeout
 }
 const run=vm.runInNewContext('('+matches[1][1]+')',context)
@@ -32,14 +33,16 @@ for(const key of ['spec','candidate','total']){
 }
 assert.equal(listeners.size,0)
 const follow=vm.runInNewContext('('+matches[0][1]+')',context)
-const followed=await follow({samples:2,warm:false})
+const oracle=Object.fromEntries(select.options.map(({value})=>[value,{id:value}]))
+const followed=await follow({samples:2,warm:false,oracle})
 for(const key of ['spec','rtl','total','httpWait','httpTransfer','render'])assert.equal(followed[key].length,2)
 assert.equal(listeners.size,0)
 
-const warm=await follow({samples:2,warm:true})
+const warm=await follow({samples:2,warm:true,oracle})
 assert.equal(warm.firstPass.httpWait.length,2)
 assert.equal(warm.firstPass.render.length,2)
 assert.equal(warm.httpWait.length,2)
+assert.ok(warm.domOracleVerified.every(Boolean))
 assert.equal(listeners.size,0)
 
 await assert.rejects(follow({samples:5,warm:false}),/Not enough scale requirements/)
@@ -67,4 +70,26 @@ const stalled=silent({samples:2,warm:false})
 pendingTimeout()
 await assert.rejects(stalled,/Follow timeout/)
 assert.equal(listeners.size,0)
+// The independent DOM check rejects a wrong range even when render events claim success.
+const oracleSource=readFileSync(new URL('./browser_follow_dom_oracle.js',import.meta.url),'utf8')
+const rect={top:0,bottom:100,left:0,right:100,width:100,height:100}
+const row={dataset:{sourceArtifact:'ART-SCALE-RTL',sourceLine:'12'}}
+const mark={textContent:'wire sig_000000 = clk;',closest:()=>row,getBoundingClientRect:()=>rect}
+const specRow={textContent:'Signals follow clk.',getBoundingClientRect:()=>rect}
+const panes={
+  '#jump':{value:'REQ-SCALE-000000'},'#links':{dataset:{owner:'REQ-SCALE-000000'}},
+  '#spec':{getBoundingClientRect:()=>rect,querySelector:()=>specRow},
+  '#rtl':{getBoundingClientRect:()=>rect,querySelectorAll:()=>[mark]}
+}
+const check=vm.runInNewContext('('+oracleSource+')',{document:{querySelector:s=>panes[s]}})
+const expected={spec:{artifact:'ART-SCALE-SPEC',line:1,text:'Signals follow clk.'},
+  rtl:[{artifact:'ART-SCALE-RTL',line:12,text:'wire sig_000000 = clk;'}]}
+assert.equal(check('REQ-SCALE-000000',expected).ok,true)
+row.dataset.sourceLine='13'
+assert.equal(check('REQ-SCALE-000000',expected).ok,false)
+row.dataset.sourceLine='12';mark.textContent='wire wrong = clk;'
+assert.equal(check('REQ-SCALE-000000',expected).ok,false)
+mark.textContent=expected.rtl[0].text
+panes['#links'].dataset.owner='REQ-SCALE-000001'
+assert.equal(check('REQ-SCALE-000000',expected).ok,false)
 console.log('browser scale event protocol OK')

@@ -1,0 +1,44 @@
+{
+  "snapshotId": "f6fa01a135272394c37487ee7e9924d7b440b0b0853790c8b25f84135075143c",
+  "sourceFingerprint": "e67475e46bfac5a37950e6e3a30399dad3bcba0a81c21392163c93e61576ea25",
+  "sourceUnchanged": true,
+  "implementationBaseCommit": "140b0cb2f88d2556ffcc08ac463fbcfa9a656767",
+  "os": "Windows-10-10.0.19045-SP0",
+  "browser": "159.0.4402.55",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "domOracle": {
+    "verifiedSamples": 3,
+    "scope": "Generated requirement identity and visible source ranges",
+    "firstPassVerifiedSamples": 3
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 3,
+    "p50Ms": 90,
+    "p95Ms": 108.29999995231628,
+    "maxMs": 108.29999995231628,
+    "assessment": {
+      "samples": 3,
+      "requiredSamples": 3,
+      "counts": {
+        "success": 3,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 90,
+      "p95Ms": 108.29999995231628,
+      "p99Ms": 108.29999995231628,
+      "maxMs": 108.29999995231628,
+      "verdict": "no_goal"
+    }
+  },
+  "scope": "Synthetic windowed smoke: 520 requirements, 2600 traces, 3000 RTL lines; 3 first passes and 3 revisits. Not the 30-sample acceptance run.",
+  "limitations": [
+    "One HTTP 404 was logged without an identified resource.",
+    "Generated source ranges only; independent acceptance remains open."
+  ]
+}
