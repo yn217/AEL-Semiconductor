@@ -1,5 +1,16 @@
+const prefix='sael:verification-drafts:v1:'
+export function clearVerificationDrafts(storage){
+  try{
+    const keys=[]
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i)
+      if(key?.startsWith(prefix))keys.push(key)
+    }
+    for(const key of keys)storage.removeItem(key)
+  }catch{}
+}
 export function verificationDraftStore(storage,scope){
-  const key='sael:verification-drafts:v1:'+JSON.stringify([scope.projectId,scope.snapshotId,scope.profileId])
+  const key=prefix+JSON.stringify([scope.projectId,scope.snapshotId,scope.profileId])
   function read(){try{return JSON.parse(storage.getItem(key)||'{}')||{}}catch{return {}}}
   function write(all){try{storage.setItem(key,JSON.stringify(all));return true}catch{return false}}
   return {

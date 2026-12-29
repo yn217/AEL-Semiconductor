@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {verificationDraftStore} from '../viewer/features/verification-plan/verification-draft-store.mjs'
+import {verificationDraftStore,clearVerificationDrafts} from '../viewer/features/verification-plan/verification-draft-store.mjs'
 test('drafts survive recreation only in matching scope and clear on removal',()=>{
   const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
   const scope={projectId:'P',snapshotId:'S',profileId:'D'}
@@ -10,4 +10,13 @@ test('drafts survive recreation only in matching scope and clear on removal',()=
   assert.deepEqual(verificationDraftStore(storage,{...scope,snapshotId:'old'}).read(),{})
   store.remove('trace');assert.deepEqual(store.read(),{})
   store.put('a',1);store.clear();assert.deepEqual(store.read(),{})
+})
+test('permission revocation clears every verification scope and preserves unrelated storage',()=>{
+  const values=new Map([['other','keep']])
+  const storage={get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k),
+    setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
+  for(const projectId of ['A','B'])
+    verificationDraftStore(storage,{projectId,snapshotId:'S',profileId:'P'}).put('draft',{reason:'private'})
+  clearVerificationDrafts(storage)
+  assert.deepEqual([...values],[['other','keep']])
 })
