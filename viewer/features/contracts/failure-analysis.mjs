@@ -52,6 +52,28 @@ export function compareRunConditions(a,b){
   }))
 }
 
+// A matching manifest and a later PASS do not establish the original cause.
+export function compareCheckpointResults(before,after){
+  if(!before||!after||before.recordId===after.recordId)return {state:'unknown',reasons:['異なる実行を2件選択してください。']}
+  const conditions=compareRunConditions(before,after)
+  const reasons=[]
+  for(const [key,state] of Object.entries(conditions)){
+    if(state!=='same')reasons.push(key+' · '+(state==='different'?'条件差あり':'条件不明'))
+  }
+  for(const [label,run] of [['旧',before],['新',after]]){
+    if(run.freshness!=='current'||run.provenance==='synthetic'||run.commandCheck!=='matched')
+      reasons.push(label+'証跡の現行性・実行条件を要確認')
+    if(run.resultAudit?.status==='SUSPECT'||run.resultAudit?.status==='UNVERIFIED')
+      reasons.push(label+'判定根拠の確認が必要')
+  }
+  let state='unresolved'
+  if(before.status==='fail'&&after.status==='fail')state='fail_recorded'
+  else if(before.status==='fail'&&after.status==='pass')state='pass_recorded'
+  else if(before.status!=='fail')reasons.push('旧結果がFAILではありません')
+  else reasons.push('新結果で解消を確認できません')
+  return {state,conditions,reasons,causeConfirmed:false}
+}
+
 export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource}){
   const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
@@ -62,7 +84,9 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     '<label>パタン ID <input data-pattern required></label> <label>チェックポイント ID <input data-checkpoint required></label> '+
     '<button>FAIL 証跡を取得</button><button type="button" data-recorded-all>全結果を比較</button></form>'+
     '<p data-recorded-status role="status"></p><div data-recorded-groups></div><div data-recorded-list></div>'+
-    '<section><h4>旧新 Run の条件比較</h4><button data-compare-clear>選択解除</button><pre data-run-compare></pre></section></details>'+
+    '<section><h4>旧新 Run の比較</h4><p>先に旧FAIL、次に新Runを選択してください。</p>'+
+    '<button data-compare-swap>旧新を入替</button><button data-compare-clear>選択解除</button>'+
+    '<div data-run-compare></div></section></details>'+
     '<p role="status" data-fa-status></p>'+
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
@@ -248,10 +272,31 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
   const compared=new Map()
   function drawComparison(){
     const rows=[...compared.values()]
-    q('[data-run-compare]').textContent=JSON.stringify({runs:rows.map(r=>({runId:r.runId,recordId:r.recordId,
-      status:r.status,freshness:r.freshness,provenance:r.provenance,manifest:r.manifest})),
-      conditions:rows.length===2?compareRunConditions(rows[0],rows[1]):'比較対象を2件選択してください'},null,2)
+    const target=q('[data-run-compare]');target.replaceChildren()
+    q('[data-compare-swap]').disabled=rows.length!==2
+    for(const [index,r] of rows.entries()){
+      const p=document.createElement('p')
+      p.textContent=[index?'新':'旧',r.runId,r.recordId,r.status,r.freshness,r.provenance].join(' · ')
+      target.append(p)
+    }
+    const result=compareCheckpointResults(...rows),note=document.createElement('p')
+    note.textContent=rows.length!==2?'比較対象を2件選択してください。':
+      ({pass_recorded:'新RunにPASS記録あり。旧原因の修正は未確定。',
+        fail_recorded:'新RunにもFAIL記録あり。原因の同一性は未確定。',
+        unresolved:'解消は未確認。',unknown:'比較条件を確認してください。'}[result.state])
+    target.append(note)
+    if(rows.length===2){
+      const detail=document.createElement('pre')
+      detail.textContent=JSON.stringify({conditions:result.conditions,review:result.reasons},null,2)
+      target.append(detail)
+    }
   }
+  q('[data-compare-swap]').onclick=()=>{
+    const rows=[...compared.entries()].reverse();compared.clear()
+    for(const [key,value] of rows)compared.set(key,value)
+    drawComparison()
+  }
+  drawComparison()
   q('[data-compare-clear]').onclick=()=>{compared.clear();drawComparison();
     for(const box of dialog.querySelectorAll('[data-run-choice]'))box.checked=false}
   async function recordedFailures(offset=0,focusIndex=null,failOnly=true){

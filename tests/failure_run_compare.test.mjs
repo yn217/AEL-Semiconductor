@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {compareRunConditions} from '../viewer/features/contracts/failure-analysis.mjs'
+import {compareRunConditions,compareCheckpointResults} from '../viewer/features/contracts/failure-analysis.mjs'
+
+test('a later recorded pass never confirms the cause or hides changed conditions',()=>{
+  const before={recordId:'R1',status:'fail',freshness:'stale',manifest:{inputs:{rtl:'a'},tool:'v1',seed:1,profileId:'p'}}
+  const after={recordId:'R2',status:'pass',freshness:'current',commandCheck:'matched',
+    resultAudit:{status:'UNVERIFIED'},manifest:{inputs:{rtl:'b'},tool:'v1',seed:2,profileId:'p'}}
+  const result=compareCheckpointResults(before,after)
+  assert.equal(result.state,'pass_recorded')
+  assert.equal(result.causeConfirmed,false)
+  assert.equal(result.conditions.inputs,'different')
+  assert.equal(result.conditions.seed,'different')
+  assert.ok(result.reasons.length>=3)
+  assert.equal(compareCheckpointResults(after,before).state,'unresolved')
+  assert.equal(compareCheckpointResults(before,before).state,'unknown')
+})
 
 test('run comparison preserves missing and changed configuration',()=>{
   const a={manifest:{inputs:[{id:'RTL',hash:'a'}],tool:{name:'sim',version:'1'},seed:0,profileId:'p'}}
