@@ -41,7 +41,7 @@ export function setupFirstRequirement(snapshot,store){
   }
 }
 
-export async function openManualRequirement(snapshot,file,range,store){
+export async function openManualRequirement(snapshot,file,range,store,{revisionId=null}={}){
   const match=/^(\d+):(\d+)-(\d+):(\d+)$/.exec(range)
   if(!match||file?.artifactKind!=='spec')throw Error('仕様原文の範囲を選択してください。')
   const [startLine,startColumn,endLine,endColumn]=match.slice(1).map(Number)
@@ -61,6 +61,7 @@ export async function openManualRequirement(snapshot,file,range,store){
       <p data-existing-status role="status"></p><section data-existing-comparison></section>
       <button type="button" data-revise-existing hidden>選択した要求から改訂草案を作成</button></details>
     <input type="hidden" name="revises"><p data-revision-status role="status"></p>
+    <button type="button" data-load-revision hidden>選択した要求を改訂元として読み込む</button>
     <button type="button" data-clear-revision hidden>改訂元の指定を解除</button>
     <label>要求 ID <input name="id" required pattern="[A-Z](?:[A-Z0-9_]|-)*" placeholder="REQ-"></label>
     <p data-id-status role="status"></p>
@@ -151,8 +152,7 @@ export async function openManualRequirement(snapshot,file,range,store){
       status.textContent='検索待機中…';timer=setTimeout(search,200)
     }
     select.onchange=compare
-    find('[data-revise-existing]').onclick=()=>{
-      const r=store.get(select.value)
+    const applyRevision=r=>{
       if(r?.kind!=='Requirement'||r.lifecycle==='deprecated'||!r.applicability?.profiles?.includes(snapshot.profileId))return
       checkpoint();restoring=true
       const f=form.elements
@@ -166,6 +166,15 @@ export async function openManualRequirement(snapshot,file,range,store){
       }
       restoring=false;syncScope();updateRevision();invalidate();checkpoint()
       find('[data-existing]').open=false;f.id.focus()
+    }
+    find('[data-revise-existing]').onclick=()=>applyRevision(store.get(select.value))
+    if(revisionId){
+      const load=find('[data-load-revision]'),record=store.get(revisionId)
+      if(record?.kind==='Requirement'&&record.applicability?.profiles?.includes(snapshot.profileId)){
+        load.hidden=false;load.textContent='改訂元を読み込む · '+record.id
+        load.onclick=()=>{if(!changed()||
+          window.confirm('現在の入力を改訂元の内容で置き換えますか？'))applyRevision(record)}
+      }
     }
     const id=form.elements.id, idStatus=find('[data-id-status]'), compareId=find('[data-compare-id]')
     function checkId(){

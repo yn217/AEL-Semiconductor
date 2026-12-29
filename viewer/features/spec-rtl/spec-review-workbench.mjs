@@ -7,7 +7,7 @@ import {createReviewNavigation} from '../../components/review-navigation.mjs'
 import {statusBadge} from '../../components/status-badge.mjs'
 import {informationSection} from '../../components/information-priority.mjs'
 
-export function setupSpecReview(button, {request, snapshot, getRequirement}) {
+export function setupSpecReview(button, {request, snapshot, getRequirement, openRevision}) {
   const dialog = document.createElement('dialog')
   dialog.className = 'decision-preview spec-review-dialog'
   dialog.innerHTML = `<header><strong>仕様レビュー</strong><button data-close>閉じる</button></header>
@@ -251,6 +251,17 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         }}))
       }
       sourcePane.append(jump)
+      if(openRevision&&anchor.hash){
+        const revise=document.createElement('button');revise.type='button'
+        revise.textContent='この原文で改訂草案 · '+ob.targetId
+        revise.onclick=async()=>{
+          revise.disabled=true
+          try{await openRevision(ob.targetId,anchor)}
+          catch(error){el('status').textContent=error.message}
+          finally{revise.disabled=false}
+        }
+        sourcePane.append(revise)
+      }
     }
     renderReviewHistory(detail, ob, {post, snapshot, onCorrect: current => {
       correctionOf = current.version

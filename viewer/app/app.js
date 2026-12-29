@@ -887,7 +887,13 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   diagnosticsButton.before(specReviewButton)
   bindLazyButton(specReviewButton,async()=>{
     const {setupSpecReview}=await import('../features/spec-rtl/spec-review-workbench.mjs')
-    setupSpecReview(specReviewButton,{request:fetch,snapshot,getRequirement:()=>current?.id})
+    setupSpecReview(specReviewButton,{request:fetch,snapshot,getRequirement:()=>current?.id,
+      openRevision:async(id,anchor)=>{
+        const file=db.get(anchor.artifact),s=anchor.span
+        if(file?.artifactKind!=='spec'||!s)throw Error('改訂元の仕様原文を確認できません。')
+        const {openManualRequirement}=await import('../features/gap-review/manual-requirement.mjs')
+        await openManualRequirement(snapshot,file,`${s.startLine}:${s.startColumn}-${s.endLine}:${s.endColumn}`,db,{revisionId:id})
+      }})
   },error=>{$('notice').textContent=error.message})
   const aiSpecReviewButton=document.createElement('button')
   aiSpecReviewButton.textContent='AI仕様書レビュー'
