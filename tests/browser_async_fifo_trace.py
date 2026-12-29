@@ -22,6 +22,21 @@ def main():
                 expect(page.locator('#spec mark').filter(has_text=req)).to_have_count(1)
                 text = page.locator('#rtl mark').all_text_contents()
                 assert all(any(term in t.lower() for t in text) for term in terms), (req, text)
+                page.locator('#right-kind').select_option('pattern')
+                pattern_id = 'VP-AF-07' if req == 'REQ-AF-003' else 'VP-AF-01'
+                page.locator(f'#verification .pattern-index button[data-id="{pattern_id}"]').click()
+                card = page.locator(f'#verification .pattern-card[data-id="{pattern_id}"]')
+                expect(card).to_be_visible()
+                expect(card.locator('[data-checkpoint-evidence]').first).to_be_visible()
+                card.locator('[data-checkpoint-evidence]').first.click()
+                expect(card.locator('.checkpoint-evidence')).to_contain_text('未実行')
+                if req == 'REQ-AF-003':
+                    page.locator('#right-kind').select_option('sva')
+                    expect(page.locator('#verification')).to_be_visible()
+                    expect(page.locator('#verification')).not_to_be_empty(timeout=15000)
+                    assert page.locator('#jump').input_value() == req
+                page.locator('#right-kind').select_option('rtl')
+                show_candidate(page)
         finally:
             browser.close()
     print('FX-01/02 async FIFO Workbench source navigation: PASS')
