@@ -194,9 +194,15 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
       content.replaceChildren()
       add(content,'button','集計に戻る').onclick=()=>{ticket++;renderDashboard(content,data,options);status.textContent=''}
       add(content,'strong',metric+' · '+JSON.stringify(detail.denominatorBreakdown))
-      add(content,'button','同じ範囲をCSV出力').onclick=async()=>{
+      const filter=add(content,'select')
+      filter.setAttribute('aria-label','検証義務の状態')
+      for(const [key,label] of Object.entries({all:'全件',missing:'未達',unknown:'適用未決',excluded:'分母外',met:'充足'}))
+        filter.add(new Option(label,key))
+      const download=add(content,'button','同じ範囲をCSV出力')
+      download.onclick=async()=>{
+        const selected=filter.value
         try{
-          const result=await fetchDetail('export');if(mine!==ticket)return
+          const result=await fetchDetail('export');if(mine!==ticket||selected!==filter.value)return
           const url=URL.createObjectURL(new Blob([result.csv],{type:'text/csv;charset=utf-8'}))
           const a=document.createElement('a');a.href=url;a.download='coverage-'+metric+'.csv';a.click();URL.revokeObjectURL(url)
         }catch(error){if(mine===ticket)status.textContent=error.message}
@@ -205,18 +211,26 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
       let pageTicket=0
       async function page(offset,first=null){
         const request=++pageTicket
+        download.disabled=true
+        pages.replaceChildren()
+        status.textContent='検証義務を取得中…'
         let current=first
         try{if(!current)current=await fetchDetail('members',offset)}
-        catch(error){if(mine===ticket&&request===pageTicket)status.textContent=error.message;return}
+        catch(error){if(mine===ticket&&request===pageTicket){
+          status.textContent=error.message;add(status,'button','再試行').onclick=()=>page(offset)
+        }return}
         if(mine!==ticket||request!==pageTicket)return
         pages.replaceChildren()
+        download.disabled=false
+        add(pages,'p','該当 '+current.total+' / '+(current.allCount??current.total)+' 件 · 集計の分母は絞り込み前の範囲です。')
         const table=add(pages,'table'), head=add(table,'tr')
-        for(const label of ['要求','受入','義務','状態','checkpoint'])add(head,'th',label)
+        for(const label of ['要求','受入','義務','状態','判断理由','checkpoint'])add(head,'th',label)
         for(const m of current.members){
           const row=add(table,'tr'), cell=add(row,'td'), b=add(cell,'button',m.requirementId+' · Compare')
           b.onclick=()=>{dialog.close();openRequirement?.(m.requirementId)}
           add(row,'td',m.acceptanceId);add(row,'td',m.obligationId||'—')
-          add(row,'td',!m.inDenominator?'除外・未決':m.met?'充足':'未達')
+          add(row,'td',m.unknown?'適用未決':!m.inDenominator?'分母外':m.met?'充足':'未達')
+          add(row,'td',m.reasons?.join(' / ')||'未記録')
           add(row,'td',m.checkpoints.map(c=>c.patternId+'/'+c.checkpointId).join(', ')||'—')
         }
         const prev=add(pages,'button','前へ'), next=add(pages,'button','次へ')
@@ -224,6 +238,7 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
         prev.onclick=()=>page(Math.max(0,offset-100));next.onclick=()=>page(current.nextOffset)
         status.textContent=''
       }
+      filter.onchange=()=>{query.set('state',filter.value);page(0)}
       await page(0,detail)
       status.textContent=''
     }catch(error){if(mine===ticket){status.textContent=error.message;add(status,'button','再試行').onclick=()=>drill(metric,scope)}}

@@ -5020,9 +5020,9 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=6)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run", "requirement", "offset"} or not params.get("digest"):
+                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run", "requirement", "offset", "state"} or not params.get("digest"):
                     raise ValueError("Invalid coverage arguments")
                 from sael.verification.coverage_drilldown import member_page, export_csv, scope_digest
                 run = params.get("run") or None
@@ -5037,10 +5037,12 @@ class Handler(BaseHTTPRequestHandler):
                     if drill[2] == "export":
                         if params["digest"] != scope_digest(model, run, requirements):
                             raise ValueError("scopeDigest mismatch")
-                        data = dict(scopeDigest=params["digest"], csv=export_csv(model, params.get("metric"), run, requirements))
+                        data = dict(scopeDigest=params["digest"], csv=export_csv(model, params.get("metric"), run, requirements,
+                                                                                state=params.get("state", "all")))
                     else:
                         data = member_page(model, params.get("metric"), run, requirements,
-                                           expected_digest=params["digest"], offset=int(params.get("offset", "0")))
+                                           expected_digest=params["digest"], offset=int(params.get("offset", "0")),
+                                           state=params.get("state", "all"))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
             except ValueError as error:
                 return self.error(409 if "scopeDigest mismatch" in str(error) else 400, str(error))

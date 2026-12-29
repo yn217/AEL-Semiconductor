@@ -67,7 +67,17 @@ def metric_members(model, metric, run_id=None, requirement_ids=None, *, expected
                 unknownCount=sum(m["unknown"] for m in members), members=members)
 
 
-def export_csv(model, metric, run_id=None, requirement_ids=None):
+def _filtered(data, state):
+    if state == "all":
+        return data["members"]
+    if state not in ("unknown", "excluded", "met", "missing"):
+        raise ValueError("Invalid coverage state")
+    return [m for m in data["members"] if state == (
+        "unknown" if m["unknown"] else "excluded" if not m["inDenominator"] else
+        "met" if m["met"] else "missing")]
+
+
+def export_csv(model, metric, run_id=None, requirement_ids=None, *, state="all"):
     data = metric_members(model, metric, run_id, requirement_ids)
     out = io.StringIO(newline="")
     writer = csv.writer(out, lineterminator="\n")
@@ -76,19 +86,21 @@ def export_csv(model, metric, run_id=None, requirement_ids=None):
     writer.writerow(["# profileId", data["profileId"]])
     writer.writerow(["# runId", data["runId"] or ""])
     writer.writerow(["# metric", metric])
+    if state != "all":
+        writer.writerow(["# memberFilter", state])
     writer.writerow(["# numerator", "" if rate.get("percent") is None else rate["numerator"]])
     writer.writerow(["# denominator", "" if not rate.get("denominator") else rate["denominator"]])
     for key, value in data["denominatorBreakdown"].items():
         writer.writerow([f"# denominator.{key}", value])
     writer.writerow(["# unknownCount", data["unknownCount"]])
     writer.writerow(["requirementId", "acceptanceId", "obligationId", "inDenominator", "met", "unknown", "reasons"])
-    for m in data["members"]:
+    for m in _filtered(data, state):
         writer.writerow([m["requirementId"], m["acceptanceId"], m["obligationId"] or "",
                          m["inDenominator"], m["met"], m["unknown"], ";".join(m["reasons"])])
     return out.getvalue()
 
 
-def member_page(model, metric, run_id=None, requirement_ids=None, *, expected_digest, offset=0, limit=100):
+def member_page(model, metric, run_id=None, requirement_ids=None, *, expected_digest, offset=0, limit=100, state="all"):
     """Page a pinned projection. Caller holds the model's coverage lock."""
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Invalid coverage page")
@@ -107,6 +119,8 @@ def member_page(model, metric, run_id=None, requirement_ids=None, *, expected_di
                 cache.popitem(last=False)
     elif key in cache:
         cache.move_to_end(key)
-    total = len(data["members"])
-    return dict(data, members=data["members"][offset:offset + limit], total=total,
+    selected = _filtered(data, state)
+    total = len(selected)
+    return dict(data, members=selected[offset:offset + limit], total=total,
+                allCount=len(data["members"]), memberFilter=state,
                 nextOffset=offset + limit if offset + limit < total else None)
