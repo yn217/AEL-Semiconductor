@@ -42,6 +42,35 @@ def _fifo(state, inp):
 
 
 def _async(state, inp):
+    operation = inp.get("operation")
+    if operation == "receiver_sample":
+        history = [_integer(g, 0, 15) for g in state["sentGray"]]
+        if not history or any((a ^ b).bit_count() != 1 for a, b in zip(history, history[1:])):
+            raise ValueError("sender history must contain single-bit transitions")
+        before, after = (_integer(inp[k], 0, 15) for k in ("before", "after"))
+        if before not in history or after not in history or history.index(after) < history.index(before):
+            raise ValueError("sample order not supported by sender history")
+        return dict(sampleChangedBits=(before ^ after).bit_count(), receiverOneBitRequired=False)
+    if operation == "sync_structure":
+        stages = _integer(state["stages"], 1, 16)
+        first_used = _bit(inp["firstStageFunctionalUse"])
+        return dict(structuralViolation=stages != 2 or first_used)
+    if operation == "traffic_gate":
+        return dict(trafficAllowed=_bit(inp["writeReady"]) and _bit(inp["readReady"]))
+    if operation == "simultaneous":
+        queue = [_integer(v, 0, (1 << 32) - 1) for v in state["queue"]]
+        if len(queue) > 8:
+            raise ValueError("invalid queue")
+        wr = _bit(inp["writeReady"]) and _bit(inp["writeRequest"]) and not _bit(inp["full"])
+        rd = _bit(inp["readReady"]) and _bit(inp["readRequest"]) and not _bit(inp["empty"])
+        if wr and len(queue) == 8 or rd and not queue:
+            raise ValueError("environment: acceptance inconsistent with global queue")
+        data = queue.pop(0) if rd else None
+        if wr:
+            queue.append(_integer(inp["writeData"], 0, (1 << 32) - 1))
+        return dict(wrAccept=wr, rdAccept=rd, rdData=data, queue=queue)
+    if operation is not None:
+        raise ValueError("unsupported asynchronous operation")
     domain = inp["domain"]
     if domain not in ("write", "read"):
         raise ValueError("one local domain required")

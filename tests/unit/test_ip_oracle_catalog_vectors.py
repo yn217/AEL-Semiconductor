@@ -10,12 +10,23 @@ class CatalogVectors(unittest.TestCase):
     def test_source_pinned_local_controls(self):
         report = evaluate_catalog_vectors()
         rows = {r['scenarioId']: r for r in report['results']}
-        self.assertEqual(set(rows), {f'SF-{i:02}' for i in range(1, 6)} | {'AF-01', 'AF-02'})
-        self.assertTrue(all(r['localComparison']['status'] == 'pass' for r in rows.values()))
+        self.assertEqual(len(rows), 33)
+        self.assertTrue(all(r['localComparison']['status'] == 'pass' for key, r in rows.items()
+                            if key not in {'AW-07', 'MS-07', 'NC-07'}))
         self.assertEqual(rows['SF-02']['status'], 'unknown')
         self.assertEqual(rows['AF-01']['status'], 'unknown')
-        self.assertEqual(len(report['missingScenarios']), 26)
+        for key in ('AW-07', 'MS-07', 'NC-07'):
+            self.assertEqual(rows[key]['status'], 'unknown')
+        self.assertEqual(report['missingScenarios'], [])
         self.assertEqual(report['rtlExecution'], 'not_run')
+
+    def test_async_sample_and_simultaneous_faults(self):
+        vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
+            encoding='utf8'))['vectors']
+        selected = [v for v in vectors if v['scenarioId'] in ('AF-03', 'AF-06')]
+        selected[0]['expected']['sampleChangedBits'] = 1
+        selected[1]['expected']['queue'] = [41, 42]
+        self.assertEqual([r['status'] for r in evaluate_catalog_vectors(selected)['results']], ['fail', 'fail'])
 
     def test_fault_and_stale_source(self):
         vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(

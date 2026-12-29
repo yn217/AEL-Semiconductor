@@ -72,6 +72,10 @@ def evaluate_catalog_vectors(vectors=None):
         if vector.get("sourceDigest") != source_digest(ip):
             results.append(dict(scenarioId=sid, status="unknown", reason="source digest mismatch"))
             continue
+        if "state" not in vector or "inputs" not in vector or "expected" not in vector:
+            results.append(dict(scenarioId=sid, status="unknown", reason="local transition not modeled",
+                                unassessed=vector.get("unassessed", [])))
+            continue
         request = dict(caseId=sid, fixtureId=ip, profileId="default", sourceDigest=vector["sourceDigest"],
                        oracleVersion=LOCAL_VERSION, initialState=dict(kind="local", state=vector.get("state")),
                        event=dict(domain="clk", edge=0, phase="post", inputs=vector.get("inputs"),
