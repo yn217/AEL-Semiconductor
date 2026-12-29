@@ -79,7 +79,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
     '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button>'+
     '<div><label>待機優先度（小さい値が先） <input data-priority type="number" min="-1000" max="1000" value="0"></label> '+
-    '<button data-priority-preview>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
+    '<button data-priority-preview disabled>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
     '<pre data-priority-result role="status"></pre></div>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
@@ -1328,6 +1328,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let runView=null,runReadSeq=0,priorityPreview=null,prioritySeq=0
   function resetPriority(){
     priorityPreview=null;prioritySeq++
+    $('[data-priority-preview]').disabled=!runDigest||runView?.state!=='READY'
     $('[data-priority-apply]').disabled=true
     $('[data-priority-result]').textContent=''
   }
@@ -1378,9 +1379,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-run-op]').onchange=runImpact
   async function runRead(pkg=false){
     if(!task)return
-    resetPriority()
     const selected=task,seq=++runReadSeq
     runDigest=null;runView=null
+    resetPriority()
     $('[data-run-apply]').disabled=true
     $('[data-run-ledger]').replaceChildren()
     $('[data-run-diagnostics]').replaceChildren()
@@ -1394,6 +1395,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const d=body.data
       runView=d
       runDigest=d.shardDigest
+      $('[data-priority]').value=String(d.priority??0)
+      resetPriority()
       const summary=$('[data-run-summary]');summary.replaceChildren()
       renderRunLedger($('[data-run-ledger]'),d,selected,{onSelectAction:op=>{
         $('[data-run-op]').value=op
