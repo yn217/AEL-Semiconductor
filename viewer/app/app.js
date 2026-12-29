@@ -2378,8 +2378,10 @@ async function restore(index){
   restoreView=view
   const token=navigation
   if(selectedPattern&&remotePatterns.has(current.id)&&!remotePatterns.get(current.id).ids.includes(selectedPattern)){
-    try{await fetchPatternPage(current.id,{pattern:selectedPattern})}
-    catch(error){if(token===navigation)$('notice').textContent=error.message}
+    const controller=restoreAccessController=new AbortController()
+    try{await fetchPatternPage(current.id,{pattern:selectedPattern},controller.signal)}
+    catch(error){if(token===navigation&&!controller.signal.aborted)$('notice').textContent=error.message}
+    finally{if(restoreAccessController===controller)restoreAccessController=null}
     if(token!==navigation)return
   }
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
