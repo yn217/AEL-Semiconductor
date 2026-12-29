@@ -20,6 +20,11 @@ def main():
         pattern = json.loads(fixture.read_text(encoding="utf-8"))
         pattern["expected"].extend(dict(pattern["expected"][0], id=f"CP-{i:02}") for i in range(3, 14))
         fixture.write_text(json.dumps(pattern, ensure_ascii=False), encoding="utf-8")
+        for tid in ("TR-CP-002-01-CP-01", "TR-SB-FIFO-002-01-CP-01"):
+            trace_path = project / ".sael/traces" / (tid + ".json")
+            trace = json.loads(trace_path.read_text(encoding="utf-8"))
+            trace["role"] = "DRIVER"
+            trace_path.write_text(json.dumps(trace, ensure_ascii=False), encoding="utf-8")
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True
             server.project = project
@@ -77,6 +82,14 @@ def main():
                         roles.screenshot(path=str(out / (theme + ".png")))
                 roles.get_by_role("row").filter(has_text="DRIVER").get_by_role("button", name="関連を確認").click()
                 expect(roles).to_contain_text("CP-01 · DRIVER", timeout=15000)
+                roles.get_by_role("button", name="TR-CP-002-01-CP-01", exact=False).click()
+                review = dialog.locator("[data-review]")
+                expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
+                review.get_by_role("button", name="次の実装").click()
+                expect(review).to_contain_text("CP-01 · DRIVER · 2 / 2")
+                expect(review.get_by_role("button", name="次の実装")).to_be_disabled()
+                review.get_by_role("button", name="前の実装").click()
+                expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     out = Path("evidence/browser/verification-role-links")
                     out.mkdir(parents=True, exist_ok=True)

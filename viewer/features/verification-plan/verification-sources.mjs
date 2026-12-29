@@ -200,7 +200,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         inspect.onclick=()=>loadRole(checkpoints.value,role,0)
       }
     }
-    async function loadRole(checkpoint,role,start){
+    async function loadRole(checkpoint,role,start,openItem=null,origin=null){
       roleController?.abort();const signal=(roleController=new AbortController()).signal
       details.replaceChildren(node('p','関連を取得中…'))
       details.scrollIntoView({block:'nearest'})
@@ -213,17 +213,21 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         if(!response.ok||result.snapshotId!==snapshot.snapshotId)throw Error('関連を取得できません。')
         if(signal.aborted)return
         const page=result.data
+        const queue={...page,checkpoint,role,move:(position,edge,owner)=>
+          loadRole(checkpoint,role,position,edge,owner)}
         details.replaceChildren(node('strong',checkpoint+' · '+role+' · '+page.total+' 件'))
         if(!page.items.length)details.append(node('p','登録された関連はありません。探索完了は未確認です。'))
         for(const item of page.items){
           const b=node('button',item.traceId+' · '+item.reviewState+' · '+(item.path||'原文未解決'))
-          b.onclick=()=>review(item.traceId);details.append(b)
+          b.onclick=()=>review(item.traceId,queue);details.append(b)
         }
         const prev=node('button','前の関連'),next=node('button','次の関連')
         prev.disabled=start===0;next.disabled=page.next===null
         prev.onclick=()=>loadRole(checkpoint,role,Math.max(0,start-50))
         next.onclick=()=>{if(page.next!==null)loadRole(checkpoint,role,page.next)}
         details.append(prev,next)
+        if(openItem&&page.items.length&&!origin?.aborted)
+          await review(page.items[openItem==='last'?page.items.length-1:0].traceId,queue)
       }catch(error){if(!signal.aborted)details.replaceChildren(node('p',error.message))}
     }
     checkpoints.onchange=kind.onchange=draw
@@ -253,7 +257,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     $('rows').replaceChildren()
     controller?.abort()
   }
-  async function review(traceId){
+  async function review(traceId,queue=null){
     reviewController?.abort();reviewController=new AbortController();const signal=reviewController.signal
     const host=$('review');host.replaceChildren(node('p','判断を取得中…'))
     try{
@@ -263,12 +267,15 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId||ctx.traceId!==traceId)
         throw Error('表示対象の版が一致しません。')
       host.replaceChildren(title,status)
-      const index=pageItems.findIndex(item=>item.traceId===traceId)
+      const items=queue?.items??pageItems,start=queue?.start??offset,after=queue?queue.next:following
+      const move=(position,edge)=>queue?queue.move(position,edge,signal):load(position,edge)
+      const index=items.findIndex(item=>item.traceId===traceId)
       const prior=node('button','前の実装'), followingButton=node('button','次の実装')
-      prior.disabled=index<0||index===0&&offset===0
-      followingButton.disabled=index<0||(index===pageItems.length-1&&following===null)
-      prior.onclick=()=>index>0?review(pageItems[index-1].traceId):load(Math.max(0,offset-50),'last')
-      followingButton.onclick=()=>index<pageItems.length-1?review(pageItems[index+1].traceId):load(following,'first')
+      prior.disabled=index<0||index===0&&start===0
+      followingButton.disabled=index<0||(index===items.length-1&&after===null)
+      prior.onclick=()=>index>0?review(items[index-1].traceId,queue):move(Math.max(0,start-50),'last')
+      followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue):move(after,'first')
+      if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.className='verification-semantic-compare'
@@ -550,7 +557,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       })
       reason.oninput=()=>{if(!composing)remember()}
       state.onchange=()=>remember()
-      reload.onclick=()=>review(traceId)
+      reload.onclick=()=>review(traceId,queue)
       save.onclick=async()=>{
         if(connectionStale||!navigator.onLine){connectionChanged();return}
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
