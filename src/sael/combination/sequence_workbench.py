@@ -203,13 +203,22 @@ def evaluate(sequence, spec, compiled=None):
             violations += relation != constraint['relation']
         remaining_checks -= tested
         missing_response = constraint['role'] == 'RESPONSE' and bool(first) != bool(second)
+        missing_transactions = []
+        if constraint['role'] == 'RESPONSE' and constraint.get('sameTransaction'):
+            # A response for another transaction cannot discharge this obligation.
+            first_ids = {e.get('transactionId') for e in first if e.get('transactionId') is not None}
+            second_ids = {e.get('transactionId') for e in second if e.get('transactionId') is not None}
+            missing_transactions = sorted(first_ids - second_ids)
+            missing_response |= bool(missing_transactions)
+            if any(e.get('transactionId') is None for e in first + second):
+                unknown += 1
         status = 'VIOLATION_CANDIDATE' if violations else 'UNKNOWN' if unknown or tested < total or missing_response else \
             'NOT_APPLICABLE' if not relevant else 'SATISFIED_IN_STIMULUS'
         if constraint['origin'] != 'EXPLICIT':
             status = 'UNKNOWN'
         checks.append(dict(constraintId=constraint['id'], role=constraint['role'], status=status,
                            origin=constraint['origin'], evidenceRefs=constraint['evidenceRefs'], untestedPairs=total - tested,
-                           missingResponseCandidate=missing_response,
+                           missingResponseCandidate=missing_response, missingTransactionIds=missing_transactions,
                            violationKind=constraint['role'] + '_CONSTRAINT' if violations else None))
     return dict(sequence, observations=observations, orderingChecks=checks)
 
