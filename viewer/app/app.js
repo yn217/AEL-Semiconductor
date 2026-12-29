@@ -805,9 +805,10 @@ if(uvmEnvironmentSource){
   diagnosticsButton.before(uvmEnvironmentButton)
   bindLazyButton(uvmEnvironmentButton,async()=>{
     const {setupUvmEnvironment}=await import('../features/contracts/uvm-environment.mjs')
-    setupUvmEnvironment(uvmEnvironmentButton,{request:fetch,snapshot,sourceId:uvmEnvironmentSource.id,jump:span=>{
+    setupUvmEnvironment(uvmEnvironmentButton,{request:fetch,snapshot,files,sourceId:uvmEnvironmentSource.id,jump:span=>{
       window.dispatchEvent(new CustomEvent('sael:source-jump',{
-        detail:{artifact:span.sourceId,span:{startLine:span.startLine,startColumn:span.startColumn,endLine:span.endLine,endColumn:span.endColumn},search:true}}))
+        detail:{artifact:span.sourceId,sourceContext:{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId},
+          span:{startLine:span.startLine,startColumn:span.startColumn,endLine:span.endLine,endColumn:span.endColumn},search:true}}))
     }})
   },error=>{$('notice').textContent=error.message})
 }

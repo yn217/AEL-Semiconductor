@@ -182,7 +182,7 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
   detail(doc, add(doc, host, 'div', '', { panel: 'detail' }), state.selected, view, state.tab, stale, (span) => jump(span))
 }
 
-export function setupUvmEnvironment(button, { request, snapshot, sourceId, currentSnapshot = () => snapshot.snapshotId, jump }) {
+export function setupUvmEnvironment(button, { request, snapshot, sourceId, files=[], currentSnapshot = () => snapshot.snapshotId, jump }) {
   const dialog = document.createElement('dialog')
   dialog.id = 'uvm-environment-view'
   dialog.className = 'decision-preview'
@@ -199,6 +199,47 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
   let active = null
   const manifestInput=dialog.querySelector('[data-ue-manifest]'), comparison=dialog.querySelector('[data-ue-comparison]')
   let imported=null,importTicket=0
+  const sources=files.filter(f=>['uvm','test'].includes(f.artifactKind)&&/\.svh?$/i.test(f.path))
+  if(sources.length){
+    const bar=document.createElement('div')
+    status.before(bar)
+    const query=add(document,bar,'input',''),picker=add(document,bar,'select','')
+    query.type='search';query.placeholder='パス・ID で検索'
+    query.setAttribute('aria-label','検証ファイル検索')
+    picker.setAttribute('aria-label','UVM 解析対象')
+    const more=add(document,bar,'button','続きを表示'),current=add(document,bar,'p','')
+    let cursor=0,term=''
+    function populate(reset){
+      if(reset){
+        cursor=0;term=query.value.trim().toLowerCase()
+        picker.replaceChildren(new Option('解析対象を選択',''))
+      }
+      let count=0
+      while(cursor<sources.length&&count<60){
+        const file=sources[cursor++]
+        if(term&&!file.path.toLowerCase().includes(term)&&!file.id.toLowerCase().includes(term))continue
+        picker.add(new Option(file.path+' · '+file.id,file.id));count++
+      }
+      more.hidden=cursor===sources.length
+      current.textContent='解析対象 '+sourceId+' · 候補 '+(picker.options.length-1)+' 件'+(more.hidden?'':'（一部）')
+      if([...picker.options].some(o=>o.value===sourceId))picker.value=sourceId
+    }
+    let searchTimer
+    query.oninput=()=>{
+      clearTimeout(searchTimer)
+      picker.disabled=more.disabled=true
+      searchTimer=setTimeout(()=>{populate(true);picker.disabled=more.disabled=false},120)
+    }
+    more.onclick=()=>populate(false)
+    picker.onchange=()=>{
+      if(!picker.value||picker.value===sourceId)return
+      sourceId=picker.value;state.selected=null
+      imported=null;importTicket++;manifestInput.value=''
+      current.textContent='解析対象 '+sourceId
+      void load()
+    }
+    populate(true)
+  }
   function showComparison(){
     comparison.replaceChildren()
     if(!imported)return
@@ -212,7 +253,7 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
       for(const row of rows.slice(0,500)){
         const line=add(document,comparison,'div',shown(row.from)+' → '+shown(row.to)+' · '+labels[row.state],{connectionState:row.state})
         for(const c of row.candidates)if(c.span)jumpButton(document,line,{sourceId,startLine:c.span.startLine,
-          ...c.span},false,span=>jump?.(span))
+          ...c.span},false,span=>{dialog.close();jump?.(span)})
       }
     }catch(error){add(document,comparison,'p',error.message)}
   }
@@ -228,7 +269,7 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
   }
   const draw = () => renderUvmEnvironment(document, body, view, state, {
     current: currentSnapshot(), source: sourceId,
-    jump: (span) => { dialog.dataset.ueJump = `${span.sourceId}:${span.startLine}`; jump?.(span) },
+    jump: (span) => { dialog.dataset.ueJump = `${span.sourceId}:${span.startLine}`; dialog.close();jump?.(span) },
     onSelect: (s) => { state.selected = s; draw() },
     onTab: (t) => { state.tab = t; state.selected = null; draw() },
     onRun: (r) => { state.run = r.trim(); showComparison(); load() }
@@ -237,6 +278,7 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
     active?.abort()
     const controller = active = new AbortController()
     const asked = currentSnapshot()
+    const requestedSource=sourceId
     status.textContent = '取得中…'
     dialog.dataset.ueStale = 'true'
     view=null
@@ -245,12 +287,12 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
     try {
       const query = state.run ? '?run=' + encodeURIComponent(state.run) : ''
       const data=await pollAnalysis(async signal=>{
-        const response=await request(`/api/uvm-environment/${asked}/${sourceId}${query}`,{signal})
+        const response=await request(`/api/uvm-environment/${asked}/${requestedSource}${query}`,{signal})
         if(!response.ok)throw Error(response.status===409?'スナップショットを再読込してください':'取得できません')
         return response.json()
       },{signal:controller.signal,isCurrent:()=>asked===currentSnapshot()&&active===controller,
         onWait:()=>{status.textContent='UVM の構文を解析中…'}})
-      if(!data||controller.signal.aborted)return
+      if(!data||controller.signal.aborted||requestedSource!==sourceId)return
       if(data.state!=='ready')throw Error(data.message||'構文解析を完了できませんでした。')
       if(data.stale||data.profileId!==snapshot.profileId)throw Error('原文または構成が変わりました。再読込してください。')
       if (!acceptUvmEnvironmentResponse(data, asked, sourceId).ok) throw new Error('版が一致しない応答を破棄しました')
