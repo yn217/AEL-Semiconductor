@@ -178,7 +178,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 page = browser.new_page(viewport={"width": 1920, "height": 1080})
                 errors = []
                 def record_http_error(response):
-                    if url and response.status >= 400 and len(http_errors) < 100:
+                    if response.status >= 400 and len(http_errors) < 100:
                         # Do not retain query strings, which may contain source text.
                         http_errors.append(dict(status=response.status, path=urlsplit(response.url).path))
                 page.on("response", record_http_error)
@@ -199,8 +199,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                     page.locator("#spec .raw").first.wait_for(timeout=120000)
                     page.locator("#rtl .row").first.wait_for(timeout=120000)
                 except PlaywrightTimeoutError as error:
+                    notice = page.locator("#notice").all_inner_texts()
                     raise RuntimeError(f"Viewer startup timed out; page errors={errors[:5]}; "
-                                       f"HTTP errors={http_errors[:5]}") from error
+                                       f"HTTP errors={http_errors[:5]}; notice={str(notice)[:300]}") from error
                 # A visible preview can precede the hydrated two-pane startup.
                 # Measure selection after the same readiness condition as B01.
                 deadline = monotonic() + 120
