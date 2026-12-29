@@ -1,5 +1,5 @@
 """Local, versioned implementation decisions, separate from link approval."""
-from contextlib import closing, nullcontext
+from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -17,13 +17,18 @@ def _path(root):
     return path
 
 
-def decisions(model, pattern, kind):
+def decisions(model, pattern, kind, target=None):
     path = _path(model.root)
     if not path.exists():
         return {}
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        rows = db.execute("SELECT obligation,version,body FROM decisions WHERE pattern=? AND kind=? AND profile=? ORDER BY version",
-                          (pattern, kind, model.profile))
+        # SQLite's single MAX selects the body from the same unique version.
+        query = "SELECT obligation,MAX(version),body FROM decisions WHERE pattern=? AND kind=? AND profile=?"
+        args = (pattern, kind, model.profile)
+        if target is not None:
+            query += " AND obligation=?"
+            args += (target,)
+        rows = db.execute(query + " GROUP BY obligation", args)
         return {oid: dict(json.loads(body), version=version) for oid, version, body in rows}
 
 
@@ -33,7 +38,8 @@ def write(model, index, payload, actor):
     if not isinstance(payload, dict) or set(payload) != fields:
         raise ValueError("Invalid implementation decision")
     p = payload
-    if (p["decision"] not in ("APPROVE", "EXCLUDE", "REOPEN") or type(p["version"]) is not int
+    if (any(not isinstance(p[k], str) or not p[k] for k in ("patternId", "kind", "obligationId", "basis"))
+            or p["decision"] not in ("APPROVE", "EXCLUDE", "REOPEN") or type(p["version"]) is not int
             or p["version"] < 0 or not isinstance(p["reason"], str) or not p["reason"].strip()
             or len(p["reason"]) > 2000 or not isinstance(p["key"], str)
             or not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", p["key"]) or not actor):

@@ -6,7 +6,7 @@ import sqlite3
 
 from security_confidentiality import check_relative_path
 from sael.verification.verification_impl_review import ROLE_APPLICABILITY, ROLE_ASPECTS
-from sael.verification.verification_semantic_store import ASPECTS, context
+from sael.verification.verification_semantic_store import context
 
 
 def project(model, index, pattern_id, kind, offset=0, *, target=None):
@@ -16,7 +16,12 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
     if pattern.get("kind") != "VerificationPattern" or model.profile not in pattern.get("profiles", ()):
         raise ValueError("Active verification pattern required")
     checkpoints = pattern.get("expected", ())
-    by_checkpoint = {c["id"]: set(c.get("obligationRefs", ())) for c in checkpoints}
+    if target is None:
+        by_checkpoint = {c["id"]: set(c.get("obligationRefs", ())) for c in checkpoints}
+    else:
+        # A write only needs the selected obligation's evidence, across all
+        # checkpoints referring to it. Keep the public page denominator intact.
+        by_checkpoint = {c["id"]: {target} for c in checkpoints if target in c.get("obligationRefs", ())}
     expected = set().union(*by_checkpoint.values()) if by_checkpoint else set()
     checkpoints_by_obligation = {oid: [] for oid in expected}
     for cp, obligations in by_checkpoint.items():
@@ -31,6 +36,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
     required = set(ROLE_APPLICABILITY[kind])
     with connection as db:
         if db is not None:
+            db.execute("BEGIN")
             candidates = []
             for tid in index.get(pattern_id, ()):
                 trace = model.records[tid]
@@ -43,8 +49,9 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
                 placeholders = ",".join("?" for _ in batch)
                 latest = {}
                 for tid, aspect, body in db.execute(
-                    "SELECT trace,aspect,body FROM judgment WHERE trace IN (" + placeholders +
-                    ") ORDER BY trace,aspect,version DESC", [item[0] for item in batch]):
+                    "SELECT j.trace,j.aspect,j.body FROM judgment j JOIN "
+                    "(SELECT trace,aspect,MAX(version) version FROM judgment WHERE trace IN (" + placeholders +
+                    ") GROUP BY trace,aspect) USING(trace,aspect,version)", [item[0] for item in batch]):
                     bucket = latest.setdefault(tid, {})
                     if aspect not in bucket:
                         bucket[aspect] = json.loads(body)
@@ -68,7 +75,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None):
                  basis=sha256(json.dumps([model.snapshot_id, model.profile, pattern_id, kind, oid,
                      sorted(evidence[oid])], sort_keys=True).encode()).hexdigest()) for oid in sorted(expected)]
     from sael.verification.implementation_approval_store import decisions
-    saved = decisions(model, pattern_id, kind)
+    saved = decisions(model, pattern_id, kind, target)
     for row in rows:
         record = saved.get(row["obligationId"])
         row["decisionVersion"] = record["version"] if record else 0

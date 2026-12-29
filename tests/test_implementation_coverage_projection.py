@@ -35,6 +35,17 @@ class ProjectionTest(unittest.TestCase):
                 result = projection.project(model, {"vp": ["stale", "current"]}, "vp", "temporal")
             self.assertEqual(result["implemented"], 2)
             self.assertEqual(result["approved"], 0)
+            records["vp"]["expected"].append(dict(id="other", obligationRefs=["c"]))
+            records["stale"]["from"]["fieldId"] = "other"
+            with patch.object(projection, "context", side_effect=ctx) as lookup:
+                selected = projection.project(model, {"vp": ["stale", "current"]}, "vp", "temporal", target="a")
+                lookup.assert_called_once_with(model, "current")
+            self.assertEqual(selected["items"], result["items"][:1])
+            with closing(sqlite3.connect(path / "verification-semantic.sqlite3")) as db:
+                db.execute("INSERT INTO judgment VALUES (?,?,?,?)", ("current", "reset", 2, '{"state":"MISMATCH"}'))
+                db.commit()
+            self.assertEqual(projection.project(model, {"vp": ["current"]}, "vp", "temporal")["implemented"], 0)
+            records["stale"]["from"]["fieldId"] = "cp"
             with patch.object(projection, "context", side_effect=ctx):
                 result = projection.project(model, {"vp": ["stale"]}, "vp", "temporal")
             self.assertEqual(result["implemented"], 0)
