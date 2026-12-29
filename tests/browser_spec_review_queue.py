@@ -43,8 +43,11 @@ def main():
             page.once("dialog", lambda prompt: prompt.accept())
             dialog.locator("[data-restore]").click()
             assert dialog.locator("[data-reason]").input_value() == "FIFO source reviewed"
+            assert dialog.locator("[data-save-next]").is_disabled()
+            dialog.locator("[data-reason]").press("Control+Shift+Enter")
+            assert dialog.locator("[data-obligation][aria-current=true]").get_attribute("data-obligation") == first
             dialog.locator("[data-confirm]").check()
-            dialog.locator("[data-save-next]").click()
+            dialog.locator("[data-reason]").press("Control+Shift+Enter")
             page.wait_for_function(
                 "(first) => document.querySelector('dialog[open] [data-obligation][aria-current=true]')?.dataset.obligation !== first",
                 arg=first, timeout=15000)

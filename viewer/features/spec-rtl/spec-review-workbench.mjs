@@ -44,8 +44,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
       <p data-blocker id="spec-review-save-reason"></p>
-      <button data-save disabled aria-describedby="spec-review-save-reason">判断を記録</button>
-      <button type="button" data-save-next disabled>記録して次へ</button>
+      <button data-save disabled aria-describedby="spec-review-save-reason" aria-keyshortcuts="Control+Enter Meta+Enter">判断を記録</button>
+      <button type="button" data-save-next disabled aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">記録して次へ</button>
+      <small>記録 Ctrl/⌘+Enter · 記録して次へ Ctrl/⌘+Shift+Enter</small>
     </form></div></div>`
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
@@ -402,6 +403,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   el('undo').onclick = () => moveDraft('undo')
   el('redo').onclick = () => moveDraft('redo')
   el('form').addEventListener('keydown', event => {
+    if(event.defaultPrevented||composing||event.isComposing||event.keyCode===229||event.altKey||
+       !(event.ctrlKey||event.metaKey))return
+    if(event.key==='Enter'){
+      event.preventDefault()
+      if(!event.repeat){
+        const button=el(event.shiftKey?'save-next':'save')
+        if(!button.disabled)button.click()
+      }
+      return
+    }
     if (composing || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return
     const key = event.key.toLowerCase()
     const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
