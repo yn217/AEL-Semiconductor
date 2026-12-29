@@ -217,6 +217,20 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 cdp = page.context.new_cdp_session(page)
                 before = cdp.send("Runtime.getHeapUsage")
                 if auto_follow:
+                    page.evaluate("""() => {
+                      const samples=[]
+                      let current=null
+                      window.__saelPhaseSamples=samples
+                      window.addEventListener('sael:selection-start',({detail})=>{
+                        current={id:detail.id,epoch:detail.epoch,phases:{}}
+                        samples.push(current)
+                      })
+                      window.addEventListener('sael:render-phase',({detail})=>{
+                        if(!current||!Number.isFinite(detail.ms))return
+                        const phase=current.phases[detail.phase]??={count:0,ms:0}
+                        phase.count++;phase.ms+=detail.ms
+                      })
+                    }""")
                     oracle_script = (ROOT / 'tests/browser_follow_dom_oracle.js').read_text('utf8')
                     page.evaluate("() => { window.__saelDomOracle = (" + oracle_script + "); }")
                     selection = page.evaluate("""async ({samples,warm,oracle}) => {
@@ -388,6 +402,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 after = cdp.send("Runtime.getHeapUsage")
                 dom = cdp.send("Memory.getDOMCounters")
                 long_tasks = page.evaluate("window.__saelLongTasks || []")
+                phase_samples = page.evaluate("window.__saelPhaseSamples || []") if auto_follow else None
                 revision_info = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                     capture_output=True, text=True, check=False)
                 if source_fingerprint and evidence_fingerprint() != source_fingerprint:
@@ -402,6 +417,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
                         "httpErrors": http_errors,
+                        "selectionPhaseSamples": phase_samples,
                         **selection_report(selection, auto_follow, warm_selection),
                         "scrollWindowToPaint": summarize(scrolling) if scrolling else None,
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},
