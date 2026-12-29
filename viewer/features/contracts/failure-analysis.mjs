@@ -313,7 +313,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     message.textContent='登録証跡を取得中…'
     try{
       const params=new URLSearchParams({checkpoint,start:String(offset),size:'20'})
-      if(failOnly)params.set('filter','fail')
+      if(failOnly){params.set('filter','fail');params.set('compact','1')}
       const response=await request('/api/browse/'+snapshot.snapshotId+'/checkpoint-evidence/'+pattern+'?'+params,
         {signal:controller.signal})
       if(!response.ok)throw Error('対象または証跡を取得できません。')
@@ -322,23 +322,49 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       message.textContent=(failOnly?'FAIL ':'全結果 ')+page.total+' 件 / 全 '+page.allCount+' 件。原因は未確定です。'
       const groups=q('[data-recorded-groups]')
       if(page.failureGroups?.total){
-        const title=document.createElement('h4');title.textContent='同じ記録理由・入力の候補群 · '+page.failureGroups.total+' 群';groups.append(title)
-        for(const group of page.failureGroups.items){
-          const detail=document.createElement('details'),summary=document.createElement('summary')
-          summary.textContent=group.reason+' · '+group.count+' 件';detail.append(summary)
-          let loaded=false
-          detail.ontoggle=()=>{
-            if(!detail.open||loaded)return
-            loaded=true
-            for(const index of group.indices){
-              const b=document.createElement('button');b.textContent='FAIL #'+(index+1)
-              b.onclick=()=>recordedFailures(Math.floor(index/20)*20,index,true);detail.append(b)
-            }
-            if(group.count>group.indices.length)detail.append(document.createTextNode(' · 先頭100件のみ表示'))
-          }
-          groups.append(detail)
+        const groupRequest=async(start,group)=>{
+          const query=new URLSearchParams({checkpoint,start:String(start),size:'20',filter:'fail',group})
+          const response=await request('/api/browse/'+snapshot.snapshotId+'/checkpoint-evidence/'+pattern+'?'+query,
+            {signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+          if(!response.ok)throw Error('候補群を取得できません。')
+          const value=await response.json()
+          if(controller.signal.aborted)throw Error('取得を中止しました。')
+          return value
         }
-        if(page.failureGroups.total>page.failureGroups.items.length)groups.append(document.createTextNode(' · 先頭100群のみ表示'))
+        const pager=(host,start,total,load)=>{
+          const nav=document.createElement('nav')
+          for(const [label,offset,disabled] of [['前へ',Math.max(0,start-20),start===0],['次へ',start+20,start+20>=total]]){
+            const b=document.createElement('button');b.textContent=label;b.disabled=disabled
+            b.onclick=()=>load(offset).catch(error=>{if(!controller.signal.aborted)message.textContent=error.message})
+            nav.append(b)
+          }
+          host.append(nav)
+        }
+        const members=async(host,signature,start)=>{
+          const value=await groupRequest(start,signature);host.replaceChildren()
+          for(const index of value.indices){
+            const b=document.createElement('button');b.textContent='FAIL #'+(index+1)
+            b.onclick=()=>recordedFailures(Math.floor(index/20)*20,index,true);host.append(b)
+          }
+          pager(host,start,value.total,n=>members(host,signature,n))
+        }
+        const groupList=async start=>{
+          const value=await groupRequest(start,'all');groups.replaceChildren()
+          const title=document.createElement('h4');title.textContent='同じ記録理由・入力の候補群 · '+value.total+' 群';groups.append(title)
+          for(const group of value.items){
+            const detail=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div')
+            summary.textContent=group.reason+' · '+group.count+' 件';detail.append(summary,body)
+            let loaded=false
+            detail.ontoggle=async()=>{
+              if(!detail.open||loaded)return
+              loaded=true
+              try{await members(body,group.signature,0)}catch(error){loaded=false;if(!controller.signal.aborted)body.textContent=error.message}
+            }
+            groups.append(detail)
+          }
+          pager(groups,start,value.total,groupList)
+        }
+        await groupList(0)
       }
       for(const [local,item] of page.items.entries()){
         const row=document.createElement('article'),title=document.createElement('strong'),detail=document.createElement('p')

@@ -18,12 +18,18 @@ def main():
               const {setupFailureAnalysis}=await import('/features/contracts/failure-analysis.mjs')
               const button=document.createElement('button');document.body.append(button)
               setupFailureAnalysis(button,{snapshot:{snapshotId:'a'.repeat(64)},profileId:'p',
-                request:async()=>({ok:true,json:async()=>({total:2,allCount:2,items:[
+                request:async url=>({ok:true,json:async()=>{
+                  const q=new URL(url,location.href).searchParams
+                  if(q.has('group'))return q.get('group')==='all'
+                    ?{total:1,items:[{signature:'a'.repeat(64),reason:'timeout',count:25}]}
+                    :{total:25,indices:Array.from({length:Math.min(20,25-Number(q.get('start')))},(_,i)=>i+Number(q.get('start')))}
+                  return {total:2,allCount:2,failureGroups:q.has('filter')?{total:1,items:[]}:null,items:[
                   {recordId:'R1',runId:'old',status:'fail',freshness:'stale',provenance:'imported',
                    manifest:{inputs:{rtl:'a'},tool:'sim',seed:1,profileId:'p'}},
                   {recordId:'R2',runId:'new',status:'pass',freshness:'current',provenance:'imported',
                    commandCheck:'matched',resultAudit:{status:'UNVERIFIED'},
-                   manifest:{inputs:{rtl:'b'},tool:'sim',seed:1,profileId:'p'}}]})})})
+                   manifest:{inputs:{rtl:'b'},tool:'sim',seed:1,profileId:'p'}}]}
+                }})})
               button.click()
             }""")
             dialog = page.locator("#failure-analysis-view")
@@ -36,6 +42,12 @@ def main():
             boxes.nth(1).check()
             expect(dialog.locator("[data-run-compare]")).to_contain_text("旧原因の修正は未確定")
             dialog.locator("[data-compare-swap]").click()
+            dialog.locator("[data-recorded-form] button").first.click()
+            group = dialog.locator("[data-recorded-groups] details").first
+            group.locator("summary").click()
+            expect(group.locator("button").first).to_contain_text("FAIL #1")
+            group.get_by_role("button", name="次へ").click()
+            expect(group.locator("button").first).to_contain_text("FAIL #21")
             expect(dialog.locator("[data-run-compare]")).to_contain_text("解消は未確認")
             dialog.locator("[data-compare-swap]").click()
             if os.environ.get("SAEL_UI_EVIDENCE"):

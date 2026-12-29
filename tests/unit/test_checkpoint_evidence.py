@@ -8,6 +8,31 @@ from checkpoint_evidence import CheckpointEvidence
 
 
 class CheckpointEvidenceTest(unittest.TestCase):
+    def test_group_pages_include_all_groups_and_members(self):
+        runs = []
+        states = {}
+        for i in range(125):
+            for j in range(2):
+                rid = f"RUN-{i:03}-{j}"
+                runs.append(dict(id=rid, runId=rid, profileId="p", provenance="tool",
+                    tool="sim", inputs=["x"], results=[dict(patternId="VP", checkpointId="CP",
+                    status="fail", reason=f"reason-{i}")]))
+                states[rid] = "current"
+        index = CheckpointEvidence(SimpleNamespace(by_kind={"EvidenceRun": runs}, runs=states, profile="p",
+                                   command_checks={r["id"]: "matched" for r in runs}))
+        compact = index.page("VP", "CP", status_filter="fail", compact=True)["failureGroups"]
+        self.assertEqual(compact, dict(total=125, items=[]))
+        first = index.group_page("VP", "CP", size=100)
+        last = index.group_page("VP", "CP", start=100, size=100)
+        self.assertEqual((first["total"], len(last["items"])), (125, 25))
+        signature = last["items"][-1]["signature"]
+        a = index.group_page("VP", "CP", size=1, group_id=signature)
+        b = index.group_page("VP", "CP", start=1, size=1, group_id=signature)
+        self.assertEqual(a["total"], 2)
+        self.assertNotEqual(a["indices"], b["indices"])
+        with self.assertRaises(ValueError):
+            index.group_page("VP", "CP", group_id="unknown")
+
     def test_repeated_failure_groups_require_current_matching_recorded_inputs(self):
         base = dict(freshness="current", provenance="measured", reason="timeout",
                     commandCheck="matched", manifest=dict(inputs=["rtl-v1"], tool="sim", seed=7))

@@ -11,6 +11,7 @@ class CheckpointEvidence:
         self.states = {}
         self.failures = {}
         self.failure_group_cache = {}
+        self.failure_group_lookup = {}
         for run in model.by_kind["EvidenceRun"]:
             if run.get("lifecycle") == "deprecated":
                 continue
@@ -46,7 +47,7 @@ class CheckpointEvidence:
             self.states[key] = state, len(current)
             self.failures[key] = [item for item in items if item["status"] == "fail"]
 
-    def page(self, pattern, checkpoint, start=0, size=20, status_filter=None):
+    def page(self, pattern, checkpoint, start=0, size=20, status_filter=None, compact=False):
         if not 0 <= start <= 10**9 or not 1 <= size <= 100 or status_filter not in (None, "fail"):
             raise ValueError("Invalid evidence page")
         items = self.rows.get((pattern, checkpoint), ())
@@ -60,12 +61,32 @@ class CheckpointEvidence:
         if status_filter == "fail":
             key = pattern, checkpoint
             if key not in self.failure_group_cache:
-                self.failure_group_cache[key] = self.failure_groups(failures)
-            result["failureGroups"] = self.failure_group_cache[key]
+                self.failure_group_cache[key] = self.failure_groups(failures, full=True)
+            groups = self.failure_group_cache[key]
+            result["failureGroups"] = dict(total=len(groups), items=[] if compact else [
+                dict(g, indices=g["indices"][:100]) for g in groups[:100]])
         return result
 
+    def group_page(self, pattern, checkpoint, start=0, size=20, group_id=None):
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+            raise ValueError("Invalid group page")
+        key = pattern, checkpoint
+        if key not in self.failure_group_cache:
+            self.failure_group_cache[key] = self.failure_groups(self.failures.get(key, ()), full=True)
+        groups = self.failure_group_cache[key]
+        if group_id is None:
+            return dict(total=len(groups), start=start, items=[
+                dict(signature=g["signature"], reason=g["reason"], count=g["count"])
+                for g in groups[start:start+size]])
+        if key not in self.failure_group_lookup:
+            self.failure_group_lookup[key] = {g["signature"]: g for g in groups}
+        group = self.failure_group_lookup[key].get(group_id)
+        if group is None:
+            raise ValueError("Unknown failure group")
+        return dict(total=group["count"], start=start, indices=group["indices"][start:start+size])
+
     @staticmethod
-    def failure_groups(failures):
+    def failure_groups(failures, full=False):
         """Group current recorded reasons with identical inputs, without inferring cause."""
         groups = {}
         for index, item in enumerate(failures):
@@ -80,5 +101,8 @@ class CheckpointEvidence:
             group = groups.setdefault(digest, dict(signature=digest, reason=item["reason"], indices=[]))
             group["indices"].append(index)
         repeated = [dict(signature=g["signature"], reason=g["reason"], count=len(g["indices"]),
-                         indices=g["indices"][:100]) for g in groups.values() if len(g["indices"]) > 1]
+                         indices=g["indices"] if full else g["indices"][:100])
+                    for g in groups.values() if len(g["indices"]) > 1]
+        if full:
+            return repeated
         return dict(items=repeated[:100], total=len(repeated))

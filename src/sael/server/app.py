@@ -4846,10 +4846,13 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=6)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"checkpoint", "start", "size", "filter"}
+                if (len(params) != len(pairs) or set(params) - {"checkpoint", "start", "size", "filter", "group", "compact"}
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params.get("checkpoint", ""))
+                        or params.get("compact", "0") not in ("0", "1")
+                        or ("group" in params and (params.get("filter") != "fail" or
+                            not re.fullmatch(r"all|[0-9a-f]{64}", params["group"])))
                         or any(not params[k].isdecimal() or len(params[k]) > 10 for k in ("start", "size") if k in params)):
                     raise ValueError
                 pattern = model.records.get(checkpoint[2], {})
@@ -4860,8 +4863,13 @@ class Handler(BaseHTTPRequestHandler):
                     if model.checkpoint_evidence_index is None:
                         model.checkpoint_evidence_index = CheckpointEvidence(model)
                     index = model.checkpoint_evidence_index
+                if "group" in params:
+                    group = None if params["group"] == "all" else params["group"]
+                    return self.send(encode(index.group_page(checkpoint[2], params["checkpoint"],
+                        int(params.get("start", "0")), int(params.get("size", "20")), group)))
                 return self.send(encode(index.page(checkpoint[2], params["checkpoint"],
-                    int(params.get("start", "0")), int(params.get("size", "20")), params.get("filter"))))
+                    int(params.get("start", "0")), int(params.get("size", "20")), params.get("filter"),
+                    params.get("compact") == "1")))
             except ValueError:
                 return self.error(400, "Invalid evidence page")
         coverage_view = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage/view", request_url.path)
