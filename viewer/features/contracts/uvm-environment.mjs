@@ -105,9 +105,30 @@ function detail(doc, host, selection, view, tab, stale, jump) {
   jumpButton(doc, host, n.span || cls?.span ? { sourceId: view.sourceId, ...(n.span || cls.span) } : null, stale, jump)
 }
 
+import {pollAnalysis} from '../../components/analysis-poll.mjs'
+
+function evidenceList(doc,host,title,items,view,stale,jump,describe){
+  if(!items?.length)return
+  const group=add(doc,host,'details','')
+  add(doc,group,'summary',title+' · '+items.length+' 件')
+  let offset=0
+  const list=add(doc,group,'div',''),more=add(doc,group,'button','続きを表示')
+  function page(){
+    const end=Math.min(offset+30,items.length)
+    for(;offset<end;offset++){
+      const item=items[offset],row=add(doc,list,'div',describe(item))
+      const span=item.span||item.source
+      if(span)jumpButton(doc,row,{sourceId:view.sourceId,...span},stale,jump)
+    }
+    more.hidden=offset===items.length
+  }
+  group.ontoggle=()=>{if(group.open&&!offset)page()}
+  more.onclick=page
+}
+
 export function renderUvmEnvironment(doc, host, view, state, { current, source, jump = () => {}, onSelect = () => {}, onTab = () => {}, onRun = () => {} }) {
   host.replaceChildren()
-  const stale = !view || view.snapshotId !== current || (source && view.sourceId !== source)
+  const stale = !view || view.stale || view.snapshotId !== current || (source && view.sourceId !== source)
   const tabs = add(doc, host, 'div', '')
   for (const [key, label] of [['static', '静的'], ['runtime', '実行時']]) {
     const b = add(doc, tabs, 'button', label, { tab: key, active: String(state.tab === key) })
@@ -150,7 +171,14 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
   } else {
     if (view.status !== 'ok') add(doc, pane, 'p', `${UNDECIDED}: ${view.reason}`)
     staticNodes(doc, pane, view.static.tree, state.selected?.id, onSelect)
+    for(const [role,label] of Object.entries({setup:'構成',stimulus:'刺激',observe:'観測',check:'判定',cover:'カバレッジ'}))
+      evidenceList(doc,pane,label+'の構文候補',view.roleTraces?.[role],view,stale,jump,
+        item=>[item.scope,item.name].filter(Boolean).join('.')+' · '+item.kind)
   }
+  evidenceList(doc,pane,view.runtime.status==='ok'?'確認項目 · 実行 '+view.runtime.runId:'確認項目 · 実行証跡なし',
+    view.staticCheckpoints,view,stale,jump,item=>[
+      item.component,item.checkpoint,item.status,item.value,item.sampleTime,item.staticCalls?.join(', '),
+      item.candidates?.join(', '),item.reason].filter(Boolean).join(' · '))
   detail(doc, add(doc, host, 'div', '', { panel: 'detail' }), state.selected, view, state.tab, stale, (span) => jump(span))
 }
 
@@ -211,12 +239,20 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
     const asked = currentSnapshot()
     status.textContent = '取得中…'
     dialog.dataset.ueStale = 'true'
+    view=null
+    comparison.replaceChildren()
+    body.replaceChildren()
     try {
       const query = state.run ? '?run=' + encodeURIComponent(state.run) : ''
-      const response = await request(`/api/uvm-environment/${asked}/${sourceId}${query}`, { signal: controller.signal })
-      if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
-      const data = await response.json()
-      if (controller.signal.aborted || asked !== currentSnapshot()) return
+      const data=await pollAnalysis(async signal=>{
+        const response=await request(`/api/uvm-environment/${asked}/${sourceId}${query}`,{signal})
+        if(!response.ok)throw Error(response.status===409?'スナップショットを再読込してください':'取得できません')
+        return response.json()
+      },{signal:controller.signal,isCurrent:()=>asked===currentSnapshot()&&active===controller,
+        onWait:()=>{status.textContent='UVM の構文を解析中…'}})
+      if(!data||controller.signal.aborted)return
+      if(data.state!=='ready')throw Error(data.message||'構文解析を完了できませんでした。')
+      if(data.stale||data.profileId!==snapshot.profileId)throw Error('原文または構成が変わりました。再読込してください。')
       if (!acceptUvmEnvironmentResponse(data, asked, sourceId).ok) throw new Error('版が一致しない応答を破棄しました')
       view = data
       showComparison()
@@ -225,10 +261,11 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
       status.textContent = data.status === 'ok' ? `取得済み (profile ${data.profileId})` : `${UNDECIDED}: ${data.reason || ''}`
       draw()
     } catch (error) {
-      if (error.name !== 'AbortError') { view = null; status.textContent = error.message; body.replaceChildren() }
+      if (active===controller&&!controller.signal.aborted) { view = null; status.textContent = error.message; body.replaceChildren() }
     }
   }
   dialog.querySelector('[data-close]').onclick = () => dialog.close()
   dialog.querySelector('[data-ue-reload]').onclick = load
+  dialog.addEventListener('close',()=>active?.abort())
   button.onclick = () => { dialog.showModal(); load() }
 }
