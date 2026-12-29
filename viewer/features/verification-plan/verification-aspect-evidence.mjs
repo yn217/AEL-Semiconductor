@@ -95,6 +95,15 @@ export function uvmAspectEvidence(rows,aspect){
     }else if(row.category==='analysis'){
       aspects=['observation','configuration']
       note='接続・転送候補。受信先と比較の実行は未確認'
+    }else if(row.category==='inline_constraint'){
+      aspects=['constraint','stimulus']
+      note='インライン制約付きのランダム化要求。制約の充足と生成値は未確認'
+    }else if(row.kind==='call'&&['constraint_mode','rand_mode'].includes(name)){
+      aspects=['constraint','configuration']
+      const target=name==='constraint_mode'?'制約ブロック':'乱数変数'
+      const args=(row.callArguments||'').replace(/\s/g,'')
+      const mode=args==='()'?'状態照会':args==='(0)'?'無効化要求':args==='(1)'?'有効化要求':'設定値未解決'
+      note=target+'の'+mode+'。対象と実行時の有効状態は未確認'
     }else if(row.kind==='call'&&name==='randomize'){
       aspects=['constraint','stimulus']
       note='ランダム化要求。制約の充足と戻り値は未確認'

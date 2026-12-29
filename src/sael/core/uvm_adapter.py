@@ -165,6 +165,22 @@ def inspect(source):
                                else "factory" if name in {"create", "set_type_override", "set_inst_override",
                                                          "set_type_override_by_type", "set_inst_override_by_type"}
                                else "call")
+            # Slang represents the inline constraint outside the invocation.
+            # Extend only randomize calls, not array methods using "with".
+            parent = node.parent
+            if (name == "randomize" and parent is not None
+                    and parent.kind.name == "ArrayOrRandomizeMethodExpression"
+                    and parent.constraints is not None):
+                stop = parent.sourceRange.end.offset
+                if b < stop <= len(raw):
+                    row["span"] = span(a, stop)
+                    row["category"] = "inline_constraint"
+                    # Bound the preview independently of the full source span.
+                    suffix = masked[b:min(stop, b + 1024)].decode("utf-8", errors="ignore").strip()
+                    text = row["callArguments"] + " " + suffix
+                    row["callArguments"] = text[:255] + "…" if len(text) > 256 or stop-b > 1024 else text
+            elif name in ("constraint_mode", "rand_mode"):
+                row["category"] = "constraint_control"
         rows.append(row)
     tree.root.visit(visit)
     class_ranges.sort()
