@@ -21,20 +21,34 @@ export function renderBmcWitness(doc,host,result){
   if(!Array.isArray(result.witness)||!result.witness.length)return false
   const frames=result.witness,last=frames.length-1
   const target=Number.isInteger(result.depth)&&result.depth>=0&&result.depth<=last?result.depth:null
+  const completionByTime=new Map()
+  for(const item of Array.isArray(result.modelCompletion)?result.modelCompletion:[]){
+    if(!item||!Number.isInteger(item.time)||item.time<0||item.time>last||typeof item.symbol!=='string')continue
+    if(!completionByTime.has(item.time))completionByTime.set(item.time,[])
+    completionByTime.get(item.time).push(item.symbol)
+  }
   let index=target??0
   const make=(tag,text)=>{const el=doc.createElement(tag);el.textContent=text;return el}
   const prev=make('button','前の時点'),next=make('button','次の時点'),jump=make('button','検出時点へ')
   const range=make('input','');range.type='range';range.min='0';range.max=String(last)
   range.setAttribute('aria-label','形式反例の時点')
-  const status=make('p',''),frame=make('pre','');status.setAttribute('role','status')
+  const status=make('p',''),frame=make('pre',''),changes=make('p','');status.setAttribute('role','status')
   function show(i){index=Math.max(0,Math.min(last,i));range.value=String(index)
-    const completed=(result.modelCompletion||[]).filter(x=>x&&x.time===index).map(x=>x.symbol)
+    const completed=completionByTime.get(index)||[]
     status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')+
       (completed.length?' · 任意補完: '+completed.join(', '):'')
-    frame.textContent=JSON.stringify(frames[index],null,2);prev.disabled=index===0;next.disabled=index===last}
+    frame.textContent=JSON.stringify(frames[index],null,2)
+    if(index===0)changes.textContent='初期時点 · 前時点との比較なし'
+    else{
+      const before=frames[index-1]||{},after=frames[index]||{}
+      const keys=new Set([...Object.keys(before),...Object.keys(after)])
+      const changed=[...keys].filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key]))
+      changes.textContent='前時点からの変化: '+(changed.length?changed.join(', '):'なし')
+    }
+    prev.disabled=index===0;next.disabled=index===last}
   prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);jump.onclick=()=>show(target??0)
   jump.disabled=target===null;range.oninput=()=>show(Number(range.value))
-  host.append(prev,range,next,jump,status,frame);show(index);return true
+  host.append(prev,range,next,jump,status,frame,changes);show(index);return true
 }
 
 export function witnessReplayLabel(result){
