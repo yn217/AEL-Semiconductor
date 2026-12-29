@@ -31,6 +31,39 @@ def authorize_local(root, actor, action):
     return True
 
 
+def approve_registered(model, action_id, expected_digest, expected_snapshot, actor, acknowledged):
+    """Apply an existing canonical action under the same policy as the CLI.
+
+    The caller must hold the project publication lock and supply a freshly
+    verified model. Rechecks and resolution require a separate evidence flow.
+    """
+    from sael.source import model_loader as loader
+    from sael.combination.gap_journal import GapJournal
+    from sael.analysis.gap_review import GapConflict
+    if model.fatal:
+        raise ValueError("Invalid project cannot approve gaps")
+    if model.snapshot_id != expected_snapshot:
+        raise GapConflict("Snapshot changed; inspect the current gap before approval")
+    action = model.records.get(action_id)
+    if not action or action.get("kind") != "GapAction":
+        raise ValueError("A registered GapAction is required")
+    if action["action"] in ("recheck", "resolve"):
+        raise ValueError("Recheck evidence must be supplied through the review workflow")
+    gap = model.records.get(action["gapRef"])
+    if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != model.profile:
+        raise ValueError("A canonical gap in the selected profile is required")
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        loader.safe_path(model.root, ".sael-workbench/canonical-gap-actions.sqlite" + suffix)
+    path = loader.safe_path(model.root, ".sael-workbench/canonical-gap-actions.sqlite")
+    authorize_local(model.root, actor, action["action"])
+    path.parent.mkdir(exist_ok=True)
+    return approve(GapJournal(path), model, gap, expected_digest, action,
+                   actor_id=actor, limited_scope_acknowledged=acknowledged, registered=True,
+                   authorize=lambda actor, a: authorize_local(model.root, actor, a["action"]),
+                   references={ref: model.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
+                   snapshot_id=model.snapshot_id, rechecks={})
+
+
 def approve(journal: GapJournal, model, record, digest, action, *, actor_id, limited_scope_acknowledged,
             authorize, references, snapshot_id, rechecks, registered=False):
     """Return (state, applied). Raises GapConflict (409), PermissionError (403) or ValueError (422).

@@ -704,8 +704,39 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId||data.gapId!==gap.id||
           version&&version!==data.digest)throw Error('記録の版が変わりました。開き直してください。')
         version=data.digest;progress.remove();loaded=true
-        if(next===0)history.append(node('p','版 '+data.revision+' · '+(reviews[data.state.review]||data.state.review)+
-          (data.state.disposition?' · '+data.state.disposition:'')))
+        if(next===0){
+          history.append(node('p','版 '+data.revision+' · '+(reviews[data.state.review]||data.state.review)+
+            (data.state.disposition?' · '+data.state.disposition:'')))
+          if(data.actions?.length){
+            const form=node('section',''), select=document.createElement('select')
+            for(const entry of data.actions){
+              const option=document.createElement('option');option.value=entry.id
+              option.textContent=entry.action+' · '+entry.id+' · '+entry.reason;select.append(option)
+            }
+            const actor=document.createElement('input');actor.placeholder='承認者 ID'
+            const ack=document.createElement('input');ack.type='checkbox'
+            const label=node('label','限定された検索範囲を確認した ');label.append(ack)
+            const status=node('p','')
+            const submit=action('正式操作を記録',async()=>{
+              if(!actor.value.trim()){status.textContent='承認者 ID が必要です。';return}
+              submit.disabled=true
+              try{
+                const response=await request('/api/v1/gap-review',{method:'POST',signal,
+                  headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                  body:JSON.stringify({snapshotId:snapshot.snapshotId,gapId:gap.id,actionId:select.value,
+                    digest:data.digest,actor:actor.value.trim(),acknowledged:ack.checked})})
+                if(response.status===409)throw Error('版または承認履歴が変わりました。開き直してください。')
+                if(response.status===403)throw Error('承認権限がありません。')
+                if(!response.ok)throw Error('操作を記録できません。根拠と操作を確認してください。')
+                const result=await response.json()
+                status.textContent=result.applied?'記録済み。履歴を開き直してください。':'限定範囲の確認待ちです。'
+                if(result.applied){select.disabled=true;actor.disabled=true;ack.disabled=true;return}
+              }catch(error){if(!signal.aborted)status.textContent=error.message}
+              finally{if(!select.disabled)submit.disabled=false}
+            })
+            form.append(node('h4','登録済み正式操作'),select,actor,label,submit,status);panel.append(form)
+          }
+        }
         for(const entry of data.history){
           const item=node('section','')
           item.append(node('strong',entry.action+' · '+(entry.applied?'適用':'保留')+' · '+(entry.actorId||'記録なし')),

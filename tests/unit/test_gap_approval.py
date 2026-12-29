@@ -51,6 +51,24 @@ class GapApprovalTest(unittest.TestCase):
             self.approve(snapshot_id='older')
         self.assertFalse(self.path.exists())
 
+    def test_registered_workbench_approval_checks_policy_and_snapshot(self):
+        from unittest.mock import patch
+        from gap_policy_fixture import install_gap_policy
+        from sael.review.gap_approval import approve_registered
+        root = self.path.parent
+        m = model()
+        m.root, m.fatal, m.snapshot_id = root, False, 'CURRENT'
+        m.records.update({GAP['id']: GAP, ACTION['id']: ACTION})
+        install_gap_policy(root)
+        with patch('sael.review.gap_approval.anchor_basis', return_value=dict(approvable=True)):
+            with self.assertRaises(GapConflict):
+                approve_registered(m, ACTION['id'], DIGEST, 'OLD', 'reviewer', True)
+            with self.assertRaises(PermissionError):
+                approve_registered(m, ACTION['id'], DIGEST, 'CURRENT', 'unknown', True)
+            state, applied = approve_registered(m, ACTION['id'], DIGEST, 'CURRENT', 'reviewer', True)
+        self.assertTrue(applied)
+        self.assertEqual(state.head, ACTION['id'])
+
     def test_cli_applies_only_registered_authorized_canonical_action(self):
         from unittest.mock import patch
         from gap_policy_fixture import install_gap_policy

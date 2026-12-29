@@ -7445,6 +7445,30 @@ class Handler(BaseHTTPRequestHandler):
                 result = ai_review_view.build(model, body, self.state.external_send_enabled)
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-review":
+                if "actionId" in body:
+                    required = {"snapshotId", "gapId", "actionId", "digest", "actor", "acknowledged"}
+                    if (set(body) != required or type(body["acknowledged"]) is not bool
+                            or not all(isinstance(body[k], str) for k in required - {"acknowledged"})):
+                        return self.error(400, "Invalid formal gap approval")
+                    from dataclasses import asdict
+                    from sael.review.gap_approval import approve_registered
+                    from sael.analysis.gap_review import GapConflict
+                    with self.state.lock, publication_lock(self.state.project):
+                        previous = self.state.versions[0] if self.state.versions else None
+                        model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                        if model.fatal:
+                            return self.error(422, "Invalid project")
+                        if previous is None or model.snapshot_id != previous.snapshot_id:
+                            model = self.state.publish(model)
+                        action = model.records.get(body["actionId"], {})
+                        if action.get("gapRef") != body["gapId"]:
+                            return self.error(409, "Action does not refer to this gap")
+                        try:
+                            state, applied = approve_registered(model, body["actionId"], body["digest"],
+                                body["snapshotId"], body["actor"], body["acknowledged"])
+                        except GapConflict as exc:
+                            return self.error(409, str(exc))
+                    return self.send(encode(dict(state=asdict(state), applied=applied)))
                 import sael.analysis.gap_workbench as gap_workbench
                 from sael.analysis.gap_review import GapConflict
                 with self.state.lock, publication_lock(self.state.project):

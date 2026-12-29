@@ -88,7 +88,23 @@ def registered_gap_detail(model, gap_id, after=0):
     heads = registered_gap_reviews(model, [record])
     path = safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite')
     entries, next_seq = GapJournal(path).history_page(gap_id, after)
+    state = heads.get(gap_id, dict(review='candidate', disposition='open', head=None))
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, gapId=gap_id,
                 revision=record['revision'], digest=digest(record),
-                state=heads.get(gap_id, dict(review='candidate', disposition='open', head=None)),
+                state=state, actions=registered_gap_actions(model, gap_id, state['head']) if not after else [],
                 history=entries, next=next_seq, formal=True)
+
+
+def registered_gap_actions(model, gap_id, head):
+    """List current registered actions for this head; never synthesize approvals."""
+    from sael.combination.gap_record import gap_action_issues
+    record = model.records[gap_id]
+    expected = digest(record)
+    actions = []
+    for action in getattr(model, 'by_kind', {}).get('GapAction', ()):
+        if (action.get('gapRef') != gap_id or action.get('previousActionId') != head
+                or action.get('action') in ('recheck', 'resolve')):
+            continue
+        if not gap_action_issues(model, action, record, expected, registered=True):
+            actions.append({key: action[key] for key in ('id', 'action', 'reason')})
+    return sorted(actions, key=lambda item: item['id'])[:100]
