@@ -41,7 +41,10 @@ def find_duplicate_obligations(items):
     """Group obligations sharing the same expectation; they are linked, never merged."""
     groups = {}
     for item in items:
-        key = (item.get("componentId"), item.get("precondition"), item.get("expected"))
+        # Preconditions and expectations may be structured JSON contracts.
+        # Compare their content without merging the original obligations.
+        key = json.dumps([item.get("componentId"), item.get("precondition"), item.get("expected")],
+                         sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         groups.setdefault(key, []).append(item.get("obligationId"))
     return [ids for ids in groups.values() if len(ids) > 1]
 
