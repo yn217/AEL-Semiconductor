@@ -26,6 +26,18 @@ def main():
             panel.locator('input[type="search"]').fill("REQ-FIFO-002")
             item = panel.locator(".navigator-item").filter(has_text="REQ-FIFO-002").first
             item.wait_for()
+            assert item.locator(".navigator-id").inner_text() == "REQ-FIFO-002"
+            assert item.get_attribute("title").startswith("REQ-FIFO-002")
+            evidence = Path(__file__).resolve().parents[1] / "evidence/browser/navigator-identities"
+            evidence.mkdir(parents=True, exist_ok=True)
+            panel.screenshot(path=str(evidence / "dark.png"))
+            theme_menu = page.locator("details:has(#theme)")
+            if not theme_menu.evaluate("el => el.open"):
+                theme_menu.locator("summary").first.click()
+            page.locator("#theme").click()
+            if theme_menu.evaluate("el => el.open"):
+                theme_menu.locator("summary").first.click()
+            panel.screenshot(path=str(evidence / "light.png"))
             row = item.locator("..")
             row.focus()
             page.keyboard.press("b")

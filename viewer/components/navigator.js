@@ -77,7 +77,8 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       const line=document.createElement('div');line.className='navigator-row'
       line.dataset.navigatorId=row.id;line.dataset.navigatorIndex=String(index)
       line.tabIndex=index===0?0:-1
-      line.setAttribute('role',tree?'treeitem':'listitem');line.setAttribute('aria-label',row.path||row.id+' · '+row.title)
+      line.setAttribute('role',tree?'treeitem':'listitem')
+      line.setAttribute('aria-label',[row.id,row.path||row.title].filter(Boolean).join(' · '))
       if(tree)line.setAttribute('aria-level',String(Math.min(row.depth||0,8)+1))
       line.setAttribute('aria-selected',String(row.id===selected||row.id===getCurrent()?.id))
       if(row.hasChildren&&tab!=='bookmarks'&&!s.term)line.setAttribute('aria-expanded',String(!s.collapsed.has(row.id)))
@@ -93,8 +94,12 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       }
       const item=document.createElement('button')
       item.tabIndex=-1;item.dataset.navAction='open'
-      item.className='navigator-item';item.textContent=row.path||row.id+' · '+row.title
-      item.title=item.textContent
+      item.className='navigator-item'
+      const identity=document.createElement('span'), description=document.createElement('span')
+      identity.className='navigator-id';identity.textContent=row.id
+      description.className='navigator-description';description.textContent=row.path||row.title||row.id
+      item.append(identity,description)
+      item.title=[row.id,row.path||row.title].filter(Boolean).join(' · ')
       if(row.id===selected||row.id===getCurrent()?.id)item.setAttribute('aria-current','true')
       item.onclick=()=>{selected=row.id;openItem(row.id);refresh(tab==='spec'?row.id:null)}
       const star=document.createElement('button'), marked=bookmarks.includes(row.id)

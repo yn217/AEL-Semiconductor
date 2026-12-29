@@ -194,9 +194,14 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px 
 #work-navigator .navigator-size input{cursor:pointer;padding:0;border:0;background:transparent}
 #work-navigator p{margin:3px 8px;color:var(--dim);font-size:11px}
 .navigator-list{overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+#work-navigator>small{display:block;padding:3px 8px;line-height:1.4;overflow-wrap:anywhere;color:var(--muted)}
 .navigator-row{display:flex;align-items:center;gap:2px;padding:2px 4px 2px calc(4px + var(--depth,0)*9px)}
 .navigator-row button{padding:3px 5px;flex-shrink:0}
 .navigator-row .navigator-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.navigator-item .navigator-id,.navigator-item .navigator-description{display:block;overflow:hidden;text-overflow:ellipsis}
+.navigator-item .navigator-id{font-family:Consolas,monospace;font-weight:600}
+.navigator-item .navigator-description{color:var(--muted);font-size:11px}
+.navigator-item[aria-current="true"] .navigator-description{color:inherit}
 @media(max-width:1279px){#work-navigator{position:fixed;z-index:8;top:110px;bottom:38px;left:8px;width:var(--navigator-width,240px);margin:0;
   box-shadow:0 12px 40px #0006}}
 #workspace > input[type=range]{writing-mode:vertical-lr;appearance:none;width:8px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
