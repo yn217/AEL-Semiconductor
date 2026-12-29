@@ -29,6 +29,14 @@ def check(raw=None):
 
 
 class JudgmentTests(unittest.TestCase):
+    def test_compare_invalid_and_partial_answers(self):
+        self.assertFalse(aj.compare(check(), check("{bad"))["comparable"])
+        raw = json.loads(answer())
+        raw["claims"].append(None)
+        partial = check(json.dumps(raw, ensure_ascii=False))
+        self.assertEqual(partial["validationState"], "PARTIAL")
+        self.assertTrue(aj.compare(check(), partial)["comparable"])
+
     def test_compare_scope_and_claim_fields(self):
         a = check()
         raw = json.loads(answer())

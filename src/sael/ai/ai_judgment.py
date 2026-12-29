@@ -137,6 +137,11 @@ def coverage(expected_ids, results):
 def compare(a, b):
     """Claim-level comparison of two answers. Agreement never confirms correctness and
     there is no majority decision; independence is UNKNOWN unless the inputs prove it."""
+    if any(not isinstance(r.get("judgment"), dict) or
+           r.get("validationState") not in ("VALIDATED", "PARTIAL") for r in (a, b)):
+        return {"comparable": False, "scopeDifferences": [], "conclusionsAgree": None,
+                "onlyA": [], "onlyB": [], "claimDifferences": [], "independence": "UNKNOWN",
+                "confirmed": False, "autoApproved": False, "reason": "INVALID_OR_STALE_ANSWER"}
     ja, jb = a["judgment"], b["judgment"]
     scope_fields = ("snapshotId", "profileId", "instanceId", "inputManifestDigest", "targetIds")
     scope_diff = [k for k in scope_fields if ja.get(k) != jb.get(k)]
@@ -144,8 +149,14 @@ def compare(a, b):
         return {"comparable": False, "scopeDifferences": scope_diff, "conclusionsAgree": None,
                 "onlyA": [], "onlyB": [], "claimDifferences": [], "independence": "UNKNOWN",
                 "confirmed": False, "autoApproved": False}
-    ca = {c["stableId"]: c for c in ja["claims"]}
-    cb = {c["stableId"]: c for c in jb["claims"]}
+    def comparable_claims(result):
+        valid_ids = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
+        claims = {}
+        for claim in result["judgment"]["claims"]:
+            if isinstance(claim, dict) and isinstance(claim.get("stableId"), str) and claim["stableId"] in valid_ids:
+                claims.setdefault(claim["stableId"], claim)
+        return claims
+    ca, cb = comparable_claims(a), comparable_claims(b)
     fields = ("field", "statement", "classification", "anchors", "counterevidence", "conditions")
     differences = []
     for cid in sorted(ca.keys() & cb.keys()):
@@ -153,8 +164,7 @@ def compare(a, b):
                    for k in fields if ca[cid].get(k) != cb[cid].get(k)}
         if changed:
             differences.append({"stableId": cid, "fields": changed})
-    ids_a = {c["stableId"] for c in ja["claims"]}
-    ids_b = {c["stableId"] for c in jb["claims"]}
+    ids_a, ids_b = set(ca), set(cb)
     independence = "UNKNOWN"
     if ja["passId"] == jb["passId"] or ja.get("adapter") == jb.get("adapter") and ja.get("model") == jb.get("model") \
             and ja.get("adapter") is not None:
