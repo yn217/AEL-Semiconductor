@@ -470,6 +470,7 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/features/spec-rtl/structured-edit-preview.mjs",
     "/features/spec-rtl/numeric-constraint-preview.mjs",
     "/features/verification-plan/judgment-receipt.mjs",
+    "/features/verification-plan/compare-sva.mjs",
     "/features/verification-plan/pattern-comparison.mjs",
     "/features/verification-plan/pattern-handoff.mjs",
     "/features/verification-plan/verification-aspect-evidence.mjs",

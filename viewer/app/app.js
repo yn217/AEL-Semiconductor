@@ -4386,6 +4386,7 @@ function pattern(p){
     checkpointTable(p,expected)+patternSectionControls('expected',expected)+'</article>'
 }
 const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
+let compareSyntaxRequest=null
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let threePane=false, priorCompare=false, priorRightKind='rtl', priorThreeLeft=null
 const compareSectionOffsets=new Map()
@@ -4757,7 +4758,7 @@ function renderComparePatterns(r,allPatterns){
   compareToggle.hidden=rightKind!=='rtl'
   compareToggle.setAttribute('aria-pressed',String(comparePatterns))
   comparePanel.hidden=!visible
-  if(!visible){compareRequest?.abort();comparePreviewRequest?.abort();compareEvidenceRequest?.abort();return}
+  if(!visible){compareSyntaxRequest?.abort();compareRequest?.abort();comparePreviewRequest?.abort();compareEvidenceRequest?.abort();return}
   if(compareOwner!==r.id){compareRequest?.abort();compareOwner=r.id;compareOffset=0}
   const remote=remotePatterns.get(r.id), total=remote?.total??allPatterns.length
   const offset=remote?.offset??compareOffset
@@ -4767,6 +4768,7 @@ function renderComparePatterns(r,allPatterns){
   const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
   const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
   if(key===compareKey)return
+  compareSyntaxRequest?.abort()
   comparePreviewRequest?.abort()
   compareEvidenceRequest?.abort()
   const scroll=comparePanel.dataset.owner===r.id?comparePanel.scrollTop:0
@@ -4934,7 +4936,23 @@ function renderComparePatterns(r,allPatterns){
         while(compareSvaSelections.size>256)compareSvaSelections.delete(compareSvaSelections.keys().next().value)
         loadCompareSva(code,anchor,nav)
       }
-      preview.append(picker,code,nav)
+      const inspect=document.createElement('button'),syntax=document.createElement('section')
+      inspect.textContent='SVA 構文・実行統計を確認'
+      syntax.setAttribute('aria-live','polite')
+      inspect.onclick=async()=>{
+        compareSyntaxRequest?.abort()
+        const signal=(compareSyntaxRequest=new AbortController()).signal
+        const anchor=items[Number(picker.value)].anchor
+        inspect.disabled=true
+        try{
+          const {inspectComparisonSva}=await import('../features/verification-plan/compare-sva.mjs')
+          if(!signal.aborted)await inspectComparisonSva(syntax,anchor,snapshot,signal)
+        }catch{
+          if(!signal.aborted)syntax.textContent='SVA 解析画面を読み込めません。'
+        }finally{if(!signal.aborted)inspect.disabled=false}
+      }
+      picker.addEventListener('change',()=>{compareSyntaxRequest?.abort();syntax.replaceChildren();inspect.disabled=false})
+      preview.append(picker,code,nav,inspect,syntax)
       loadCompareSva(code,items[Math.max(0,index)].anchor,nav)
     }else{
       const empty=document.createElement('p')
