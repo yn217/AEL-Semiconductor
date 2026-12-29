@@ -1,3 +1,5 @@
+import {visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
+
 // Text size changes preserve the first visible source line in each comparison pane.
 export function setupSourceDensity(host,{project,profile}){
   const label=document.createElement('label');label.textContent='原文の文字サイズ '
@@ -10,10 +12,11 @@ export function setupSourceDensity(host,{project,profile}){
     const positions=[]
     for(const id of ['spec','rtl','verification']){
       const pane=document.getElementById(id)
-      if(!pane||!pane.getClientRects().length)continue
-      const top=pane.getBoundingClientRect().top
-      const row=[...pane.querySelectorAll('[data-source-line]')].find(n=>n.getBoundingClientRect().bottom>top+1)
-      if(row)positions.push({pane,row,offset:row.getBoundingClientRect().top-top,x:pane.scrollLeft})
+      if(!pane)continue
+      const position=visibleSourcePosition(pane)
+      if(!position)continue
+      const row=pane.querySelector('[data-source-line="'+position.line+'"]')
+      if(row)positions.push({pane,row,offset:position.scroll[1],x:position.scroll[0]})
     }
     change()
     for(const {pane,row,offset,x} of positions){
