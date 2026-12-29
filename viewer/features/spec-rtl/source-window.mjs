@@ -555,6 +555,13 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
   })])
 }
 
+// The input ranges and owner identify the immutable display request before
+// resolving its metadata. Keep the same key for lookup and storage.
+export function detachedSourceKey(artifact,hash,first,active,formatted,search,page,primary,owner){
+  const key=sourceWindowKey(artifact,hash,first,active,formatted,null,search)
+  return key?JSON.stringify([key,page,primary||'',owner||'']):null
+}
+
 // Preserve the stable range array across repeated visits to the same explicit
 // endpoint. The selected endpoint can be a proposal alongside approved ranges.
 const primaryRangeSets=new WeakMap()
@@ -663,6 +670,7 @@ export function createDetachedWindowCache({maxBytes=4*1024*1024,maxEntries=4}={}
     get size(){return entries.size},
     get bytes(){return bytes},
     has:key=>entries.has(key),
+    view:key=>entries.get(key)?.view,
     get(key){
       const entry=entries.get(key)
       if(!entry)return undefined
@@ -670,7 +678,7 @@ export function createDetachedWindowCache({maxBytes=4*1024*1024,maxEntries=4}={}
       return entry.nodes
     },
     delete:remove,
-    set(key,nodes,rows,syntaxTokens){
+    set(key,nodes,rows,syntaxTokens,view=null){
       remove(key)
       // Estimate text, row elements and syntax token elements. This is a
       // retention budget, not a browser heap measurement.
@@ -680,7 +688,7 @@ export function createDetachedWindowCache({maxBytes=4*1024*1024,maxEntries=4}={}
       if(size>maxBytes||maxEntries<1)return
       while(entries.size&&(entries.size>=maxEntries||bytes+size>maxBytes))
         remove(entries.keys().next().value)
-      entries.set(key,{nodes,bytes:size});bytes+=size
+      entries.set(key,{nodes,bytes:size,view});bytes+=size
     }
   }
 }

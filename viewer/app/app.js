@@ -65,6 +65,7 @@ import {setupSvFolding} from '../rendering/sv-folding.mjs'
 import {visibleFoldedSourceRows} from '../features/spec-rtl/source-window.mjs'
 import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,sourceJumpMatchesArtifact,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,primaryPaintSpan,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
+import {detachedSourceKey} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let accessRevoked=false
@@ -3106,11 +3107,13 @@ const sourcePreviews=createSourcePreviewLoader(async(url,signal)=>{
   return response.json()
 })
 const centerPane=createPaneCenterQueue()
+// Keep one bounded set of recently visited windows per pane for Follow revisits.
+const newDetachedWindowCache=()=>createDetachedWindowCache({maxEntries:32,maxBytes:4*1024*1024})
 function rememberDetachedWindow(id,prior,pane){
   if(!prior?.windowKey||!pane.contains(prior.node))return
   let cache=detachedWindows.get(id)
-  if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
-  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens)
+  if(!cache){cache=newDetachedWindowCache();detachedWindows.set(id,cache)}
+  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens,prior)
 }
 const sourceLoadQueue=createSourceLoadQueue()
 function cancelSourceLoad(id){
@@ -3307,6 +3310,11 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     prior.formattedMarkdown===formattedMarkdown&&pane.contains(prior.node)&&
     target>=prior.first&&target<prior.first+prior.rows.length
   const first=windowMove?windowMove.first:keep?prior.first:sourceWindowFirst(target,file.lines,page)
+  const detachedKey=detachedSourceKey(art,file.hash,first,inputActive,formattedMarkdown,
+    searchHighlight,page,primary?.id,remoteOwner)
+  // A previously rendered window already contains its verified source metadata
+  // and syntax analysis. Avoid re-fetching context and rebuilding that analysis.
+  const cachedView=!keep&&!windowMove&&detachedKey?detachedWindows.get(id)?.view(detachedKey):null
   positions.set(art,target)
   requests.get(id)?.abort()
   const controller=new AbortController()
@@ -3320,7 +3328,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   // The lexical state depends on the file and first line, not on the source
   // response. Fetch it alongside rows and link metadata.
   const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
-  const contextTask=!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
+  const contextTask=!cachedView&&!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
     !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
     svContextCache.read(file,first,controller.signal).then(value=>({value}),error=>({error})):null
   const measureTask=(phase,task)=>{
@@ -3388,7 +3396,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     remoteRangePages.set(key,result)
     return result
   }
-  let fenced=keep?prior.fenced:null
+  let fenced=keep?prior.fenced:cachedView?.fenced||null
   const fenceTask=async()=>{
     if(file.artifactKind!=='spec'||!formattedMarkdown||fenced||first<=1)return null
     const key=art+'/'+file.hash+'/'+first
@@ -3403,14 +3411,15 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     return remember(fenceContexts,key,state,128)
   }
   let metadataSettled=false
-  const metadataTask=Promise.all([measureTask('map',mapTask()),measureTask('ranges',rangeTask()),
-    measureTask('fence',fenceTask())])
+  const metadataTask=(cachedView?Promise.resolve([cachedView.mappedLines,
+    {active:cachedView.active,index:cachedView.highlightIndex},null]):Promise.all([
+    measureTask('map',mapTask()),measureTask('ranges',rangeTask()),measureTask('fence',fenceTask())]))
     .then(value=>{metadataSettled=true;return {value}},error=>{metadataSettled=true;return {error}})
   // Only split small inline artifacts. Large sources must stay windowed even
   // when a caller supplied text in the snapshot payload.
-  let rows=keep?prior.rows:(file.text!==undefined&&file.lines<=page&&file.text.length<=65536&&
+  let rows=cachedView?cachedView.rows:keep?prior.rows:(file.text!==undefined&&file.lines<=page&&file.text.length<=65536&&
     !/[^\n]{4097}/.test(file.text)?file.text.split('\n'):undefined)
-  let truncated=keep?prior.truncated:null
+  let truncated=cachedView?cachedView.truncated:keep?prior.truncated:null
   if(!rows){
     const url='/api/lines/'+art+'/'+file.hash+'/'+first
     rows=pages.get(url)
@@ -3444,6 +3453,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   // Lexing needs rows and lexical context, but not link metadata. Start it
   // while the independent metadata requests are still in flight.
   const syntaxTask=(async()=>{
+    if(cachedView)return cachedView.syntaxAnalysis
     if(['spec','log'].includes(file.artifactKind))return null
     if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)return prior.syntaxAnalysis
     let context=priorSyntax
@@ -3457,7 +3467,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   // A table header may be the final row of this source window. Read the
   // following window only when its first row can establish a table.
   let markdownNextRow=''
-  if(!keep&&file.artifactKind==='spec'&&formattedMarkdown&&rows.length===page&&
+  if(!keep&&!cachedView&&file.artifactKind==='spec'&&formattedMarkdown&&rows.length===page&&
     rows.at(-1)?.includes('|')&&first+page<=file.lines){
     try{
       const nextUrl='/api/lines/'+art+'/'+file.hash+'/'+(first+page)
@@ -3467,7 +3477,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   }
   // Show the fetched original while independent link metadata is pending.
   // Keep the existing window during scrolling and preserve-scroll updates.
-  if(!metadataSettled&&!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
+  if(!metadataSettled&&!cachedView&&!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
     epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
     rememberDetachedWindow(id,prior,pane)
     const status=document.createElement('small'), preview=document.createElement('pre')
@@ -3507,16 +3517,16 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   if(ranges){active=ranges.active;selectedIndex=ranges.index}
   if(file.artifactKind==='spec'&&formattedMarkdown&&!fenced)
     fenced=markdownFenceRows(rows,first,fenceState,truncated)
-  const tables=keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
+  const tables=cachedView?cachedView.tables:keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
     markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow,fenceState):new Set()
   if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
   const key=sourceWindowKey(art,file.hash,first,active,formattedMarkdown,selectedIndex,
     searchHighlight||truncated?.size)
-  const windowKey=key?key+'|'+page+'|'+(primary?.id||''):null
+  const windowKey=key&&!truncated?.size?detachedKey:null
   let cachedNodes=null
   if(!keep&&!windowMove){
     let cache=detachedWindows.get(id)
-    if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
+    if(!cache){cache=newDetachedWindowCache();detachedWindows.set(id,cache)}
     rememberDetachedWindow(id,prior,pane)
     if(windowKey&&cache.has(windowKey)){
       cachedNodes=cache.get(windowKey)
