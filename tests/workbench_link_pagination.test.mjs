@@ -17,7 +17,7 @@ const cancelEvidence = between('function cancelEvidencePatternPage(){', 'let swa
 const handler = between("  const linkPage=e.target.closest('[data-link-page]')", "  const hit=e.target.closest('[data-hit]')")
 
 function setup(handlerSource = handler) {
-  const links = {dataset:{owner:'A'}, innerHTML:'A:0'}
+  const links = {dataset:{owner:'A'}, innerHTML:'A:0',querySelectorAll:()=>[]}
   const notice = {textContent:''}
   const queued = []
   const rows = new Map(['A','B'].map(id => [id, {remoteId:id, targetCount:101, targets:[], offset:0}]))
@@ -25,13 +25,15 @@ function setup(handlerSource = handler) {
     let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
     let hitRequest=0, hitController=null
     const historySourcePositions=new Map()
-    let relatedNavigation=null, restoringReloadPositions=false
+    let relatedNavigation=null, restoringReloadPositions=false, restoreAccessController=null, relationMapSelection=null
     const selectionLookup={cancel(){}}, sourcePrefetch={cancel(){}}, browse='/api/browse/'
     const quickIntents={cancel(){}}
     const $=id=>id==='links'?links:id==='notice'?notice:{}
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])
     const implementation=owner=>rows.get(owner.id)
     const linkBar=(owner,result,offset)=>owner.id+':'+offset+':'+result.targets.join(',')
+    const rightKind='rtl',artifactTabs={},rtlPrimaryAnchor=null
+    ${between('let mountedLinks=null','function linkBar(')}
     let evidencePatternRequest=null
     ${cancelEvidence}
     ${cancel}
@@ -271,7 +273,7 @@ test('pattern page: last 503 shows the error and keeps the earlier page', () => 
 const relatedNavigationSource = between('async function navigateRelated(step,fromStart=false){', 'async function navigateVerification(step){')
 
 function relatedSetup(source = relatedNavigationSource) {
-  const queued = [], notice = {textContent:''}, links = {innerHTML:''}, rendered = []
+  const queued = [], notice = {textContent:''}, links = {innerHTML:'',contains:()=>false}, rendered = []
   const vm = runInNewContext(`
     let relatedNavigation=null, pinned=null, current={id:'A'}, rightKind='rtl', candidatePreview=false
     let lastJump=null, candidateFocus=null, linkOffset=0, preserveSpecScroll=false
@@ -283,7 +285,7 @@ function relatedSetup(source = relatedNavigationSource) {
     const setMobilePane=()=>{}, render=anchor=>rendered.push(anchor?.id??null)
     ${source}
     ({navigate:(step,fromStart)=>navigateRelated(step,fromStart)})
-  `, {queued, notice, links, rendered, AbortController, URLSearchParams,
+  `, {queued, notice, links, rendered, document:{activeElement:null}, AbortController, URLSearchParams,
     fetch: (url, {signal}) => new Promise((resolve, reject) => queued.push({url, signal, resolve, reject}))})
   return {...vm, queued, notice, links, rendered}
 }

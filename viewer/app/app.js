@@ -1720,6 +1720,26 @@ function warmPickerFile(file){
   sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/1').catch(()=>{})
   warmSourceMap(file.id,1,Math.min(page,file.lines))
 }
+function relatedTarget(impact,id){
+  if(!impact)return
+  if(impact.positions)return impact.targets[impact.positions.get(id)]
+  return impact.targets.find(target=>target.anchor?.id===id)
+}
+let mountedLinks=null
+function updateRelatedLinks(owner,impact,offset,anchor){
+  const bar=$('links')
+  if(mountedLinks?.impact!==impact||mountedLinks.targets!==impact.targets||mountedLinks.offset!==offset){
+    bar.innerHTML=linkBar(owner,impact,offset)
+    const buttons=new Map()
+    for(const button of bar.querySelectorAll('button[data-id]'))buttons.set(button.dataset.id,button)
+    mountedLinks={impact,targets:impact.targets,offset,buttons}
+  }
+  const selected=mountedLinks.buttons.get(anchor?.id)
+  if(selected===mountedLinks.selected)return
+  mountedLinks.selected?.removeAttribute('aria-current')
+  selected?.setAttribute('aria-current','true')
+  mountedLinks.selected=selected
+}
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
@@ -5456,7 +5476,6 @@ function render(jump){
     $('links').dataset.owner=code.id
     linkOffset=Math.min(linkOffset,Math.max(0,Math.ceil((impact.targetCount??impact.targets.length)/100)-1)*100)
     linksImpact=impact
-    $('links').innerHTML=linkBar(code,impact,linkOffset)
     if(rightKind==='rtl'&&(!follow||!impact.followAnchor)){
       const warmed=new Set()
       for(const target of impact.targets){
@@ -5486,6 +5505,7 @@ function render(jump){
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
+  updateRelatedLinks(code,impact,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
   let specLocation=null
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
     const ranges=withPrimaryRange(spec(r),selectedSpecFile?.owner===r.id?selectedSpecFile.anchor:null,remoteRangeOwners)
@@ -5497,8 +5517,7 @@ function render(jump){
   sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.
   // Keep its one proposed endpoint eligible without exposing other candidates.
-  const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(
-    target=>target.anchor?.id===explicitRTL.anchor.id)
+  const explicitTarget=rightKind==='rtl'&&explicitRTL&&relatedTarget(impact,explicitRTL.anchor.id)
   const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
     explicitTarget.anyProposed
   showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
@@ -6138,7 +6157,7 @@ document.onclick=async e=>{
     }
     linkOffset=offset
     const shouldRestoreFocus=restorePageFocus&&document.activeElement===pageButton
-    $('links').innerHTML=linkBar(owner,result,linkOffset)
+    updateRelatedLinks(owner,result,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
     if(shouldRestoreFocus){
       const links=$('links')
       const next=links.querySelector('[data-link-page="'+linkPage+'"]:not(:disabled)')||
@@ -6184,7 +6203,7 @@ document.onclick=async e=>{
   if(id==='nextReq')return choose(reqs[start+windowSize])
   let item=db.get(id)||known.get(id)
   if(!item&&e.target.closest('#links button[data-id]')){
-    const anchor=linksImpact?.targets.find(target=>target.anchor?.id===id)?.anchor
+    const anchor=relatedTarget(linksImpact,id)?.anchor
     if(anchor?.valid){item=anchor;db.set(id,anchor)}
   }
   const observedCheckpoint=e.target.closest('[data-observed-checkpoint]')
@@ -6570,7 +6589,7 @@ worker.addEventListener('message',({data})=>{
   }
 })
 function focusRelatedLink(anchorId){
-  const button=[...$('links').querySelectorAll('button')].find(b=>b.dataset.id===anchorId)
+  const button=mountedLinks?.buttons.get(anchorId)
   button?.focus()
 }
 async function navigateRelated(step,fromStart=false){
@@ -6638,7 +6657,6 @@ async function navigateRelated(step,fromStart=false){
       db.set(anchor.id,anchor)
       linkOffset=result.offset
       const hadLinkFocus=$('links').contains(document.activeElement)
-      $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
       preserveSpecScroll=true;setMobilePane('right')
       if(candidateMode){candidateFocus={owner,anchor};render()}
       else render(anchor)
@@ -6678,7 +6696,6 @@ async function navigateRelated(step,fromStart=false){
       if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
         linkOffset=Math.floor(index/100)*100
         const hadLinkFocus=$('links').contains(document.activeElement)
-        $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
         preserveSpecScroll=true;setMobilePane('right')
         if(candidateMode){candidateFocus={owner,anchor};render()}
         else render(anchor)
@@ -7700,7 +7717,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
 for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
   const button=e.target.closest('button[data-id]')
   if(!button||!$('links').contains(button))return
-  const target=linksImpact?.targets.find(item=>item.anchor?.id===button.dataset.id)
+  const target=relatedTarget(linksImpact,button.dataset.id)
   if(target)warmRelatedRtl(target.anchor)
 })
 setupDiagramPreviews(fetch,()=>snapshot)
