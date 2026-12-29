@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import implicit_gap as ig
+from gap_search_fixture import search_manifest
 
 SRC = ("REQ-MSHR-003", "REQ-MSHR-005", "REQ-MSHR-006")
 
@@ -21,7 +22,8 @@ def rule(id, expected="include", kind="direct", applies=True, obs="respond_list"
 
 class ImplicitGapTest(unittest.TestCase):
     def cls(self, rules, inspected=SRC, p=None):
-        return ig.classify(p or probe(), rules, inspected, "v1")
+        p = p or probe()
+        return ig.classify(p, rules, search_manifest(inspected, rules, p['scopeDigest']), "v1")
 
     def test_scope_and_missing_basis_do_not_define_an_expectation(self):
         unrelated = dict(rule("other"), caseRef="different-case")
@@ -77,7 +79,8 @@ class ImplicitGapTest(unittest.TestCase):
             ig.classify({}, [], SRC, "v1")
 
     def test_register_counts_separately(self):
-        out = ig.register([probe(), probe(obs="free_slot")], [rule("R6")], SRC, "v1")
+        rules = [rule('R6')]
+        out = ig.register([probe(), probe(obs="free_slot")], rules, search_manifest(SRC, rules), "v1")
         self.assertEqual((out["counts"]["defined_direct"], out["counts"]["missing_candidate"], out["total"]), (1, 1, 2))
         self.assertEqual(len(out["candidates"]), 1)
 
@@ -106,8 +109,9 @@ class ImplicitGapTest(unittest.TestCase):
             self.assertEqual(self.cls([rule("R6")], p=p)["classification"] in ig.CLASSES, True)
 
     def test_evaluate_pairs_keeps_rates_apart(self):
-        normal_ok = ig.classify(probe(), [rule("R6")], SRC, "v1")
-        mutant_missing = ig.classify(probe(), [], SRC, "v1")
+        rules = [rule('R6')]
+        normal_ok = ig.classify(probe(), rules, search_manifest(SRC, rules), "v1")
+        mutant_missing = ig.classify(probe(), [], search_manifest(SRC), "v1")
         unjudged = ig.classify(probe(), [], SRC[:1], "v1")
         out = ig.evaluate_pairs([("normal", normal_ok), ("mutant", mutant_missing), ("mutant", unjudged)])
         self.assertEqual(out["detectionRate"], 0.5)
@@ -116,7 +120,7 @@ class ImplicitGapTest(unittest.TestCase):
         self.assertEqual(out["counts"], dict(normal=1, mutant=2, unjudged=1))
 
     def test_explicit_priority_with_evidence_resolves_conflict(self):
-        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0], overrides=['R2'])
+        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0], sourceAnchorRef='priority-anchor', overrides=['R2'])
         f = self.cls([rule("R1"), rule("R2", expected="exclude"), rule("P1", priority=True, priorityEvidence=proof)])
         self.assertEqual((f["classification"], f["derivation"]), ("defined_direct", ["R1", "R2", "P1"]))
 
@@ -125,7 +129,7 @@ class ImplicitGapTest(unittest.TestCase):
         self.assertEqual(f["classification"], "incomplete_search")
 
     def test_cyclic_priority_stays_conflict(self):
-        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0])
+        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0], sourceAnchorRef='priority-anchor')
         f = self.cls([rule("R1"), rule("P1", priority=True, priorityEvidence=dict(proof, overrides=['P2'])),
                       rule("P2", expected="exclude", priority=True, priorityEvidence=dict(proof, overrides=['P1']))])
         self.assertEqual(f["classification"], "conflict_candidate")
@@ -135,6 +139,16 @@ class ImplicitGapTest(unittest.TestCase):
             result = self.cls([dict(rule('R1'), **change)])
             self.assertEqual(result['classification'], 'incomplete_search')
             self.assertIsNone(result['candidateId'])
+
+    def test_search_requires_complete_versioned_manifest_and_resolved_anchor(self):
+        manifest = search_manifest(SRC, [rule('R1')])
+        for field, value in (('status', 'partial'), ('version', 'old'), ('scopeDigest', 'old'), ('contentHash', '')):
+            bad = {k: dict(v) for k, v in manifest.items()}
+            bad[SRC[0]][field] = value
+            self.assertEqual(ig.classify(probe(), [rule('R1')], bad, 'v1')['classification'], 'incomplete_search')
+        manifest[SRC[0]]['anchorRefs'] = []
+        self.assertEqual(ig.classify(probe(), [rule('R1')], manifest, 'v1')['classification'], 'incomplete_search')
+        self.assertEqual(ig.classify(probe(), [], SRC, 'v1')['classification'], 'incomplete_search')
 
     def test_evaluate_pairs_empty_denominator_is_none(self):
         out = ig.evaluate_pairs([])

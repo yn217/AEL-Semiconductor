@@ -45,7 +45,16 @@ def classify(probe, rules, inspected_refs, searched_version):
     for rule in rules:
         if rule["origin"] not in EVIDENCE_ORIGINS:
             raise ValueError("Evidence origin not allowed: " + str(rule["origin"]))
-    missing = sorted(set(probe["requiredSourceRefs"]) - set(inspected_refs))
+    # A list of IDs alone does not establish that the source was searched.
+    # Bind complete search records and their resolved anchors to this scope/version.
+    manifest = inspected_refs if isinstance(inspected_refs, dict) else {}
+    searched = {ref: entry for ref, entry in manifest.items() if isinstance(entry, dict)
+                and entry.get('status') == 'complete' and entry.get('version') == searched_version
+                and entry.get('scopeDigest') == probe['scopeDigest']
+                and isinstance(entry.get('contentHash'), str) and len(entry['contentHash']) == 64
+                and all(c in '0123456789abcdef' for c in entry['contentHash'])
+                and isinstance(entry.get('anchorRefs'), (list, tuple))}
+    missing = sorted(set(probe["requiredSourceRefs"]) - set(searched))
     scope_keys = ("targetKey", "scopeDigest", "caseRef", "viewpoint")
     nearby = [r for r in rules if (r.get("observableRef"), r.get("phase")) ==
               (probe["observableRef"], probe["phase"])]
@@ -59,7 +68,8 @@ def classify(probe, rules, inspected_refs, searched_version):
     def grounded(r):
         return (isinstance(r.get("sourceAnchorRef"), str) and bool(r["sourceAnchorRef"])
                 and isinstance(r.get("expected"), str) and bool(r["expected"])
-                and isinstance(r.get('sourceRef'), str) and r['sourceRef'] in inspected_refs
+                and isinstance(r.get('sourceRef'), str) and r['sourceRef'] in searched
+                and r['sourceAnchorRef'] in searched[r['sourceRef']]['anchorRefs']
                 and r['sourceRef'] in probe['requiredSourceRefs'])
     applicable = [r for r in same if r.get("approved") is True and r.get("applies") is True and grounded(r)]
     evidence_rules = list(applicable)
@@ -77,7 +87,8 @@ def classify(probe, rules, inspected_refs, searched_version):
         proof = r.get('priorityEvidence')
         if (r.get('priority') is True and isinstance(proof, dict) and proof.get('approved') is True
                 and proof.get('scopeDigest') == probe['scopeDigest']
-                and proof.get('sourceRef') in inspected_refs and proof.get('sourceRef') in probe['requiredSourceRefs']
+                and proof.get('sourceRef') in searched and proof.get('sourceRef') in probe['requiredSourceRefs']
+                and proof.get('sourceAnchorRef') in searched[proof['sourceRef']]['anchorRefs']
                 and isinstance(proof.get('overrides'), list) and proof['overrides']
                 and all(isinstance(x, str) and x in by_id and x != r['id'] for x in proof['overrides'])):
             edges[r['id']] = set(proof['overrides'])

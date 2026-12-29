@@ -5,6 +5,7 @@ import unittest
 from sael.analysis import implicit_gap
 from sael.analysis.gap_questions import classify
 from sael.analysis.gap_questions_candidate import question_for_manual_gap
+from gap_search_fixture import search_manifest
 
 
 class Ext107QuestionsTest(unittest.TestCase):
@@ -19,12 +20,13 @@ class Ext107QuestionsTest(unittest.TestCase):
             assumptions=['space available'])
 
     def test_normal_and_ambiguous_readings_remain_separate(self):
-        normal = implicit_gap.register([self.probe], [self.rule], ['REQ-3'], 'v1')
+        normal = implicit_gap.register([self.probe], [self.rule], search_manifest(['REQ-3'], [self.rule], 'scope-1'), 'v1')
         self.assertEqual(normal['questions'], [])
         other = dict(self.rule, id='R2', sourceAnchorRef='A2', interpretation='exclude',
             expected='exclude', sourceText='Only existing waiters respond.', assumptions=[])
         before = deepcopy([self.rule, other])
-        result = implicit_gap.register([self.probe], [self.rule, other], ['REQ-3'], 'v1')
+        rules = [self.rule, other]
+        result = implicit_gap.register([self.probe], rules, search_manifest(['REQ-3'], rules, 'scope-1'), 'v1')
         question = result['questions'][0]
         self.assertEqual((question['kind'], question['resolved'], question['expected']),
                          ('ambiguity', False, None))

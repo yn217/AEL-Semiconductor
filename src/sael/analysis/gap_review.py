@@ -85,7 +85,7 @@ def register_implicit_candidates(probes, rules, inspected_refs, searched_version
             states.append(GapState(
                 gap_id="GAP-" + ref[:16].upper(), revision=1, digest=ref, profile=profile,
                 target_refs=(probe["targetKey"] + ":" + probe["observableRef"],),
-                inspected_units=tuple(sorted(set(probe["requiredSourceRefs"]) & set(inspected_refs))),
+                inspected_units=tuple(sorted(set(probe["requiredSourceRefs"]) - set(finding["missingUnits"]))),
                 missing_units=tuple(finding["missingUnits"])))
     return states, unjudged, result["findings"]
 

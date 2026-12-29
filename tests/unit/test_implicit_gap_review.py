@@ -8,11 +8,12 @@ import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from unit.test_implicit_gap import SRC, probe, rule
+from gap_search_fixture import search_manifest
 
 
 class ImplicitGapReviewTest(unittest.TestCase):
     def run_reg(self, probes, rules, inspected=SRC):
-        return gr.register_implicit_candidates(probes, rules, inspected, "v1", "P1")
+        return gr.register_implicit_candidates(probes, rules, search_manifest(inspected, rules), "v1", "P1")
 
     def test_missing_becomes_unconfirmed_candidate_state(self):
         states, unjudged, findings = self.run_reg([probe(), probe(obs="free_slot")], [rule("R6")])
