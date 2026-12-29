@@ -18,3 +18,17 @@ python -B tests/browser_scale.py .sael-cache/scale-p0-reviewed --allow-bundles -
 ```
 
 この測定は性能の独立受入や実設計データでの性能を証明しない。
+
+## クリーンなコミットでの再測定
+
+[ae27a2ee の30回測定](scale-c151-clean-ae27a2ee-30.json) は Windows 10 / Edge 159、1920×1080、独立した detached worktree で実行した。左右の要求・表示範囲を DOM oracle で30/30確認。HTTP エラーなし。
+
+| 区分 | 初回 p95 | 再利用 p95 |
+|---|---:|---:|
+| HTTP 待ち | 20.9 ms | 6.9 ms |
+| HTTP 転送 | 5.9 ms | 1.9 ms |
+| 描画等 | 536.5 ms | 616.3 ms |
+
+再利用の両ペイン p95 は 627.2 ms で、150 ms の目標を超過した。Core 単独の構築・キャッシュ再利用は JSON の scaleWindowProbe に記録。ブラウザで直接観測できなかった Core 時間は未計測のままとした。独立受入は未実施。
+
+実行コマンドは上記の approved コマンドに `--selection-only` を加えたもの。スクロールと候補クリックは今回の測定対象外。
