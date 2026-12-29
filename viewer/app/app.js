@@ -6621,6 +6621,39 @@ async function navigateRelated(step,fromStart=false){
     if(error.name!=='AbortError')$('notice').textContent=error.message
   }
 }
+// Keep at most the current requirement's two navigation orders. A graph
+// refresh invalidates both the anchors and their positions together.
+let verificationOrder=null
+function localVerificationStep(requirement,mode,kinds,previous,step){
+  if(verificationOrder?.owner!==requirement.id||verificationOrder.revision!==graphRevision){
+    verificationOrder={owner:requirement.id,revision:graphRevision,panes:new Map()}
+  }
+  let order=verificationOrder.panes.get(mode)
+  if(!order){
+    const unique=new Map()
+    function add(anchor){
+      if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind))unique.set(anchor.id,anchor)
+    }
+    for(const pattern of patterns(requirement)){
+      for(const anchor of sva(pattern))add(anchor)
+      if(mode==='test'){
+        for(const trace of outgoing.get(pattern.id+'/realized_by')||[]){
+          for(const ref of trace.anchors)add(db.get(ref.anchorId))
+        }
+      }
+    }
+    const anchors=[...unique.values()].sort((a,b)=>
+      kinds.indexOf(db.get(a.artifact).artifactKind)-kinds.indexOf(db.get(b.artifact).artifactKind)||
+      a.artifact.localeCompare(b.artifact)||line(a)-line(b)||
+      a.snapshot.span.startColumn-b.snapshot.span.startColumn||a.id.localeCompare(b.id))
+    // Reuse the deduplication map for constant-time next/previous lookup.
+    anchors.forEach((anchor,index)=>unique.set(anchor.id,index))
+    order={anchors,positions:unique}
+    verificationOrder.panes.set(mode,order)
+  }
+  const index=order.positions.get(previous?.id)
+  return order.anchors[index===undefined?(step>0?0:order.anchors.length-1):index+step]
+}
 async function navigateVerification(step){
   relatedNavigation?.abort()
   const controller=relatedNavigation=new AbortController(), owner=current.id, mode=rightKind
@@ -6633,6 +6666,7 @@ async function navigateVerification(step){
       let order=step>0?kinds:[...kinds].reverse()
       if(previousKind)order=order.slice(order.indexOf(previousKind))
       for(const kind of order){
+        if(controller.signal.aborted||current.id!==owner||rightKind!==mode)return
         const query=new URLSearchParams({kind,direction:String(step)})
         if(previousKind===kind)query.set('anchor',previous.id)
         let response=await fetch(browse+'verification-step/'+owner+'?'+query,{signal:controller.signal})
@@ -6646,15 +6680,7 @@ async function navigateVerification(step){
         if(anchor)break
       }
     }else{
-      const ps=patterns(current)
-      const stimuli=mode==='test'?ps.flatMap(p=>(outgoing.get(p.id+'/realized_by')||[])
-        .flatMap(t=>t.anchors.map(ref=>db.get(ref.anchorId))).filter(a=>a?.valid)):[]
-      const anchors=[...new Map(anchorsOfKind([...checks(ps),...stimuli],kinds).map(a=>[a.id,a])).values()].sort((a,b)=>
-        kinds.indexOf(db.get(a.artifact).artifactKind)-kinds.indexOf(db.get(b.artifact).artifactKind)||
-        a.artifact.localeCompare(b.artifact)||line(a)-line(b)||
-        a.snapshot.span.startColumn-b.snapshot.span.startColumn||a.id.localeCompare(b.id))
-      const index=anchors.findIndex(a=>a.id===lastJump?.id)
-      anchor=anchors[index<0?(step>0?0:anchors.length-1):index+step]
+      anchor=localVerificationStep(current,mode,kinds,lastJump,step)
     }
     if(!anchor||controller.signal.aborted||current.id!==owner||rightKind!==mode)return
     db.set(anchor.id,anchor)
