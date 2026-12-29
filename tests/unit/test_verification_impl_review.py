@@ -7,6 +7,23 @@ import verification_impl_review as v
 
 
 class T(unittest.TestCase):
+    def test_explicit_aspect_comparison_keeps_unknown_and_review_separate(self):
+        result = v.compare_role_aspects("ASSERTION", {"observation": "q", "latency": 1},
+                                        {"observation": "q", "latency": 2})
+        states = {r["aspect"]: r["state"] for r in result["aspects"]}
+        self.assertEqual(states["observation"], "MATCH_CANDIDATE")
+        self.assertEqual(states["latency"], "MISMATCH_CANDIDATE")
+        self.assertEqual(states["vacuity"], "UNKNOWN")
+        self.assertEqual((result["humanReview"], result["execution"]), ("UNREVIEWED", "NOT_INFERRED"))
+
+    def test_sva_temporal_and_scoreboard_duplicate_checks(self):
+        spec = dict(operator="|->", clock="clk", disable_iff="reset", sample_phase="pre",
+                    delay_range=[1, 3], consequent="ack")
+        self.assertEqual(v.sva_property_check(dict(spec, delay_range=[1, 4]), spec), ["DELAY_RANGE_MISMATCH"])
+        flags, _ = v.scoreboard_flags(["a"], ["a", "a"], ["a", "a"])
+        self.assertIn("DUPLICATE_ACTUAL_TRANSACTION", flags)
+        self.assertIn("DUPLICATE_COMPARED_TRANSACTION", flags)
+
     def test_roles_and_validation(self):
         self.assertEqual(len(v.ROLES), 12)
         with self.assertRaises(ValueError):

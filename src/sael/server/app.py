@@ -7043,6 +7043,16 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"])
+                elif body.get("operation") == "preview-aspects" and set(body) == {
+                        "operation", "snapshotId", "profileId", "traceId", "traceDigest", "role", "observed", "expected"}:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    try:
+                        result = semantic.preview(model, body["traceId"], body["traceDigest"], body["role"],
+                                                  body["observed"], body["expected"])
+                    except (ValueError, TypeError) as exc:
+                        return self.error(409 if "changed" in str(exc) else 400, str(exc))
                 elif body.get("operation") == "write" and set(body) == {"operation", "judgment"}:
                     with self.state.lock, publication_lock(self.state.project):
                         model = model_loader.load(self.state.project, self.state.profile,

@@ -11,6 +11,7 @@ import reviews
 from security_confidentiality import check_relative_path
 from rtl_semantic_review import SEMANTIC_STATES
 from sael.verification.plan_coverage import expectation_defined
+from sael.verification.verification_impl_review import ROLE_ASPECTS, compare_role_aspects
 
 ASPECTS = ("precondition", "stimulus", "ordering", "observation", "sample_phase", "oracle",
            "latency", "reset", "termination", "constraint", "handshake", "transaction_id",
@@ -39,7 +40,19 @@ def context(model, trace_id):
                 artifactId=artifact["id"], path=artifact.get("path"), anchors=anchors,
                 relation=trace["relation"], artifactKind=artifact.get("artifactKind"),
                 sourceHash=getattr(model.sources.get(artifact["id"]), "hash", None),
-                eligible=info["canApprove"] and bool(anchors), aspects=list(ASPECTS))
+                eligible=info["canApprove"] and bool(anchors), aspects=list(ASPECTS), roleAspects=ROLE_ASPECTS)
+
+
+def preview(model, trace_id, digest, role, observed, expected):
+    ctx = context(model, trace_id)
+    if ctx["traceDigest"] != digest:
+        raise ValueError("Trace changed")
+    if role not in ROLE_ASPECTS or not isinstance(observed, dict) or not isinstance(expected, dict):
+        raise ValueError("Invalid aspect comparison")
+    if (set(observed) | set(expected)) - set(ROLE_ASPECTS[role]):
+        raise ValueError("Unexpected role aspect")
+    return dict(compare_role_aspects(role, observed, expected), traceId=trace_id,
+                traceDigest=digest, snapshotId=model.snapshot_id)
 
 
 def _db(root):

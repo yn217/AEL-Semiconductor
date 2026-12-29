@@ -309,6 +309,36 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue,'first'):move(after,'first')
       if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
+      const aspectPreview=node('details',''), rolePicker=node('select','')
+      const observedInput=node('textarea',''), expectedInput=node('textarea','')
+      const compareButton=node('button','明示値を比較'), comparisonResult=node('section','')
+      rolePicker.setAttribute('aria-label','比較する実装ロール')
+      observedInput.setAttribute('aria-label','実装側の構造化値 JSON')
+      expectedInput.setAttribute('aria-label','期待側の構造化値 JSON')
+      comparisonResult.setAttribute('role','status')
+      for(const role of Object.keys(ctx.roleAspects||{}))rolePicker.add(new Option(role,role))
+      const resetInputs=()=>{
+        const template=JSON.stringify(Object.fromEntries((ctx.roleAspects?.[rolePicker.value]||[]).map(k=>[k,null])),null,2)
+        observedInput.value=expectedInput.value=template
+        comparisonResult.replaceChildren()
+      }
+      rolePicker.onchange=resetInputs;resetInputs()
+      compareButton.disabled=!rolePicker.options.length
+      compareButton.onclick=async()=>{
+        compareButton.disabled=rolePicker.disabled=observedInput.disabled=expectedInput.disabled=true
+        try{
+          const observed=JSON.parse(observedInput.value),expected=JSON.parse(expectedInput.value)
+          const result=await semantic('preview-aspects',{snapshotId:ctx.snapshotId,profileId:ctx.profileId,
+            traceId,traceDigest:ctx.traceDigest,role:rolePicker.value,observed,expected},signal)
+          if(signal.aborted)return
+          comparisonResult.replaceChildren(node('p','候補比較 · 人の承認・実行結果は未確認'))
+          for(const row of result.aspects)comparisonResult.append(node('p',row.aspect+' · '+row.state))
+        }catch(error){if(!signal.aborted)comparisonResult.replaceChildren(node('p',error.message))}
+        finally{compareButton.disabled=rolePicker.disabled=observedInput.disabled=expectedInput.disabled=false}
+      }
+      aspectPreview.append(node('summary','ロール別の構造化値比較（候補）'),rolePicker,
+        node('p','実装側の値'),observedInput,node('p','期待側の値'),expectedInput,compareButton,comparisonResult)
+      host.append(aspectPreview)
       mountLinkedAttempts(host,ctx,request,snapshot.session,signal,id=>{
         const log=files.find(f=>f.id===id&&f.artifactKind==='log')
         if(!log||!log.lines||log.stale)return false

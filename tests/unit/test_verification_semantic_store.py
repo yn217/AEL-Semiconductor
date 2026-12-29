@@ -10,6 +10,19 @@ import verification_semantic_store as store
 
 
 class VerificationSemanticStoreTest(unittest.TestCase):
+    def test_explicit_role_preview_is_version_bound_and_never_approves(self):
+        model = SimpleNamespace(snapshot_id="s1")
+        with patch.object(store, "context", return_value={"traceDigest": "d"}):
+            result = store.preview(model, "T", "d", "SCOREBOARD", {"oracle": "a"}, {"oracle": "b"})
+            rows = {row["aspect"]: row["state"] for row in result["aspects"]}
+            self.assertEqual(rows["oracle"], "MISMATCH_CANDIDATE")
+            self.assertEqual(rows["latency"], "UNKNOWN")
+            self.assertEqual(result["humanReview"], "UNREVIEWED")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                store.preview(model, "T", "old", "SCOREBOARD", {}, {})
+            with self.assertRaises(ValueError):
+                store.preview(model, "T", "d", "SCOREBOARD", {"vacuity": 1}, {})
+
     def test_cas_idempotency_stale_and_approval_gate(self):
         ctx = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", reviewState="approved", eligible=True,
                    expectationDefined=False)

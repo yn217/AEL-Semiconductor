@@ -4,6 +4,8 @@ Pure logic only (no UI/persistence). Axes are kept independent so that
 LINKED != MATCH != PASS and nothing is derived from code existence alone.
 """
 from dataclasses import dataclass, field
+from collections import Counter
+import json
 from typing import Optional
 
 ROLES = ("TEST", "SEQUENCE", "CONSTRAINT", "DRIVER", "MONITOR", "PREDICTOR",
@@ -105,7 +107,29 @@ def sva_property_check(prop, spec):
         issues.append("DISABLE_IFF_MISMATCH")
     if prop.get("sample_phase") != spec.get("sample_phase"):
         issues.append("SAMPLE_PHASE_MISMATCH")
+    for key in ("antecedent", "consequent", "delay", "delay_range", "unknown_values"):
+        if key in spec or key in prop:
+            if key not in spec or key not in prop or spec[key] is None or prop[key] is None:
+                issues.append(key.upper() + "_UNKNOWN")
+            elif json.dumps(prop[key], sort_keys=True) != json.dumps(spec[key], sort_keys=True):
+                issues.append(key.upper() + "_MISMATCH")
     return issues
+
+
+def compare_role_aspects(role, observed, expected):
+    """Compare explicit structured values as review leads without approving a trace."""
+    if role not in ROLE_ASPECTS:
+        raise ValueError("unknown implementation role")
+    observed = observed if isinstance(observed, dict) else {}
+    expected = expected if isinstance(expected, dict) else {}
+    rows = []
+    for aspect in ROLE_ASPECTS[role]:
+        a, b = observed.get(aspect), expected.get(aspect)
+        state = ("UNKNOWN" if a is None or b is None else
+                 "MATCH_CANDIDATE" if json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True) else
+                 "MISMATCH_CANDIDATE")
+        rows.append(dict(aspect=aspect, observed=a, expected=b, state=state))
+    return dict(role=role, aspects=rows, humanReview="UNREVIEWED", execution="NOT_INFERRED")
 
 
 def sva_vacuity(attempts, antecedent_hits, failures):
@@ -136,7 +160,11 @@ def circular_oracle(expected_sources, dut_actual_signals):
 
 def scoreboard_flags(expected_ids, actual_ids, compared_ids,
                      ordered_expected=None, ordered_actual=None):
+    expected_ids, actual_ids, compared_ids = map(list, (expected_ids, actual_ids, compared_ids))
     flags = []
+    for label, values in (("EXPECTED", expected_ids), ("ACTUAL", actual_ids), ("COMPARED", compared_ids)):
+        if any(count > 1 for count in Counter(values).values()):
+            flags.append("DUPLICATE_" + label + "_TRANSACTION")
     uncompared = set(expected_ids) - set(compared_ids)
     if uncompared:
         flags.append("UNCOMPARED")
