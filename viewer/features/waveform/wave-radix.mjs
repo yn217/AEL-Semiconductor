@@ -17,3 +17,13 @@ export function formatWaveValue(value,width,radix='binary'){
   }
   return padded
 }
+
+// Keep cursor feedback readable for very wide buses. The complete formatted
+// value remains available in the explicit value inspector.
+export function waveValuePreview(formatted,maxLength=128){
+  if(!Number.isSafeInteger(maxLength)||maxLength<8)throw RangeError('Invalid preview length')
+  const text=String(formatted)
+  if(text.length<=maxLength)return {text,truncated:false}
+  const left=Math.ceil((maxLength-1)/2),right=maxLength-1-left
+  return {text:text.slice(0,left)+'…'+text.slice(-right),truncated:true}
+}

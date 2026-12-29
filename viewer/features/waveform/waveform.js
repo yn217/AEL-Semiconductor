@@ -1,7 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge,withUnobservedCutoff} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
-import {formatWaveValue} from './wave-radix.mjs'
+import {formatWaveValue,waveValuePreview} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
@@ -39,7 +39,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<div class="wave-controls"><label>期待信号 <select data-expected-signal></select></label>'+
     '<label>期待値（0/1/X/Z） <input data-expected-value maxlength="1024"></label>'+
     '<button data-add-expected disabled>カーソルに期待値を追加</button></div><div data-expected-list></div>'+
-    '<div class="wave-controls"><button data-edge-evaluate>選択信号をクロックとして時点評価</button><output data-edge-result></output></div><p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
+    '<div class="wave-controls"><button data-edge-evaluate>選択信号をクロックとして時点評価</button><output data-edge-result></output></div><p data-cursor role="status">カーソル未選択</p>'+
+    '<details data-value-inspector><summary>カーソル信号の完全な値</summary><p data-value-label></p><pre data-value-full tabindex="0"></pre></details>'+
+    '<section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
   $('edge-evaluate').onclick=()=>{
@@ -262,6 +264,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
     activeSeek?.abort();activeSeek=null;seekGeneration++
     wave=null;rawWave=null;cursor=null;pendingCursor=restore
+    updateValueInspector()
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     $('add-marker').disabled=true;showMarkers()
@@ -291,6 +294,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function reset(initial=null){
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search='';activeSignal=null
+    updateValueInspector()
     showMarkers();showExpected();$('expected-signal').replaceChildren()
     $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
@@ -566,6 +570,20 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const position=cursorSignalIndex().get(activeSignal)
     return position===undefined?[]:[wave.signals[position]]
   }
+  function updateValueInspector(){
+    if(!$('value-inspector').open)return
+    const signal=wave&&cursor!==null?cursorSignals()[0]:null
+    if(!signal){
+      $('value-label').textContent='カーソル信号を選択してください。'
+      $('value-full').textContent=''
+      return
+    }
+    const radix=$('radix').value,value=cursorValue(signal,cursor)
+    $('value-label').textContent=signal.name+' · '+signal.width+' bit · '+radix+' · tick '+cursor
+    const text=formatWaveValue(value,signal.width,radix)
+    if($('value-full').textContent!==text)$('value-full').textContent=text
+  }
+  $('value-inspector').ontoggle=updateValueInspector
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
     cursor=tick
@@ -580,7 +598,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       const value=cursorValue(signal,tick)
       let formatted=formattedValues.get(signal)
       if(!formatted||formatted.value!==value||formatted.radix!==radix){
-        formatted={value,radix,label:signal.name+'='+formatWaveValue(value,signal.width,radix)}
+        const preview=waveValuePreview(formatWaveValue(value,signal.width,radix))
+        formatted={value,radix,label:signal.name+'='+preview.text+(preview.truncated?' (省略)':'')}
         formattedValues.set(signal,formatted);changed=true
       }
     }
@@ -594,6 +613,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       cursorSummary=text
     }
     updateCursorControls()
+    updateValueInspector()
     paintCursor()
   }
   function paintCursor(){

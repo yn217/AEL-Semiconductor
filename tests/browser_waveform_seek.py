@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 import mimetypes
+import os
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -101,6 +102,27 @@ def main():
               for(let i=0;i<p.length;i+=4) if(p[i+1]>150&&p[i+1]>p[i]*1.3)return true
               return false
             }""")
+            def wide_wave(route):
+                meta = dict(hash='a' * 64, scale='1ns', end='10000', skipped='0')
+                signal = dict(id=1, name='top.bus', width=512, initial='x' * 512, changes=[])
+                route.fulfill(json=dict(state='ready', meta=meta, signals=[signal],
+                                        start='0', end='10000', truncated=False))
+            page.route('**/api/v1/waveform/**', wide_wave)
+            with page.expect_response(lambda r: '/api/v1/waveform/' in r.url):
+                panel.locator('[data-window]').get_by_role('button', name='表示', exact=True).click()
+            panel.locator('[data-tick]').fill('10')
+            panel.locator('[data-tick]').press('Enter')
+            expect(panel.locator('[data-cursor]')).to_contain_text('省略')
+            panel.locator('[data-value-inspector] summary').click()
+            expect(panel.locator('[data-value-label]')).to_contain_text('512 bit')
+            expect(panel.locator('[data-value-full]')).to_have_text('x' * 512)
+            if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                directory = Path(output)
+                directory.mkdir(parents=True, exist_ok=True)
+                page.add_style_tag(url='/styles/style.css')
+                page.screenshot(path=str(directory / 'dark.png'))
+                page.locator('body').evaluate("body => body.classList.add('light')")
+                page.screenshot(path=str(directory / 'light.png'))
         finally:
             browser.close()
             server.shutdown()
