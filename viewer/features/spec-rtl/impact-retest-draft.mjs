@@ -181,12 +181,13 @@ export function createRetestDraftPanel({snapshot,request}){
     wrapper.append(document.createTextNode(label+' '),input);$('context').append(wrapper)
     input.dataset.field=key
   }
-  let controller=null,historyRequest=null
+  let controller=null,historyRequest=null,searchTimer
   $('stop').onclick=()=>{
     controller?.abort()
     $('message').textContent='取得を中断しました。取得済みの候補と編集内容を保持しています。'
   }
   $('preview').onclick=()=>{
+    clearTimeout(searchTimer)
     historyRequest?.abort()
     const area=$('scope')
     area.replaceChildren();area.hidden=false
@@ -205,12 +206,41 @@ export function createRetestDraftPanel({snapshot,request}){
     filter.setAttribute('aria-label','再検証範囲の区分')
     for(const [key,name] of [['plans','対象'],['excluded','除外候補'],['unresolved','未解決']])
       filter.add(new Option(name+' ('+draft[key].length+')',key))
+    const query=add('input',''),priority=add('select',''),summary=add('p','')
+    query.type='search';query.maxLength=160
+    query.placeholder='要求・義務・変更元・パタン・CP'
+    query.setAttribute('aria-label','取得済みの再検証候補を検索')
+    priority.setAttribute('aria-label','計画の優先度')
+    for(const [value,label] of [['','全優先度'],['high','高'],['normal','通常'],['low','低'],['unassigned','未指定']])
+      priority.add(new Option(label,value))
+    summary.setAttribute('role','status')
+    const terms=new WeakMap()
+    function searchText(item){
+      if(!terms.has(item)){
+        const text=[item.requirementId,item.obligationId,item.unresolvedId,item.reason,item.exclusionReason,
+          ...(item.reasons||[]),...(item.patternIds||[]),...(item.checkpoints||[]),
+          ...(item.targets||[]).map(t=>t.patternId+' '+t.checkpointId)]
+        terms.set(item,text.join(' ').toLowerCase())
+      }
+      return terms.get(item)
+    }
     const prev=add('button','前へ'),count=add('span',''),next=add('button','次へ'),list=add('div','')
     prev.type=next.type='button'
-    let offset=0
+    let offset=0,rows=[]
+    function applyFilter(){
+      clearTimeout(searchTimer)
+      const source=draft[filter.value],needle=query.value.trim().toLowerCase()
+      priority.disabled=filter.value!=='plans'
+      const rank=priority.disabled?'':priority.value
+      rows=source.filter(row=>(!rank||rank===row.priority)&&
+        (!needle||searchText(index.get(retestItemKey(row))||row).includes(needle)))
+      summary.textContent='取得済みの区分内で '+rows.length+' / '+source.length+' 件一致'+
+        (!draft.allPagesLoaded||!draft.detailsComplete?' · 未取得・省略部分は検索対象外':'')+
+        ' · 絞り込みは保存内容に影響しません。'
+      offset=0;draw()
+    }
     function draw(){
       historyRequest?.abort()
-      const rows=draft[filter.value]
       list.replaceChildren();prev.disabled=!offset;next.disabled=offset+25>=rows.length
       count.textContent=rows.length?' '+(offset+1)+'–'+Math.min(offset+25,rows.length)+' / '+rows.length+' ':' 0 件 '
       for(const row of rows.slice(offset,offset+25)){
@@ -245,9 +275,15 @@ export function createRetestDraftPanel({snapshot,request}){
       }
     }
     prev.onclick=()=>{offset-=25;draw()};next.onclick=()=>{offset+=25;draw()}
-    filter.onchange=()=>{offset=0;draw()};draw()
+    filter.onchange=priority.onchange=applyFilter
+    query.oninput=event=>{
+      clearTimeout(searchTimer)
+      if(!event.isComposing)searchTimer=setTimeout(applyFilter,120)
+    }
+    query.oncompositionend=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applyFilter,120)}
+    applyFilter()
   }
-  function invalidate(){historyRequest?.abort();historyRequest=null;$('scope').hidden=true;$('scope').replaceChildren()}
+  function invalidate(){clearTimeout(searchTimer);historyRequest?.abort();historyRequest=null;$('scope').hidden=true;$('scope').replaceChildren()}
   root.addEventListener('input',event=>{if($('context').contains(event.target))invalidate()})
   function update(){
     invalidate()
