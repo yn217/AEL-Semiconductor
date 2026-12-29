@@ -69,11 +69,11 @@ export function* observationKinds(ids,lookup){
 
 // Test implementations may be linked as stimulus (realized_by), while
 // assertions are normally linked as observations (observed_by).
-export function verificationSummaries(fields,checkpoint,includeStimulus=false){
+export function verificationSummaries(fields,checkpoint,includeStimulus=false,stimulusId=checkpoint){
   if(!fields)return []
   if(checkpoint){
     const observed=fields.get('observed/'+checkpoint)
-    const stimulus=includeStimulus&&fields.get('stimulus/'+checkpoint)
+    const stimulus=includeStimulus&&stimulusId&&fields.get('stimulus/'+stimulusId)
     return [observed,stimulus].filter(Boolean)
   }
   return (function*(){

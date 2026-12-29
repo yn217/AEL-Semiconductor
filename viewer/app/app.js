@@ -1903,8 +1903,19 @@ function compareSourceAnchors(a,b){
   return (p<q?-1:p>q?1:0)||x.startLine-y.startLine||x.startColumn-y.startColumn||
     (a.id<b.id?-1:a.id>b.id?1:0)
 }
+function checkpointStimulusId(pattern,checkpoint){
+  if(!checkpoint)return null
+  const index=itemPosition(pattern.expected,checkpoint)
+  return index<0?null:stimulusForCheckpoint(pattern,pattern.expected[index])?.id||null
+}
+function stimulusTraces(pattern,checkpoint,stimulusId){
+  const links=outgoing.get(pattern.id+'/realized_by')||noTraces
+  if(!checkpoint)return links
+  return stimulusId?tracesForField(links,stimulusId):noTraces
+}
 function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage']){
   const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
+  const stimulusId=includeStimulus?checkpointStimulusId(pattern,checkpoint):null
   const deferred=deferredPatterns.get(pattern.id)
   let best=null
   const consider=anchor=>{
@@ -1912,7 +1923,7 @@ function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage
        (!best||compareSourceAnchors(anchor,best)<0))best=anchor
   }
   if(deferred){
-    for(const field of verificationSummaries(deferred,checkpoint,includeStimulus)){
+    for(const field of verificationSummaries(deferred,checkpoint,includeStimulus,stimulusId)){
       for(const kind of kinds)consider(field.candidateFirst?.[kind])
       for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind))if(!item.approved)consider(item.anchor)
     }
@@ -1926,8 +1937,8 @@ function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage
     for(const id of ids)if(!approvedIds.has(id))consider(db.get(id))
   }
   if(includeStimulus){
-    for(const trace of outgoing.get(pattern.id+'/realized_by')||[]){
-      if(trace.reviewState==='approved'||checkpoint&&trace.from.fieldId!==checkpoint)continue
+    for(const trace of stimulusTraces(pattern,checkpoint,stimulusId)){
+      if(trace.reviewState==='approved')continue
       for(const ref of trace.anchors)consider(db.get(ref.anchorId))
     }
   }
@@ -1936,10 +1947,11 @@ function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage
   return best
 }
 function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
+  const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
+  const stimulusId=includeStimulus?checkpointStimulusId(pattern,checkpoint):null
   if(deferredPatterns.has(pattern.id)){
     const fields=deferredPatterns.get(pattern.id), result=[]
-    const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
-    for(const field of verificationSummaries(fields,checkpoint,includeStimulus)){
+    for(const field of verificationSummaries(fields,checkpoint,includeStimulus,stimulusId)){
       for(const kind of kinds)if(field.approvedFirst[kind])result.push(field.approvedFirst[kind])
       for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind)){
         if(item.approved&&kinds.includes(db.get(item.anchor.artifact)?.artifactKind))result.push(item.anchor)
@@ -1947,7 +1959,7 @@ function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
     }
     if(checkpoint){
       ensureRemoteField(pattern.id,'observed',checkpoint,0)
-      if(includeStimulus&&fields.has('stimulus/'+checkpoint))ensureRemoteField(pattern.id,'stimulus',checkpoint,0)
+      if(stimulusId&&fields.has('stimulus/'+stimulusId))ensureRemoteField(pattern.id,'stimulus',stimulusId,0)
     }
     return [...new Map(result.map(a=>[a.id,a])).values()].sort(compareSourceAnchors)
   }
@@ -1957,9 +1969,22 @@ function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
   if(cached){svaCache.delete(key);svaCache.set(key,cached);return cached.value}
   const fields=approvedVerificationByCheckpoint.get(pattern.id), result=[]
   for(const [field,ids] of checkpointEntries(fields,checkpoint)){
+    // The approval map also contains realized_by entries keyed by stimulus ID.
+    const observed=checkpoint&&includeStimulus?
+      listMembership(observedByCheckpoint.get(pattern.id)?.get(field)||noTraces,graphRevision):null
     for(const id of ids){
+      if(observed&&!observed.has(id))continue
       const anchor=db.get(id)
       if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind))result.push(anchor)
+    }
+  }
+  if(stimulusId){
+    for(const trace of stimulusTraces(pattern,checkpoint,stimulusId)){
+      if(trace.reviewState!=='approved')continue
+      for(const ref of trace.anchors){
+        const anchor=db.get(ref.anchorId)
+        if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind))result.push(anchor)
+      }
     }
   }
   const value=[...new Set(result)].sort(compareSourceAnchors), weight=Math.max(1,value.length)
@@ -4787,7 +4812,10 @@ function renderComparePatterns(r,allPatterns){
   const selected=page.find(p=>p.id===selectedPattern)||page[0]
   const svaOffset=compareSvaOffsets.get(selected?.id+'/'+selectedCheckpoint)||0
   const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
-  const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
+  const stimulusId=selected&&selected.id===selectedPattern?checkpointStimulusId(selected,selectedCheckpoint):null
+  const stimulusOffset=stimulusId?fieldOffsets.get(fieldKey(selected.id,'stimulus',stimulusId))||0:0
+  const stimulusKey=remoteFieldKey(selected?.id,'stimulus',stimulusId,stimulusOffset)
+  const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,stimulusOffset,fieldPageCache.has(stimulusKey),fieldErrors.has(stimulusKey),svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
   if(key===compareKey)return
   compareSyntaxRequest?.abort()
   comparePreviewRequest?.abort()
@@ -4912,6 +4940,16 @@ function renderComparePatterns(r,allPatterns){
   sectionNav(body,'expected',expectedPage)
   if(selectedPattern===selected.id&&selectedCheckpoint){
     const deferred=deferredPatterns.has(selected.id)
+    if(stimulusId){
+      const links=document.createElement('div')
+      links.className='compare-stimulus'
+      links.textContent='刺激 '+stimulusId+' · '
+      const field=document.createElement('span')
+      field.innerHTML=fieldLinks(selected,'stimulus',stimulusId)
+      if(!field.textContent)field.textContent='刺激コードの関連付けなし'
+      links.append(field)
+      body.append(links)
+    }
     let items, total, start
     if(deferred){
       total=deferredPatterns.get(selected.id).get('observed/'+selectedCheckpoint)?.total||0
