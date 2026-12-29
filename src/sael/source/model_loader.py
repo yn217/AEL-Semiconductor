@@ -2377,10 +2377,36 @@ class Model:
             if self.records[anchor_id].get("artifact") != artifact:
                 return False
             source = self.sources.get(artifact)
-            if (not source or source.hash != prior.get("hash")
+            same_section = (prior.get("sectionDigest") is not None and
+                            prior["sectionDigest"] == self.spec_basis_digest(anchor_id))
+            if (not source or (source.hash != prior.get("hash") and not same_section)
                     or (anchor_id in self.resolved) != prior.get("resolved")):
                 return False
         return True
+
+    def spec_basis_digest(self, anchor_id):
+        """Fingerprint the explicit requirement sections owning this spec anchor."""
+        anchor = self.records.get(anchor_id, {})
+        artifact = anchor.get("artifact")
+        sections = getattr(self, "spec_sections", {}).get(artifact, {})
+        if not sections:
+            return None
+        index = getattr(self, "_spec_basis_index", None)
+        if index is None:
+            index = defaultdict(set)
+            for req in self.by_kind.get("Requirement", []):
+                for aid in req.get("sourceAnchors", []):
+                    art = self.records.get(aid, {}).get("artifact")
+                    parts = getattr(self, "spec_sections", {}).get(art, {})
+                    key, seen = req["id"], set()
+                    while key and key not in seen:
+                        seen.add(key)
+                        if parts.get(key) is not None:
+                            index[aid].add((key, parts[key]))
+                        key = self.records.get(key, {}).get("parent")
+            self._spec_basis_index = index
+        refs = sorted(index.get(anchor_id, ()))
+        return digest(refs) if refs else None
 
     def review_sources_resolved(self, target):
         """A review cannot remain current when its source evidence is unresolved.
@@ -2462,13 +2488,13 @@ class Model:
         if obj["kind"] != "Trace":
             dependencies = self.review_dependencies(target)
             if not dependencies:
-                return digest(obj)
+                return self._with_spec_sections(digest(obj), [target])
             result = hashlib.sha256(b"sael-review-dependencies-v1\0")
             result.update(canonical_bytes(obj))
             for key in dependencies:
                 result.update(b"\0" + key.encode() + b"\0")
                 result.update(self._digest_cache.encode(self.records.get(key)))
-            return result.hexdigest()
+            return self._with_spec_sections(result.hexdigest(), [target])
         deps = [obj["from"]["id"], obj["to"]["id"]]
         deps += [aid for key in deps for aid in self.records.get(key, {}).get("sourceAnchors", [])]
         deps += [a["anchorId"] for a in obj["anchors"]]
@@ -2481,7 +2507,28 @@ class Model:
                 result.update(b",")
             result.update(self._digest_cache.encode(self.records.get(key)))
         result.update(b"]," + canonical_bytes(self.profiles[self.profile]) + b"]")
-        return result.hexdigest()
+        return self._with_spec_sections(result.hexdigest(), [obj["from"]["id"], obj["to"]["id"]])
+
+    def _with_spec_sections(self, base, endpoints):
+        """Bind review freshness to explicit requirement sections, including parent headings."""
+        sections = getattr(self, "spec_sections", {})
+        refs, visited = set(), set()
+        for endpoint in endpoints:
+            key = endpoint
+            while key and key not in visited:
+                visited.add(key)
+                record = self.records.get(key, {})
+                if record.get("kind") != "Requirement":
+                    break
+                artifacts = {self.records.get(a, {}).get("artifact") for a in record.get("sourceAnchors", [])}
+                for artifact in artifacts:
+                    value = sections.get(artifact, {}).get(key)
+                    if value is not None:
+                        refs.add((artifact, key, value))
+                key = record.get("parent")
+        if not refs:
+            return base
+        return digest(["sael-review-spec-sections-v1", base, sorted(refs)])
 
     def profile_module_sources(self, profile_id):
         """Build the ordered HDL module catalog once per immutable model/profile."""
@@ -2942,6 +2989,8 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     model.resolved.add(aid)
     if progress:
         progress("checks", 0, None)
+    from sael.source.spec_sections import capture
+    model.spec_sections = capture(model, previous if not full else None, cancel_event)
     model.checks(cancel_event=cancel_event)
     model.waivers(baseline)
     model.diagnostics.sort(key=diagnostic_sort_key)

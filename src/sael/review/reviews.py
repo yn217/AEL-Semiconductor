@@ -178,6 +178,9 @@ def _review_sources(model, target):
             source = model.sources.get(artifact)
             sources[key] = dict(artifactId=artifact, hash=source.hash if source else None,
                                 resolved=key in model.resolved)
+            section = model.spec_basis_digest(key)
+            if section is not None:
+                sources[key]["sectionDigest"] = section
     return sources
 
 
@@ -201,6 +204,20 @@ def _trace_review_changes(model, trace, review):
             for section in ("fields", "dependencies", "sources")}
 
 
+def _unrefreshed_spec_basis(model, target):
+    """Require refreshed source evidence before re-approving a stale review."""
+    for key in model.review_dependencies(target):
+        anchor = model.records.get(key, {})
+        artifact = anchor.get("artifact")
+        if (anchor.get("kind") != "Anchor" or
+                model.records.get(artifact, {}).get("artifactKind") != "spec"):
+            continue
+        source = model.sources.get(artifact)
+        if source and anchor.get("snapshot", {}).get("contentHash") not in (source.hash, source.lf_hash):
+            return True
+    return False
+
+
 def describe(model, trace, *, include_digest=True):
     key = trace["id"]
     if trace.get("kind") == "Trace":
@@ -221,6 +238,8 @@ def describe(model, trace, *, include_digest=True):
         state = model.reviews.get(key, {}).get("decision", "stale")
         if state == "approved" and not allowed:
             state = "stale"
+        if state == "stale" and _unrefreshed_spec_basis(model, key):
+            allowed = False
     head = model.records.get(previous) if previous else None
     if head and state == "proposed" and head.get("reproposalOf"):
         state = "reproposed"
@@ -306,6 +325,8 @@ def _review(model, body):
     if body["decision"] not in {"approved", "rejected", "deferred"} | ({"proposed"} if origin else set()):
         raise ValueError("Invalid decision")
     if body["decision"] == "approved":
+        if previous and model.reviews.get(key, {}).get("decision") == "stale" and _unrefreshed_spec_basis(model, key):
+            raise ValueError("Refresh the specification source evidence before approval")
         if item["kind"] == "Trace" and not _eligible(model, item):
             raise ValueError("Trace is invalid or its anchors are unresolved")
         if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key) or not _parent_exists(model, item):

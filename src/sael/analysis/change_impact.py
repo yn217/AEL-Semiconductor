@@ -8,8 +8,8 @@ KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
 VERIFICATION_KINDS = {"VerificationPattern", "VerificationObligation", "EvidenceRun"}
 DEPENDENCY_KINDS = {
     "source_anchor": "source", "source_context": "source",
-    "requirement_source": "requirement", "child_requirement": "requirement",
-    "trace_anchor": "trace", "outgoing_trace": "trace", "trace_target": "trace",
+    "requirement_source": "requirement", "child_requirement": "requirement", "spec_heading": "source",
+    "trace_anchor": "trace", "outgoing_trace": "trace", "incoming_trace": "trace", "trace_target": "trace",
     "trace_owner": "ownership",
     "verification_pattern": "verification", "obligation_pattern": "verification",
     "verification_obligation": "verification", "execution_evidence": "verification",
@@ -144,6 +144,17 @@ def compare(baseline, current):
             edge_sides[key] = edge_sides.get(key, 0) | (1 if side == "before" else 2)
 
     for side, model in (("before", baseline), ("after", current)):
+        # Explicit requirement headings cover section context outside a
+        # registered anchor, such as a changed heading above its body.
+        old_sections = getattr(baseline, "spec_sections", {})
+        new_sections = getattr(current, "spec_sections", {})
+        for artifact in old_sections.keys() & new_sections.keys():
+            old, new = old_sections[artifact], new_sections[artifact]
+            section = old if side == "before" else new
+            for rid in old.keys() | new.keys():
+                if (rid in section and section[rid] is not None and old.get(rid) != new.get(rid)
+                        and records.get(rid, {}).get("kind") == "Requirement"):
+                    edge(artifact, rid, "spec_heading")
         for key, record in model.records.items():
             if not active(record):
                 continue
@@ -163,6 +174,10 @@ def compare(baseline, current):
                 for ref in record.get("anchors", ()):
                     edge(ref["anchorId"], key, "trace_anchor")
                 edge(src, key, "outgoing_trace")
+                # A requirement can also be the destination of a trace.
+                # Do not reverse arbitrary RTL/artifact edges.
+                if records.get(dst, {}).get("kind") == "Requirement":
+                    edge(dst, key, "incoming_trace")
                 edge(key, src, "trace_owner")
                 edge(key, dst, "trace_target")
             elif kind == "VerificationPattern":
@@ -206,7 +221,9 @@ def compare(baseline, current):
         if not expands(key):
             continue
         for target, reason in sorted(adjacency.get(key, ())):
-            if records[key].get("kind") == "Requirement" and paths[key][1] is not None and reason not in verification_edges:
+            if (records[key].get("kind") == "Requirement" and paths[key][1] is not None
+                    and paths[key][2] not in {"requirement_source", "child_requirement", "spec_heading"}
+                    and reason not in verification_edges):
                 continue
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)

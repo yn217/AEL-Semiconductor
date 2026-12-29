@@ -30,6 +30,32 @@ def ids(rows):
 
 
 class SpecDeltaImpact(unittest.TestCase):
+    def test_changed_spec_anchor_reaches_its_requirement_and_links_only(self):
+        def model(sid, text_hash):
+            records = base()
+            records.update({
+                'ART-S': dict(kind='Artifact', id='ART-S', artifactKind='spec'),
+                'AN-A': dict(kind='Anchor', id='AN-A', artifact='ART-S',
+                             locator=dict(type='range', textHash=text_hash)),
+                'AN-B': dict(kind='Anchor', id='AN-B', artifact='ART-S',
+                             locator=dict(type='range', textHash='same')),
+                'REQ-A': req('REQ-A', 'a', ['AN-A']),
+                'REQ-B': req('REQ-B', 'b', ['AN-B']),
+                'TR-IN': trace('TR-IN', 'OTHER', 'REQ-A'),
+                'OTHER': dict(kind='VerificationPattern', id='OTHER', requirements=[]),
+            })
+            snapshot = snap(sid, records)
+            snapshot.sources = {'ART-S': SimpleNamespace(hash=sid)}
+            snapshot.resolved = set(records)
+            return snapshot
+        old, new = model('S1', 'old'), model('S2', 'new')
+        rows = {row['id']: row for row in change_impact.compare(old, new)}
+        self.assertTrue({'REQ-A', 'TR-A', 'TR-IN'} <= set(rows))
+        self.assertNotIn('REQ-B', rows)
+        self.assertNotIn('TR-B', rows)
+        self.assertEqual(rows['TR-IN']['reason'], 'incoming_trace')
+        self.assertEqual(rows['TR-IN']['edgeVersions'], ['before', 'after'])
+
     def test_modified_requirement_flags_only_its_links(self):
         cur = base(); cur["REQ-A"] = req("REQ-A", "a2")
         rows = change_impact.compare(snap("S1", base()), snap("S2", cur))
