@@ -1,18 +1,89 @@
+// Resize only the adjacent panes, preserving their combined size.
+export function resizeAdjacent(sizes,index,delta,minimum){
+  if(!Array.isArray(sizes)||index<0||index+1>=sizes.length||
+    sizes.some(n=>!Number.isFinite(n)||n<=0)||!Number.isFinite(delta))return sizes
+  const total=sizes[index]+sizes[index+1], min=Math.min(Math.max(0,minimum),total/2)
+  const first=Math.max(min,Math.min(total-min,sizes[index]+delta))
+  return sizes.map((size,i)=>i===index?first:i===index+1?total-first:size)
+}
+
 // Layout controls preserve the actual panes and their scroll positions.
 export function mountComparisonLayout(doc, host, panes, {labels=['左右分割','上下分割'], initial='horizontal', onChange=()=>{}}={}){
   let split=initial
   const controls=doc.createElement('nav')
   controls.setAttribute('aria-label','比較ペインの配置')
   const buttons=[]
+  const handles=[], dimensions={horizontal:null,vertical:null}
+  function measure(){
+    return panes.map(p=>{
+      const rect=p.getBoundingClientRect()
+      return split==='horizontal'?rect.width:rect.height
+    })
+  }
+  function applySizes(){
+    const sizes=dimensions[split]
+    if(split==='horizontal'){
+      host.style.gridTemplateColumns=sizes?sizes.map(n=>'minmax(0,'+n+'fr)').join(' 8px '):
+        panes.map(()=> 'minmax(0,1fr)').join(' 8px ')
+      host.style.gridTemplateRows=''
+      for(const pane of panes){pane.style.height='';pane.style.maxHeight='55vh'}
+    }else{
+      host.style.gridTemplateColumns='minmax(0,1fr)'
+      host.style.gridTemplateRows=sizes?sizes.map(n=>n+'px').join(' 8px '):''
+      for(const [i,pane] of panes.entries()){
+        pane.style.height=sizes?sizes[i]+'px':''
+        pane.style.maxHeight=sizes?sizes[i]+'px':'55vh'
+      }
+    }
+    for(const [i,handle] of handles.entries()){
+      handle.setAttribute('aria-orientation',split==='horizontal'?'vertical':'horizontal')
+      handle.setAttribute('aria-valuemin','0');handle.setAttribute('aria-valuemax','100')
+      handle.setAttribute('aria-valuenow',sizes?String(Math.round(100*sizes[i]/(sizes[i]+sizes[i+1]))):'50')
+    }
+  }
+  function resize(index,start,delta){
+    const sizes=resizeAdjacent(start,index,delta,split==='horizontal'?280:120)
+    if(!sizes||sizes.some(n=>!Number.isFinite(n)||n<=0))return
+    dimensions[split]=sizes;applySizes()
+  }
+  // Older embedded renderers may only provide basic DOM operations.
+  if(host.insertBefore&&panes.every(p=>p.getBoundingClientRect)){
+    for(let i=0;i<panes.length-1;i++){
+      const handle=doc.createElement('div')
+      handle.tabIndex=0;handle.setAttribute('role','separator')
+      handle.setAttribute('aria-label','比較ペイン '+(i+1)+' と '+(i+2)+' の境界')
+      handle.style.cssText='touch-action:none;outline-offset:-2px;background:var(--line,GrayText);border-radius:3px;min-height:8px;min-width:8px'
+      let drag=null
+      const coordinate=e=>split==='horizontal'?e.clientX:e.clientY
+      handle.onpointerdown=e=>{
+        if(e.button!==0)return
+        drag={id:e.pointerId,start:coordinate(e),sizes:measure(),mode:split}
+        handle.setPointerCapture(e.pointerId);e.preventDefault()
+      }
+      handle.onpointermove=e=>{
+        if(drag&&drag.id===e.pointerId&&drag.mode===split)resize(i,drag.sizes,coordinate(e)-drag.start)
+      }
+      handle.onlostpointercapture=()=>{drag=null}
+      handle.onpointerup=e=>{if(drag?.id===e.pointerId){drag=null;handle.releasePointerCapture(e.pointerId)}}
+      handle.onkeydown=e=>{
+        if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
+        const minus=split==='horizontal'?'ArrowLeft':'ArrowUp',plus=split==='horizontal'?'ArrowRight':'ArrowDown'
+        if(e.key!==minus&&e.key!==plus)return
+        e.preventDefault();resize(i,measure(),(e.key===minus?-1:1)*(e.shiftKey?48:16))
+      }
+      host.insertBefore(handle,panes[i+1]);handles.push(handle)
+    }
+  }
   function arrange(value){
     split=value
     host.dataset.split=value
     host.style.display='grid'
-    host.style.gridTemplateColumns=value==='horizontal'?'repeat('+panes.length+',minmax(0,1fr))':'minmax(0,1fr)'
-    host.style.gap='0.75rem'
+    if(handles.length)applySizes()
+    else host.style.gridTemplateColumns=value==='horizontal'?'repeat('+panes.length+',minmax(0,1fr))':'minmax(0,1fr)'
+    host.style.gap=handles.length?'0.25rem':'0.75rem'
     for(const pane of panes){
       pane.style.minWidth='0'
-      pane.style.maxHeight='55vh'
+      if(!handles.length)pane.style.maxHeight='55vh'
       pane.style.overflow='auto'
     }
     buttons.forEach(([button,mode])=>button.setAttribute('aria-pressed',String(mode===value)))

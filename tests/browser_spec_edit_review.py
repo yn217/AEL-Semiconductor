@@ -98,6 +98,19 @@ def main():
                         open_command(page, "仕様レビュー")
                         review = page.locator("dialog[open]").filter(has=page.locator("[data-save-next]"))
                         review.locator("[data-obligation]").first.wait_for()
+                        separator = review.get_by_role("separator", name="比較ペイン 1 と 2 の境界").first
+                        expect(separator).to_be_visible()
+                        separator.focus()
+                        before = separator.get_attribute("aria-valuenow")
+                        separator.press("ArrowRight")
+                        expect(separator).to_have_attribute("aria-orientation", "vertical")
+                        assert separator.get_attribute("aria-valuenow") != before
+                        if os.environ.get("SAEL_SPLIT_SCREENSHOT_DIR"):
+                            directory = Path(os.environ["SAEL_SPLIT_SCREENSHOT_DIR"])
+                            directory.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(directory / "split-dark.png"))
+                            page.locator('#theme').evaluate('e => e.click()')
+                            page.screenshot(path=str(directory / "split-light.png"))
                         review.locator("[data-action]").select_option("approve")
                         expect(review.locator("[data-save]")).to_be_disabled()
                         for check in review.locator('[data-basis-check]').all():

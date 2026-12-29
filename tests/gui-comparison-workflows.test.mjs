@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {structuredPreview} from '../viewer/features/spec-rtl/structured-edit-preview.mjs'
-import {mountComparisonLayout,workflowStep} from '../viewer/features/workflow/comparison-layout.mjs'
+import {mountComparisonLayout,workflowStep,resizeAdjacent} from '../viewer/features/workflow/comparison-layout.mjs'
+
+test('resizing preserves adjacent total and minimum without moving other panes',()=>{
+  assert.deepEqual(resizeAdjacent([400,400,400],0,500,280),[520,280,400])
+  assert.deepEqual(resizeAdjacent([400,400,400],1,-500,280),[400,280,520])
+  assert.deepEqual(resizeAdjacent([100,100],0,20,280),[100,100])
+})
 
 test('structured preview preserves missing, undefined, zero and distinct requirement kinds',()=>{
   const text=structuredPreview('ACCEPT',{
