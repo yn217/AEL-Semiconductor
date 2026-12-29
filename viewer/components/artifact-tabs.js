@@ -141,6 +141,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   searchWorker.addEventListener('message',({data})=>{
     if(data?.type!=='file-search'||data.side!==side||data.ticket!==ticket)return
     results.replaceChildren()
+    if(data.error){results.textContent='ファイル索引を取得できません。再検索してください。';return}
     const offset=data.offset||0
     const note=document.createElement('p')
     note.textContent=data.total+' 件 · '+(data.total?offset+1:0)+'–'+Math.min(offset+100,data.total)

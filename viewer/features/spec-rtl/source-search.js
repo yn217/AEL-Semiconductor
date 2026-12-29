@@ -58,6 +58,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   worker?.addEventListener('message',({data})=>{
     if(data?.type==='file-search'&&data.side==='rtl-dialog'&&data.ticket===fileTicket){
+      if(data.error){status.textContent='RTL 索引を取得できません。再検索してください。';pendingRtlTerm=null;return}
       rtlById.clear()
       if(file)rtlById.set(file.id,file)
       for(const entry of data.entries||[])if(entry)rtlById.set(entry.id,entry)

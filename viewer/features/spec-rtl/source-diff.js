@@ -173,6 +173,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   el('file-next').onclick=()=>filePage(fileOffset+100)
   worker.addEventListener('message',({data})=>{
     if(data?.type!=='file-search'||data.side!=='diff'||data.ticket!==searchTicket)return
+    if(data.error){select.disabled=false;pageControls(0);el('status').textContent='ファイル索引を取得できません。再検索してください。';return}
     fileOffset=data.offset||0
     options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false;pageControls(data.total)
   })

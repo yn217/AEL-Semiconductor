@@ -9,7 +9,7 @@ self.onmessage=async()=>{
       import('../state/palette-scope.mjs')
     ])
     const {matrixQuery}=matrix,{buildSpanIndexes}=spansModule,{createRequirementSearcher}=search
-    const {fileCatalog,scopedFileCatalog,searchFiles,searchKey}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
+    const {fileCatalog,scopedFileCatalog,searchFiles}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
     let response=initial
     let snapshot
     if(response.status===202){
@@ -94,14 +94,19 @@ self.onmessage=async()=>{
       })().catch(error=>{rtlCatalog=null;throw error})
       return rtlCatalog
     }
-    const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
-      fileTickets=new Map(), fileCaches=new Map(), fileScopes=new Map()
-    const paletteKinds={Requirement:'requirements',VerificationPattern:'patterns',Component:'components'}
-    const paletteRows=snapshot.records.filter(r=>Object.hasOwn(paletteKinds,r.kind))
-      .map(r=>({id:r.id,category:paletteKinds[r.kind],text:searchKey([r.id,r.title,r.parent,
-        r.extensions?.semiconductor?.rtlModule].filter(Boolean).join(' '))}))
-      .concat(files.map(file=>({...file,category:'files'})))
-    const paletteScopes=new Map([['all',paletteRows]])
+    const fileTickets=new Map(), fileCaches=new Map(), fileScopes=new Map()
+    let artifactCatalogs=null,paletteCatalog=null,catalogModule=null
+    const catalogServices=()=>catalogModule??=import('../services/search-catalog.mjs')
+    function getArtifactCatalogs(){
+      return artifactCatalogs??=catalogServices().then(m=>m.buildArtifactCatalogs(navigationRows))
+        .catch(error=>{artifactCatalogs=null;throw error})
+    }
+    function getPaletteCatalog(){
+      return paletteCatalog??=Promise.all([catalogServices(),getArtifactCatalogs()])
+        .then(([m,c])=>m.buildPaletteCatalog(navigationRows,c.files))
+        .catch(error=>{paletteCatalog=null;throw error})
+    }
+    const paletteScopes=new Map()
     let paletteTicket=-1
     const paletteCaches=new Map()
     let query
@@ -137,10 +142,19 @@ self.onmessage=async()=>{
         const {ticket,term='',scope='all',offset=0}=event.data
         paletteTicket=ticket
         if(!palette.PALETTE_SCOPES.some(([id])=>id===scope&&id!=='commands'))return
-        if(!paletteScopes.has(scope))paletteScopes.set(scope,palette.paletteRowsInScope(paletteRows,scope))
-        if(!paletteCaches.has(scope))paletteCaches.set(scope,{})
-        const result=await searchFiles(paletteScopes.get(scope),term,()=>paletteTicket===ticket,undefined,paletteCaches.get(scope),offset)
-        if(result&&paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,scope,offset,...result})
+        try{
+          const paletteRows=await getPaletteCatalog()
+          if(paletteTicket!==ticket)return
+          if(!paletteScopes.has(scope))paletteScopes.set(scope,catalogServices().then(m=>m.scopePaletteCatalog(paletteRows,scope)))
+          const rows=await paletteScopes.get(scope)
+          if(paletteTicket!==ticket)return
+          if(!paletteCaches.has(scope))paletteCaches.set(scope,{})
+          const result=await searchFiles(rows,term,()=>paletteTicket===ticket,undefined,paletteCaches.get(scope),offset)
+          if(result&&paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,scope,offset,...result})
+        }catch(error){
+          paletteScopes.delete(scope)
+          if(paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,error:String(error)})
+        }
         return
       }
       if(event.data?.type==='file-search-cancel'){
@@ -159,7 +173,11 @@ self.onmessage=async()=>{
         const rtl=side==='rtl-dialog'?await getRtlCatalog():null
         if(fileTickets.get(side)!==ticket)return
         const entry=fileScopes.get(side)
-        entry.catalog??=scopedFileCatalog(side==='diff'?diffFiles:rtl?rtl.files:files,kinds)
+        let catalogs
+        try{catalogs=rtl?null:await getArtifactCatalogs()}
+        catch(error){if(fileTickets.get(side)===ticket)self.postMessage({type:'file-search',side,ticket,error:String(error)});return}
+        if(fileTickets.get(side)!==ticket)return
+        entry.catalog??=scopedFileCatalog(side==='diff'?catalogs.all:rtl?rtl.files:catalogs.files,kinds)
         const result=await searchFiles(entry.catalog,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
         if(result)self.postMessage({type:'file-search',side,ticket,offset:event.data.offset??0,...result,
           ...(rtl?{entries:result.ids.map(id=>rtl.records.get(id))}:{})})

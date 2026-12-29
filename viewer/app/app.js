@@ -6224,6 +6224,8 @@ quickOpen.addEventListener('keydown',event=>{
 })
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
 quickOpen.addEventListener('close',()=>{
+  // A queued close event must not cancel a search from an already reopened dialog.
+  if(quickOpen.open)return
   rememberQuick(quickSelected)
   clearTimeout(quickTimer);quickTicket++
   if(document.activeElement===document.body||quickOpen.contains(document.activeElement)){
@@ -6304,6 +6306,7 @@ async function openCatalogItem(id,impact=null){
 
 worker.addEventListener('message',({data})=>{
   if(data?.type!=='palette-search'||data.ticket!==quickTicket||!quickOpen.open)return
+  if(data.error){setStatus(quickOpen.querySelector('[role=status]'),'検索索引を取得できません。検索を再試行してください。');return}
   quickTotal=data.total;quickButtons()
   setStatus(quickOpen.querySelector('[role=status]'),'検索結果 '+data.total+' 件'+
     (data.total?' · '+(data.offset+1)+'–'+Math.min(data.offset+100,data.total)+' 件を表示':' · 現在の範囲に一致する登録はありません。'))
