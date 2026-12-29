@@ -498,13 +498,19 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         if(uvmRows){
           const leads=uvmAspectEvidence(uvmRows,aspect.value)
           evidence.append(node('strong','表示中の UVM 構文候補 · '+leads.length+' 件'))
-          for(const lead of leads){
-            const jump=node('button','L'+lead.span.startLine+' · '+lead.text)
-            jump.onclick=()=>{
-              jumpFromReview(ctx.artifactId,lead.span,ctx.patternId)
+          const list=node('div',''),more=node('button','構文候補をさらに表示')
+          let shown=0
+          const appendLeads=()=>{
+            const end=Math.min(leads.length,shown+30)
+            for(;shown<end;shown++){
+              const lead=leads[shown],jump=node('button','L'+lead.span.startLine+' · '+lead.text)
+              jump.onclick=()=>jumpFromReview(ctx.artifactId,lead.span,ctx.patternId)
+              list.append(jump,node('p',lead.note))
             }
-            evidence.append(jump,node('p',lead.note))
+            more.hidden=shown>=leads.length
+            more.textContent='構文候補をさらに表示 · '+shown+' / '+leads.length
           }
+          more.onclick=appendLeads;appendLeads();evidence.append(list,more)
         }
         if(selectedSva){
           evidence.append(node('strong','SVA 構文候補 · '+(selectedSva.name||'property')))

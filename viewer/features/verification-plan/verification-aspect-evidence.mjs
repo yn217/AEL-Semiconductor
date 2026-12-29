@@ -53,8 +53,14 @@ export function svaAspectEvidence(property,aspect){
     ...(ref?parts(ref.components,ref.name+' · '):[])]
 }
 
+// Parsed source rows are immutable for the lifetime of their source hash.
+// Reuse aspect projections while the reviewer switches comparison items.
+const uvmLeadCache=new WeakMap()
 // Select syntactic review leads only. Calls cannot prove runtime delivery.
 export function uvmAspectEvidence(rows,aspect){
+  let cached=uvmLeadCache.get(rows)
+  if(!cached){cached=new Map();uvmLeadCache.set(rows,cached)}
+  if(cached.has(aspect))return cached.get(aspect)
   const leads=[]
   for(const row of rows){
     if(!row.span)continue
@@ -82,5 +88,6 @@ export function uvmAspectEvidence(rows,aspect){
     if(aspects.includes(aspect))leads.push({span:row.span,note,
       text:[row.scope,row.name+(row.callArguments||row.arguments||'')].filter(Boolean).join(' · ')})
   }
+  cached.set(aspect,leads)
   return leads
 }
