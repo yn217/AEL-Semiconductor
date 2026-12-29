@@ -3019,8 +3019,8 @@ bindLazyButton(specEditorButton,async()=>{
     const controller=opening=new AbortController(),artifactId=select.value
     picker.querySelector('[data-open]').disabled=true
     try{
-      const detail=await createSpecEditorDetail({snapshot,artifactId,
-        request:(url,options)=>fetch(url,{...options,...(opening===controller&&picker.open?{signal:controller.signal}:{})}),edit:true,
+      const detail=await createSpecEditorDetail({snapshot,artifactId,signal:controller.signal,
+        request:fetch,edit:true,
         currentSnapshot:()=>document.documentElement.dataset.snapshotId||snapshot.snapshotId,
         currentProfile:()=>snapshot.profileId})
       const rtl=files.find(f=>f.id===mounted.get('rtl')?.art&&f.artifactKind==='rtl')
@@ -7960,8 +7960,9 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   const lifetime=new AbortController()
+  let revealSpecAnchor
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,sourceBaseOffset:detail.window?.byteOffset??0,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,sourceBaseOffset:detail.window?.byteOffset??0,views:detail.views,check:detail.check?draft=>detail.check(draft,{signal:lifetime.signal}):undefined,onRevealAnchor:detail.loadWindow?id=>revealSpecAnchor?.(id):undefined,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
   if(detail.window&&detail.loadWindow){
     const nav=document.createElement('div'),status=document.createElement('span')
     const prev=document.createElement('button'),next=document.createElement('button')
@@ -7991,7 +7992,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       let errorMessage=''
       busy=true;refresh()
       try{
-        const result=await detail.loadWindow(start,offset,focus)
+        const result=await detail.loadWindow(start,offset,focus,lifetime.signal)
         if(lifetime.signal.aborted)return
         if(!specEditorViewer?.setWindow(result,focus))throw Error('編集中の原文を先に処理してください。')
         if(back)history.pop()
@@ -8013,6 +8014,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     next.onclick=()=>current.nextAnchorOffset!=null
       ?move(current.firstLine,current.nextAnchorOffset):move(current.nextLine)
     open.onclick=()=>{if(deferred.value)move(0,0,deferred.value)}
+    revealSpecAnchor=id=>move(0,0,id)
     jump.onclick=()=>{
       const value=jumpInput.value.trim()
       if(/^[0-9]{1,10}$/.test(value)&&Number(value)>=1&&Number(value)<=current.totalLines)move(Number(value))
@@ -8031,7 +8033,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       try{
         if(editor.state==='read_only')editor.startEdit()
         await restoreSpecDraft(editor,retained,async draft=>{
-          const result=await detail.check(draft)
+          const result=await detail.check(draft,{signal:lifetime.signal})
           if(lifetime.signal.aborted||specEditorViewer?.hasPendingEdit?.())
             throw Error('画面または編集中の原文が変わりました。再開をやり直してください。')
           return result

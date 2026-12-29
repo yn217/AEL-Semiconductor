@@ -246,6 +246,18 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
     }
     root.append(bar)
   }
+  if(handlers.revealAnchor&&input.draftOperations?.length){
+    const label=doc.createElement('label'),select=doc.createElement('select'),button=doc.createElement('button')
+    label.textContent='Draft の編集箇所 '
+    for(const op of input.draftOperations){
+      if(!op.targetAnchorRef)continue
+      const option=doc.createElement('option');option.value=op.targetAnchorRef
+      option.textContent=op.targetAnchorRef+' · '+op.kind;select.append(option)
+    }
+    button.textContent='原文へ移動'
+    button.addEventListener('click',()=>{if(select.value)handlers.revealAnchor(select.value)})
+    label.append(select,button);root.append(label)
+  }
   if(handlers.restoreDraft&&input.draftState==='editing'&&!input.editing){
     const label=doc.createElement('label'),file=doc.createElement('input')
     label.textContent='保存した Draft を再開 '
@@ -353,7 +365,7 @@ export async function restoreSpecDraft(editor,saved,check){
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
-export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0}){
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0,onRevealAnchor}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null, editing=null
   const mappings=new Map()
   const currentMapping=()=>{
@@ -382,8 +394,8 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     sourceText:tab==='source'?sourceText:undefined, sourceBaseOffset,
     sourceMapping:tab==='source'?currentMapping():undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,selectedElement:currentElements().find(e=>String(e.id)===lastSelection?.id),
-    editing,error:lastError,canEditSource:typeof sourceText==='string'
-  }, {select, action, tab:id=>{
+    editing,error:lastError,canEditSource:typeof sourceText==='string',draftOperations:editor.draft.operations
+  }, {select, action,revealAnchor:onRevealAnchor, tab:id=>{
     if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     tab=id;lastSelection=null;draw()
   },
