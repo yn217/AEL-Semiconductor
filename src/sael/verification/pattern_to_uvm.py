@@ -6,7 +6,7 @@ run, never compiled. The driver is always a non-executable stub (driver protocol
 """
 import re
 
-from pattern_to_sva import POST_MARK, _ident, precondition_text_entries, reference_list
+from pattern_to_sva import POST_MARK, _ident, _terms, precondition_text_entries, reference_list
 
 MAX_REPEAT = 1024
 
@@ -31,9 +31,61 @@ def _assignments(items):
     return out
 
 
+def _checker_text(name, vif_type, binding, observables):
+    """Generate only a source-bound, clocking-block sampled binary checker."""
+    if not isinstance(binding, dict):
+        return None, "checker binding must be an object"
+    if (not _ident(binding.get("clockingBlock")) or not _ident(binding.get("resetSignal"))
+            or type(binding.get("resetActive")) is not int or binding["resetActive"] not in (0, 1)
+            or type(binding.get("offset")) is not int or binding["offset"] not in (0, 1)
+            or binding.get("inputsStable") is not True
+            or binding.get("unknownPolicy") not in ("ERROR", "REPORT")):
+        return None, "clocking block, reset polarity, offset, stability and unknown policy required"
+    for field, allowed in (("antecedent", None), ("result", set(observables))):
+        _, error = _terms(binding.get(field), allowed)
+        if error:
+            return None, field + ": " + error
+    cb = binding["clockingBlock"]
+    signal = lambda s: "vif." + cb + "." + s
+    ante = binding["antecedent"]
+    result = binding["result"]
+    unknown = " || ".join("$isunknown(" + signal(t["signal"]) + ")" for t in result)
+    mismatch = " || ".join("(" + signal(t["signal"]) + " !== 1'b" + str(t["value"]) + ")" for t in result)
+    condition = " && ".join("(" + signal(t["signal"]) + " === 1'b" + str(t["value"]) + ")" for t in ante)
+    report = "`uvm_error" if binding["unknownPolicy"] == "ERROR" else "`uvm_warning"
+    check = (f"    if ({unknown})\n      {report}(\"{name}\", \"Unknown sampled result\")\n"
+             f"    else if ({mismatch})\n      `uvm_error(\"{name}\", \"Sampled result mismatch\")\n")
+    pending = binding["offset"] == 1
+    text = (f"class {name} extends uvm_component;\n  `uvm_component_utils({name})\n"
+            f"  virtual {vif_type} vif;\n"
+            f"  function new(string name, uvm_component parent);\n    super.new(name, parent);\n  endfunction\n"
+            + f'  function void build_phase(uvm_phase phase);\n    super.build_phase(phase);\n'
+            + f'    if (!uvm_config_db#(virtual {vif_type})::get(this, "", "vif", vif))\n'
+            + f'      `uvm_fatal("{name}", "Virtual interface not configured")\n  endfunction\n'
+            + ("  bit pending;\n" if pending else "")
+            + f"  function void check_sample();\n{check}  endfunction\n"
+            + f"  task run_phase(uvm_phase phase);\n    forever begin\n      @(vif.{cb});\n"
+            + f"      if ({signal(binding['resetSignal'])} !== 1'b{1 - binding['resetActive']}) begin\n"
+            + ("        pending = 0;\n" if pending else "")
+            + "      end else begin\n"
+            + ("        if (pending) check_sample();\n        pending = 0;\n" if pending else "")
+            + f"        if ($isunknown({{{', '.join(signal(t['signal']) for t in ante)}}}))\n"
+            + f"          {report}(\"{name}\", \"Unknown sampled antecedent\")\n"
+            + f"        else if ({condition}) " + ("pending = 1;" if pending else "check_sample();") + "\n"
+            + "      end\n    end\n  endtask\n"
+            + ("  function void final_phase(uvm_phase phase);\n    if (pending)\n"
+               f"      `uvm_warning(\"{name}\", \"Pending observation at end of run\")\n  endfunction\n" if pending else "")
+            + "endclass")
+    return text, None
+
+
 def convert(pattern, bindings):
     """bindings: {itemType, vifType, stimulus:{stimId:{assignments:[{signal,value}]}},
-    checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?}}}. Returns a GenerationResult-like dict."""
+    checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?, checker?}}}.
+    checker requires clockingBlock, resetSignal, resetActive, offset, inputsStable,
+    unknownPolicy, antecedent/result binary terms. expectedMapped and timingMapped
+    explicitly attest the translation; without them the checkpoint remains unmapped.
+    Returns a GenerationResult-like dict."""
     bindings = bindings if isinstance(bindings, dict) else {}
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
     pre_ids = [p.get("id") for p in pattern.get("preconditions", [])]
@@ -59,7 +111,7 @@ def convert(pattern, bindings):
                               sourceMap=dict(patternRef=pattern.get("id"), **sm)))
         return True
 
-    action_text_sids = set()
+    action_text_sids, mapped_checks = set(), set()
     for st in stimuli:
         sid = st.get("id")
         if not _ident(item_type):
@@ -137,6 +189,22 @@ def convert(pattern, bindings):
         if not obs or not all(_ident(o) for o in obs):
             reject(unsupported, "observables missing or not identifiers")
             continue
+        checker = (cp_bind[cid] or {}).get("checker")
+        if checker is not None:
+            name = _name("chk_", cid)
+            text, error = _checker_text(name, vif_type, checker, obs) if name else (None, "invalid checker name")
+            if error:
+                reject(unsupported, error)
+                continue
+            if not add(name, "checker", text, "draft", checkpointRef=cid, stimulusRef=cp["stimulusRef"],
+                       checkpointPreconditionRefs=pre, observationRefs=obs,
+                       obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
+                reject(unsupported, "generated identifier invalid or colliding")
+                continue
+            covered = {term["signal"] for term in checker["result"]}
+            if checker.get("expectedMapped") is True and checker.get("timingMapped") is True and set(obs) <= covered:
+                mapped_checks.add(cid)
+            continue
         sample = "".join(f"    // observe {o}\n" for o in obs)
         mon = _name("mon_", cid)
         text = (f"class {mon} extends uvm_monitor;\n  virtual {vif_type} vif;\n  task run_phase(uvm_phase phase);\n"
@@ -146,16 +214,18 @@ def convert(pattern, bindings):
                    obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
             reject(unsupported, "generated identifier invalid or colliding")
 
-    drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts if a["role"] == "monitor_adapter"}
+    drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts if a["role"] in ("monitor_adapter", "checker")}
     for cp in pattern.get("expected", []):
         cid = cp.get("id")
+        if cid in mapped_checks:
+            continue
         unconverted.append(dict(checkpointRef=cid, field="expected", text=cp.get("expected")))
         if cid in drafted:
             unconverted.append(dict(checkpointRef=cid, field="timing", text=cp.get("timing")))
         else:
             unconverted += [dict(checkpointRef=cid, field="observables", text=o) for o in cp.get("observables", [])]
     unconverted += precondition_text_entries(pattern)
-    mapped = drafted - {u["checkpointRef"] for u in unconverted if u.get("field") in ("expected", "observables")}
+    mapped = mapped_checks
     unmapped = [c.get("id") for c in pattern.get("expected", []) if c.get("id") not in mapped]
     drafts = [a for a in artifacts if a["status"] == "draft"]
     if not drafts:
@@ -167,5 +237,5 @@ def convert(pattern, bindings):
                 autoApproved=False, autoExecuted=False, compileRefs=[], controlRunRefs=[], reviewRef=None,
                 limitations=["candidate text only; no UVM compile/simulation performed",
                              "driver is a non-executable stub",
-                             "no scoreboard/coverage generated; monitor does not evaluate expectations",
+                             "checker requires an existing virtual interface and clocking block; no coverage generated",
                              "existing UVM environment/factory/sequencer not resolved"])

@@ -208,6 +208,15 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   const originPanel=el('section');originPanel.dataset.part='case-origin'
   const handoff=el('button','実装引継ぎを出力')
   handoff.disabled=true
+  const generation=el('details'), bindingInput=el('textarea'), generate=el('button','UVM / SVA 候補を確認')
+  const generated=el('section')
+  generation.append(el('summary','型付き実装候補の生成'),
+    el('p','clocking block・reset・期待値・観測時点を明示した binding JSON を入力してください。生成結果は未実行の候補です。'),
+    bindingInput,generate,generated)
+  bindingInput.value='{"uvm": {}, "sva": {}}'
+  bindingInput.setAttribute('aria-label','UVM / SVA binding JSON')
+  bindingInput.rows=6;bindingInput.style.width='100%'
+  work.append(generation)
   status.setAttribute('role','status')
   const patterns=records.filter(r=>r.kind==='VerificationPattern')
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
@@ -217,6 +226,36 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   let session=null, registry=null, dirty=false, currentId=null
   let storeRevision=null,storeGeneration=0,storeBusy=false,candidate=false,storedPresent=false,storedLoaded=false,staleStored=false,rebasing=false
   const fingerprint=()=>JSON.stringify([session?.draft,session?.origin,session?.tbd,session?.typedFields])
+  let generationTicket=0
+  generate.onclick=async()=>{
+    if(!session||!isCurrent())return
+    const active=session, before=fingerprint(), ticket=++generationTicket
+    generate.disabled=true;generated.textContent='候補を生成中…'
+    try{
+      const bindings=JSON.parse(bindingInput.value)
+      const draftRequest={action:'preview',snapshotId,profileId,patternId:currentId,
+        expectedRevision:active.revision,storeRevision:storeRevision??0,pattern:active.draft,
+        origin:active.origin,tbd:active.tbd,typedFields:active.typedFields}
+      const response=await fetch('/api/v1/pattern-editor/generation-preview',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':sessionId,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({draftRequest,bindings})})
+      const result=await response.json()
+      if(ticket!==generationTicket||session!==active||!isCurrent()||fingerprint()!==before)return
+      if(!response.ok)throw Error(result.message||'生成候補を取得できません。')
+      if(result.snapshotId!==snapshotId||result.profileId!==profileId)throw Error('版が変わりました。')
+      generated.replaceChildren()
+      for(const [kind,model] of [['UVM',result.uvm],['SVA',result.sva]]){
+        const section=el('details');section.append(el('summary',kind+' · '+model.status))
+        for(const artifact of model.artifacts||[]){
+          const code=el('pre',artifact.text);section.append(el('h4',artifact.id+' · '+artifact.role),code)
+        }
+        const diagnostics=el('pre',JSON.stringify({unmappedCheckpointRefs:model.unmappedCheckpointRefs,
+          unsupported:model.unsupported,needsInput:model.needsInput,unconvertedSyntax:model.unconvertedSyntax},null,2))
+        section.append(diagnostics);generated.append(section)
+      }
+    }catch(error){if(ticket===generationTicket)generated.textContent=error.message}
+    finally{if(ticket===generationTicket)generate.disabled=false}
+  }
   async function storeAction(action){
     if(!session||storeBusy&&action!=='load')return
     if(!isCurrent()){status.textContent='版または profile が変わりました。';return}

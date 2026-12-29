@@ -6795,7 +6795,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/implementation-approval", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/pattern-editor/generation-preview", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6878,6 +6878,29 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         result = preview_draft(fsm)
                     except (ValueError, TypeError, KeyError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
+            if self.path == "/api/v1/pattern-editor/generation-preview":
+                from sael.verification import pattern_editor_store, pattern_to_sva, pattern_to_uvm
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model:
+                        return self.error(409, "Snapshot unavailable")
+                    if set(body) != {"draftRequest", "bindings"} or not isinstance(body["draftRequest"], dict) \
+                            or not isinstance(body["bindings"], dict):
+                        return self.error(400, "Invalid generation preview")
+                    draft = body["draftRequest"]
+                    if draft.get("action") != "preview":
+                        return self.error(400, "Preview only")
+                    try:
+                        checked = pattern_editor_store.process(model, draft)
+                        pattern = draft["pattern"]
+                        result = dict(uvm=pattern_to_uvm.convert(pattern, body["bindings"].get("uvm")),
+                                      sva=pattern_to_sva.convert(pattern, body["bindings"].get("sva")),
+                                      diagnostics=checked["diagnostics"])
+                    except pattern_editor_store.DraftConflict as exc:
+                        return self.error(409, str(exc))
+                    except (ValueError, TypeError, KeyError, sqlite3.Error) as exc:
                         return self.error(400, str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
             if self.path == "/api/v1/pattern-editor/draft":
