@@ -70,3 +70,64 @@ export function renderEvidenceAudit(run) {
 export function displayEvidenceValue(value) {
   return value == null ? '未記録' : typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
+
+export function mountLogComparison(host,runs,{snapshot,lookup,open,signal}){
+  const panel=document.createElement('details'),title=document.createElement('summary')
+  title.textContent='証跡ログを左右で確認'
+  const grid=document.createElement('div')
+  grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px'
+  panel.append(title,grid);host.append(panel)
+  let pending
+  const stop=()=>pending?.abort()
+  signal.addEventListener('abort',stop,{once:true})
+  const sides=runs.map(run=>{
+    const file=lookup(run.artifactId),s=run.span
+    const section=document.createElement('section'),label=document.createElement('strong')
+    label.textContent=run.recordId+' · '+run.status+' · '+run.freshness
+    section.append(label);grid.append(section)
+    const text=document.createElement('pre')
+    text.style.cssText='overflow:auto;max-height:18rem;white-space:pre;margin:4px 0'
+    section.append(text)
+    if(file?.artifactKind!=='log'||!file.hash||!s||run.freshness!=='current'||run.provenance==='synthetic'||
+       !/\.(log|txt|json|jsonl|csv|out)$/i.test(file.path)){
+      text.textContent='現行のログ範囲を確認できません。';return null
+    }
+    const jump=document.createElement('button')
+    jump.textContent=file.path+' L'+s.startLine+'–'+s.endLine
+    jump.onclick=()=>open(file.id,s.startLine,s)
+    section.insertBefore(jump,text)
+    const prev=document.createElement('button'),next=document.createElement('button')
+    prev.textContent='前の範囲';next.textContent='次の範囲'
+    section.append(prev,next)
+    let first=s.startLine
+    prev.onclick=()=>{first=Math.max(s.startLine,first-32);load()}
+    next.onclick=()=>{first+=32;load()}
+    return {text,range(){
+      const last=Math.min(first+32,s.endLine)
+      prev.disabled=first===s.startLine;next.disabled=last===s.endLine
+      return {artifact:file.id,hash:file.hash,span:{startLine:first,startColumn:first===s.startLine?s.startColumn:1,
+        endLine:last,endColumn:last===s.endLine?s.endColumn:1}}
+    }}
+  }).filter(Boolean)
+  async function load(){
+    stop()
+    if(!sides.length||signal.aborted)return
+    const owner=pending=new AbortController(),ranges=sides.map(side=>side.range())
+    for(const side of sides)side.text.textContent='取得中…'
+    try{
+      const response=await fetch('/api/v1/source-range-batch',{method:'POST',signal:owner.signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,ranges})})
+      if(!response.ok)throw Error('ログの版または範囲を確認してください。')
+      const data=await response.json()
+      if(owner.signal.aborted)return
+      if(data.snapshotId!==snapshot.snapshotId)throw Error('ログの版が変わりました。')
+      sides.forEach(({text},i)=>{
+        const row=data.items?.[i]
+        text.textContent=row?.index===i&&row.status==='ok'?'L'+ranges[i].span.startLine+'\n'+row.text:'範囲を取得できません。原文を開いてください。'
+      })
+    }catch(error){if(!owner.signal.aborted)for(const side of sides)side.text.textContent=error.message}
+  }
+  panel.ontoggle=()=>panel.open?load():stop()
+  return ()=>{panel.ontoggle=null;stop();signal.removeEventListener('abort',stop)}
+}

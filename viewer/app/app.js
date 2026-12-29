@@ -4286,7 +4286,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
   const key=[pattern,checkpoint,start,statusFilter||'all'].join('/')
   container.textContent='実行証跡を取得中…'
   try{
-    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue,checkpointAuditLabel}=await import('../features/verification-plan/result-evidence-audit.mjs')
+    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue,checkpointAuditLabel,mountLogComparison}=await import('../features/verification-plan/result-evidence-audit.mjs')
     if(controller.signal.aborted)return
     let data=compareEvidenceCache.get(key)
     if(!data){
@@ -4343,7 +4343,9 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     comparison.setAttribute('aria-label','実行条件比較')
     const choices=document.createElement('div'), comparisonTable=document.createElement('div')
     comparison.append(choices,comparisonTable);container.append(comparison)
+    let disposeLogs
     function renderRunComparison(){
+      disposeLogs?.()
       choices.replaceChildren();comparisonTable.replaceChildren()
       for(const [id,run] of selection.runs){
         const remove=document.createElement('button');remove.type='button'
@@ -4369,6 +4371,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         appendRow([field.key,displayEvidenceValue(field.left),displayEvidenceValue(field.right),
           field.state==='unknown'?'不明':field.state==='same'?'一致':'変更'])
       }
+      disposeLogs=mountLogComparison(comparisonTable,[a,b],{snapshot,lookup:id=>db.get(id),
+        open:(...args)=>artifactTabs.openFile(...args),signal:controller.signal})
       comparisonTable.append(table)
     }
     renderRunComparison()
