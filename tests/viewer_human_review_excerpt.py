@@ -29,7 +29,8 @@ def main():
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
                 def review(route):
                     data = {"items": [{"target": "T", "state": "PENDING", "version": 0,
-                                       "refs": ["ANC-SVA-A-EMPTY-REJECT"]}], "nextOffset": None, "policy": "fixture"}
+                                       "refs": ["ANC-SVA-A-EMPTY-REJECT"]}], "nextOffset": None, "policy": "fixture",
+                            "fresh": True}
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
                 page.route("**/api/v1/coverage-dashboard?*", dashboard)
                 page.route("**/api/v1/human-review-action", review)
@@ -45,6 +46,13 @@ def main():
                 expect(dialog.locator("[data-excerpt]")).to_contain_text("ANC-SVA-A-EMPTY-REJECT", timeout=15000)
                 expect(dialog.locator("[data-commit]")).to_be_disabled()
                 dialog.locator('[data-reason]').fill('local draft')
+                page.evaluate("""() => window.dispatchEvent(new StorageEvent('storage', {
+                  key:'sael:work-change:v1',newValue:JSON.stringify({version:1,nonce:'other-tab'})
+                }))""")
+                dialog.locator('[data-preview]').click()
+                expect(dialog.locator('[data-status]')).to_contain_text('一覧を再取得')
+                expect(dialog.locator('[data-reason]')).to_have_value('local draft')
+                expect(dialog.locator('[data-commit]')).to_be_disabled()
                 page.reload()
                 button = page.locator('#human-review-open')
                 expect(button).to_be_attached(timeout=30000)
