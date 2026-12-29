@@ -635,7 +635,7 @@ export function sourceViewportBounds(bounds,header){
     width:bounds.width,height:Math.max(0,bounds.bottom-top)}
 }
 
-export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect(),trackWrapped=false,trackClipped=false){
+function viewportIndices(rows,bounds,measure){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1;else hi=mid}
@@ -643,6 +643,13 @@ export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClien
   hi=rows.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).top<bounds.bottom)lo=mid+1;else hi=mid}
   if(first>=lo)return null
+  return {first,end:lo}
+}
+
+export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect(),trackWrapped=false,trackClipped=false){
+  const indices=viewportIndices(rows,bounds,measure)
+  if(!indices)return null
+  const {first,end:lo}=indices
   const window={first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
   if(trackWrapped){
     // An anchor can enter or leave the viewport while its source row still
@@ -691,15 +698,31 @@ export function visibleSpanRow(rows,span,bounds,measure=row=>row.getBoundingClie
 // every visible row or reading geometry for the rest of a large source file.
 export function visibleLineWindow(rows,first,last,bounds,limit=192,trackWrapped=false){
   if(!rows.length||limit<1)return null
-  let start=null,end=null
-  for(const row of visibleSpanElements(rows,{startLine:first,endLine:last},bounds)){
-    const line=Number(row.dataset.sourceLine)
-    if(start===null)start=line
-    if(line-start>=limit)break
-    end=line
+  const measure=createRowGeometry()
+  const indices=viewportIndices(rows,bounds,measure)
+  if(!indices)return null
+  // Search actual line numbers: folded sections leave gaps in the DOM.
+  const line=i=>Number(rows[i].dataset.sourceLine)
+  function lowerBound(lo,hi,target){
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(line(mid)<target)lo=mid+1
+      else hi=mid
+    }
+    return lo
   }
-  if(start===null)return null
-  const clips=trackWrapped?visibleSourceLines(rows,bounds,undefined,true)?.clips:null
+  function visible(i){
+    const rect=measure(rows[i])
+    return Math.min(rect.bottom,bounds.bottom)>Math.max(rect.top,bounds.top)
+  }
+  let left=lowerBound(indices.first,indices.end,first)
+  while(left<indices.end&&line(left)<=last&&!visible(left))left++
+  if(left===indices.end||line(left)>last)return null
+  const start=line(left)
+  let right=lowerBound(left,indices.end,Math.min(last+1,start+limit))-1
+  while(right>left&&!visible(right))right--
+  const end=line(right)
+  const clips=trackWrapped?visibleSourceLines(rows,bounds,measure,true)?.clips:null
   return clips?{first:start,last:end,clips}:{first:start,last:end}
 }
 
