@@ -82,8 +82,18 @@ def evaluate_catalog_vectors(vectors=None):
                                   observed=vector.get("expected")))
         check = evaluate_local(request)
         unassessed = vector.get("unassessed", [])
-        status = "unknown" if check["status"] == "pass" and unassessed else check["status"]
-        results.append(dict(scenarioId=sid, status=status, localComparison=check, unassessed=unassessed))
+        additional = []
+        for part in vector.get("additionalChecks", []):
+            if not isinstance(part, dict) or not all(k in part for k in ("state", "inputs", "expected")):
+                raise ValueError("invalid additional check: " + sid)
+            extra = dict(request, initialState=dict(kind="local", state=part["state"]),
+                         event=dict(domain="clk", edge=0, phase="post", inputs=part["inputs"],
+                                    observed=part["expected"]))
+            additional.append(evaluate_local(extra))
+        states = {c["status"] for c in [check, *additional]}
+        status = "fail" if "fail" in states else "unknown" if "unknown" in states or unassessed else "pass"
+        results.append(dict(scenarioId=sid, status=status, localComparison=check,
+                            additionalComparisons=additional, unassessed=unassessed))
     return dict(results=results, missingScenarios=sorted(set(catalog) - seen),
                 rtlExecution="not_run", independentGold="unapproved", reachability="not_established")
 

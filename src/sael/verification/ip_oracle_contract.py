@@ -122,6 +122,60 @@ def _axi(state, inp):
 
 
 def _mshr(state, inp):
+    if inp.get("operation") == "stall_hold":
+        held = state["held"]
+        if held["channel"] not in ("memory", "response"):
+            raise ValueError("unsupported held channel")
+        ready = _bit(inp["ready"])
+        return dict(valid=True, selectedEntry=_integer(held["entry"], 0, 3),
+                    payload=held["payload"], heldAfter=None if ready else held)
+    if inp.get("operation") == "transition":
+        entries = []
+        for raw in state["entries"]:
+            phase = raw["phase"]
+            if phase not in ("FREE", "WAIT_REFILL", "RESPOND"):
+                raise ValueError("unsupported entry phase")
+            entries.append(dict(phase=phase, line=raw.get("line"), waiters=list(raw.get("waiters", [])),
+                                sent=_bit(raw.get("sent", False)), data=raw.get("data")))
+        if len(entries) != 4:
+            raise ValueError("four entries required")
+        active_lines = [e["line"] for e in entries if e["phase"] != "FREE"]
+        if len(set(active_lines)) != len(active_lines) or any(
+                len(e["waiters"]) > 2 for e in entries):
+            raise ValueError("invalid local entry state")
+        # All decisions use pre-state, including a response that frees an entry.
+        line = inp.get("line")
+        decision = _mshr(state, {"line": line})["requestDecision"] if line is not None else None
+        target = next((i for i, e in enumerate(entries) if e["phase"] != "FREE" and e["line"] == line), None)
+        free = next((i for i, e in enumerate(entries) if e["phase"] == "FREE"), None)
+        refill = inp.get("refill")
+        refill_index = None
+        if refill is not None:
+            refill_index = next((i for i, e in enumerate(entries) if e["line"] == refill["line"]
+                                 and e["phase"] == "WAIT_REFILL" and e["sent"]), None)
+            if refill_index is None:
+                raise ValueError("environment: refill has no sent waiting entry")
+        response = inp.get("responseEntry")
+        if response is not None:
+            response = _integer(response, 0, 3)
+            if entries[response]["phase"] != "RESPOND" or not entries[response]["waiters"]:
+                raise ValueError("environment: response has no pending waiter")
+        if decision == "allocate":
+            entries[free] = dict(phase="WAIT_REFILL", line=line, waiters=[inp["requestId"]], sent=False, data=None)
+        elif decision == "merge":
+            entries[target]["waiters"].append(inp["requestId"])
+        if refill_index is not None:
+            entries[refill_index].update(phase="RESPOND", data=refill["data"])
+        if response is not None:
+            entries[response]["waiters"].pop(0)
+            if not entries[response]["waiters"]:
+                entries[response] = dict(phase="FREE", line=None, waiters=[], sent=False, data=None)
+        index = _integer(inp["inspectEntry"], 0, 3)
+        entry = entries[index]
+        return dict(requestDecision=decision, entry=entry,
+                    commandNeeded=entry["phase"] == "WAIT_REFILL" and not entry["sent"])
+    if inp.get("operation") is not None:
+        raise ValueError("unsupported MSHR operation")
     entries = state["entries"]
     if len(entries) != 4:
         raise ValueError("four entries required")
