@@ -1998,7 +1998,8 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
 })
 const ensureWorkflowNavigator=createLazyFeature(async()=>{
   const {setupWorkflowNavigator,scenarioPane}=await import('../components/workflow-navigator.mjs')
-  return setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
+  return setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session,
+    getSelection:()=>({requirement:current?.id,instance:snapshot.instanceId,pattern:selectedPattern,checkpoint:selectedCheckpoint})},activate:number=>{
     const kind=scenarioPane(number)
     if(kind)selectRightKind(kind,true)
   }})
@@ -5001,6 +5002,7 @@ function render(jump){
   stopLeftRtlPreview.hidden=!(leftRtlFollow&&leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor)
   inspector.update(r,shownImpact,jump,JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId,snapshot.session]),ps)
   aiDock.update(r.id)
+  window.dispatchEvent(new Event('sael:work-context-change'))
   const stepper=$('related-stepper')
   stepper.hidden=!['rtl','sva','test'].includes(rightKind)
   for(const button of stepper.querySelectorAll('button')){

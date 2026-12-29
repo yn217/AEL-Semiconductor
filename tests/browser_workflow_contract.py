@@ -37,7 +37,12 @@ def main():
                     page.screenshot(path=str(dest / f"workflow-{scheme}.png"))
                 dialog.locator("[data-activate]").click()
                 page.locator("#active-task-context").wait_for(state="visible")
-                page.get_by_role("dialog", name="決定表の候補評価").wait_for(state="visible", timeout=15000)
+                tool = page.get_by_role("dialog", name="決定表の候補評価")
+                tool.wait_for(state="visible", timeout=15000)
+                tool.locator("[data-close]").click()
+                assert "REQ-" in page.locator("#active-task-context [aria-label='現在の対象と版']").inner_text()
+                if os.environ.get("SAEL_UI_EVIDENCE_DIR"):
+                    page.screenshot(path=str(Path(os.environ["SAEL_UI_EVIDENCE_DIR"]) / f"active-{scheme}.png"))
                 page.close()
         finally:
             browser.close()

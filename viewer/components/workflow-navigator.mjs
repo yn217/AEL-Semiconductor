@@ -219,7 +219,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
       lastWorkflow=workflow?.id||null
       try{sessionStorage.setItem(storageKey,JSON.stringify({scenario:lastScenario,workflow:lastWorkflow}))}catch{}
       d.close();activate?.(s.number)
-      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow)
+      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow,context)
       // Workflows with a dedicated tool open that tool on this explicit action.
       // A missing target remains visible as a limitation in the task banner.
       if(!scenarioPane(s.number)&&!openTarget(s.actions[0][1])){
@@ -251,7 +251,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   }}
 }
 
-function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow){
+function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,context){
   const scenario=scenarios.find(s=>s.number===number)
   let host=document.getElementById('active-task-context')
   if(!host){
@@ -261,6 +261,21 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow){
   }
   host.hidden=false;host.replaceChildren()
   const title=document.createElement('strong');title.textContent=scenario.id+' '+scenario.name+' '
+  const selection=document.createElement('p');selection.setAttribute('aria-label','現在の対象と版')
+  function updateSelection(){
+    const s=context.getSelection?.()||{}
+    selection.textContent=[context.project,context.profile,'版 '+(context.snapshot||'不明'),
+      'IP instance '+(s.instance||'未指定'),'要求 '+(s.requirement||'未選択'),
+      s.pattern?'パタン '+s.pattern:null,s.checkpoint?'確認点 '+s.checkpoint:null].filter(Boolean).join(' · ')
+  }
+  if(host._selectionUpdate){
+    window.removeEventListener('sael:requirement-change',host._selectionUpdate)
+    window.removeEventListener('sael:work-context-change',host._selectionUpdate)
+  }
+  host._selectionUpdate=updateSelection
+  window.addEventListener('sael:requirement-change',updateSelection)
+  window.addEventListener('sael:work-context-change',updateSelection)
+  updateSelection()
   const detail=contractDetails(scenario.id)
   const controls=document.createElement('div')
   for(const [label,id] of scenario.actions){
@@ -333,7 +348,7 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow){
     version=latest.version;drafts.set(scenario.id,draft());latest=null
     q('[data-conflict]').hidden=true;save.disabled=false;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
-  host.append(title,switcher,close,controls,next,detail,panel)
+  host.append(title,switcher,close,selection,controls,next,detail,panel)
   status.textContent='取得中…'
   progress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
