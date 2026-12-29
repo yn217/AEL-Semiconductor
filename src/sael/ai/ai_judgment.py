@@ -77,7 +77,7 @@ def validate(raw, expected, sources):
         found = [a.get("anchorId") in sources for a in anchors if isinstance(a, dict)]
         quote = [isinstance(a, dict) and a.get("anchorId") in sources and bool(a.get("quote"))
                  and a["quote"] in sources[a["anchorId"]] for a in anchors]
-        claims_out.append({"stableId": claim["stableId"], "anchorExists": bool(found) and all(found),
+        claims_out.append({"stableId": claim["stableId"], "claimIndex": i, "anchorExists": bool(found) and all(found),
                            "quoteMatches": bool(quote) and all(quote),
                            "semanticSupport": "UNREVIEWED", "humanApproval": "UNREVIEWED",
                            "counterevidence": claim.get("counterevidence") or []})
@@ -150,12 +150,8 @@ def compare(a, b):
                 "onlyA": [], "onlyB": [], "claimDifferences": [], "independence": "UNKNOWN",
                 "confirmed": False, "autoApproved": False}
     def comparable_claims(result):
-        valid_ids = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
-        claims = {}
-        for claim in result["judgment"]["claims"]:
-            if isinstance(claim, dict) and isinstance(claim.get("stableId"), str) and claim["stableId"] in valid_ids:
-                claims.setdefault(claim["stableId"], claim)
-        return claims
+        return {c["stableId"]: result["judgment"]["claims"][c["claimIndex"]]
+                for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
     ca, cb = comparable_claims(a), comparable_claims(b)
     fields = ("field", "statement", "classification", "anchors", "counterevidence", "conditions")
     differences = []
@@ -182,7 +178,10 @@ def partial_adoption(result, claim_ids):
     eligible = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
     if not set(claim_ids) <= eligible:
         raise ValueError("Claim evidence does not match")
-    chosen = [c for c in result["judgment"]["claims"] if c["stableId"] in set(claim_ids)]
-    if not chosen or len(chosen) != len(set(claim_ids)):
+    requested = set(claim_ids)
+    chosen = {c["stableId"]: result["judgment"]["claims"][c["claimIndex"]]
+              for c in result["claims"] if c["stableId"] in requested and c["anchorExists"] and c["quoteMatches"]}
+    if not chosen or set(chosen) != requested:
         raise ValueError("Unknown or empty claim selection")
-    return {"kind": "draft", "committed": False, "sourceDigest": result["rawArtifactDigest"], "claims": chosen}
+    return {"kind": "draft", "committed": False, "sourceDigest": result["rawArtifactDigest"],
+            "claims": list(chosen.values())}

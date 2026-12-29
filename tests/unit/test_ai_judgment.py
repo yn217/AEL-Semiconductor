@@ -36,6 +36,11 @@ class JudgmentTests(unittest.TestCase):
         partial = check(json.dumps(raw, ensure_ascii=False))
         self.assertEqual(partial["validationState"], "PARTIAL")
         self.assertTrue(aj.compare(check(), partial)["comparable"])
+        self.assertEqual(aj.partial_adoption(partial, ["c1"])["claims"][0]["stableId"], "c1")
+        raw["claims"].insert(0, {"stableId": "c1", "statement": "malformed"})
+        partial = check(json.dumps(raw, ensure_ascii=False))
+        self.assertEqual(aj.partial_adoption(partial, ["c1"])["claims"][0]["statement"], "Write forbidden")
+        self.assertEqual(aj.compare(check(), partial)["claimDifferences"], [])
 
     def test_compare_scope_and_claim_fields(self):
         a = check()
