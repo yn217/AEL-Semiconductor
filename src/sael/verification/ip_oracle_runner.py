@@ -125,7 +125,9 @@ def run_oracle(request):
         else:
             if events[0].get("rst_n") != 0:
                 return unknown("reset must be first")
-            results, env = _module(ip).run({"id": request.get("caseId", ip), "events": events})
+            results, env = _module(ip).run({"id": request.get("caseId", ip), "events": events,
+                                            "reqs": ["REQ-NOC-001", "REQ-NOC-002", "REQ-NOC-003",
+                                                     "REQ-NOC-004", "REQ-NOC-005", "REQ-NOC-006"]})
     except (KeyError, TypeError, ValueError, IndexError):
         return unknown("malformed or unsupported event")
     states = {r.get("status") for r in results}
@@ -136,11 +138,32 @@ def run_oracle(request):
             "limitation": "observed checkpoints only; no RTL execution or gold approval"}
 
 
+_TRACE_OBSERVATIONS = {
+    "sync_fifo": {"observed"},
+    "async_fifo": {"full", "empty", "accept", "gray", "valid", "rdata"},
+    "axi_write_arbiter": {"s_awready", "m_awvalid", "m_aw", "s_wready", "m_wvalid", "m_w",
+                          "s_bvalid", "s_bid", "s_bresp", "m_bready"},
+    "l2_mshr": {"req_ready", "mem_hs", "resp_hs", "mem_out", "resp_out", "mem_bank", "refill_violation"},
+    "noc_credit": {"accept", "post_credit", "post_violation"},
+}
+
+
+def _stimulus_trace(request):
+    """Keep every field except explicitly known observations. Unknown fields stay pinned."""
+    fields = _TRACE_OBSERVATIONS.get(request.get("fixtureId"))
+    events = request.get("events")
+    if fields is None or not isinstance(events, list) or not all(isinstance(e, dict) for e in events):
+        raise ValueError("trace pair requires supported native event objects")
+    return [{key: value for key, value in event.items() if key not in fields} for event in events]
+
+
 def assess_trace_pair(baseline, mutant, intended):
     """Check sensitivity to an injected trace fault, without claiming an RTL mutation run."""
     for field in ("fixtureId", "profileId", "sourceDigest", "oracleVersion", "initialState"):
         if baseline.get(field) != mutant.get(field):
             raise ValueError("trace pair context differs: " + field)
+    if _stimulus_trace(baseline) != _stimulus_trace(mutant):
+        raise ValueError("trace pair stimulus differs")
     normal, fault = run_oracle(baseline), run_oracle(mutant)
     failed = {r.get("checkpointId", r.get("checkpoint", r.get("requirementRef")))
               for r in fault["results"] if r.get("status") == "fail"}

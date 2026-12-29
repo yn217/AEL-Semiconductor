@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 
 from ip_oracle_runner import run_oracle, source_digest, assess_trace_pair, VERSION
 from pattern_reduction import greedy_reduce, reduction_gate, compare_pattern_signatures
@@ -23,9 +24,16 @@ class OracleIntegrationTest(unittest.TestCase):
         self.assertEqual(pair["rtlMutationResult"], "not_run")
         self.assertEqual(run_oracle(dict(normal, sourceDigest="old"))["status"], "unknown")
         self.assertEqual(run_oracle(dict(normal, profileId="other"))["status"], "unknown")
+        changed_stimulus = deepcopy(fault)
+        changed_stimulus["events"][1]["wr_data"] = 8
+        with self.assertRaisesRegex(ValueError, "stimulus differs"):
+            assess_trace_pair(normal, changed_stimulus, ["wptr"])
+        with self.assertRaisesRegex(ValueError, "stimulus differs"):
+            assess_trace_pair(normal, dict(fault, events=fault["events"][:1]), ["wptr"])
 
     def test_other_ip_reset_and_missing_checks(self):
-        self.assertEqual(run_oracle(request("async_fifo", [dict(t=0, d="x", level=0)]))["status"], "pass")
+        # Reset alone does not establish either direction of data transfer.
+        self.assertEqual(run_oracle(request("async_fifo", [dict(t=0, d="x", level=0)]))["status"], "unknown")
         axi_reset = dict(rst_n=0, s_awready=[0, 0], m_awvalid=0, s_wready=[0, 0],
                          m_wvalid=0, s_bvalid=[0, 0], m_bready=0)
         self.assertEqual(run_oracle(request("axi_write_arbiter", [axi_reset]))["status"], "pass")
