@@ -272,6 +272,30 @@ export function createRetestDraftPanel({snapshot,request}){
         ' · 絞り込みは保存内容に影響しません。'
       offset=0;draw()
     }
+    function pagedDetails(section,label,items,name,render){
+      const needle=query.value.trim().toLowerCase()
+      const matches=needle?items.filter(item=>name(item).toLowerCase().includes(needle)):[]
+      const toggle=add('button','一致分のみ',section),back=add('button','前へ',section)
+      const position=add('span','',section),forward=add('button','次へ',section)
+      const body=add('div','',section)
+      toggle.type=back.type=forward.type='button'
+      toggle.hidden=!matches.length||matches.length===items.length
+      let filtered=!toggle.hidden,start=0
+      function page(){
+        const values=filtered?matches:items,end=Math.min(values.length,start+20)
+        position.textContent=' '+label+' '+(start+1)+'–'+end+' / '+values.length+
+          (filtered?'（取得済み '+items.length+' 件）':'')+' '
+        toggle.textContent=filtered?'全件表示':'一致分のみ'
+        back.hidden=forward.hidden=values.length<=20
+        back.disabled=start===0;forward.disabled=end===values.length
+        body.replaceChildren()
+        render(body,values.slice(start,end))
+      }
+      toggle.onclick=()=>{filtered=!filtered;start=0;page()}
+      back.onclick=()=>{start-=20;page()}
+      forward.onclick=()=>{start+=20;page()}
+      page()
+    }
     function draw(){
       historyRequest?.abort()
       list.replaceChildren();prev.disabled=!offset;next.disabled=offset+25>=rows.length
@@ -282,24 +306,33 @@ export function createRetestDraftPanel({snapshot,request}){
         add('summary',[item.requirementId,item.obligationId||item.unresolvedId,row.priority,
           row.conditions?.configuration,row.reason||row.exclusionReason].filter(Boolean).join(' · '),section)
         if(!item.obligationId)continue
-        add('p','影響元 · '+(item.reasons?.join(' / ')||'未確認'),section)
-        if(!item.targets?.length)add('p','パタン / チェックポイント · 未特定',section)
-        else{
+        const content=add('div','',section)
+        let localRequest
+        section.ontoggle=()=>{
+          if(!section.open){localRequest?.abort();content.replaceChildren();return}
+          if(content.childElementCount)return
+          if(item.reasons?.length)pagedDetails(content,'影響元',item.reasons,String,
+            (body,values)=>add('p',values.join(' / '),body))
+          else add('p','影響元 · 未確認',content)
+          if(!item.targets?.length){add('p','パタン / チェックポイント · 未特定',content);return}
           const output=document.createElement('div')
-          for(const target of item.targets){
+          pagedDetails(content,'関連先',item.targets,t=>t.patternId+':'+t.checkpointId,(body,values)=>{
+            localRequest?.abort()
+            for(const target of values){
             const name=target.patternId+' / '+target.checkpointId
-            const button=add('button',name+' · 新旧証跡',section)
+            const button=add('button',name+' · 新旧証跡',body)
             button.type='button'
             button.onclick=()=>{
               historyRequest?.abort()
-              const owner=historyRequest=new AbortController()
+              const owner=localRequest=historyRequest=new AbortController()
               output.replaceChildren()
               owner.signal.addEventListener('abort',()=>output.replaceChildren(),{once:true})
               add('p',name+' · 各版の登録記録です。再実行の有無と影響の解消は別途確認してください。',output)
               checkpointHistory(output,target,draft,request,snapshot.session,owner.signal,add)
             }
-          }
-          section.append(output)
+            }
+          })
+          content.append(output)
         }
         if(item.detailsTruncated||item.targetCount>(item.targets?.length??0))add('p','詳細の一部を省略',section)
         if(row.priorityReason)add('p','優先度の理由 · '+row.priorityReason,section)
