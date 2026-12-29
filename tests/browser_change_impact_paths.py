@@ -24,14 +24,14 @@ def main():
               const marker=document.createElement('div');host.append(label,marker);document.body.append(host)
               const request=async (op,p)=>{
                 if(op==='change-history')return {plans:[{id:'plan',state:'REVIEW_PENDING'}]}
-                if(op==='change-summary')return {state:'REVIEW_PENDING',frontier:0,changes:{},
+                if(op==='change-summary')return {state:'REVIEW_PENDING',frontier:0,graphChangedPoints:2,changes:{},
                   changeCoverage:{expected:2,analyzed:2,approved:0,analysisRate:1,approvalRate:0,analysisComplete:true}}
                 if(op==='change-coverage-page')return {items:[{sourceId:'source',state:'MODIFIED'}],nextOffset:null}
                 if(op==='change-detail')return {change:{before:[],after:[],kinds:[]}}
                 if(op==='change-page')return {items:[]}
                 if(op==='change-impact-page')return {items:[{id:'end',targetRef:'end',classification:'INDIRECT_IMPACT'}]}
                 if(op==='change-path')return p.targetRef==='end'
-                  ?{reached:true,depth:2,root:'root',processed:true,alternativeCount:2,
+                  ?{reached:true,depth:2,root:'root',rootChange:{side:'OLD'},processed:true,alternativeCount:2,
                     alternatives:[{node:'a',edge:'ra'},{node:'b',edge:'rb'}],nextOffset:null}
                   :{reached:true,depth:1,root:'root',processed:true,alternativeCount:0,alternatives:[],nextOffset:null}
                 if(op==='change-component')return {status:'COMPLETE',cyclic:true,memberCount:2,
@@ -45,12 +45,14 @@ def main():
             panel.locator("[data-history]").click()
             panel.locator("[data-open]").click()
             expect(panel.locator("[data-coverage]")).to_contain_text("100.0%")
+            expect(panel.locator("[data-progress]")).to_contain_text("依存変更起点 2")
             panel.locator("[data-unapproved]").click()
             expect(panel.locator("[data-coverage-list] button")).to_have_count(1)
             panel.locator("[data-coverage-list] button").click()
             panel.locator("[data-mode-impact]").click()
             panel.locator("[data-rows] button").click()
             expect(panel.locator("[data-path-status]")).to_contain_text("直前依存 2")
+            expect(panel.locator("[data-path-status]")).to_contain_text("依存変更 旧版")
             panel.locator("[data-path-list] button").first.click()
             expect(panel.locator("[data-path-status]")).to_contain_text("深さ 1")
             panel.locator("[data-path-back]").click()
@@ -58,7 +60,7 @@ def main():
             panel.locator("[data-component]").click()
             expect(panel.locator("[data-component-status]")).to_contain_text("循環あり")
             if os.environ.get("SAEL_UI_EVIDENCE"):
-                out = Path("evidence/browser/change-impact-paths")
+                out = Path("evidence/browser/change-graph-delta")
                 out.mkdir(parents=True, exist_ok=True)
                 for theme in ("light", "dark"):
                     page.evaluate("(v)=>document.body.classList.toggle('light',v)", theme == "light")

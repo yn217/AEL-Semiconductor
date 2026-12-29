@@ -95,7 +95,8 @@ export function mountChangeImpactPanel(container,request){
     if(offset===0)pathRows=[]
     pathRows.push(...r.alternatives||[])
     el('path-status').textContent=r.reached
-      ?node+' · 深さ '+r.depth+' · 起点 '+r.root+' · 直前依存 '+r.alternativeCount+
+      ?node+' · 深さ '+r.depth+' · 起点 '+r.root+
+        (r.rootChange?' · 依存変更 '+(r.rootChange.side==='OLD'?'旧版':'新版'):'')+' · 直前依存 '+r.alternativeCount+
         (r.processed?'':' · 未処理')
       :node+' · 探索経路なし'
     const list=el('path-list');list.replaceChildren()
@@ -149,7 +150,7 @@ export function mountChangeImpactPanel(container,request){
     }
     el('new-label').textContent='新版 '+(summary.newSnapshot||'').slice(0,12)
     el('progress').textContent='状態 '+state+' · 未探索 '+summary.frontier+' · 分類 '+JSON.stringify(summary.changes)+
-      ' · 依存graphの完全性は未証明'
+      ' · 依存変更起点 '+(summary.graphChangedPoints??'不明')+' · 依存graphの完全性は未証明'
     el('filters').hidden=mode!=='impact'
     const filters=mode==='impact'?{classification:el('classification').value||null,state:el('impact-state').value||null}:{}
     const page=await call(mode==='changes'?'page':mode==='requeue'?'requeue':'impact-page',{offset,...filters});items=page.items;nextOffset=page.nextOffset
