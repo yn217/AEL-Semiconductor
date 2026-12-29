@@ -16,7 +16,9 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -167,8 +169,17 @@ class CandidateApprovalConflictTest(unittest.TestCase):
         self.assertEqual(before, self.matrix_counts(self.snapshot()[0]["snapshotId"]))
 
         # Positive control: approving on the current snapshot is what makes it count.
-        status, approved = self.review(candidate, records, "approved")
-        self.assertEqual(200, status, approved)
+        barrier = Barrier(2)
+
+        def approve_concurrently():
+            barrier.wait(timeout=10)
+            return self.review(candidate, records, "approved")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(approve_concurrently) for _ in range(2)]
+            responses = [future.result(timeout=150) for future in futures]
+        self.assertEqual([200, 409], sorted(status for status, _ in responses), responses)
+        approved = next(body for status, body in responses if status == 200)
         review_id = approved["data"]["recordId"]
         current, current_records = self.snapshot()
         self.assertEqual(approved["data"]["newSnapshotId"], current["snapshotId"])
