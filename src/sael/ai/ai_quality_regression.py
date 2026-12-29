@@ -961,8 +961,22 @@ def run_noc(oi, case_id="C1"):
             credit, owner, pending = [NOC_CREDIT] * NOC_VCS, None, None
             out += _cmp_list(case_id, "reset.credit", ["REQ-NOC-001"], credit, obs.get("credit"), ref)
             continue
-        fronts = {(f["input"], f["vc"]): f for f in inp.get("fronts", [])}
+        raw_fronts = inp.get("fronts", [])
         returns = inp.get("returns", [0, 0])
+        # An invalid stimulus must not alias two front flits or index a different VC.
+        valid_fronts = isinstance(raw_fronts, (list, tuple)) and all(
+            isinstance(f, dict) and type(f.get("input")) is int and 0 <= f["input"] < 2
+            and type(f.get("vc")) is int and 0 <= f["vc"] < NOC_VCS for f in raw_fronts)
+        if valid_fronts:
+            fronts = {(f["input"], f["vc"]): f for f in raw_fronts}
+            valid_fronts = len(fronts) == len(raw_fronts)
+        if not valid_fronts:
+            out.append(_violation(case_id, "fronts", ["REQ-NOC-003"], raw_fronts, ref))
+            break
+        if not (isinstance(returns, (list, tuple)) and len(returns) == NOC_VCS
+                and all(type(v) is int and v >= 0 for v in returns)):
+            out.append(_violation(case_id, "returns", ["REQ-NOC-002"], returns, ref))
+            break
         bad = [k for k, f in fronts.items() if f.get("kind") not in ("head", "body", "tail", "single")
                or (f["kind"] in ("body", "tail")) != (k == owner)]
         if bad:
@@ -995,11 +1009,13 @@ def run_noc(oi, case_id="C1"):
                                   "round_robin_pointer_unspecified", ref))
         sent = chosen if chosen is not None and inp.get("out_ready") else None
         op = obs.get("pop")
-        out.append(_cmp(case_id, "pop", ["REQ-NOC-006"], [list(sent)] if sent else [],
-                        None if op is None else [list(p) for p in op], ref))
+        observed_pop = (None if op is None else
+                        [list(p) for p in op] if isinstance(op, (list, tuple)) and
+                        all(isinstance(p, (list, tuple)) for p in op) else op)
+        out.append(_cmp(case_id, "pop", ["REQ-NOC-006"], [list(sent)] if sent else [], observed_pop, ref))
         for v in range(NOC_VCS):
             s = 1 if sent and sent[1] == v else 0
-            if credit[v] == NOC_CREDIT and returns[v] and not s:
+            if credit[v] + returns[v] - s > NOC_CREDIT:
                 out.append(_violation(case_id, f"credit_return[{v}]", ["REQ-NOC-002"], returns[v], ref))
                 return out + _tbd_results(case_id, oi, TBD_NOC)
             if credit[v] == NOC_CREDIT and returns[v] and s:

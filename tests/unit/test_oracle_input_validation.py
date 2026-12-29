@@ -25,3 +25,18 @@ class OracleInputValidation(unittest.TestCase):
         value = dict(fixtureId="future", sourceDigest="digest", profileId="default",
                      initialState={"mode": "reset"}, events=[], assumptions=[], oracleVersion="v0.34")
         self.assertEqual(oracle.run_oracle(value)[0]["status"], "not_run")
+
+    def test_noc_invalid_stimuli_do_not_alias_or_create_credit(self):
+        def run(inputs):
+            event = dict(domain="clk", edge=0, phase="sample", inputs=inputs,
+                         observedHandshake=dict(out_valid=False, pop=[], credit=[4, 4]))
+            return oracle.run_oracle(dict(fixtureId="noc", sourceDigest="digest", profileId="default",
+                                          initialState={"mode": "reset"}, events=[event],
+                                          assumptions=[], oracleVersion="v0.34"))
+        front = dict(input=0, vc=0, kind="single")
+        for inputs in (dict(fronts=[front, front]), dict(fronts=[{**front, "vc": 2}]),
+                       dict(returns=[-1, 0]), dict(returns=[1]), dict(returns=[2, 0])):
+            with self.subTest(inputs=inputs):
+                summary = oracle.summarize(run(inputs))
+                self.assertEqual(summary["environmentViolations"], 1)
+                self.assertNotEqual(summary["overall"], "pass")
