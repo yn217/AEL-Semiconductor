@@ -46,6 +46,28 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(self.approve(), (state, True))
         self.assertEqual(len(self.journal.history("GAP-1")), 1)
 
+    def test_cli_applies_only_registered_authorized_canonical_action(self):
+        from unittest.mock import patch
+        from gap_policy_fixture import install_gap_policy
+        import sael
+        root = self.path.parent
+        m = model()
+        m.root = root
+        m.records.update({GAP["id"]: GAP, ACTION["id"]: ACTION})
+        install_gap_policy(root)
+        args = ["--project", str(root), "gap-approve-record", ACTION["id"], "--actor", "reviewer",
+                "--expected-digest", DIGEST, "--apply"]
+        with (patch("sael.cli.main.project_dir", return_value=root),
+              patch("sael.source.model_loader.load", return_value=m),
+              patch("sael.review.gap_approval.anchor_basis", return_value=dict(approvable=True))):
+            result, code = sael.execute(sael.parse(args))
+            self.assertEqual((code, result["applied"]), (0, True))
+            self.assertEqual(result["state"]["head"], ACTION["id"])
+            with self.assertRaises(PermissionError):
+                invalid = list(args)
+                invalid[5] = "unknown"
+                sael.execute(sael.parse(invalid))
+
     def test_approval_records_time_reason_and_states(self):
         self.approve()
         [entry] = self.journal.history("GAP-1")

@@ -58,4 +58,5 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
         return not limited_scope_required or bool(limited_scope_acknowledged)
 
     return journal.submit(stored, verify_review=verify, references=references,
-                          snapshot_id=snapshot_id, rechecks=rechecks, basis=basis, initial=initial)
+                          snapshot_id=snapshot_id, rechecks=rechecks, basis=basis, initial=initial,
+                          gap_basis=record)

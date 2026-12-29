@@ -152,6 +152,13 @@ def parse(argv):
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--run")
+    gap_approve = commands.add_parser("gap-approve-record", help="Apply a registered canonical GapAction to the local journal")
+    gap_approve.add_argument("action_id")
+    gap_approve.add_argument("--actor", required=True)
+    gap_approve.add_argument("--expected-digest", required=True)
+    gap_approve.add_argument("--ack-limited", action="store_true")
+    gap_approve.add_argument("--apply", action="store_true", help="Confirm local journal write")
+
     evidence = commands.add_parser("evidence").add_subparsers(dest="action", required=True)
     evidence.add_parser("inputs", help="show reproducible model input digests")
     normalize = evidence.add_parser("normalize", help="preview captured UVM, coverage and formal reports")
@@ -436,6 +443,29 @@ def execute(args):
     if dry:
         return dict(dryRun=True, profileId=m.profile, records=len(m.records), full=args.full,
                     inputs=sorted(m.paths), diagnostics=m.diagnostics), 2 if m.fatal else 0
+    if args.command == "gap-approve-record":
+        from sael.review.gap_approval import approve, authorize_local
+        from sael.combination.gap_journal import GapJournal
+        from dataclasses import asdict
+        action = m.records.get(args.action_id)
+        if not args.apply or not action or action.get("kind") != "GapAction":
+            raise ValueError("A registered GapAction and --apply are required")
+        if action.get("action") in ("recheck", "resolve"):
+            raise ValueError("Recheck evidence must be supplied through the review workflow")
+        gap = m.records.get(action["gapRef"])
+        if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != m.profile:
+            raise ValueError("A canonical gap in the selected profile is required")
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite" + suffix)
+        path = loader.safe_path(m.root, ".sael-workbench/canonical-gap-actions.sqlite")
+        authorize_local(m.root, args.actor, action["action"])
+        path.parent.mkdir(exist_ok=True)
+        state, applied = approve(GapJournal(path), m, gap, args.expected_digest, action,
+            actor_id=args.actor, limited_scope_acknowledged=args.ack_limited,
+            authorize=lambda actor, a: authorize_local(m.root, actor, a["action"]),
+            references={ref: m.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
+            snapshot_id=m.snapshot_id, rechecks={})
+        return dict(state=asdict(state), applied=applied, journal=str(path)), 0
     result = report(m, getattr(args, "rule", None))
     if args.command == "check" and args.verify_repeatability:
         rebuilt = loader.load(project, args.profile, args.strict, full=True,
