@@ -474,11 +474,36 @@ FIFO_PROFILE = "default"
 
 def validate_input(oi):
     """欠落フィールドを列挙。空なら入力は構造的に有効。"""
+    if not isinstance(oi, dict):
+        return ["input:not_object"]
     problems = [f"missing:{k}" for k in REQUIRED_INPUT if k not in oi]
-    for i, ev in enumerate(oi.get("events") or []):
+    for key in ("fixtureId", "sourceDigest", "profileId", "oracleVersion"):
+        if key in oi and (not isinstance(oi[key], str) or not oi[key]):
+            problems.append(f"invalid:{key}")
+    if "initialState" in oi and not isinstance(oi["initialState"], dict):
+        problems.append("invalid:initialState")
+    elif isinstance(oi.get("initialState"), dict) and "queue" in oi["initialState"]:
+        if not isinstance(oi["initialState"]["queue"], list):
+            problems.append("invalid:initialState.queue")
+    if "assumptions" in oi and (not isinstance(oi["assumptions"], list) or
+                                any(not isinstance(a, str) for a in oi["assumptions"])):
+        problems.append("invalid:assumptions")
+    events = oi.get("events", [])
+    if not isinstance(events, list):
+        problems.append("invalid:events")
+        return problems
+    for i, ev in enumerate(events):
+        if not isinstance(ev, dict):
+            problems.append(f"event[{i}] not_object")
+            continue
         problems += [f"event[{i}] missing:{k}" for k in REQUIRED_EVENT if k not in ev]
         if ev.get("phase") not in PHASES and "phase" in ev:
             problems.append(f"event[{i}] bad phase:{ev['phase']}")
+        for key in ("inputs", "observedHandshake"):
+            if key in ev and not isinstance(ev[key], dict):
+                problems.append(f"event[{i}] invalid:{key}")
+        if "domain" in ev and (not isinstance(ev["domain"], str) or not ev["domain"]):
+            problems.append(f"event[{i}] invalid:domain")
     return problems
 
 
@@ -997,6 +1022,9 @@ ORACLE_RUNNERS = {"async_fifo": run_async_fifo, "axi_write_arbiter": run_axi_wri
 
 def run_oracle(oi, case_id="C1"):
     """未実装/未知のfixtureは決して pass にせず not_run を返す。"""
+    problems = validate_input(oi)
+    if problems:
+        return [result(case_id, "input", [], "valid OracleInput", problems, "unknown", "invalid_input", None)]
     fid = oi.get("fixtureId")
     if fid == "sync_fifo":
         return run_sync_fifo(oi, case_id)
