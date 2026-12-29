@@ -166,15 +166,21 @@ def _require_table(view, table_id):
 
 def _contract_cells(page):
     """Drop cell fields that the adopted OpenAPI cell schema does not declare."""
+    fields = {"outputId", "matchedRuleIds", "unverifiedRuleIds", "specificationState", "gapKind",
+              "expectationCandidates", "obligationRefs", "traceRefs", "evidenceRefs"}
     for row in page["rows"]:
-        row["cells"] = [{k: v for k, v in cell.items() if k != "verificationState"} for cell in row["cells"]]
+        row.pop("classificationReview", None)
+        row["cells"] = [{k: v for k, v in cell.items() if k in fields} for cell in row["cells"]]
     return page
 
 
 def _decision_page(view, table, preview, generation, start, size):
     if table["id"] not in _canonical_records(view, "DecisionTable"):
         from combination_preview import decision_page
-        return _contract_cells(decision_page(view.model, start, size))
+        page = decision_page(view.model, start, size)
+        for row in page["rows"]:
+            row.update(tableRef=table["id"], snapshotId=view.snapshot, profileId=view.model.profile)
+        return _contract_cells(page)
     from combination_preview import related_links
     page = preview.page(start, size)
     from model_loader import digest

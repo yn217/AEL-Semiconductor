@@ -68,6 +68,15 @@ class CombinationReadApiTest(unittest.TestCase):
         self.assertEqual(self.pages("interaction-cases", lambda d: [x["id"] for x in d]), ids)
         self.assertEqual(self.get("decision-tables")["data"][0]["id"], "DT-FIFO-PREVIEW")
 
+    def test_public_case_projection_has_context_and_only_contract_cell_fields(self):
+        row = self.get("decision-tables/DT-FIFO-PREVIEW/cases", limit="1")["data"]["items"][0]
+        self.assertEqual((row["tableRef"], row["snapshotId"], row["profileId"]),
+                         ("DT-FIFO-PREVIEW", self.view.snapshot, self.view.model.profile))
+        self.assertNotIn("classificationReview", row)
+        for cell in row["cells"]:
+            self.assertNotIn("candidateBasis", cell)
+            self.assertNotIn("verificationState", cell)
+
     def test_case_cursor_rejects_changed_review_generation(self):
         path = "decision-tables/DT-FIFO-PREVIEW/cases"
         cursor = self.get(path, limit="1")["nextCursor"]
