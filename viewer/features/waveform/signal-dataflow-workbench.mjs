@@ -29,7 +29,10 @@ export function setupSignalDataflow({button,context,request,openSource}){
   const pathSelect=make('select');pathSelect.setAttribute('aria-label','強調する依存経路')
   const history=make('button','前の経路へ');history.disabled=true
   const diagram=make('details');diagram.append(make('summary','回路図と登録根拠を確認'))
-  const disposeDiagram=mountRegisteredDiagram(diagram,{request,context,openSource})
+  const disposeDiagram=mountRegisteredDiagram(diagram,{request,context,openSource:async anchor=>{
+    await openSource(anchor)
+    dialog.close()
+  }})
   dialog.append(heading,close,status,form,frontier,expand,history,pathSelect,body,diagram);doc.body.append(dialog)
   const session=createPathSession(), previous=[]
   let query=null, expanded=new Set(), last=null, generation=0, selected='', log=[]
