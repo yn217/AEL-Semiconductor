@@ -1,7 +1,7 @@
 import {request as coreRequest} from '../../services/connection.mjs'
 import {createRetestDraftPanel} from './impact-retest-draft.mjs'
 
-export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
+export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},lookupRecord=()=>null){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
   let tracesByRequirement=null
@@ -305,7 +305,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       const data=result.data
       first=data.start;next=data.next;pinned=data.commit;artifact=id;traceOldPath=oldPath
       const rows=document.createDocumentFragment()
-      const currentTrace=snapshot.records.find(record=>record.kind==='Trace'&&record.id===id)
+      const candidate=lookupRecord(id)
+      const currentTrace=candidate?.kind==='Trace'?candidate:null
       if(currentTrace){
         const context=document.createElement('div')
         context.className='spec-diff-traces'

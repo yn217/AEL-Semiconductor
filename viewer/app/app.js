@@ -442,7 +442,7 @@ const ensureRelationMap=createLazyFeature(async()=>{
 const ensureSourceDiff=createLazyFeature(async()=>{
   const {setupSourceDiff}=await import('../features/spec-rtl/source-diff.js')
   return setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
-    openCatalogItem(patternId,{requirementId,checkpointId}))
+    openCatalogItem(patternId,{requirementId,checkpointId}),id=>db.get(id))
 })
 bindLazyButton($('diff-open'),ensureSourceDiff,error=>{$('notice').textContent=error.message})
 document.addEventListener('sael:trace-diff',async event=>{
@@ -2178,7 +2178,7 @@ bindLazyButton(focusButton,async()=>{
           latestPartial=partial
           focus.update(partial,{incremental:true})
         }
-      },resolveArtifact:id=>db.get(id)||snapshot.records.find(r=>r.id===id),get:async path=>{
+      },resolveArtifact:id=>db.get(id),get:async path=>{
         const response=await fetch(browse+path,{signal:controller.signal})
         if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
         return response.json()
