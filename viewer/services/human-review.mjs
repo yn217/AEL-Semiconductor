@@ -531,10 +531,18 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       bulkToken={...p,previewDigest:r.previewDigest,targets:r.targets}
       const classification=Object.entries(r.classification||{}).map(([k,v])=>
         k+' · '+(typeof v==='string'?v:JSON.stringify(v))).join('\n')
-      $('[data-bulk-detail]').textContent='対象 '+r.targets.length+' 件 · 共通分類\n'+(classification||'分類情報なし')
+      $('[data-bulk-detail]').textContent='対象 '+r.targets.length+' 件 · 共通分類\n'+(classification||'分類情報なし')+
+        '\n共通根拠 '+(r.commonEvidence||[]).join(', ')
       for(const target of r.targets){
         const section=document.createElement('section'), title=document.createElement('strong')
         title.textContent=target;section.append(title)
+        const detail=r.targetDetails?.[target]
+        if(detail){
+          const diff=document.createElement('p')
+          diff.textContent='版 '+detail.version+' · 重大度 '+detail.severity+
+            ' · 共通外の根拠 '+(detail.nonCommonEvidence||[]).join(', ')
+          section.append(diff)
+        }
         const refs=Array.isArray(r.evidence?.[target])?r.evidence[target]:[]
         const displayed=new Set(), excerpt=document.createElement('pre')
         excerpt.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'

@@ -532,8 +532,16 @@ def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, co
             db.commit()
         else:
             db.rollback()
+        versions = {member["target"]: member["version"] for member in members}
+        common_refs = set.intersection(*(set(classifications[t]["evidenceRefs"]) for t in ids))
+        details = {target: dict(version=versions[target],
+                   severity=classifications[target]["severity"],
+                   evidenceRefs=classifications[target]["evidenceRefs"],
+                   nonCommonEvidence=sorted(set(classifications[target]["evidenceRefs"]) - common_refs))
+                   for target in ids}
         return dict(previewDigest=token, targets=ids, results=results, applied=commit,
                     evidence={t: classifications[t]["evidenceRefs"] for t in ids},
+                    targetDetails=details, commonEvidence=sorted(common_refs),
                     classification=dict(zip(review.GROUP_KEY, attrs[0])))
     except BaseException:
         db.rollback()
