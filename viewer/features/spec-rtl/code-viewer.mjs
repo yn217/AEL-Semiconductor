@@ -519,7 +519,25 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         budget-=count
         return ArrayBuffer.isView(tokens)?Array.from({length:count},(_,i)=>({start:tokens[i*3],end:tokens[i*3+1],kind:tokenKinds[tokens[i*3+2]]})):tokens
       })
-      syntax.set(data,rows);dialog.dataset.cvSyntax=partial?'partial':'ready';paint()
+      syntax.set(data,rows)
+      // Color the mounted lines in place. Repainting the window here would
+      // replace focused controls and interrupt text selection during review.
+      const applyWindowSyntax=()=>{
+        if(controller.signal.aborted||st.data!==data||currentSnapshot()!==data.snapshotId)return
+        const selection=document.getSelection()
+        if(selection&&!selection.isCollapsed&&selection.rangeCount&&selection.getRangeAt(0).intersectsNode(body)){
+          dialog.dataset.cvSyntax='pending'
+          document.addEventListener('selectionchange',applyWindowSyntax,{signal:controller.signal})
+          return
+        }
+        document.removeEventListener('selectionchange',applyWindowSyntax)
+        for(const row of body.querySelectorAll('[data-line]')){
+          const code=row.querySelector('[data-code]'),tokens=rows[Number(row.dataset.line)-data.window.first]
+          if(code&&tokens&&!code.querySelector('.sv-keyword, [class^="sv-"]'))applyCodeSyntax(document,code,tokens)
+        }
+        dialog.dataset.cvSyntax=partial?'partial':'ready'
+      }
+      applyWindowSyntax()
     }catch(error){if(!controller.signal.aborted&&st.data===data)dialog.dataset.cvSyntax='unknown'}
   }
   const loadFolds=async data=>{

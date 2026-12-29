@@ -3541,7 +3541,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   try{
     // Mount usable source and trace controls before a cold syntax worker finishes.
     // Keep scroll-window and existing-view updates on their normal path.
-    const deferSyntax=file.artifactKind==='rtl'&&(!keep||prior?.syntaxAnalysis?.pending)&&!windowMove&&!cachedView&&!syntaxResult
+    const deferSyntax=file.artifactKind==='rtl'&&!keep&&!windowMove&&!cachedView&&!syntaxResult
     const result=deferSyntax?{value:{tokens:rows.map(()=>[]),states:[],pending:true}}:(syntaxResult||await syntaxTask)
     if(result.error)throw result.error
     syntaxAnalysis=result.value
@@ -3632,8 +3632,12 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,primary,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
   if(syntaxAnalysis?.pending){
     syntaxTask.then(result=>{
-      if(controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket||
-        mounted.get(id)?.syntaxAnalysis!==syntaxAnalysis)return
+      // A no-op selection can advance the load ticket or abort a superseded
+      // request while leaving this exact window mounted. Only the mounted
+      // window owns its deferred decoration.
+      if(mounted.get(id)?.syntaxAnalysis!==syntaxAnalysis)return
+      const next=requests.get(id)
+      if(next?.loading&&!next.signal.aborted&&next.renderActive!==inputActive)return
       if(result.error){$('notice').textContent='RTL構文表示を取得できません。原文を表示しています。';return}
       if(result.value)load(id,art,inputActive,target,true,null,archiveFile)
     })
