@@ -260,6 +260,9 @@ export function createLayoutSaver(storage,onFailure,delay=LAYOUT_SAVE_DEBOUNCE_M
       clearTimeout(timer);timer=setTimeout(flush,delay)
     },
     flush,
+    discard(){
+      clearTimeout(timer);timer=0;pending.clear()
+    },
     pendingCount:()=>pending.size
   }
 }

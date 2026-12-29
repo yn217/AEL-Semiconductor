@@ -6976,7 +6976,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   const key=workspaceStorageKey(context.projectId,context.profileId,context.instanceId)
   let raw=null,stored
   try{
-    raw=JSON.parse(localStorage.getItem(key)||'null')
+    raw=JSON.parse(sessionStorage.getItem(key)||localStorage.getItem(key)||'null')
     if(!raw)stored={status:'missing'}
     else if(raw.panes?.some(p=>Array.isArray(p?.tabs))||raw.updatedAt!==undefined){
       const restored=restoreWorkspaceState(raw,context,[context.snapshotId])
@@ -6995,8 +6995,13 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       }else stored=legacy
     }
   }catch{stored={status:'invalid'}}
-  const saver=createLayoutSaver({setItem:(k,v)=>localStorage.setItem(k,v)},detail=>
+  const saver=createLayoutSaver({setItem:(k,v)=>sessionStorage.setItem(k,v)},detail=>
     window.dispatchEvent(new CustomEvent('sael:layout-save-failed',{detail})))
+  let workspaceAccess=true
+  window.addEventListener('sael:permission-revoked',()=>{
+    workspaceAccess=false;saver.discard()
+    try{sessionStorage.removeItem(key)}catch{}
+  })
   let restoringWorkspace=stored.status==='ok'
   const unavailable=new Map()
   let savedHistory=stored.state?.context?.snapshotId===context.snapshotId?
@@ -7037,7 +7042,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   let workspaceScrollTimer=0
   persistWorkspace=()=>{
     clearTimeout(workspaceScrollTimer);workspaceScrollTimer=0
-    if(restoringWorkspace)return
+    if(restoringWorkspace||!workspaceAccess)return
     const {ratio,stacked}=splitLayout.getState()
     const panes=[specTabs,artifactTabs].map((manager,i)=>{
       const saved=manager.serialize(),tabs=saved.tabs.map(tabRecord)
