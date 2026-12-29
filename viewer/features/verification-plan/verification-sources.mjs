@@ -30,6 +30,35 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   function renderRoles(data){
     roleController?.abort()
     const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table',''), details=node('section','')
+    const coverage=node('button','義務単位の実装網羅率'), coverageView=node('section','')
+    coverage.disabled=true
+    async function loadCoverage(start=0){
+      roleController?.abort();const signal=(roleController=new AbortController()).signal
+      coverageView.replaceChildren(node('p','義務別の証拠を集計中…'))
+      try{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
+          coverageKind:kind.value,offset:String(start)})
+        const response=await request('/api/v1/verification-source-inventory?'+query,
+          {signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        const result=await response.json()
+        if(!response.ok||result.snapshotId!==snapshot.snapshotId)throw Error('網羅率を取得できません。')
+        if(signal.aborted)return
+        const p=result.data
+        coverageView.replaceChildren(node('strong','実装確認 '+p.implemented+' / '+p.denominator+
+          (p.denominator?' ('+(100*p.implemented/p.denominator).toFixed(1)+'%)':' (割合なし)')),
+          node('p','必要roleの承認済み関連と全意味項目の現行MATCHを要求する暫定集計です。実装承認・除外は未集計です。'))
+        for(const row of p.items){
+          const line=node('p',row.obligationId+' · '+(row.missingRoles.length?'未確認 '+row.missingRoles.join(', '):'確認済み'))
+          coverageView.append(line)
+        }
+        const prev=node('button','前の義務'),next=node('button','次の義務')
+        prev.disabled=start===0;next.disabled=p.next===null
+        prev.onclick=()=>loadCoverage(Math.max(0,start-50))
+        next.onclick=()=>{if(p.next!==null)loadCoverage(p.next)}
+        coverageView.append(prev,next)
+      }catch(error){if(!signal.aborted)coverageView.replaceChildren(node('p',error.message))}
+    }
+    coverage.onclick=()=>loadCoverage()
     host.replaceChildren(node('strong','チェックポイント別 role 関連状況'))
     host.append(node('p','適用種別を選択してください。関連承認は意味一致・実行・PASSを保証しません。'))
     checkpoints.setAttribute('aria-label','チェックポイント')
@@ -39,6 +68,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     for(const key of Object.keys(data.roleApplicability||{}))kind.add(new Option(key,key))
     function draw(){
       roleController?.abort();details.replaceChildren()
+      coverageView.replaceChildren();coverage.disabled=!kind.value
       table.replaceChildren()
       const required=data.roleApplicability?.[kind.value]||[]
       if(!required.length||!checkpoints.value)return
@@ -82,7 +112,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }catch(error){if(!signal.aborted)details.replaceChildren(node('p',error.message))}
     }
     checkpoints.onchange=kind.onchange=draw
-    host.append(checkpoints,kind,table,details);draw()
+    host.append(checkpoints,kind,coverage,coverageView,table,details);draw()
   }
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
