@@ -730,7 +730,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
                 if(!response.ok)throw Error('操作を記録できません。根拠と操作を確認してください。')
                 const result=await response.json()
                 status.textContent=result.applied?'記録済み。履歴を開き直してください。':'限定範囲の確認待ちです。'
-                if(result.applied){select.disabled=true;actor.disabled=true;ack.disabled=true;return}
+                if(result.applied){
+                  select.disabled=true;actor.disabled=true;ack.disabled=true
+                  status.append(action('最新の履歴を表示',()=>formalGapCompare({...gap,
+                    reviewState:result.state.review,disposition:result.state.disposition})))
+                  return
+                }
               }catch(error){if(!signal.aborted)status.textContent=error.message}
               finally{if(!select.disabled)submit.disabled=false}
             })
