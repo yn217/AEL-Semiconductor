@@ -289,7 +289,7 @@ export function setupLocalFormal({request,snapshot}){
     $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
-      ' · Solver '+(r.solver||'未取得')+' · 元 RTL 全体の証明ではありません。'
+      ' · Solver '+(r.solver||'未取得')+' · 変換適用 '+(r.applicability?.usage||'未確認')+' · 元 RTL 全体の証明ではありません。'
     const {smtlib,smtQueries,frontierCheck,...result}=r
     renderSolverInputs(document,$('smtlib'),r)
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,

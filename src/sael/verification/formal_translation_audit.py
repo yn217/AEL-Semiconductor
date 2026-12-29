@@ -46,3 +46,31 @@ def summary(spec):
     result = audit(spec)
     return dict(status=result["status"], sourceEquivalence=result["sourceEquivalence"],
                 issueCount=len(result["issues"]), issues=result["issues"][:100], mappingCount=len(result["items"]))
+
+
+def result_applicability(spec, result, checked=None):
+    """Assess use of a solver result under the declared abstraction direction.
+
+    Even a complete declaration does not establish source equivalence.
+    """
+    checked = checked if checked is not None else audit(spec)
+    methods = {entry["method"] for entry in checked["items"]}
+    direction = spec.get("approximation")
+    consistent = {
+        "EXACT": {"EXACT"},
+        "OVER": {"EXACT", "OVER"},
+        "UNDER": {"EXACT", "UNDER"},
+    }
+    declared = (checked["status"] == "DECLARED" and direction in consistent
+                and methods <= consistent[direction])
+    status = result.get("result")
+    usage = "UNDECIDED"
+    if declared and status == "UNSAT":
+        usage = "MODEL_ONLY" if direction == "UNDER" else "DECLARED_PROOF_CANDIDATE"
+    elif declared and status == "SAT":
+        usage = ("NEEDS_SOURCE_REPLAY" if direction == "OVER" or result.get("replay") != "CONFIRMED"
+                 else "DECLARED_WITNESS_CANDIDATE")
+    elif status in ("SAT", "UNSAT"):
+        usage = "TRANSLATION_REVIEW_REQUIRED"
+    return dict(usage=usage, declaredDirection=direction, translationStatus=checked["status"],
+                sourceEquivalence="NOT_ESTABLISHED", unbounded=False)

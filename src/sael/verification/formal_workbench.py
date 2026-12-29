@@ -147,12 +147,14 @@ def execute(spec, obligation):
                 return dict(result="BLOCKED", reason="overlap not established", precondition=pre)
         result = solve(dict(base, kind="static", query=expression))
         if result["result"] == "SAT":
-            result["replay"] = replay(expression, spec["types"], result["witness"])
+            result["replay"] = replay(conjunction(assumptions + [expression]), spec["types"], result["witness"])
         result["interpretation"] = interpretation(o["kind"], result["result"])
         reconcile_replay(result)
     result["approximation"] = spec["approximation"]
     result["modelReview"] = "APPROVED_MAPPING"
     result["certificate"] = "NOT_AVAILABLE"
+    from formal_translation_audit import result_applicability
+    result["applicability"] = result_applicability(spec, result)
     return result
 
 
@@ -223,6 +225,8 @@ def execute_static_batch(spec, obligations):
     if batch.get("result") != "BATCH":
         return [dict(result="BLOCKED", reason="solver batch unavailable", diagnostic=batch) for _ in obligations]
     results = batch["items"]
+    from formal_translation_audit import audit, result_applicability
+    translation = audit(spec)
     out = []
     for o, pos in zip(obligations, positions):
         if pos is None:
@@ -237,10 +241,11 @@ def execute_static_batch(spec, obligations):
             continue
         r = results[idx]
         if r["result"] == "SAT":
-            r["replay"] = replay(queries[idx], spec["types"], r["witness"])
+            r["replay"] = replay(conjunction(base["assumptions"] + [queries[idx]]), spec["types"], r["witness"])
         r.update(interpretation=interpretation(o["kind"], r["result"]), approximation=spec["approximation"],
                  modelReview="APPROVED_MAPPING", certificate="NOT_AVAILABLE")
         reconcile_replay(r)
+        r["applicability"] = result_applicability(spec, r, translation)
         out.append(r)
     return out
 
