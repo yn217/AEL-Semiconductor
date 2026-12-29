@@ -33,7 +33,7 @@ def main():
                   {recordId:'R1',runId:'old',status:'fail',freshness:'stale',provenance:'imported',
                    manifest:{inputs:{rtl:'a'},tool:'sim',seed:1,profileId:'p'}},
                   {recordId:'R2',runId:'new',status:'pass',freshness:'current',provenance:'imported',
-                   commandCheck:'matched',resultAudit:{status:'UNVERIFIED'},
+                   commandCheck:'matched',resultAudit:{status:'SUSPECT',reasons:['contradictory_run_verdicts']},
                    manifest:{inputs:{rtl:'b'},tool:'sim',seed:1,profileId:'p'}}]}
                 }})})
               button.click()
@@ -43,6 +43,9 @@ def main():
             dialog.locator("[data-pattern]").fill("PAT")
             dialog.locator("[data-checkpoint]").fill("CP")
             dialog.locator("[data-recorded-all]").click()
+            audit = dialog.get_by_text("PASS 証跡に要確認事項", exact=True).first
+            audit.click()
+            expect(dialog.get_by_text("同じ Run・チェックポイントに PASS と FAIL が記録されています。")).to_be_visible()
             boxes = dialog.locator("[data-run-choice]")
             boxes.nth(0).check()
             boxes.nth(1).check()
@@ -59,7 +62,7 @@ def main():
             expect(dialog.locator("[data-run-compare]")).to_contain_text("解消は未確認")
             dialog.locator("[data-compare-swap]").click()
             if os.environ.get("SAEL_UI_EVIDENCE"):
-                out = Path("evidence/browser/failure-run-comparison")
+                out = Path("evidence/browser/checkpoint-verdict-conflict")
                 out.mkdir(parents=True, exist_ok=True)
                 for theme in ("light", "dark"):
                     page.evaluate("(v)=>document.body.classList.toggle('light',v)", theme == "light")
