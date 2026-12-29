@@ -40,24 +40,43 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     patterns, obligations, runs = (defaultdict(list) for _ in range(3))
     observed = defaultdict(set)
     verified, implemented_links = defaultdict(list), defaultdict(set)
+    # Restrict secondary indexes before expanding checkpoint and evidence fan-out.
+    scoped = requirement_ids is not None
+    if scoped:
+        requirement_ids = frozenset(requirement_ids)
+    obligation_ids, checkpoint_ids = set(), set()
+    for ob in model.by_kind["VerificationObligation"]:
+        if scoped and ob["requirementId"] not in requirement_ids:
+            continue
+        if ob["profileId"] == profile and ob.get("lifecycle") != "deprecated":
+            obligations[(ob["requirementId"], ob["acceptanceId"])].append(ob)
+            if scoped:
+                obligation_ids.add(ob["id"])
+    for pattern in model.by_kind["VerificationPattern"]:
+        if profile in pattern["profiles"] and pattern.get("lifecycle") != "deprecated":
+            for cp in pattern["expected"]:
+                for oid in cp["obligationRefs"]:
+                    if scoped and oid not in obligation_ids:
+                        continue
+                    patterns[oid].append((pattern, cp))
+                    if scoped:
+                        checkpoint_ids.add((pattern["id"], cp["id"]))
     for trace in model.by_kind["Trace"]:
         if (trace["id"] in model.valid_traces and profile in trace["scope"]
                 and approved(trace["id"])):
             owner, target = trace["from"], trace["to"]
+            if scoped:
+                if trace["relation"] == "observed_by":
+                    if (owner["id"], owner.get("fieldId")) not in checkpoint_ids:
+                        continue
+                elif owner["id"] not in requirement_ids:
+                    continue
             if trace["relation"] == "verified_by":
                 verified[(owner["id"], target["id"])].append((owner.get("fieldId"), target.get("fieldId")))
             elif trace["relation"] == "observed_by":
                 observed[(owner["id"], owner.get("fieldId"))].add(target["id"])
             elif trace["relation"] == "implemented_by":
                 implemented_links[owner["id"]].add(owner.get("fieldId"))
-    for pattern in model.by_kind["VerificationPattern"]:
-        if profile in pattern["profiles"] and pattern.get("lifecycle") != "deprecated":
-            for cp in pattern["expected"]:
-                for oid in cp["obligationRefs"]:
-                    patterns[oid].append((pattern, cp))
-    for ob in model.by_kind["VerificationObligation"]:
-        if ob["profileId"] == profile and ob.get("lifecycle") != "deprecated":
-            obligations[(ob["requirementId"], ob["acceptanceId"])].append(ob)
     if run_id and not any(r["runId"] == run_id and r["profileId"] == profile and r.get("lifecycle") != "deprecated"
                           and r["provenance"] != "synthetic"
                           and getattr(model, "runs", {}).get(r["id"]) == "current"
@@ -69,7 +88,10 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 or run["provenance"] == "synthetic" or run_id and run["runId"] != run_id):
             continue
         for result in run["results"]:
-            runs[(result["patternId"], result["checkpointId"])].append((run["runId"], result["status"]))
+            key = (result["patternId"], result["checkpointId"])
+            if scoped and key not in checkpoint_ids:
+                continue
+            runs[key].append((run["runId"], result["status"]))
 
     def empty_counts():
         return dict.fromkeys(("applicable", "na", "undecided", "plan", "implementation", "evaluated", "passed"), 0)
@@ -134,10 +156,11 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 mapped, candidate_ids, expected_counts = [], set(), defaultdict(int)
                 for pattern, cp in patterns.get(ob["id"] if ob else "", ()):
                     candidate_ids.add(pattern["id"])
-                    if approved(pattern["id"]):
-                        expected_counts[pattern["id"]] += 1
-                    if approved(pattern["id"]) and any(src in (None, ac["id"]) and dst in (None, cp["id"])
-                           for src, dst in verified[(req["id"], pattern["id"])]):
+                    if not approved(pattern["id"]):
+                        continue
+                    expected_counts[pattern["id"]] += 1
+                    if any(src in (None, ac["id"]) and dst in (None, cp["id"])
+                           for src, dst in verified.get((req["id"], pattern["id"]), ())):
                         mapped.append((pattern, cp))
                 mapped_counts = defaultdict(int)
                 for pattern, _ in mapped:
@@ -151,9 +174,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     plan = state == "applicable" and approved(req["id"]) and bool(mapping)
                     implementation = plan and implemented
                     keys = {(p["id"], cp["id"]) for p, cp in mapping}
-                    candidates = {rid for key in keys for rid, _ in runs[key]}
+                    candidates = {rid for key in keys for rid, _ in runs.get(key, ())}
                     selected = next(iter(candidates)) if len(candidates) == 1 else None
-                    results = [[status for rid, status in runs[key] if rid == selected] for key in keys]
+                    results = [[status for rid, status in runs.get(key, ()) if rid == selected] for key in keys]
                     # Duplicate results cannot establish a verdict, even if they agree.
                     outcomes = [values[0] if len(values) == 1 else None for values in results]
                     evaluated = implementation and bool(keys) and selected is not None and all(
@@ -169,7 +192,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         if any(status not in ("pass", "fail") for values in results for status in values):
                             issues.append("checkpoint_result_unresolved")
                         if not evaluated: issues.append("evaluation_incomplete")
-                        if any(status == "fail" for key in keys for _, status in runs[key]): issues.append("fail")
+                        if any(status == "fail" for key in keys for _, status in runs.get(key, ())): issues.append("fail")
                     return dict(requirementId=req["id"], acceptanceId=ac["id"],
                         obligationId=ob["id"] if ob else None, patternIds=sorted({p["id"] for p, _ in mapping}),
                         applicability=state, plan=bool(plan), implementation=bool(implementation),
@@ -181,12 +204,12 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     for pattern, cp in mapped:
                         key = (pattern["id"], cp["id"])
                         checkpoint_keys.add(key)
-                        linked_checkers.update(a for a in observed[key]
+                        linked_checkers.update(a for a in observed.get(key, ())
                                                if a in checker_ids and approved(a))
                 add_count(summary_counts, row)
                 add_gaps(summary_gaps, row)
                 if row_sink is not None:
-                    row_sink(row)
+                    row_sink(row, mapped)
                 if not summary_only:
                     rows.append(row)
                 if by == "pattern" and not summary_only:
@@ -207,7 +230,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     percent=round(100 * numerator / denominator, 2) if denominator else None)
     evaluated_keys, passed_keys, failed_keys, ambiguous_keys = set(), set(), set(), set()
     for key in checkpoint_keys:
-        outcomes = runs[key]
+        outcomes = runs.get(key, ())
         # A duplicate result within one run is as ambiguous as competing runs.
         # Never let list order select a PASS for the checkpoint dimensions.
         if len(outcomes) > 1:

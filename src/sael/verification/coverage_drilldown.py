@@ -18,17 +18,6 @@ def scope_digest(model, run_id=None, requirement_ids=None):
     return hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
 
 
-def _checkpoint_index(model):
-    refs = {}
-    for pattern in model.by_kind["VerificationPattern"]:
-        if model.profile not in pattern["profiles"] or pattern.get("lifecycle") == "deprecated":
-            continue
-        for cp in pattern["expected"]:
-            for obligation in cp["obligationRefs"]:
-                refs.setdefault(obligation, []).append(dict(patternId=pattern["id"], checkpointId=cp["id"]))
-    return refs
-
-
 def _project(model, metric, run_id, requirement_ids, expected_digest, emit):
     """List members of one metric. Rows outside the denominator are marked, never counted as unmet."""
     if metric not in METRICS:
@@ -36,10 +25,9 @@ def _project(model, metric, run_id, requirement_ids, expected_digest, emit):
     digest = scope_digest(model, run_id, requirement_ids)
     if expected_digest is not None and expected_digest != digest:
         raise ValueError("scopeDigest mismatch: refetch the aggregate for the current filters")
-    checkpoints = _checkpoint_index(model)
     breakdown = dict(applicable=0, na=0, undecided=0)
 
-    def collect(row):
+    def collect(row, mapped):
         breakdown[{"applicable": "applicable", "NA": "na"}.get(row["applicability"], "undecided")] += 1
         if metric == "applicability":
             in_denominator, met = True, row["applicability"] != "undecided"
@@ -50,8 +38,7 @@ def _project(model, metric, run_id, requirement_ids, expected_digest, emit):
             requirementId=row["requirementId"], acceptanceId=row["acceptanceId"],
             obligationId=row["obligationId"], inDenominator=in_denominator, met=bool(met),
             unknown=row["applicability"] == "undecided", reasons=row["reasons"],
-            checkpoints=[cp for cp in checkpoints.get(row["obligationId"], [])
-                         if cp["patternId"] in row["patternIds"]],
+            checkpoints=[dict(patternId=pattern["id"], checkpointId=cp["id"]) for pattern, cp in mapped],
             compare=dict(requirementId=row["requirementId"], obligationId=row["obligationId"])))
     result = report(model, "obligation", run_id, requirement_ids=requirement_ids,
                     summary_only=True, row_sink=collect)
