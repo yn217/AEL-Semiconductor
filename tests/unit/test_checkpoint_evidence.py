@@ -117,6 +117,17 @@ class CheckpointEvidenceTest(unittest.TestCase):
         page = CheckpointEvidence(model).page("VP", "CP")
         self.assertEqual((page["state"], page["items"][0]["commandCheck"]), ("fail", "matched"))
 
+    def test_recorded_pass_does_not_certify_evidence(self):
+        run = dict(id='RUN', runId='RUN-1', profileId='default', provenance='tool',
+                   results=[dict(patternId='VP', checkpointId='CP', status='pass', reason='observed')])
+        model = SimpleNamespace(by_kind={'EvidenceRun': [run]}, runs={'RUN': 'current'}, profile='default',
+                                command_checks={'RUN': 'unverified'})
+        page = CheckpointEvidence(model).page('VP', 'CP')
+        self.assertEqual((page['state'], page['auditState']), ('pass', 'SUSPECT'))
+        model.command_checks['RUN'] = 'matched'
+        run['results'][0].update(artifactId='LOG', span=dict(startLine=1, startColumn=1, endLine=1, endColumn=2))
+        self.assertEqual(CheckpointEvidence(model).page('VP', 'CP')['auditState'], 'UNVERIFIED')
+
     def test_manifest_retains_tool_origin_and_source_references(self):
         run = dict(id='RUN', runId='RUN-1', profileId='default', provenance='imported',
                    tool=dict(name='simulator', version='1.2'), artifacts=['LOG-1'], commandArtifactId='CMD-1',

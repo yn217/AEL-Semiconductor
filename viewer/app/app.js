@@ -4231,7 +4231,9 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効',other_profile:'別Profile'}
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
-    title.textContent='実行証跡 · '+(labels[data.state]||data.state)
+    title.textContent='チェックポイント記録 · '+(labels[data.state]||data.state)+
+      (data.auditState==='SUSPECT'?' · 証跡要確認':data.auditState==='UNVERIFIED'?' · 比較件数未確認':
+        data.auditState==='AMBIGUOUS'?' · 複数記録':'')
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.dataset.otherProfile=String(data.items.some(item=>item.freshness==='other_profile'))
     container.replaceChildren(title)

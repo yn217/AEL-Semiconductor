@@ -9,6 +9,7 @@ class CheckpointEvidence:
     def __init__(self, model):
         self.rows = defaultdict(list)
         self.states = {}
+        self.audit_states = {}
         self.failures = {}
         self.failure_group_cache = {}
         self.failure_group_lookup = {}
@@ -45,6 +46,8 @@ class CheckpointEvidence:
                      "blocked" if any(item["freshness"] == "blocked" for item in items) else
                      "other_profile" if any(item["freshness"] == "other_profile" for item in items) else "not_run")
             self.states[key] = state, len(current)
+            self.audit_states[key] = ("AMBIGUOUS" if len(current) > 1 else current[0]["resultAudit"]["status"]
+                                      if current else "NO_CURRENT")
             self.failures[key] = [item for item in items if item["status"] == "fail"]
 
     def page(self, pattern, checkpoint, start=0, size=20, status_filter=None, compact=False):
@@ -57,6 +60,7 @@ class CheckpointEvidence:
             items = failures
         state, count = self.states.get((pattern, checkpoint), ("not_run", 0))
         result = dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
+                      auditState=self.audit_states.get((pattern, checkpoint), "NO_CURRENT"),
                       filter=status_filter, start=start, items=items[start:start + size])
         if status_filter == "fail":
             key = pattern, checkpoint
