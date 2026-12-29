@@ -1,0 +1,1661 @@
+{
+  "snapshotId": "b3c7a84831e1298626a5dcb3e280db359e03c2d39d10c873614551dfaa1dd3e1",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "scaleWindowProbe": {
+    "firstPass": [
+      {
+        "coreMs": 2.071,
+        "httpTotalMs": 48.412099946290255,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.996,
+        "httpTotalMs": 45.05579988472164,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.006,
+        "httpTotalMs": 46.884499955922365,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.039,
+        "httpTotalMs": 46.18080006912351,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.99,
+        "httpTotalMs": 46.769900014624,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.004,
+        "httpTotalMs": 46.69509991072118,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.982,
+        "httpTotalMs": 44.67190010473132,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.991,
+        "httpTotalMs": 47.444900032132864,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.008,
+        "httpTotalMs": 44.95300003327429,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.114,
+        "httpTotalMs": 26.330200023949146,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.02,
+        "httpTotalMs": 34.841799875721335,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.999,
+        "httpTotalMs": 45.83600000478327,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.949,
+        "httpTotalMs": 45.26420007459819,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.037,
+        "httpTotalMs": 47.634300077334046,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.927,
+        "httpTotalMs": 24.847399909049273,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.053,
+        "httpTotalMs": 36.231799982488155,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.041,
+        "httpTotalMs": 47.71219985559583,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.918,
+        "httpTotalMs": 24.0172001067549,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.079,
+        "httpTotalMs": 39.957999950274825,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.067,
+        "httpTotalMs": 46.03490000590682,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.029,
+        "httpTotalMs": 47.026799991726875,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.993,
+        "httpTotalMs": 44.9178998824209,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.029,
+        "httpTotalMs": 48.782800091430545,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 2.014,
+        "httpTotalMs": 47.542399959638715,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.977,
+        "httpTotalMs": 46.7810002155602,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.991,
+        "httpTotalMs": 47.74900013580918,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.978,
+        "httpTotalMs": 46.824300196021795,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.95,
+        "httpTotalMs": 45.49460019916296,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 3.196,
+        "httpTotalMs": 47.87210002541542,
+        "wireCacheHit": false
+      },
+      {
+        "coreMs": 1.963,
+        "httpTotalMs": 43.92100009135902,
+        "wireCacheHit": false
+      }
+    ],
+    "reuse": [
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 28.616599971428514,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 14.711700147017837,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.117099905386567,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 14.68849997036159,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 14.880199916660786,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.131000196561217,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.092700021341443,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.496999956667423,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 14.945900067687035,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 6.015400169417262,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 23.44769984483719,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.25060010701418,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.658400021493435,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.049600042402744,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 14.847700018435717,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.973299974575639,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.17670012637973,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.268799848854542,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.514400020241737,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.424399869516492,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.684100031852722,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 29.42449995316565,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 5.5553000420331955,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 26.01379994302988,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 16.080599976703525,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.597099903970957,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 15.901300124824047,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 4.693099996075034,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 4.480400122702122,
+        "wireCacheHit": true
+      },
+      {
+        "coreMs": 0.0,
+        "httpTotalMs": 23.1608001049608,
+        "wireCacheHit": true
+      }
+    ]
+  },
+  "sourceFingerprint": "b6c85eb123e0304d075630cd80cef56436bba45332f9ac96bde09edbf0a8b3bc",
+  "sourceUnchanged": true,
+  "implementationBaseCommit": null,
+  "interactiveReadyMs": 3908.9000000953674,
+  "startupBenchmark": null,
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "httpErrors": [],
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 49,
+    "p95Ms": 86.70000004768372,
+    "maxMs": 89,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 49,
+      "p95Ms": 86.70000004768372,
+      "p99Ms": 89,
+      "maxMs": 89,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 30,
+    "p50Ms": 107.5,
+    "p95Ms": 156.79999995231628,
+    "maxMs": 160,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 107.5,
+      "p95Ms": 156.79999995231628,
+      "p99Ms": 160,
+      "maxMs": 160,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToBothPanesPaint": {
+    "samples": 30,
+    "p50Ms": 107.5,
+    "p95Ms": 156.79999995231628,
+    "maxMs": 160,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 107.5,
+      "p95Ms": 156.79999995231628,
+      "p99Ms": 160,
+      "maxMs": 160,
+      "verdict": "no_goal"
+    }
+  },
+  "domOracle": {
+    "verifiedSamples": 30,
+    "scope": "Generated requirement identity and visible source ranges",
+    "firstPassVerifiedSamples": 30
+  },
+  "approvedFollowBreakdown": {
+    "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
+    "reuse": {
+      "httpWait": {
+        "samples": 30,
+        "p50Ms": 4.300000190734863,
+        "p95Ms": 5.6000001430511475,
+        "maxMs": 6,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "httpTransfer": {
+        "samples": 30,
+        "p50Ms": 1.1000001430511475,
+        "p95Ms": 1.5,
+        "maxMs": 1.5,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "render": {
+        "samples": 30,
+        "p50Ms": 99.70000004768372,
+        "p95Ms": 147,
+        "maxMs": 150.79999995231628,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      }
+    },
+    "windowCore": null,
+    "windowCoreMissingSamples": 30,
+    "windowWireCacheHits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "firstPassWindowCore": null,
+    "firstPassWindowWireCacheHits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "firstPass": {
+      "httpWait": {
+        "samples": 30,
+        "p50Ms": 13.599999904632568,
+        "p95Ms": 27.799999952316284,
+        "maxMs": 28.100000143051147,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "httpTransfer": {
+        "samples": 30,
+        "p50Ms": 3.4000000953674316,
+        "p95Ms": 5.299999952316284,
+        "maxMs": 5.5,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      },
+      "render": {
+        "samples": 30,
+        "p50Ms": 90.29999995231628,
+        "p95Ms": 204.29999995231628,
+        "maxMs": 591.7999999523163,
+        "assessment": {
+          "samples": 30,
+          "requiredSamples": 30,
+          "counts": {
+            "success": 0,
+            "failed": 0,
+            "timeout": 0,
+            "interrupted": 0,
+            "unverified": 30
+          },
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null,
+          "verdict": "incomplete",
+          "verifiedSuccessStatistics": {
+            "p50Ms": null,
+            "p95Ms": null,
+            "p99Ms": null,
+            "maxMs": null
+          }
+        }
+      }
+    }
+  },
+  "firstPass": {
+    "spec": {
+      "samples": 30,
+      "p50Ms": 67.59999990463257,
+      "p95Ms": 121.39999985694885,
+      "maxMs": 131.59999990463257,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "rtl": {
+      "samples": 30,
+      "p50Ms": 108.10000014305115,
+      "p95Ms": 225.59999990463257,
+      "maxMs": 620.2999999523163,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "total": {
+      "samples": 30,
+      "p50Ms": 108.10000014305115,
+      "p95Ms": 225.59999990463257,
+      "maxMs": 620.2999999523163,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "httpWait": {
+      "samples": 30,
+      "p50Ms": 13.599999904632568,
+      "p95Ms": 27.799999952316284,
+      "maxMs": 28.100000143051147,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "httpTransfer": {
+      "samples": 30,
+      "p50Ms": 3.4000000953674316,
+      "p95Ms": 5.299999952316284,
+      "maxMs": 5.5,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "render": {
+      "samples": 30,
+      "p50Ms": 90.29999995231628,
+      "p95Ms": 204.29999995231628,
+      "maxMs": 591.7999999523163,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    },
+    "windowCoreMs": null,
+    "windowWireCacheHits": {
+      "samples": 30,
+      "p50Ms": 0,
+      "p95Ms": 0,
+      "maxMs": 0,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 0,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 30
+        },
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null,
+        "verdict": "incomplete",
+        "verifiedSuccessStatistics": {
+          "p50Ms": null,
+          "p95Ms": null,
+          "p99Ms": null,
+          "maxMs": null
+        }
+      }
+    }
+  },
+  "windowRequestOrigins": {
+    "selection-request": 0,
+    "prefetch": 0,
+    "previous-selection": 1,
+    "missing": 29
+  },
+  "windowOriginCore": {
+    "samples": 1,
+    "p50Ms": 2.474,
+    "p95Ms": 2.474,
+    "maxMs": 2.474,
+    "assessment": {
+      "samples": 1,
+      "requiredSamples": 1,
+      "counts": {
+        "success": 0,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 1
+      },
+      "p50Ms": null,
+      "p95Ms": null,
+      "p99Ms": null,
+      "maxMs": null,
+      "verdict": "incomplete",
+      "verifiedSuccessStatistics": {
+        "p50Ms": null,
+        "p95Ms": null,
+        "p99Ms": null,
+        "maxMs": null
+      }
+    }
+  },
+  "revisitTargetComparison": {
+    "goalMs": 150,
+    "observedP95Ms": 156.79999995231628,
+    "withinTarget": false,
+    "scope": "Revisit comparison only; cache residency and reference hardware are not certified"
+  },
+  "selectionScope": "First pass and revisit of the same selectable scale IDs; cache residency not guaranteed",
+  "scope": "Approved automatic follow; two animation frames after DOM commit; local HTTP included",
+  "scrollWindowToPaint": null,
+  "rawMs": {
+    "selection": {
+      "spec": [
+        89,
+        83.59999990463257,
+        78,
+        86.70000004768372,
+        74,
+        73.70000004768372,
+        70.29999995231628,
+        85.29999995231628,
+        56.299999952316284,
+        57.200000047683716,
+        48.799999952316284,
+        68.09999990463257,
+        49,
+        57.80000019073486,
+        37.40000009536743,
+        36.5,
+        40.799999952316284,
+        51.5,
+        44.5,
+        44.5,
+        48,
+        47.5,
+        47.200000047683716,
+        43,
+        41.5,
+        45.39999985694885,
+        47.299999952316284,
+        48.40000009536743,
+        63.5,
+        71
+      ],
+      "rtl": [
+        125.90000009536743,
+        117.59999990463257,
+        113.70000004768372,
+        123,
+        113.10000014305115,
+        108.39999985694885,
+        98.20000004768372,
+        116.79999995231628,
+        84.59999990463257,
+        84.90000009536743,
+        102.60000014305115,
+        68.09999990463257,
+        49.200000047683716,
+        78.90000009536743,
+        107.5,
+        87.59999990463257,
+        83.09999990463257,
+        97,
+        97.60000014305115,
+        109.29999995231628,
+        107.09999990463257,
+        120.70000004768372,
+        127.20000004768372,
+        130.20000004768372,
+        133.89999985694885,
+        143.5,
+        160,
+        156.79999995231628,
+        63.39999985694885,
+        70.90000009536743
+      ],
+      "total": [
+        125.90000009536743,
+        117.70000004768372,
+        113.70000004768372,
+        123,
+        113.10000014305115,
+        108.39999985694885,
+        98.20000004768372,
+        116.79999995231628,
+        84.59999990463257,
+        84.90000009536743,
+        102.60000014305115,
+        68.09999990463257,
+        49.200000047683716,
+        78.90000009536743,
+        107.5,
+        87.59999990463257,
+        83.09999990463257,
+        97,
+        97.60000014305115,
+        109.29999995231628,
+        107.09999990463257,
+        120.70000004768372,
+        127.20000004768372,
+        130.20000004768372,
+        133.89999985694885,
+        143.5,
+        160,
+        156.79999995231628,
+        63.5,
+        71
+      ],
+      "httpWait": [
+        4.400000095367432,
+        6,
+        5.599999904632568,
+        5.299999952316284,
+        5.299999952316284,
+        4.300000190734863,
+        3.799999952316284,
+        5.099999904632568,
+        5.6000001430511475,
+        4,
+        3.5,
+        0,
+        0,
+        4.300000190734863,
+        4,
+        3.5999999046325684,
+        4.099999904632568,
+        4.200000047683716,
+        4.299999952316284,
+        4.5,
+        4.8999998569488525,
+        3.8999998569488525,
+        4,
+        5.1000001430511475,
+        4.599999904632568,
+        4.599999904632568,
+        4.8999998569488525,
+        5.3999998569488525,
+        0,
+        0
+      ],
+      "httpTransfer": [
+        1.5,
+        1.1999998092651367,
+        1.5,
+        1.1000001430511475,
+        1.5,
+        1.1999998092651367,
+        1,
+        1,
+        1.1999998092651367,
+        1.1000001430511475,
+        1,
+        0,
+        0,
+        1.0999999046325684,
+        1,
+        1,
+        1.2000000476837158,
+        1.2000000476837158,
+        1.2000000476837158,
+        1.2000000476837158,
+        1,
+        1.1000001430511475,
+        1.0999999046325684,
+        1.0999999046325684,
+        1.2999999523162842,
+        1.2000000476837158,
+        1.1000001430511475,
+        1.2999999523162842,
+        0,
+        0
+      ],
+      "render": [
+        115.30000019073486,
+        107.10000014305115,
+        102.79999995231628,
+        113.59999990463257,
+        103.10000014305115,
+        99.70000004768372,
+        90.70000004768372,
+        107.79999995231628,
+        74.90000009536743,
+        77.09999990463257,
+        94.80000019073486,
+        68.09999990463257,
+        49.200000047683716,
+        70.80000019073486,
+        99.79999995231628,
+        80.5,
+        74.89999985694885,
+        88.59999990463257,
+        88.90000009536743,
+        100.59999990463257,
+        97.29999995231628,
+        112.59999990463257,
+        118.90000009536743,
+        121,
+        124.89999985694885,
+        134.70000004768372,
+        150.79999995231628,
+        147,
+        63.5,
+        71
+      ],
+      "windowCoreMs": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "windowWireCacheHits": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "windowOrigin": [
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "missing",
+        "previous-selection"
+      ],
+      "windowOriginCoreMs": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        2.474
+      ],
+      "domOracleVerified": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "firstPass": {
+        "spec": [
+          108.70000004768372,
+          71.10000014305115,
+          44.39999985694885,
+          77.70000004768372,
+          72,
+          65.70000004768372,
+          60.799999952316284,
+          55.09999990463257,
+          56.5,
+          51.200000047683716,
+          56,
+          55.90000009536743,
+          73.79999995231628,
+          40.700000047683716,
+          59.40000009536743,
+          83.59999990463257,
+          68.70000004768372,
+          65.59999990463257,
+          64.90000009536743,
+          67.59999990463257,
+          55.69999980926514,
+          48.60000014305115,
+          81.10000014305115,
+          70.09999990463257,
+          131.59999990463257,
+          114.79999995231628,
+          121.39999985694885,
+          111.39999985694885,
+          97.29999995231628,
+          78.19999980926514
+        ],
+        "rtl": [
+          620.2999999523163,
+          95.20000004768372,
+          97,
+          113.29999995231628,
+          105.59999990463257,
+          95.29999995231628,
+          97.09999990463257,
+          87.59999990463257,
+          75.29999995231628,
+          81.60000014305115,
+          72.79999995231628,
+          84.10000014305115,
+          73.90000009536743,
+          87.20000004768372,
+          225.59999990463257,
+          117.69999980926514,
+          108.10000014305115,
+          100.5,
+          119.80000019073486,
+          126.20000004768372,
+          112.19999980926514,
+          105,
+          120.79999995231628,
+          156,
+          180.70000004768372,
+          152.90000009536743,
+          174.29999995231628,
+          139.59999990463257,
+          133.5,
+          113.39999985694885
+        ],
+        "total": [
+          620.2999999523163,
+          95.20000004768372,
+          97,
+          113.29999995231628,
+          105.59999990463257,
+          95.29999995231628,
+          97.09999990463257,
+          87.59999990463257,
+          75.29999995231628,
+          81.60000014305115,
+          72.79999995231628,
+          84.10000014305115,
+          73.90000009536743,
+          87.20000004768372,
+          225.59999990463257,
+          117.69999980926514,
+          108.10000014305115,
+          100.5,
+          119.80000019073486,
+          126.20000004768372,
+          112.19999980926514,
+          105,
+          120.79999995231628,
+          156,
+          180.70000004768372,
+          152.90000009536743,
+          174.29999995231628,
+          139.59999990463257,
+          133.5,
+          113.39999985694885
+        ],
+        "httpWait": [
+          19.100000143051147,
+          11.799999952316284,
+          12,
+          15.600000143051147,
+          17.90000009536743,
+          13.800000190734863,
+          12,
+          10.599999904632568,
+          10.300000190734863,
+          9,
+          9.299999952316284,
+          7.700000047683716,
+          0,
+          9.400000095367432,
+          16.40000009536743,
+          15.599999904632568,
+          15.099999904632568,
+          13.900000095367432,
+          14.600000143051147,
+          15.399999856948853,
+          11.900000095367432,
+          10.599999904632568,
+          12.5,
+          13.599999904632568,
+          27.799999952316284,
+          27.59999990463257,
+          28.100000143051147,
+          22.200000047683716,
+          21.600000143051147,
+          4.900000095367432
+        ],
+        "httpTransfer": [
+          5.299999952316284,
+          3.0999999046325684,
+          3.200000047683716,
+          3.3999996185302734,
+          3.299999952316284,
+          3.0999999046325684,
+          3,
+          2.6000003814697266,
+          2.5999999046325684,
+          2.40000057220459,
+          3.6000001430511475,
+          2.5,
+          0,
+          2.3000001907348633,
+          4.200000047683716,
+          3.9000003337860107,
+          3.9000003337860107,
+          3.799999952316284,
+          3.8999998569488525,
+          4.200000047683716,
+          3.1999998092651367,
+          3.4000000953674316,
+          3.799999952316284,
+          3.6999998092651367,
+          5.199999809265137,
+          5.5,
+          4.800000190734863,
+          4.8999998569488525,
+          4.5,
+          1.3999998569488525
+        ],
+        "render": [
+          591.7999999523163,
+          78.90000009536743,
+          81.20000004768372,
+          93.79999995231628,
+          83.79999995231628,
+          77.29999995231628,
+          81.2999997138977,
+          73.99999976158142,
+          61.90000009536743,
+          69.70000004768372,
+          60.40000009536743,
+          73.40000009536743,
+          73.90000009536743,
+          74.90000009536743,
+          204.29999995231628,
+          97.19999980926514,
+          88.40000009536743,
+          81.79999995231628,
+          100.60000014305115,
+          105.20000004768372,
+          96.09999990463257,
+          90.29999995231628,
+          103.5,
+          137.79999995231628,
+          146.70000004768372,
+          118.90000009536743,
+          140.20000004768372,
+          111.40000009536743,
+          106.60000014305115,
+          103.79999995231628
+        ],
+        "windowCoreMs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "windowWireCacheHits": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "windowOrigin": [
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "missing",
+          "prefetch"
+        ],
+        "windowOriginCoreMs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          2.474
+        ],
+        "domOracleVerified": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "scrollWindow": []
+  },
+  "jsHeapBefore": {
+    "usedSize": 10062276,
+    "totalSize": 20348928,
+    "embedderHeapUsedSize": 10236824,
+    "backingStorageSize": 1257026
+  },
+  "jsHeapAfter": {
+    "usedSize": 17902668,
+    "totalSize": 25137152,
+    "embedderHeapUsedSize": 59614808,
+    "backingStorageSize": 1079705
+  },
+  "domCounters": {
+    "documents": 2,
+    "nodes": 26717,
+    "jsEventListeners": 4151
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 507.5625,
+      "clientHeight": 508,
+      "scrollHeight": 1481
+    },
+    "#links": {
+      "height": 49,
+      "clientHeight": 48,
+      "scrollHeight": 48
+    },
+    "#workspace": {
+      "height": 726.5625,
+      "clientHeight": 727,
+      "scrollHeight": 727
+    },
+    "#trace-dock": {
+      "height": 36,
+      "clientHeight": 34,
+      "scrollHeight": 34
+    },
+    "#work-area": {
+      "height": 726.5625,
+      "clientHeight": 727,
+      "scrollHeight": 727
+    },
+    "body>header": {
+      "height": 44,
+      "clientHeight": 43,
+      "scrollHeight": 43
+    },
+    "#work-guide": {
+      "height": 44,
+      "clientHeight": 42,
+      "scrollHeight": 42
+    },
+    "#work-commands": {
+      "height": 36,
+      "clientHeight": 35,
+      "scrollHeight": 35
+    },
+    "body>footer": {
+      "height": 26,
+      "clientHeight": 26,
+      "scrollHeight": 29
+    }
+  },
+  "longTasks": {
+    "count": 13,
+    "maxMs": 254
+  },
+  "archiveCommit": "5f272b552344384a55358098b36164489b33db1b",
+  "limitations": [
+    "Synthetic local headless Edge; reference hardware not certified.",
+    "Revisit p95 156.8 ms exceeds 150 ms target."
+  ]
+}
