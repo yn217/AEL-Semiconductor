@@ -480,7 +480,15 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const p={...payload,commonConfirmed:true,confirmedTargets:targets}
     const origin=d.contains(document.activeElement)?document.activeElement:null
     bulkBusy=true;d.inert=true
-    try{await post('bulk-commit',p);clearBulk();await load()}
+    try{
+      const result=await post('bulk-commit',p)
+      if(result.applied===true&&Array.isArray(result.targets)){
+        const receipt=$('[data-receipt]');receipt.hidden=false
+        $('[data-receipt-state]').textContent='一括承認 · '+result.targets.length+' 件 · '+result.targets.join(', ')
+        evidenceLinks($('[data-receipt-evidence]'),Object.values(result.evidence||{}).flat())
+      }
+      clearBulk();await load()
+    }
     catch(e){status.textContent=e.message+' · 同じ確認内容と記録キーを保持しています。再試行できます。'}
     finally{bulkBusy=false;d.inert=false;restoreDecisionFocus(origin,status)}
   }

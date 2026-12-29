@@ -49,7 +49,8 @@ def main():
                         if len(commits) == 1:
                             route.fulfill(status=503, json={"error": "retry"})
                             return
-                        data = dict(applied=True)
+                        data = dict(applied=True, targets=["T1", "T2"], evidence={
+                            "T1": ["ANC-SVA-A-EMPTY-REJECT"], "T2": ["ANC-SVA-A-EMPTY-REJECT"]})
                     else:
                         raise AssertionError(op)
                     route.fulfill(json={"data": data})
@@ -100,6 +101,8 @@ def main():
                     commit.click()
                 assert len(commits) == 2 and commits[0] == commits[1]
                 assert commits[0]["confirmedTargets"] == ["T1", "T2"]
+                dialog.locator('[data-receipt] summary').click()
+                expect(dialog.locator('[data-receipt-state]')).to_contain_text('一括承認 · 2 件 · T1, T2')
             finally:
                 browser.close()
                 server.shutdown()
