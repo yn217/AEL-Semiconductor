@@ -999,6 +999,21 @@ export function mappedRowIndex(pane,row){
   return mappedRowLists.get(pane).indices.get(row)??-1
 }
 export function invalidateMappedRows(pane){mappedRowLists.delete(pane)}
+// Detached windows retain their actual row nodes. Restore their index only
+// after verifying that the same window root and child count were reattached.
+export function captureMappedState(pane){
+  mappedRows(pane)
+  return {rows:mappedRowLists.get(pane),stop:mappedStops.get(pane)}
+}
+export function restoreMappedState(pane,state){
+  const rows=state?.rows
+  if(!rows||rows.first!==pane.firstElementChild||rows.count!==pane.childElementCount||
+    (state.stop&&!pane.contains(state.stop)))return false
+  mappedRowLists.set(pane,rows)
+  if(state.stop)mappedStops.set(pane,state.stop)
+  else mappedStops.delete(pane)
+  return true
+}
 export function syncMappedTabStop(pane,preferredLine){
   const cached=mappedStops.get(pane)
   if(preferredLine===undefined&&cached&&pane.contains?.(cached)){
