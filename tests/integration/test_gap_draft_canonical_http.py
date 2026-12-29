@@ -89,6 +89,12 @@ class GapDraftCanonical(unittest.TestCase):
         schema = contract['paths']['/api/v1/gap-draft-work']['get']['responses']['200']['content']['application/json']['schema']
         Draft202012Validator(schema).validate(page)
         self.assertEqual((page['anchorId'], page['draftId'], page['revision']), (ANCHOR, draft['draftId'], 1))
+        if page['items']:
+            status, nested = fetch(requirement=page['items'][0]['requirementId'], collection='obligations')
+            self.assertEqual(status, 200, nested)
+            Draft202012Validator(schema).validate(nested)
+            self.assertEqual(nested['collection'], 'obligations')
+        self.assertEqual(fetch(requirement='UNRELATED', collection='patterns')[0], 400)
         self.assertEqual(fetch(profile='other')[0], 409)
         self.assertEqual(fetch(revision='2')[0], 409)
         self.assertEqual(fetch(offset='-1')[0], 400)

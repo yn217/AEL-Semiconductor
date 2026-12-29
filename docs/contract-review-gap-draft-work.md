@@ -4,4 +4,4 @@ The additive read-only `GET /api/v1/gap-draft-work` provides the next page of ca
 
 The route uses the existing local session authorization. Invalid input returns 400 and a changed snapshot, profile or draft basis returns 409. Existing draft and export responses remain unchanged. Work is a candidate and execution remains unassessed. No write or approval is performed.
 
-Compatibility review covers existing clients and bounded response size. The page does not expand nested obligation or pattern lists beyond their existing limits. Those counts and offsets remain visible in the underlying work items. Independent acceptance remains pending.
+Compatibility review covers existing clients and bounded response size. The optional requirement and collection parameters must be supplied together. They page obligations or patterns for one requirement after checking that it belongs to the draft anchor scope. Existing clients without these parameters retain the original response. Independent acceptance remains pending.

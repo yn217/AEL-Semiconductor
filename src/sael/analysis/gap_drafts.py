@@ -90,8 +90,7 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
     return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
 
 
-def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_index=None, review_cache=None, work_offset=0):
-    """Export a current draft as review material. Never publish or edit source."""
+def current_draft(model, case_id, expectation_id, draft_id, revision, review_cache=None):
     if type(revision) is not int or not 1 <= revision < 9007199254740991:
         raise ValueError('Invalid revision')
     history, _ = draft_history(model, case_id, expectation_id, draft_id)
@@ -111,6 +110,12 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
     anchor = ctx['anchors'].get(draft['anchorId'])
     if not anchor or anchor != draft['anchor']:
         raise DraftConflict('Source anchor changed')
+    return draft, anchor
+
+
+def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_index=None, review_cache=None, work_offset=0):
+    """Export a current draft as review material. Never publish or edit source."""
+    draft, anchor = current_draft(model, case_id, expectation_id, draft_id, revision, review_cache)
     # A snippet diff is review evidence, not a patch applicable to the whole file.
     lines = difflib.unified_diff(anchor['text'].splitlines(keepends=True),
         draft['replacement'].splitlines(keepends=True), fromfile='original anchor', tofile='proposed anchor')
@@ -205,8 +210,8 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
 
 def draft_work_page(model, case_id, expectation_id, draft_id, revision, offset=0):
     """Read candidate work for this exact current draft and anchor, without publishing."""
-    packet = export_review(model, case_id, expectation_id, draft_id, revision, work_offset=offset)
-    draft, work = packet['draft'], packet['impact']['remainingWork']
+    draft, _ = current_draft(model, case_id, expectation_id, draft_id, revision)
+    work = draft_impact(model, case_id, expectation_id, draft['anchorId'], work_offset=offset)['remainingWork']
     if offset > work['total']:
         raise ValueError('Work offset exceeds total')
     end = offset + len(work['items'])
@@ -215,6 +220,35 @@ def draft_work_page(model, case_id, expectation_id, draft_id, revision, offset=0
                 previewDigest=draft['previewDigest'], impactType='candidate',
                 offset=offset, total=work['total'], items=work['items'],
                 nextOffset=end if end < work['total'] else None, execution='not_assessed')
+
+
+def draft_nested_work_page(model, case_id, expectation_id, draft_id, revision, requirement, collection, offset=0):
+    """Page obligations or patterns belonging to a requirement in this draft's anchor scope."""
+    if collection not in ('obligations', 'patterns') or type(offset) is not int or offset < 0:
+        raise ValueError('Invalid work collection or offset')
+    draft, _ = current_draft(model, case_id, expectation_id, draft_id, revision)
+    from gap_workbench import downstream
+    from sael.analysis.gap_impact import obligation_work
+    standing = downstream(model, dict(sourceAnchorRefs=[draft['anchorId']]))
+    if requirement not in standing['requirements']:
+        raise ValueError('Requirement outside draft scope')
+    states = obligation_work(model, standing)
+    records = getattr(model, 'records', {}) or {}
+    obligations = sorted(oid for oid in standing['obligations']
+                         if records.get(oid, {}).get('requirementId') == requirement)
+    if collection == 'obligations':
+        items = [dict(id=oid, work=states.get(oid)) for oid in obligations]
+    else:
+        patterns = {pid for pid in standing['patterns'] if requirement in (records.get(pid, {}).get('requirements') or ())}
+        patterns.update(pid for oid in obligations for pid in states.get(oid, {}).get('patternIds', ()))
+        items = [dict(id=pid) for pid in sorted(patterns)]
+    if offset > len(items):
+        raise ValueError('Work offset exceeds total')
+    end = min(offset + 50, len(items))
+    return dict(draftId=draft_id, revision=revision, anchorId=draft['anchorId'], snapshotId=model.snapshot_id,
+                profileId=model.profile, previewDigest=draft['previewDigest'], impactType='candidate',
+                offset=offset, total=len(items), items=items[offset:end], nextOffset=end if end < len(items) else None,
+                execution='not_assessed', requirementId=requirement, collection=collection)
 
 
 def export_bundle(model, entries):

@@ -1241,6 +1241,32 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
                     +' · 検証: '+(linkStates[state.verification]||state.verification)
                     +' · パタン: '+(state.patternIds.join(', ')||'未登録')))
                 }
+                for(const [collection,count] of [['obligations',item.obligationCount],['patterns',item.patternCount]]){
+                  if(count<=50)continue
+                  let nestedOffset=50
+                  const nested=node('section','')
+                  const next=action((collection==='obligations'?'義務':'パタン')+'の続きを表示',async()=>{
+                    next.disabled=true
+                    try{
+                      const q=new URLSearchParams({snapshot:snapshot.snapshotId,profile:snapshot.profileId,
+                        case:caseId,expectation:expectationId,draft:d.draftId,revision:String(d.revision),
+                        requirement:item.requirementId,collection,offset:String(nestedOffset)})
+                      const response=await request('/api/v1/gap-draft-work?'+q,{signal,headers:sessionHeaders})
+                      if(!response.ok)throw Error('影響範囲の版が変わりました。')
+                      const page=await response.json()
+                      if(signal.aborted||selection.value!==d.draftId)return
+                      if(page.offset!==nestedOffset||page.revision!==d.revision)throw Error('影響範囲の版が変わりました。')
+                      for(const entry of page.items){
+                        nested.append(node('p',entry.id+(entry.work?' · RTL: '+(linkStates[entry.work.rtl]||entry.work.rtl)
+                          +' · 検証: '+(linkStates[entry.work.verification]||entry.work.verification):'')))
+                      }
+                      nestedOffset=page.nextOffset
+                      next.hidden=nestedOffset===null
+                    }catch(error){if(!signal.aborted)status.textContent=error.message}
+                    finally{next.disabled=false}
+                  })
+                  next.type='button';rows.append(nested,next)
+                }
               }
             }
             renderWork(work.items)

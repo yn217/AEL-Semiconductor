@@ -5957,7 +5957,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Gap review unavailable")
             if url.path == "/api/v1/gap-draft-work":
                 required = {"snapshot", "profile", "case", "expectation", "draft", "revision", "offset"}
-                if (set(params) != required
+                if (set(params) not in (required, required | {"requirement", "collection"})
+                        or ("requirement" in params and (not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])
+                            or params["collection"] not in ("obligations", "patterns")))
                         or not all(re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k]) for k in ("case", "expectation"))
                         or not re.fullmatch(r"GDR-[A-F0-9]{32}", params["draft"])
                         or not re.fullmatch(r"[1-9][0-9]{0,14}", params["revision"])
@@ -5968,8 +5970,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot or profile changed")
                 import sael.analysis.gap_drafts as gap_drafts
                 try:
-                    return self.send(encode(gap_drafts.draft_work_page(model, params["case"], params["expectation"],
-                        params["draft"], int(params["revision"]), int(params["offset"]))))
+                    args = (model, params["case"], params["expectation"], params["draft"], int(params["revision"]))
+                    if "requirement" in params:
+                        result = gap_drafts.draft_nested_work_page(*args, params["requirement"], params["collection"], int(params["offset"]))
+                    else:
+                        result = gap_drafts.draft_work_page(*args, int(params["offset"]))
+                    return self.send(encode(result))
                 except gap_drafts.DraftConflict as exc:
                     return self.error(409, str(exc))
                 except (KeyError, ValueError, OSError, sqlite3.Error):

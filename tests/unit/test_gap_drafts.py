@@ -48,6 +48,24 @@ class GapDraftTest(unittest.TestCase):
             with self.assertRaises(gap_drafts.DraftConflict):
                 gap_drafts.draft_work_page(self.model, 'C', 'E', first['draftId'], 2)
 
+    def test_nested_work_pages_reject_unrelated_requirements(self):
+        first = gap_drafts.save(self.model, self.body)
+        obligations = [f'O{i:03}' for i in range(61)]
+        self.model.records = {oid: dict(requirementId='R1') for oid in obligations}
+        standing = dict(requirements=['R1'], obligations=obligations, patterns=[])
+        states = {oid: dict(patternIds=[f'P{i:03}']) for i, oid in enumerate(obligations)}
+        with patch('sael.analysis.gap_workbench.downstream', return_value=standing), \
+             patch('sael.analysis.gap_impact.obligation_work', return_value=states):
+            args = (self.model, 'C', 'E', first['draftId'], 1, 'R1')
+            a = gap_drafts.draft_nested_work_page(*args, 'obligations')
+            b = gap_drafts.draft_nested_work_page(*args, 'obligations', a['nextOffset'])
+            self.assertEqual([v['id'] for v in a['items'] + b['items']], obligations)
+            self.assertIsNone(b['nextOffset'])
+            p = gap_drafts.draft_nested_work_page(*args, 'patterns', 50)
+            self.assertEqual([v['id'] for v in p['items']], [f'P{i:03}' for i in range(50, 61)])
+            with self.assertRaises(ValueError):
+                gap_drafts.draft_nested_work_page(self.model, 'C', 'E', first['draftId'], 1, 'OTHER', 'patterns')
+
     def test_recheck_rolls_back_when_external_basis_changes(self):
         first = gap_drafts.save(self.model, self.body)
         def changed():

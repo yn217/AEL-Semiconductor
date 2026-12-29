@@ -14148,170 +14148,202 @@
       }
     },
     "/api/v1/gap-draft-work": {
-    "get": {
-      "operationId": "getGapDraftWork",
-      "description": "Read bounded candidate downstream work for the exact current draft revision. No execution or approval is implied.",
-      "parameters": [
-        {
-          "name": "snapshot",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string"
+      "get": {
+        "operationId": "getGapDraftWork",
+        "description": "Read bounded candidate downstream work for the exact current draft revision. No execution or approval is implied.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "expectation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^GDR-[A-F0-9]{32}$"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,7}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "query",
+            "required": false,
+            "description": "With collection, restrict to one requirement in the draft anchor scope.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "description": "Required with requirement.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "obligations",
+                "patterns"
+              ]
+            }
           }
-        },
-        {
-          "name": "profile",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "case",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
-          }
-        },
-        {
-          "name": "expectation",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
-          }
-        },
-        {
-          "name": "draft",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^GDR-[A-F0-9]{32}$"
-          }
-        },
-        {
-          "name": "revision",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,14}$"
-          }
-        },
-        {
-          "name": "offset",
-          "in": "query",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[0-9]{1,7}$"
-          }
-        }
-      ],
-      "responses": {
-        "200": {
-          "description": "Candidate work for the current draft and anchor",
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "draftId",
-                  "anchorId",
-                  "snapshotId",
-                  "profileId",
-                  "previewDigest",
-                  "revision",
-                  "offset",
-                  "total",
-                  "nextOffset",
-                  "items",
-                  "impactType",
-                  "execution"
-                ],
-                "properties": {
-                  "draftId": {
-                    "type": "string"
-                  },
-                  "anchorId": {
-                    "type": "string"
-                  },
-                  "snapshotId": {
-                    "type": "string"
-                  },
-                  "profileId": {
-                    "type": "string"
-                  },
-                  "previewDigest": {
-                    "type": "string"
-                  },
-                  "revision": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "offset": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "total": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "nextOffset": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "minimum": 0
-                  },
-                  "items": {
-                    "type": "array",
-                    "maxItems": 50,
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate work for the current draft and anchor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "draftId",
+                    "anchorId",
+                    "snapshotId",
+                    "profileId",
+                    "previewDigest",
+                    "revision",
+                    "offset",
+                    "total",
+                    "nextOffset",
+                    "items",
+                    "impactType",
+                    "execution"
+                  ],
+                  "properties": {
+                    "draftId": {
+                      "type": "string"
+                    },
+                    "anchorId": {
+                      "type": "string"
+                    },
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "previewDigest": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
                     "items": {
-                      "type": "object"
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "impactType": {
+                      "const": "candidate"
+                    },
+                    "execution": {
+                      "const": "not_assessed"
+                    },
+                    "requirementId": {
+                      "type": "string"
+                    },
+                    "collection": {
+                      "enum": [
+                        "obligations",
+                        "patterns"
+                      ]
                     }
                   },
-                  "impactType": {
-                    "const": "candidate"
-                  },
-                  "execution": {
-                    "const": "not_assessed"
-                  }
-                },
-                "additionalProperties": false
+                  "additionalProperties": false
+                }
               }
             }
-          }
-        },
-        "400": {
-          "description": "Invalid context",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Error"
+          },
+          "400": {
+            "description": "Invalid context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
-          }
-        },
-        "409": {
-          "description": "Snapshot or draft changed",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Error"
+          },
+          "409": {
+            "description": "Snapshot or draft changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
         }
       }
-    }
-  },
+    },
     "/api/v1/gap-drafts": {
       "get": {
         "operationId": "getGapDrafts",
