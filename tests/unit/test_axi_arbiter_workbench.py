@@ -13,6 +13,7 @@ import io
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import model_loader
+import evidence
 from sael.verification.axi_arbiter_workbench import inspect_arbiter, evidence_manifest, receipt_bytes
 
 
@@ -49,6 +50,17 @@ class ArbiterInspection(unittest.TestCase):
                              "--ended-at", run["endedAt"], "--output", str(output)])
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(output.read_text(encoding="utf8")), run)
+            result = evidence.import_manifest(model, output, False)
+            self.assertEqual(result["state"], "current")
+            loaded = model_loader.load(project)
+            evidence.evaluate(loaded)
+            self.assertEqual(loaded.runs[run["id"]], "current")
+            self.assertNotEqual(loaded.execution.get("REQ-AWA-002"), "pass")
+            current = evidence.input_digests(loaded)
+            self.assertEqual(evidence.validate_run(loaded, dict(run, provenance="synthetic"), current)[0], "demo")
+            self.assertEqual(evidence.validate_run(loaded, dict(run, profileId="other-profile"), current)[0], "other_profile")
+            stale = dict(run, inputs=dict(run["inputs"], rtlDigest="0" * 64))
+            self.assertEqual(evidence.validate_run(loaded, stale, current)[0], "stale")
 
 
 if __name__ == "__main__":
