@@ -14,27 +14,30 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
   requestReplacement=(text)=>globalThis.prompt?.('置換候補',text),edit=false}){
   const snapshotId=snapshot.snapshotId, profileId=snapshot.profileId
   const current=()=>currentSnapshot()===snapshotId&&currentProfile()===profileId
-  const read=async()=>{
-    const response=await request(`/api/spec-editor/${encodeURIComponent(snapshotId)}/${encodeURIComponent(artifactId)}`,
+  const read=async(identityOnly=false)=>{
+    const response=await request(`/api/spec-editor/${encodeURIComponent(snapshotId)}/${encodeURIComponent(artifactId)}`+(identityOnly?'?identity=1':''),
       {headers:{'X-SAEL-Session':snapshot.session||''}})
     if(response.status===409)return null
     if(!response.ok)throw Error('仕様原文の編集用データを取得できません')
     const p=await response.json()
     if(!current()||p.snapshotId!==snapshotId||p.profileId!==profileId||p.artifactId!==artifactId)return null
-    if(typeof p.sourceText!=='string'||!Array.isArray(p.elements)||!/^[a-f0-9]{64}$/.test(p.baseDigest))
+    if((!identityOnly&&(typeof p.sourceText!=='string'||!Array.isArray(p.elements)))||!/^[a-f0-9]{64}$/.test(p.baseDigest))
       throw Error('仕様原文の編集用データが不正です')
     return p
   }
   const payload=await read()
   if(!payload)throw Error('仕様原文の版が変わりました。再読込してください')
   const elements=payload.elements
+  const anchors=new Map(elements.map(e=>[e.sourceMap?.anchorRef,e.sourceMap]))
   const check=async draft=>{
     if(!draft||draft.artifactId!==artifactId||!Array.isArray(draft.operations)||
       !draft.operations.length||draft.operations.length>1000)return {ok:false,diagnostics:['Draft の対象または編集内容が不正です']}
-    const fresh=await read()
-    if(!fresh||fresh.baseDigest!==payload.baseDigest||draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest)
-      return {status:409,...(fresh&&fresh.baseDigest!==payload.baseDigest?{currentText:fresh.sourceText,currentDigest:fresh.baseDigest}:{})}
-    const anchors=new Map(fresh.elements.map(e=>[e.sourceMap?.anchorRef,e.sourceMap]))
+    const fresh=await read(true)
+    if(!fresh||fresh.baseDigest!==payload.baseDigest||draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest){
+      const current=await read()
+      return {status:409,...(current?{currentText:current.sourceText,currentDigest:current.baseDigest}:{})}
+    }
+    // The source digest and immutable snapshot bind the original anchor map.
     const diagnostics=[], ranges=[], ids=new Set()
     for(const op of draft.operations||[]){
       const map=anchors.get(op?.targetAnchorRef), r=op?.range
@@ -45,8 +48,12 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
         diagnostics.push('原文アンカーまたは編集範囲を確認できません');continue
       }
       ids.add(op.id)
-      if(ranges.some(x=>r.start<x.end&&x.start<r.end))diagnostics.push('編集範囲が重複しています')
       ranges.push(r)
+    }
+    ranges.sort((a,b)=>a.start-b.start||a.end-b.end)
+    for(let i=1,end=ranges[0]?.end??0;i<ranges.length;i++){
+      if(ranges[i].start<end)diagnostics.push('編集範囲が重複しています')
+      end=Math.max(end,ranges[i].end)
     }
     return {ok:diagnostics.length===0,diagnostics}
   }

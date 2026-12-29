@@ -31,7 +31,7 @@ def _editor_index(model):
     return index
 
 
-def read_payload(model, artifact_id):
+def _editor_source(model, artifact_id):
     artifact = model.records.get(artifact_id)
     source = model.sources.get(artifact_id)
     if not artifact or artifact.get("kind") != "Artifact" or artifact.get("artifactKind") != "spec" or not source:
@@ -40,6 +40,30 @@ def read_payload(model, artifact_id):
         raise ValueError("source is stale")
     if source.stamp[2] > MAX_BYTES:
         raise ValueError("source exceeds the bounded editor size")
+    return source
+
+
+def read_identity(model, artifact_id):
+    """Verify the source without rebuilding or transferring the editor source map."""
+    source = _editor_source(model, artifact_id)
+    digest = hashlib.sha256()
+    size = 0
+    with source.path.open("rb") as stream:
+        source.check(stream)
+        for chunk in iter(lambda: stream.read(64 * 1024), b""):
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise ValueError("source exceeds the bounded editor size")
+            digest.update(chunk)
+        source.check(stream)
+    if digest.hexdigest() != source.hash:
+        raise ValueError("source digest changed")
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, artifactId=artifact_id,
+                baseDigest=source.hash)
+
+
+def read_payload(model, artifact_id):
+    source = _editor_source(model, artifact_id)
     with source.path.open("rb") as stream:
         source.check(stream)
         raw = stream.read(MAX_BYTES + 1)

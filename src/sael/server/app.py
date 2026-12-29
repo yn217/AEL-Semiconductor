@@ -4237,10 +4237,11 @@ class Handler(BaseHTTPRequestHandler):
         if spec_editor:
             import sael.source.spec_editor_payload as spec_editor_payload
             model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
-            if model is None or request_url.query:
+            if model is None or request_url.query not in ("", "identity=1"):
                 return self.error(409, "Reload the snapshot")
             try:
-                payload = spec_editor_payload.read_payload(model, spec_editor[2])
+                payload = (spec_editor_payload.read_identity(model, spec_editor[2]) if request_url.query
+                           else spec_editor_payload.read_payload(model, spec_editor[2]))
             except (Changed, OSError, ValueError, UnicodeError):
                 return self.error(409, "Specification source unavailable or changed")
             return self.send(encode(payload))
