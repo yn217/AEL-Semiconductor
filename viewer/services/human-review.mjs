@@ -83,6 +83,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button> '+
     '<button data-commit-next disabled>記録して次へ</button></div></section>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
+    '<div data-bulk-basket></div><button type="button" data-bulk-clear>選択を解除</button>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
     '<div data-bulk-targets></div><label><input type="checkbox" data-bulk-confirm> 共通根拠を確認した</label> '+
     '<button data-bulk-commit disabled>一括記録</button></section>'+
@@ -112,12 +113,25 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   window.addEventListener('storage',onWorkChange)
   d.addEventListener('focusin',()=>focusEpoch++)
   const selected=new Map()
-  let selectedGroup=null
+  let selectedGroup=null,bulkScope=null
   function syncBulkChoices(){
     for(const box of d.querySelectorAll('[data-bulk-choice]')){
-      box.disabled=box.dataset.eligible!=='true'||(selectedGroup!==null&&box.dataset.group!==selectedGroup)
+      const checked=selected.has(box.dataset.target)
+      box.checked=checked
+      box.disabled=!checked&&(box.dataset.eligible!=='true'||selected.size>=100||
+        (selectedGroup!==null&&box.dataset.group!==selectedGroup))
+    }
+    const basket=$('[data-bulk-basket]');basket.replaceChildren()
+    const count=document.createElement('p');count.textContent='選択 '+selected.size+' / 100 件 · ページ移動後も保持'
+    basket.append(count);$('[data-bulk-clear]').disabled=!selected.size
+    for(const [id,member] of selected){
+      const remove=document.createElement('button');remove.type='button'
+      remove.textContent=id+' · v'+member.version+' を解除'
+      remove.onclick=()=>{clearBulk();selected.delete(id);if(!selected.size)selectedGroup=null;syncBulkChoices()}
+      basket.append(remove)
     }
   }
+  $('[data-bulk-clear]').onclick=()=>{clearBulk();selected.clear();selectedGroup=null;syncBulkChoices()}
   let excerptController=null
   let queuePage=null,queueIdentity=null
   let bulkToken=null,bulkSeq=0,bulkBusy=false
@@ -375,7 +389,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
     const focused=previous&&list.contains(document.activeElement)
     if(!remember())return
-    const id=++seq;clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    const id=++seq;clear();clearExcerpt();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null;queueIdentity=null;$('[data-followup]').textContent=''
     $('[data-target-heading]').textContent='対象未選択';$('[data-target-warnings]').replaceChildren()
     $('[data-review-checklist]').replaceChildren()
@@ -383,16 +397,25 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     try{
       if(!sc.options.length){
         const data=await get('overview',{})
+        if(id!==seq)return
         for(const s of data.scopes)opt(sc,s.scopeId,s.scopeId)
         await metrics()
       }
+      if(id!==seq)return
       if(!metric.value){status.textContent='公開済み指標がありません。';return}
+      const scopeKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value])
+      if(scopeKey!==bulkScope){selected.clear();selectedGroup=null;bulkScope=scopeKey}
       const data=supplied||await post('page',{metric:metric.value,offset})
       if(id!==seq)return
       needsRefresh=!data.fresh
       queuePage=data
       queueIdentity=identity
       for(const row of data.items){
+        const prior=selected.get(row.target)
+        if(prior&&(prior.version!==row.version||!row.bulk?.eligible||row.bulk.group!==selectedGroup)){
+          selected.delete(row.target)
+          if(!selected.size)selectedGroup=null
+        }
         const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
         b.style.display='block';b.onclick=()=>selectRow(row,b)
         b.onkeydown=e=>{
@@ -405,9 +428,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           }
         }
         const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',row.target+' を一括選択')
-        box.dataset.bulkChoice='';box.dataset.eligible=String(row.bulk?.eligible===true)
+        box.dataset.bulkChoice='';box.dataset.target=row.target;box.dataset.eligible=String(row.bulk?.eligible===true)
         box.dataset.group=row.bulk?.group||''
-        box.onchange=()=>{clearBulk();if(box.checked){selectedGroup=box.dataset.group;selected.set(row.target,{target:row.target,version:row.version})}
+        box.onchange=()=>{clearBulk();if(box.checked&&selected.size<100){selectedGroup=box.dataset.group;selected.set(row.target,{target:row.target,version:row.version})}
           else{selected.delete(row.target);if(!selected.size)selectedGroup=null}syncBulkChoices()}
         const hint=document.createElement('small')
         hint.textContent=row.bulk?.eligible?'一括候補 · 群 '+row.bulk.group.slice(0,8):'一括対象外 · '+(row.bulk?.reason||'適格性未確認')
@@ -465,6 +488,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(scope!==sc.value||m!==metric.value||page!==queuePage)throw Error('対象範囲が変更されました。')
       const result=await post('commit',p)
       committed=true
+      if(selected.delete(target)){if(!selected.size)selectedGroup=null;syncBulkChoices()}
       showReceipt(target,result,chosen.refs)
       $('[data-summary]').textContent=''
       summarySeq++
@@ -557,7 +581,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         $('[data-receipt-state]').textContent='一括承認 · '+result.targets.length+' 件 · '+result.targets.join(', ')
         evidenceLinks($('[data-receipt-evidence]'),Object.values(result.evidence||{}).flat())
       }
-      clearBulk();await load()
+      clearBulk();selected.clear();selectedGroup=null;await load()
     }
     catch(e){status.textContent=e.message+' · 同じ確認内容と記録キーを保持しています。再試行できます。'}
     finally{bulkBusy=false;d.inert=false;restoreDecisionFocus(origin,status)}
@@ -594,7 +618,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>{if(remember())d.close()}
   d.addEventListener('cancel',e=>{if(!remember())e.preventDefault()})
-  d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearAudit();clearExcerpt();clear();})
+  d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearAudit();clearExcerpt();clear()
+    selected.clear();selectedGroup=null;bulkScope=null})
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;seq++;metricSeq++;summarySeq++;window.removeEventListener('pagehide',flushDrafts)
     window.removeEventListener('storage',onWorkChange)
