@@ -120,8 +120,23 @@ class FsmBindingAndReachTests(unittest.TestCase):
         f['transitions'].append(dict(id='TX', event=f['events'][0], to='LOOP', **{'from': 'LOOP'}))
         f['resetRule'] = dict(initial=f['states'][0]['id'])
         for policy in (dict(holdPolicy='implicit_hold'), dict(unlistedPolicy='forbidden')):
-            closed = dict(f, **policy)
+            closed = dict(f, policyAnchors=['A-POL'], **policy)
             self.assertEqual([r['scope']['state'] for r in fsm_obligations(closed) if r['kind'] == 'fsm_unreachable_state'], ['LOOP'])
+
+
+class FsmConflictTests(unittest.TestCase):
+    def test_conflicting_and_unsourced_policies(self):
+        conflict = fsm_obligations(dict(FSM, holdPolicy='implicit_hold', unlistedPolicy='forbidden',
+                                        policyAnchors=['A']))
+        self.assertTrue(any(r['kind'] == 'fsm_policy_conflict' for r in conflict))
+        unknown = fsm_obligations(dict(FSM, holdPolicy='implicit_hold'))
+        self.assertTrue(any(r['kind'] == 'fsm_policy_unsourced' for r in unknown))
+
+    def test_priority_conflict_and_distinct_actions(self):
+        fsm = dict(FSM, concurrentEvents=[['start', 'reset']],
+                   eventPriority=[dict(events=['start', 'reset'], winner='start', anchors=['A']),
+                                  dict(events=['reset', 'start'], winner='reset', anchors=['B'])])
+        self.assertTrue(any(r['kind'] == 'fsm_event_priority_conflict' for r in fsm_obligations(fsm)))
 
 
 class MemoryTests(unittest.TestCase):

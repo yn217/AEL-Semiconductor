@@ -47,8 +47,15 @@ def _validate_fsm(fsm):
     for pair in fsm.get('concurrentEvents', []):
         _need(isinstance(pair, list) and len(pair) == 2 and all(isinstance(e, str) for e in pair),
               'Concurrent events must be a list of two event names')
+    for key in ('policyAnchors', 'holdPolicyAnchors', 'unlistedPolicyAnchors'):
+        _need(key not in fsm or isinstance(fsm[key], list) and all(isinstance(a, str) and a.strip() for a in fsm[key]),
+              key + ' must contain source anchor strings')
     for rule in fsm.get('eventPriority', []):
-        _need(isinstance(rule, dict) and isinstance(rule.get('events'), list) and rule.get('events'), 'Malformed eventPriority rule')
+        _need(isinstance(rule, dict) and isinstance(rule.get('events'), list) and rule.get('events')
+              and all(isinstance(e, str) for e in rule['events'])
+              and (rule.get('winner') is None or isinstance(rule['winner'], str))
+              and isinstance(rule.get('anchors', []), list)
+              and all(isinstance(a, str) and a.strip() for a in rule.get('anchors', [])), 'Malformed eventPriority rule')
     for move in fsm.get('transitions', []):
         _need(move.get('actions') is None or (isinstance(move['actions'], list) and all(isinstance(a, str) for a in move['actions'])),
               'Transition actions must be a list of strings')
@@ -154,17 +161,29 @@ def _fsm_obligations(fsm):
     hold = fsm.get('holdPolicy')          # 'implicit_hold' | 'explicit_self_loop' | None
     unlisted = fsm.get('unlistedPolicy')  # 'forbidden' | None
     policy_anchors = fsm.get('policyAnchors')
+    def sourced(value):
+        return isinstance(value, list) and bool(value) and all(isinstance(a, str) and a.strip() for a in value)
+    hold_anchors = fsm.get('holdPolicyAnchors', policy_anchors)
+    forbid_anchors = fsm.get('unlistedPolicyAnchors', policy_anchors)
+    hold_valid = hold == 'implicit_hold' and sourced(hold_anchors)
+    forbid_valid = unlisted == 'forbidden' and sourced(forbid_anchors)
     out = []
     for state in states:
         for event in events:
             scope = dict(state=state, event=event)
             moves = by_pair.get((state, event), [])
             if not moves:
-                if hold == 'implicit_hold':
-                    out.append(_item(OBLIGATION, 'fsm_hold', scope, 'no listed transition: state is held', policy_anchors, state))
-                elif unlisted == 'forbidden':
+                if hold == 'implicit_hold' and unlisted == 'forbidden':
+                    out.append(_item(GAP, 'fsm_policy_conflict', scope,
+                                     'hold and forbidden policies both apply', _anchors(hold_anchors, forbid_anchors)))
+                elif hold_valid:
+                    out.append(_item(OBLIGATION, 'fsm_hold', scope, 'no listed transition: state is held', hold_anchors, state))
+                elif forbid_valid:
                     out.append(_item(OBLIGATION, 'fsm_illegal_transition', scope,
-                                     'unlisted transition must not occur', policy_anchors, None))
+                                     'unlisted transition must not occur', forbid_anchors, None))
+                elif hold == 'implicit_hold' or unlisted == 'forbidden':
+                    out.append(_item(UNKNOWN, 'fsm_policy_unsourced', scope,
+                                     'policy lacks source anchors', []))
                 else:
                     out.append(_item(GAP, 'fsm_undefined', scope, 'neither a transition nor a hold/forbidden rule is stated',
                                      policy_anchors))
@@ -187,28 +206,41 @@ def _fsm_obligations(fsm):
                     out.append(_item(GAP, 'fsm_self_loop_action_undefined', dict(scope, transition=move['id']),
                                      'self-loop is listed but its output/resource side effects are not stated',
                                      move.get('sourceAnchors')))
-    out.extend(_reachability(fsm, states, events, by_pair, hold, unlisted, policy_anchors))
+    closed = (hold_valid != forbid_valid) and not (hold == 'implicit_hold' and unlisted == 'forbidden')
+    out.extend(_reachability(fsm, states, events, by_pair, hold if closed else None,
+                             unlisted if closed else None, policy_anchors))
     out.extend(_illegal_encoding_obligations(fsm))
     # Events that can be true in the same cycle (e.g. start and reset): different destinations need a sourced winner.
-    rules = {frozenset(r['events']): r for r in fsm.get('eventPriority', []) if r.get('anchors') and r.get('winner')}
+    rules = {}
+    for rule in fsm.get('eventPriority', []):
+        key = frozenset(rule['events'])
+        if len(key) == 2 and key.issubset(events):
+            rules.setdefault(key, []).append(rule)
     for pair in fsm.get('concurrentEvents', []):
         first, second = pair
         if first not in events or second not in events or first == second:
             raise ValueError('Concurrent events must be two different known events')
         for state in states:
             left, right = by_pair.get((state, first), []), by_pair.get((state, second), [])
-            if left and right and {m['to'] for m in left} == {m['to'] for m in right}:
+            if left and right and {(m['to'], None if m.get('actions') is None else tuple(m['actions'])) for m in left} == {
+                    (m['to'], None if m.get('actions') is None else tuple(m['actions'])) for m in right}:
                 continue
             scope = dict(state=state, events=sorted(pair))
-            rule = rules.get(frozenset(pair))
-            if rule and rule['winner'] in pair:
+            candidates = rules.get(frozenset(pair), [])
+            winners = {r.get('winner') for r in candidates}
+            valid = [r for r in candidates if sourced(r.get('anchors')) and r.get('winner') in pair]
+            rule = valid[0] if valid and len(winners) == 1 else None
+            if rule:
                 out.append(_item(OBLIGATION, 'fsm_event_priority', scope, 'sourced priority between simultaneous events',
                                  rule['anchors'], rule['winner']))
+            elif len(winners) > 1:
+                out.append(_item(GAP, 'fsm_event_priority_conflict', scope,
+                                 'priority declarations disagree', _anchors(*(r.get('anchors') for r in candidates))))
             else:
                 out.append(_item(GAP, 'fsm_event_priority_undefined', scope,
                                  'both events can occur together and the result is not fixed by a sourced priority'
                                  + ('' if left and right else ' (one event has no listed transition in this state)'),
-                                 _anchors(rule and rule.get('anchors'), *(m.get('sourceAnchors') for m in left + right))))
+                                 _anchors(*(r.get('anchors') for r in candidates), *(m.get('sourceAnchors') for m in left + right))))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 
@@ -367,7 +399,7 @@ def _digest(spec):
 def build_record(kind, spec, snapshot_id, profile_id):
     """Candidate record bound to the exact spec, snapshot and profile it was expanded from."""
     if kind == 'fsm':
-        items = fsm_obligations(spec)
+        items = fsm_obligations(spec, snapshot_id, profile_id)
     elif kind == 'memory':
         items = sorted(memory_obligations(spec) + memory_port_combinations(spec),
                        key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
@@ -376,7 +408,9 @@ def build_record(kind, spec, snapshot_id, profile_id):
     _need(isinstance(snapshot_id, str) and snapshot_id and isinstance(profile_id, str) and profile_id,
           'snapshotId and profileId are required')
     counts = {}
+    digest = _digest(spec)
     for item in items:
+        item.update(snapshotId=snapshot_id, profileId=profile_id, specDigest=digest)
         counts[item['group']] = counts.get(item['group'], 0) + 1
     return dict(kind=kind, snapshotId=snapshot_id, profileId=profile_id, specDigest=_digest(spec), counts=counts, items=items)
 
@@ -384,7 +418,12 @@ def build_record(kind, spec, snapshot_id, profile_id):
 def record_status(record, spec, snapshot_id, profile_id):
     """'current' only if the record still matches the spec, snapshot and profile; otherwise 'stale' (never a pass)."""
     same = (record.get('specDigest'), record.get('snapshotId'), record.get('profileId')) == (_digest(spec), snapshot_id, profile_id)
-    return 'current' if same else 'stale'
+    digest = _digest(spec)
+    items = record.get('items')
+    bound = isinstance(items, list) and all(isinstance(i, dict) and
+        (i.get('specDigest'), i.get('snapshotId'), i.get('profileId')) ==
+        (digest, snapshot_id, profile_id) for i in items)
+    return 'current' if same and bound else 'stale'
 
 
 def main(argv=None, out=None):
