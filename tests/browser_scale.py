@@ -92,6 +92,12 @@ def selection_report(selection, auto_follow, warm_selection=False):
                           if warm_selection else None)}
         report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}
                                if warm_selection else None)
+        report["windowRequestOrigins"] = {origin: selection.get("windowOrigin", []).count(origin)
+            for origin in ("selection-request", "prefetch", "previous-selection", "missing")}
+        report["windowOriginCore"] = window_core_summary(selection.get("windowOriginCoreMs", []))
+        if warm_selection:
+            report["firstPass"] = {key: value for key, value in report["firstPass"].items()
+                                   if key not in ("windowOrigin", "windowOriginCoreMs")}
         report["selectionScope"] = ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
                                     if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
     else:
@@ -150,12 +156,16 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.add_init_script("""(() => {
+                  performance.setResourceTimingBufferSize(20000)
                   window.__saelLongTasks=[]
                   try {
                     new PerformanceObserver(list=>window.__saelLongTasks.push(...list.getEntries().map(e=>e.duration)))
                       .observe({type:'longtask',buffered:true})
                   } catch {}
                 })()""")
+                timing_module = (ROOT / 'tests/browser_scale_window_timing.mjs').read_text(encoding='utf8')
+                page.add_init_script("(() => {" + timing_module.replace('export function', 'function') +
+                                     "; window.__saelWindowTiming=windowTiming})()")
                 page.goto(base + '/?metrics=1', wait_until="domcontentloaded")
                 page.locator("#spec .raw").first.wait_for(timeout=120000)
                 page.locator("#rtl .row").first.wait_for(timeout=120000)
@@ -182,7 +192,8 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         throw Error('Not enough scale requirements for the requested samples and warmups')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
-                      const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs','windowWireCacheHits']
+                      const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs','windowWireCacheHits',
+                        'windowOrigin','windowOriginCoreMs']
                       const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
                       const times=make(), first=make()
                       const union=spans=>{
@@ -207,6 +218,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                           windowWireCacheHits:timings.filter(t=>t.description==='wire-cache-hit').length}
                       }
                       const chosen=warm?ids.slice(0,samples):ids
+                      const selected=new Set()
                       const iterations=warm?chosen.length*2:samples+2
                   for(let i=0;i<iterations;i++){
                         const id=chosen[(chosen.indexOf(select.value)+1)%chosen.length]
@@ -219,7 +231,13 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                           function finish(error){
                             if(done)return
                             done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
-                            if(error)reject(error);else{const now=performance.now();resolve({spec:specMs,rtl:rtlMs,total:now-start,...split(start,now)})}
+                            if(error)reject(error);else{
+                              const now=performance.now()
+                              const timing=window.__saelWindowTiming(performance.getEntriesByType('resource'),id,start,now,selected.has(id))
+                              selected.add(id)
+                              resolve({spec:specMs,rtl:rtlMs,total:now-start,...split(start,now),
+                                windowOrigin:timing.origin,windowOriginCoreMs:timing.coreMs})
+                            }
                           }
                           function on(e){
                             const d=e.detail
