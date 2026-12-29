@@ -18,13 +18,16 @@ const persistentRoutes=new Set([
   '/api/v1/manual-requirements','/api/v1/proposals','/api/v1/proposal-batch','/api/v1/reviews',
   '/api/v1/gap-review','/api/v1/gap-drafts','/api/v1/gap-draft-rechecks',
   '/api/v1/interaction-draft','/api/v1/decision-draft','/api/v1/decision-rule-review','/api/v1/decision-case-review',
-  '/api/v1/partition-review','/api/v1/partition-drafts','/api/v1/human-review-action',
+  '/api/v1/partition-review','/api/v1/partition-drafts',
   '/api/v1/rtl-semantic-review','/api/v1/verification-semantic-review','/api/v1/spec-import',
   '/api/v1/tasks/patterns/save','/api/v1/tasks/checkpoints/save','/api/v1/tasks/requirements/save',
   '/api/v1/spec-review','/api/v1/impact-evidence-review'
 ])
 export function isPersistentRequest(input,method,body){
   if(method!=='POST'||typeof input!=='string')return false
+  if(input==='/api/v1/human-review-action'){
+    try{return ['commit','bulk-commit'].includes(JSON.parse(body).operation)}catch{return false}
+  }
   if(input==='/api/v1/eda-candidate-import'){
     try{const data=JSON.parse(body);return data.action==='publish'&&data.confirmed===true}catch{return false}
   }

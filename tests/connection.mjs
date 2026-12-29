@@ -34,6 +34,13 @@ assert.equal(isPersistentRequest('/api/v1/reviews','GET'),false)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'review'})),false)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'publish',confirmed:true})),true)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST','invalid'),false)
+for(const operation of ['page','preview','bulk-preview','gate-input']){
+  assert.equal(isPersistentRequest('/api/v1/human-review-action','POST',JSON.stringify({operation})),false)
+}
+for(const operation of ['commit','bulk-commit']){
+  assert.equal(isPersistentRequest('/api/v1/human-review-action','POST',JSON.stringify({operation})),true)
+}
+assert.equal(isPersistentRequest('/api/v1/human-review-action','POST','invalid'),false)
 await request('/api/v1/eda-candidate-import',{method:'POST',body:JSON.stringify({action:'review'})})
 assert.equal(notices.length,1)
 await request('/api/v1/eda-candidate-import',{method:'POST',body:JSON.stringify({action:'publish',confirmed:true})})
