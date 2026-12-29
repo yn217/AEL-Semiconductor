@@ -44,7 +44,9 @@ export function setupSourceCoverage(button,{request,snapshot}){
       }
       const summary=data.summary, p=summary.sourceProcessing, r=summary.sourceReview
       $('[data-status]').textContent='全体 分母 '+p.state+' · 処理 '+p.numerator+'/'+p.denominator+
-        ' · レビュー '+r.numerator+'/'+r.denominator+' · 表示残件 '+data.total+
+        ' · レビュー '+r.numerator+'/'+r.denominator+
+        (summary.approvalAgainstExpected?' · 有効承認 '+summary.approvalAgainstExpected.numerator+'/'+summary.approvalAgainstExpected.denominator+
+          ' · 完了残件 '+summary.completionRemaining:'')+' · 表示残件 '+data.total+
         ' · 世代 '+data.generation+' / v'+data.version
       next=data.nextOffset
       const docs=$('[data-documents]');docs.replaceChildren()

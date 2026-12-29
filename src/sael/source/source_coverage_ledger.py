@@ -219,7 +219,7 @@ def aggregate(scope, *, view=None, compact=False, region_limit=100):
     states, dispositions_count = Counter(), Counter()
     detail = {s: [] for s in PROCESSING} if not compact else None
     dispositions = {d: [] for d in DISPOSITIONS} if not compact else None
-    approved, approved_count, regions, region_count, region_pages = [], 0, [], 0, set()
+    approved, approved_count, resolved_count, regions, region_count, region_pages = [], 0, 0, [], 0, set()
     for r in rows:
         state_name = r['state']
         states[state_name] += 1
@@ -232,6 +232,8 @@ def aggregate(scope, *, view=None, compact=False, region_limit=100):
                 dispositions[disp].append(r['entryId'])
             if r['review'] == 'APPROVED':
                 approved_count += 1
+                if disp in ('EXTRACTED', 'NO_REQUIREMENT', 'NOT_APPLICABLE'):
+                    resolved_count += 1
                 if not compact:
                     approved.append(r['entryId'])
         for g in r['unprocessedRanges']:
@@ -254,6 +256,8 @@ def aggregate(scope, *, view=None, compact=False, region_limit=100):
         sourceDisposition={d: dispositions_count[d] for d in DISPOSITIONS},
         sourceReview=dict(ratio(approved_count, complete_count, state, digest),
                           note='review targets are all current COMPLETE elements, including NO_REQUIREMENT and NOT_APPLICABLE'),
+        approvalAgainstExpected=ratio(resolved_count, len(rows), state, digest),
+        completionRemaining=len(rows)-resolved_count,
         unresolvedRegions=dict(count=region_count, pages=len(region_pages), regions=regions),
         unitsWithUnknownElementCount=unknown_count_units,
         documentsWithUnitCountMismatch=document_mismatches,

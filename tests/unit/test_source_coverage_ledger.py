@@ -7,6 +7,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from source_coverage_ledger import aggregate, axis_counts, current_view, filter_items, find_unprocessed, ratio, validate_result, validate_scope
 
 
+class ExpectedApprovalTests(unittest.TestCase):
+    def test_approval_uses_original_denominator(self):
+        s = scope([unit('P1', count=3)], [
+            entry('E1', review='APPROVED'), entry('E2', state='PENDING'), entry('E3')])
+        result = aggregate(s)
+        self.assertEqual(result['approvalAgainstExpected']['denominator'], 3)
+        self.assertEqual(result['approvalAgainstExpected']['numerator'], 1)
+        self.assertEqual(result['completionRemaining'], 2)
+
+
 def scope(units, entries, docs=None, **kw):
     base = dict(coverageScopeId='COV', projectId='P', snapshotId='S', profileId='p', inventoryDigest='i', decompositionDigest='d',
                 policyVersion='c1', denominatorState='FIXED',
