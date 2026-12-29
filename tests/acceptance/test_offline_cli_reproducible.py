@@ -85,6 +85,31 @@ class OfflineCli(unittest.TestCase):
                               text=True, encoding="utf-8", timeout=180, env=env, cwd=self.tmp)
         return done.returncode, done.stdout, done.stderr
 
+    def test_unlinked_requirement_is_blocking_without_network(self):
+        project = self.fixture('unlinked')
+        (project / '.sael/traces/TR-RTL-003-A.json').unlink()
+        before = sources(project)
+        first = self.run_cli(project, ['--format', 'json', 'check', '--strict'], '0')
+        second = self.run_cli(project, ['--format', 'json', 'check', '--strict'], '12345')
+        self.assertEqual(first, second)
+        self.assertNotEqual(first[0], 0)
+        diagnostics = json.loads(first[1])['diagnostics']
+        self.assertTrue(any(d['ruleId'] == 'TRC-001' and d['entityId'] == 'REQ-FIFO-003-A'
+                            and d['blocking'] for d in diagnostics))
+        self.assertEqual(sources(project), before)
+        self.assertFalse(self.log.exists(), 'network access was attempted')
+        if destination := os.environ.get('SAEL_OFFLINE_UNLINK_REPORT'):
+            report = dict(issue=21, acceptance=['AT-011', 'AT-025'], commit=head_commit(),
+                          platform=platform.platform(), python=platform.python_version(),
+                          command='python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py -k unlinked_requirement -v',
+                          fixture='sync_fifo minus TR-RTL-003-A', network='blocked and monitored',
+                          hashSeeds=['0', '12345'], exitCodes=[first[0], second[0]],
+                          stdoutSha256=[hashlib.sha256(r[1].encode()).hexdigest() for r in (first, second)],
+                          stderrSha256=[hashlib.sha256(r[2].encode()).hexdigest() for r in (first, second)],
+                          blockingRule='TRC-001', entity='REQ-FIFO-003-A', sourcesUnchanged=True,
+                          networkAttempts=0, independentReview='pending')
+            Path(destination).write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
+
     def test_the_same_fixture_gives_identical_output_and_exit_codes_twice_with_the_network_blocked(self):
         outputs = {}
         cases = []
