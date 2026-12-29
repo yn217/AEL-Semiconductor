@@ -262,7 +262,7 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
 // identity. Never evict a user's retained draft silently.
 export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000}={}){
   const entries=new Map()
-  const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.artifactId])
+  const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.instanceId??null,scope.artifactId])
   return {
     has(scope){return entries.has(key(scope))},
     read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},

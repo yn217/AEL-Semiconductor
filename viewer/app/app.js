@@ -7882,13 +7882,21 @@ if(restoredNavigatorOpen!==null)workNav.restoreOpen(restoredNavigatorOpen)
 let specEditorViewer=null
 let sessionSpecDrafts=null
 window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear())
-const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId,artifactId})
+const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,
+  snapshotId:snapshot.snapshotId,instanceId:snapshot.instanceId??null,artifactId})
 window.addEventListener('sael:open-spec-editor',async event=>{
+  if(accessRevoked)return
   const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft}=await import('../features/spec-rtl/spec-editor.mjs')
   const {encodeSpecDraft}=await import('../features/spec-rtl/spec-editor-setup.mjs')
+  if(accessRevoked)return
+  const existing=document.getElementById('spec-editor-dialog')
+  if(existing){
+    // Resolve the current editor before replacing its pending text or draft.
+    existing.dispatchEvent(new CustomEvent('sael:request-editor-close',{detail:event.detail}))
+    return
+  }
   sessionSpecDrafts??=createSessionSpecDrafts()
   const detail=event.detail||{}
-  document.getElementById('spec-editor-dialog')?.remove()
   const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
   modal.style.cssText='width:min(1400px,96vw);max-width:96vw;max-height:92vh;overflow:auto'
   const close=document.createElement('button');close.textContent='閉じる'
@@ -7914,13 +7922,19 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     }
     choices.before(resume,message)
   }
-  const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
+  let nextEditor=null
+  const lifetime=new AbortController()
+  const finish=()=>{
+    const next=nextEditor;nextEditor=null;lifetime.abort()
+    modal.close();modal.remove();specEditorViewer=null
+    if(next)queueMicrotask(()=>window.dispatchEvent(new CustomEvent('sael:open-spec-editor',{detail:next})))
+  }
   const requestClose=()=>{
     if(specEditorViewer?.hasPendingEdit?.()){
       choices.hidden=false;choices.replaceChildren()
       const warning=document.createElement('p');warning.setAttribute('role','alert')
       warning.textContent='編集中の原文があります。Draft に反映するか、編集を取り消してから閉じてください。'
-      const back=document.createElement('button');back.textContent='編集に戻る';back.onclick=()=>{choices.hidden=true}
+      const back=document.createElement('button');back.textContent='編集に戻る';back.onclick=()=>{nextEditor=null;choices.hidden=true}
       choices.append(warning,back);return
     }
     if(!editor.draft.operations.length){finish();return}
@@ -7937,11 +7951,18 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       const saved=encodeSpecDraft(editor.draft,snapshot.profileId)
       const url=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
-    }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){
+    }],['破棄',finish],['取消',()=>{nextEditor=null;choices.hidden=true}]]){
       const b=document.createElement('button');b.textContent=label;b.onclick=action;choices.append(b)
     }
   }
   close.onclick=requestClose
+  modal.addEventListener('sael:request-editor-close',e=>{
+    nextEditor=e.detail||null
+    requestClose()
+  },{signal:lifetime.signal})
+  window.addEventListener('sael:permission-revoked',()=>{
+    nextEditor=null;finish()
+  },{once:true,signal:lifetime.signal})
   modal.addEventListener('cancel',e=>{e.preventDefault();requestClose()})
   modal.showModal()
 })
