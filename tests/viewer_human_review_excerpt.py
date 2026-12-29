@@ -29,6 +29,12 @@ def main():
                             if "scope=scope" in query else {"scopes": [{"scopeId": "scope"}]})
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
                 def review(route):
+                    request = route.request.post_data_json
+                    if request['operation'] in ('sample-create', 'sample-read'):
+                        sample = dict(id='a' * 64, method='sha256-rank-v1', populationCount=2, seed='seed',
+                                      actor='alice', sample=['T'], results=[dict(target='T', state='PENDING')])
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": sample}))
+                        return
                     data = {"items": [{"target": "T", "state": "PENDING", "version": 0,
                                        "refs": ["ANC-SVA-A-EMPTY-REJECT"], "missingEvidence": ["EXECUTION"],
                                        "roles": ["reviewer"], "queue": {"blocked": True, "dependencies": [
@@ -46,6 +52,13 @@ def main():
                         menu.locator("summary").first.click()
                 button.click()
                 dialog = page.get_by_role("dialog", name="人間レビュー")
+                dialog.locator('[data-audit] summary').click()
+                dialog.locator('[data-actor]').fill('alice')
+                dialog.locator('[data-audit-seed]').fill('seed')
+                dialog.locator('[data-audit-size]').fill('1')
+                dialog.locator('[data-audit-create]').click()
+                expect(dialog.locator('[data-audit-status]')).to_contain_text('母集団 2')
+                expect(dialog.locator('[data-audit-results]')).to_contain_text('T · PENDING')
                 dialog.locator("[data-list] button").first.click(timeout=30000)
                 expect(dialog.locator("[data-excerpt]")).to_contain_text("ANC-SVA-A-EMPTY-REJECT", timeout=15000)
                 expect(dialog.locator('[data-target-heading]')).to_contain_text('T · 版 0 · PENDING')

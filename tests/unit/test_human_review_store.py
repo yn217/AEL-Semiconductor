@@ -81,6 +81,16 @@ class HumanReviewStoreTest(unittest.TestCase):
             db.close()
             members = [dict(target=t, version=0) for t in ("T", "U")]
             with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", state="FIXED", family="COV-004"), True)):
+                sample = reviews.audit_sample_create(root, scope, "m", "alice", 2, "seed-1")
+                self.assertEqual(sample["id"], reviews.audit_sample_create(root, scope, "m", "alice", 2, "seed-1")["id"])
+                self.assertEqual(sample["approvedByAudit"], [])
+                self.assertEqual([r["state"] for r in reviews.audit_sample_read(root, scope, "m", sample["id"])["results"]],
+                                 ["PENDING", "PENDING"])
+                with self.assertRaises(ValueError):
+                    reviews.audit_sample_create(root, scope, "m", "AI", 1, "seed")
+                with self.assertRaises(ValueError):
+                    reviews.audit_sample_create(root, scope, "m", "alice", 3, "seed")
+                self.assertEqual(reviews.read_page(root, scope, "m", target="T")["items"][0]["target"], "T")
                 candidates = reviews.read_page(root, scope, "m")["items"]
                 self.assertTrue(all(r["bulk"]["eligible"] for r in candidates))
                 self.assertEqual(candidates[0]["bulk"]["group"], candidates[1]["bulk"]["group"])
@@ -91,6 +101,18 @@ class HumanReviewStoreTest(unittest.TestCase):
                 result = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])
+                self.assertEqual([r["state"] for r in reviews.audit_sample_read(root, scope, "m", sample["id"])["results"]],
+                                 ["APPROVED", "APPROVED"])
+                single = reviews.audit_sample_create(root, scope, "m", "alice", 1, "seed-1")
+                selected = single["sample"][0]
+                other = next(t for t in ("T", "U") if t != selected)
+                with self.assertRaises(ValueError):
+                    reviews.audit_sample_check(root, scope, "m", single["id"], other, 1, "alice")
+                with self.assertRaises(ValueError):
+                    reviews.audit_sample_check(root, scope, "m", single["id"], selected, 0, "alice")
+                reviews.audit_sample_check(root, scope, "m", single["id"], selected, 1, "alice")
+                self.assertTrue(reviews.audit_sample_read(root, scope, "m", single["id"])["results"][0]["checked"])
+                self.assertFalse(reviews.audit_sample_read(root, scope, "m", sample["id"])["results"][0]["checked"])
                 summary = reviews.review_summary(root, scope, "m")
                 self.assertEqual((summary["expected"], summary["valid"], summary["approved"],
                                   summary["excluded"], summary["remaining"]), (2, 2, 2, 0, 0))

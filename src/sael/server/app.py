@@ -7173,7 +7173,7 @@ class Handler(BaseHTTPRequestHandler):
                     p = body["payload"]
                     if body["operation"] == "page":
                         result = human_review_store.read_page(self.state.project, scope, p["metric"],
-                            p.get("offset", 0), p.get("limit", 50))
+                            p.get("offset", 0), p.get("limit", 50), target=p.get("target"))
                     elif body["operation"] == "summary":
                         result = human_review_store.review_summary(self.state.project, scope, p["metric"])
                     elif body["operation"] in ("preview", "commit"):
@@ -7185,6 +7185,14 @@ class Handler(BaseHTTPRequestHandler):
                             p["actor"], p["reason"], p["key"], p.get("previewDigest"),
                             body["operation"] == "bulk-commit", p.get("confirmedTargets", ()),
                             p.get("commonConfirmed") is True)
+                    elif body["operation"] == "sample-create":
+                        result = human_review_store.audit_sample_create(self.state.project, scope, p["metric"],
+                            p["actor"], p["size"], p["seed"])
+                    elif body["operation"] == "sample-read":
+                        result = human_review_store.audit_sample_read(self.state.project, scope, p["metric"], p["id"])
+                    elif body["operation"] == "sample-check":
+                        result = human_review_store.audit_sample_check(self.state.project, scope, p["metric"],
+                            p["id"], p["target"], p["version"], p["actor"])
                     elif body["operation"] == "gate-input":
                         result = human_review_store.gate_input(self.state.project, scope, p["metric"], p["gateId"])
                         result = dict(denominatorState=result["denominatorState"],

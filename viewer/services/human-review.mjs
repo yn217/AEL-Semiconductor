@@ -57,6 +57,11 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<label>範囲 <select data-scope></select></label> <label>指標 <select data-metric></select></label> '+
     '<button data-load>取得</button> <button data-summary-read>全義務の集計</button>'+
     '<p data-summary role="status"></p><p role="status" data-status></p>'+
+    '<details data-audit><summary>抜取監査</summary><p>指標の全対象から再現可能な標本を記録します。非標本は承認されません。担当者欄には登録済み担当者を入力してください。</p>'+
+    '<label>件数 <input data-audit-size type="number" min="1" max="100" value="10"></label> '+
+    '<label>Seed <input data-audit-seed maxlength="128"></label> <button data-audit-create>標本を記録</button> '+
+    '<label>監査 ID <input data-audit-id maxlength="64"></label> <button data-audit-read>監査を取得</button>'+
+    '<p data-audit-status role="status"></p><div data-audit-results></div></details>'+
     '<details data-receipt hidden><summary>直前の記録結果</summary><p data-receipt-state></p><div data-receipt-evidence></div></details>'+
     '<div data-review-layout style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
@@ -201,6 +206,52 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(revoked)throw Error('閲覧権限が失効しました。')
     return data.data
   }
+  let auditSeq=0
+  function auditContext(){return JSON.stringify([sc.value,metric.value])}
+  function showAudit(result){
+    $('[data-audit-id]').value=result.id
+    $('[data-audit-status]').textContent=result.method+' · 母集団 '+result.populationCount+' · 標本 '+result.sample.length+
+      ' · Seed '+result.seed+' · 担当 '+result.actor+' · 非標本の承認なし'+(result.fresh===false?' · 旧版':'')
+    const list=$('[data-audit-results]');list.replaceChildren()
+    for(const row of result.results||[]){
+      const b=document.createElement('button');b.textContent=row.target+' · '+row.state+' · 確認'
+      b.onclick=async()=>{
+        const context=auditContext()
+        try{
+          const page=await post('page',{metric:metric.value,target:row.target})
+          if(context!==auditContext()||!d.open)return
+          offset=0;await load('first',page)
+        }catch(e){status.textContent=e.message}
+      }
+      const line=document.createElement('div');line.append(b)
+      const check=document.createElement('button');check.textContent=row.checked?'監査確認済み':'判断版を監査確認として記録'
+      check.disabled=!result.fresh||!row.version||row.checked===true
+      check.onclick=async()=>{
+        check.disabled=true
+        try{
+          await post('sample-check',{metric:metric.value,id:result.id,target:row.target,version:row.version,
+            actor:$('[data-actor]').value.trim()})
+          await auditOperation(false)
+        }catch(e){$('[data-audit-status]').textContent=e.message;check.disabled=false}
+      }
+      line.append(check);list.append(line)
+    }
+  }
+  async function auditOperation(create){
+    const ticket=++auditSeq,context=auditContext(),m=metric.value,out=$('[data-audit-status]')
+    if(!m||!sc.value){out.textContent='範囲と指標を選択してください。';return}
+    out.textContent='取得中…';$('[data-audit-results]').replaceChildren()
+    try{
+      const result=create?await post('sample-create',{metric:m,actor:$('[data-actor]').value.trim(),
+        size:Number($('[data-audit-size]').value),seed:$('[data-audit-seed]').value}):
+        await post('sample-read',{metric:m,id:$('[data-audit-id]').value.trim()})
+      const full=create?await post('sample-read',{metric:m,id:result.id}):result
+      if(ticket===auditSeq&&context===auditContext()&&d.open)showAudit(full)
+    }catch(e){if(ticket===auditSeq&&context===auditContext())out.textContent=e.message}
+  }
+  $('[data-audit-create]').onclick=()=>auditOperation(true)
+  $('[data-audit-read]').onclick=()=>auditOperation(false)
+  function clearAudit(){auditSeq++;$('[data-audit-status]').textContent='';$('[data-audit-results]').replaceChildren();$('[data-audit-id]').value=''}
   function clearBulk(){bulkSeq++;bulkToken=null;bulkChecked.clear();$('[data-bulk-commit]').disabled=true
     $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()
     $('[data-bulk-targets]').replaceChildren()}
@@ -536,14 +587,14 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   $('[data-actor]').oninput=()=>{clear();remember()}
   for(const s of ['[data-reason]','[data-decision]','[data-due]','[data-owner]'])$(s).oninput=()=>{updateDefer();recordDraft()}
-  sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
-  metric.onchange=()=>{offset=0;load()}
+  sc.onchange=async()=>{clearAudit();offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
+  metric.onchange=()=>{clearAudit();offset=0;load()}
   $('[data-load]').onclick=()=>{offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>{if(remember())d.close()}
   d.addEventListener('cancel',e=>{if(!remember())e.preventDefault()})
-  d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearExcerpt();clear();})
+  d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearAudit();clearExcerpt();clear();})
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;seq++;metricSeq++;summarySeq++;window.removeEventListener('pagehide',flushDrafts)
     window.removeEventListener('storage',onWorkChange)

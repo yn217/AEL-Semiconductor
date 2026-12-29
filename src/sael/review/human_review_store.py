@@ -32,8 +32,112 @@ def store(root):
       CREATE TABLE IF NOT EXISTS decisions(binding TEXT, metric TEXT, member TEXT, version INTEGER,
         key TEXT UNIQUE, body TEXT NOT NULL, at REAL, PRIMARY KEY(binding,metric,member,version));
       CREATE INDEX IF NOT EXISTS decision_member ON decisions(binding,metric,member,version);
+      CREATE TABLE IF NOT EXISTS audit_samples(id TEXT PRIMARY KEY, binding TEXT, metric TEXT,
+        policy TEXT, body TEXT NOT NULL, at REAL);
+      CREATE TABLE IF NOT EXISTS audit_checks(sample TEXT, target TEXT, decision_version INTEGER,
+        actor TEXT, at REAL, PRIMARY KEY(sample,target,decision_version,actor));
     """)
     return db
+
+
+def audit_sample_create(root, scope, sid, actor, size, seed):
+    """Record a reproducible sample of a published metric without approving members."""
+    pol, pd = policy(root)
+    if not isinstance(actor, str) or actor not in pol["actors"] or not isinstance(pol["actors"][actor], list) or actor.upper().startswith("AI"):
+        raise ValueError("registered local human reviewer required")
+    if type(size) is not int or not 1 <= size <= 100 or not isinstance(seed, str) or not 1 <= len(seed) <= 128:
+        raise ValueError("invalid audit sample size or seed")
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED":
+        raise ValueError("metric is stale or unpublished")
+    rule = pol["families"].get(snap["family"], {})
+    if not set(pol["actors"][actor]) & set(rule.get("roles", [])):
+        raise ValueError("reviewer role does not cover this metric")
+    binding = scope_binding(scope)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    try:
+        count = src.execute("SELECT count(*) FROM members WHERE binding=? AND snapshot=?", (binding, sid)).fetchone()[0]
+        if size > count:
+            raise ValueError("sample exceeds population")
+        def rank(member):
+            return digest(["sha256-rank-v1", seed, binding, sid, member])
+        src.create_function("audit_rank", 1, rank, deterministic=True)
+        ids = [r[0] for r in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=? "
+                "ORDER BY audit_rank(id), id LIMIT ?", (binding, sid, size))]
+    finally:
+        src.close()
+    body = dict(method="sha256-rank-v1", seed=seed, populationCount=count, metric=sid,
+                binding=binding, policy=pd, actor=actor, sample=ids, approvedByAudit=[])
+    sample_id = digest(body)
+    db = store(root)
+    try:
+        db.execute("INSERT OR IGNORE INTO audit_samples VALUES (?,?,?,?,?,?)",
+                   (sample_id, binding, sid, pd, json.dumps(body), time.time()))
+    finally:
+        db.close()
+    return dict(body, id=sample_id)
+
+
+def audit_sample_read(root, scope, sid, sample_id):
+    if not isinstance(sample_id, str) or len(sample_id) != 64 or any(c not in "0123456789abcdef" for c in sample_id):
+        raise ValueError("invalid audit sample id")
+    _, pd = policy(root)
+    db = store(root)
+    try:
+        row = db.execute("SELECT body FROM audit_samples WHERE id=? AND binding=? AND metric=? AND policy=?",
+                         (sample_id, scope_binding(scope), sid, pd)).fetchone()
+        if not row:
+            raise ValueError("audit sample unavailable or policy changed")
+        body = json.loads(row[0])
+        ids = [digest([body["binding"], sid, member, pd]) for member in body["sample"]]
+        marks = ",".join("?" for _ in ids)
+        latest = {}
+        for member, version, raw in db.execute("SELECT member,version,body FROM decisions WHERE binding=? AND metric=? "
+                "AND member IN (" + marks + ") ORDER BY member,version", (body["binding"], sid, *ids)):
+            latest[member] = (version, json.loads(raw)["state"])
+        checks = set(db.execute("SELECT target,decision_version FROM audit_checks WHERE sample=?", (sample_id,)))
+        _, fresh = dashboard.selected(root, scope, sid)
+        return dict(body, id=sample_id, fresh=fresh, results=[dict(target=t, state=latest.get(i, (0, "PENDING"))[1],
+                    version=latest.get(i, (0, "PENDING"))[0],
+                    checked=(t, latest.get(i, (0, "PENDING"))[0]) in checks) for t, i in zip(body["sample"], ids)])
+    finally:
+        db.close()
+
+
+def audit_sample_check(root, scope, sid, sample_id, target, version, actor):
+    if not isinstance(sample_id, str) or len(sample_id) != 64:
+        raise ValueError("invalid audit sample id")
+    pol, pd = policy(root)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED":
+        raise ValueError("metric is stale or unpublished")
+    roles = pol["actors"].get(actor) if isinstance(actor, str) else None
+    if (not isinstance(roles, list) or actor.upper().startswith("AI") or
+            not set(roles) & set(pol["families"].get(snap["family"], {}).get("roles", []))):
+        raise ValueError("registered local human reviewer required")
+    if type(version) is not int or version < 1 or not isinstance(target, str):
+        raise ValueError("review decision version required")
+    binding = scope_binding(scope)
+    db = store(root)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT body FROM audit_samples WHERE id=? AND binding=? AND metric=? AND policy=?",
+                         (sample_id, binding, sid, pd)).fetchone()
+        if not row or target not in json.loads(row[0])["sample"]:
+            raise ValueError("target is not in this audit sample")
+        member = digest([binding, sid, target, pd])
+        current = db.execute("SELECT MAX(version) FROM decisions WHERE binding=? AND metric=? AND member=?",
+                             (binding, sid, member)).fetchone()[0]
+        if current != version:
+            raise ValueError("review decision changed; reload sample")
+        db.execute("INSERT OR IGNORE INTO audit_checks VALUES (?,?,?,?,?)", (sample_id, target, version, actor, time.time()))
+        db.commit()
+        return dict(target=target, version=version, checked=True)
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def obligation(scope, sid, member, refs, flags, pol, pd, family):
@@ -209,7 +313,7 @@ def bulk_classification(pol, binding, sid, family, target):
     return a
 
 
-def read_page(root, scope, sid, offset=0, limit=50):
+def read_page(root, scope, sid, offset=0, limit=50, target=None):
     if offset < 0 or not 1 <= limit <= 100: raise ValueError("invalid review page")
     pol, pd = policy(root)
     snap, fresh = dashboard.selected(root, scope, sid)
@@ -219,8 +323,14 @@ def read_page(root, scope, sid, offset=0, limit=50):
     try:
         db.execute("BEGIN")
         configs = pol.get("reviewQueue", {}).get(scope_binding(scope), {}).get(sid, {})
-        rows = review_page_rows(src, scope_binding(scope), sid, queue_ranks(configs), offset, limit+1)
         binding = scope_binding(scope)
+        if target is not None:
+            if not isinstance(target, str) or not target or len(target) > 256:
+                raise ValueError("invalid review target")
+            rows = src.execute("SELECT id,refs,processed,defined,approved,reachable,passed,decided,executed "
+                               "FROM members WHERE binding=? AND snapshot=? AND id=?", (binding, sid, target)).fetchall()
+        else:
+            rows = review_page_rows(src, binding, sid, queue_ranks(configs), offset, limit+1)
         ids = [digest([binding, sid, row[0], pd]) for row in rows[:limit]]
         histories = {}
         if ids:
