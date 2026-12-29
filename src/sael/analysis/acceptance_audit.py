@@ -149,10 +149,10 @@ def portable_command(argv):
 def evidence_fingerprint():
     """Identify the checked source tree, excluding caches and generated output."""
     files = list(ROOT.glob("*.py"))
-    files.extend(ROOT / name for name in ("README.md", "AGENTS.md", "requirements.txt") if (ROOT / name).is_file())
-    for folder in ("viewer", "contracts", "docs", "tests", "examples"):
+    files.extend(ROOT / name for name in ("README.md", "AGENTS.md", "requirements.txt", "pyproject.toml") if (ROOT / name).is_file())
+    for folder in ("src", "schemas", "api", "db", "viewer", "contracts", "docs", "tests", "examples"):
         files.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()
-                     and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"}
+                     and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"} or part.endswith(".egg-info")
                                  for part in p.relative_to(ROOT).parts)
                      and p.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".css", ".html", ".json",
                                              ".yaml", ".yml", ".sv", ".svh", ".md", ".sql",

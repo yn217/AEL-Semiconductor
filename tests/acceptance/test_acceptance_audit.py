@@ -121,6 +121,20 @@ class AcceptanceAuditTest(unittest.TestCase):
             self.assertFalse(execution['executionComplete'])
             self.assertEqual(execution['counts']['skipped'], 1)
 
+    def test_fingerprint_tracks_runtime_and_contract_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = ["src/sael/core.py", "schemas/record.json", "api/openapi.json", "db/index.sql", "pyproject.toml"]
+            with patch.object(audit, "ROOT", root):
+                previous = audit.evidence_fingerprint()
+                for name in sources:
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("changed", encoding="utf8")
+                    current = audit.evidence_fingerprint()
+                    self.assertNotEqual(previous, current, name)
+                    previous = current
+
     def test_fingerprint_includes_api_and_scoreboard(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
