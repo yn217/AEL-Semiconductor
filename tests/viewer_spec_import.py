@@ -21,6 +21,9 @@ def main():
         source = project / "specs/extra.md"
         source.write_text("## REQ-EXTRA-001 Gate\n\nAccept when enabled.\n", encoding="utf8")
         original = source.read_bytes()
+        source_bytes = {path: path.read_bytes()
+                        for folder in (project / "specs", project / "rtl")
+                        for path in folder.rglob("*") if path.is_file()}
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
             server.project = project
             server.state = serve.State(server)
@@ -30,7 +33,16 @@ def main():
             browser = pw.chromium.launch(channel="msedge", headless=True)
             try:
                 page = browser.new_page()
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                origin = f"http://127.0.0.1:{server.server_port}/"
+                external = []
+                def local_only(route):
+                    if route.request.url.startswith(origin):
+                        route.continue_()
+                    else:
+                        external.append(route.request.url)
+                        route.abort()
+                page.route("**/*", local_only)
+                page.goto(origin)
                 page.locator('details.command-menu:has(#project-open) > summary').click()
                 page.locator("#project-open").click()
                 page.get_by_role("button", name="仕様書を追加").click()
@@ -44,6 +56,8 @@ def main():
                 expect(dialog).to_have_count(0, timeout=30000)
                 assert "REQ-EXTRA-001" in model_loader.load(project).records
                 assert source.read_bytes() == original
+                assert all(path.read_bytes() == data for path, data in source_bytes.items())
+                assert not external, external
             finally:
                 browser.close()
                 server.shutdown()
