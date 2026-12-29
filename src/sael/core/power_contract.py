@@ -319,5 +319,8 @@ def build_view(contract, snapshot_id, profile_id, window=None):
                 diagnostics.append({"rule": "evaluation-window", "target": item["id"], "message": why})
         evidence.append(row)
     return {"snapshotId": snapshot_id, "profileId": profile_id, "domains": domains,
+            "evaluationResults": None if window is None else evaluation_window.report_for(
+                contract.get("evidence") or [], window, snapshot_id, profile_id,
+                snapshot_field="snapshotId", profile_field="profileId"),
             "evaluationWindow": None if window is None else {k: window.get(k) for k in ("id", "key", "fixed", "missing")},
             "states": states, "sequence": sequence, "evidence": evidence, "diagnostics": diagnostics}

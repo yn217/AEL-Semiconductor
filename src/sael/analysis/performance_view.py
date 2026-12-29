@@ -173,6 +173,8 @@ def build_view(data, snapshot, profile):
         raise ValueError("snapshot and profile are required")
     window = data.get("evaluationWindow")
     return dict(snapshot=snapshot, profile=profile,
+                evaluationResults=None if window is None else evaluation_window.report_for(
+                    data.get("measurements", []), window, snapshot, profile, snapshot_field="snapshot", profile_field="profile"),
                 evaluationWindow=None if window is None else dict(
                     id=window.get("id"), key=window.get("key"), fixed=window.get("fixed"), missing=window.get("missing")),
                 budgets=budget_vs_measured(data.get("budgets", []), data.get("measurements", []), snapshot, profile, window),

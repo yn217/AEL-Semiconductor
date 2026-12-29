@@ -770,9 +770,8 @@ class View:
             from pathlib import Path
             try:
                 spec = json.loads(p["evaluationWindow"]) if p.get("evaluationWindow") else None
-                window = (evaluation_window.window_from_spec(spec, p.get("targetSnapshot") or self.snapshot,
-                                                             p.get("targetProfile") or m.profile)
-                          if spec is not None else None)
+                window = evaluation_window.window_from_spec(spec, p.get("targetSnapshot") or self.snapshot,
+                                                            p.get("targetProfile") or m.profile)
             except (ValueError, TypeError) as error:
                 require(False, 400, "evaluationWindow is invalid: %s" % error)
             data = performance_view.view_for(RESOURCE_ROOT / "examples" / "performance_contract",

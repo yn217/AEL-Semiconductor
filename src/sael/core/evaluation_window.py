@@ -125,3 +125,24 @@ def report(results, target):
         ok, why = applicability(r, target)
         (out[r["kind"]] if ok else out["rejected"]).append(r if ok else dict(r, reason=why))
     return out
+
+
+def report_for(records, target, snapshot, profile, *, snapshot_field, profile_field):
+    """Partition recorded values without treating a model estimate as a measurement."""
+    out = dict(measured=[], model=[], rejected=[])
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        if record.get(snapshot_field) != snapshot or record.get(profile_field) != profile:
+            why = "snapshot or profile differs from target"
+        elif record.get("kind") not in KINDS:
+            why = "result kind must be measured or model"
+        elif not _present(record.get("source")) or record.get("value") is None:
+            why = "result value or source missing"
+        else:
+            ok, why = judge(record, target)
+            if ok:
+                out[record["kind"]].append(record)
+                continue
+        out["rejected"].append(dict(record, reason=why))
+    return out
