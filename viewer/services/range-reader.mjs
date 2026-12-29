@@ -1,3 +1,5 @@
+import {request as fetch,readPermissionSignal} from './connection.mjs'
+
 // Bound concurrent requests while retaining the input order.
 export async function mapConcurrent(items, limit, fn) {
   if(!Number.isSafeInteger(limit)||limit<1)throw new RangeError('Concurrency must be a positive integer')
@@ -15,6 +17,7 @@ export async function mapConcurrent(items, limit, fn) {
 }
 
 export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,maxPending=128,maxConcurrent=8}={}) {
+  signal=signal?AbortSignal.any([signal,readPermissionSignal()]):readPermissionSignal()
   if(!Number.isSafeInteger(maxEntries)||maxEntries<0||!Number.isSafeInteger(maxBytes)||maxBytes<0||
      !Number.isSafeInteger(maxPending)||maxPending<1||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1)
     throw new RangeError('Invalid range cache limits')

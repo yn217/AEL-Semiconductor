@@ -3,6 +3,8 @@
 let writable=true
 import {createReadCoalescer} from './read-coalescer.mjs'
 let permissionRevoked=false, permissionRevision=0, readAccess=new AbortController()
+// Local source caches must stop serving content when read access is revoked.
+export function readPermissionSignal(){return readAccess.signal}
 const reads=createReadCoalescer((input,options={})=>{
   if((options.method||'GET').toUpperCase()!=='GET')return fetch(input,options)
   const signal=options.signal?AbortSignal.any([options.signal,readAccess.signal]):readAccess.signal

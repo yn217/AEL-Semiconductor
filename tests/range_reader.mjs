@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/services/range-reader.mjs'
+import {request} from '../viewer/services/connection.mjs'
 let active=0, peak=0
 const calls=[]
 globalThis.fetch=async (url,{signal})=>{
@@ -120,4 +121,10 @@ queuedController.abort()
 assert.ok((await settled).every(result=>result.status==='rejected'))
 assert.equal(dispatchedRanges.length,2)
 assert.throws(()=>createRangeReader(undefined,{maxConcurrent:0}),RangeError)
+// A previously cached source range cannot be read after session revocation.
+globalThis.fetch=async url=>url==='/expired'?{status:401}:{ok:true,json:async()=>({text:'source'})}
+const protectedRead=createRangeReader(new AbortController().signal)
+assert.equal(await protectedRead(file,spans[0],192),'source')
+await assert.rejects(request('/expired'),{name:'AbortError'})
+await assert.rejects(protectedRead(file,spans[0],192),{name:'AbortError'})
 console.log('Range reader: PASS')
