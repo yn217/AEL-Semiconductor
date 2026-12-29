@@ -46,25 +46,60 @@ def classify(probe, rules, inspected_refs, searched_version):
         if rule["origin"] not in EVIDENCE_ORIGINS:
             raise ValueError("Evidence origin not allowed: " + str(rule["origin"]))
     missing = sorted(set(probe["requiredSourceRefs"]) - set(inspected_refs))
-    same = [r for r in rules if (r["observableRef"], r["phase"]) == (probe["observableRef"], probe["phase"])
-            and all(k not in r or r[k] == probe[k] for k in ("targetKey", "scopeDigest", "caseRef", "viewpoint"))]
+    scope_keys = ("targetKey", "scopeDigest", "caseRef", "viewpoint")
+    nearby = [r for r in rules if (r.get("observableRef"), r.get("phase")) ==
+              (probe["observableRef"], probe["phase"])]
+    # An omitted scope is unknown, never a wildcard. A stale scope for the
+    # same target also prevents a definitive missing/defined classification.
+    uncertain_scope = [r.get('id', 'unknown') for r in nearby if
+                       any(not r.get(k) for k in scope_keys) or
+                       (r.get('targetKey') == probe['targetKey'] and r.get('caseRef') == probe['caseRef']
+                        and r.get('viewpoint') == probe['viewpoint'] and r.get('scopeDigest') != probe['scopeDigest'])]
+    same = [r for r in nearby if all(r.get(k) == probe[k] for k in scope_keys)]
     def grounded(r):
         return (isinstance(r.get("sourceAnchorRef"), str) and bool(r["sourceAnchorRef"])
                 and isinstance(r.get("expected"), str) and bool(r["expected"])
-                and ("sourceRef" not in r or r["sourceRef"] in inspected_refs))
+                and isinstance(r.get('sourceRef'), str) and r['sourceRef'] in inspected_refs
+                and r['sourceRef'] in probe['requiredSourceRefs'])
     applicable = [r for r in same if r.get("approved") is True and r.get("applies") is True and grounded(r)]
+    evidence_rules = list(applicable)
     grounded_conflict = len({r["expected"] for r in applicable}) > 1
-    undecided = [r["id"] for r in same if r.get("approved") is not True or not _decided(r.get("applies"))
-                 or (r.get("applies") is True and not grounded(r)
-                     and not (r.get("priority") is True and grounded_conflict))]
+    undecided = sorted(set(uncertain_scope + [r["id"] for r in same if r.get("approved") is not True or not _decided(r.get("applies"))
+                 or (r.get("applies") is True and not grounded(r))]))
     expected = sorted({r["expected"] for r in applicable})
     by_interpretation = {}
     for r in applicable:
         if r.get("interpretation"):
             by_interpretation.setdefault(r["interpretation"], set()).add(r["expected"])
-    explicit = {r["expected"] for r in applicable if r.get("priority") is True and r.get("sourceAnchorRef")}
-    if len(expected) > 1 and len(explicit) == 1 and explicit <= set(expected):
-        expected = sorted(explicit)
+    by_id = {r['id']: r for r in applicable}
+    edges = {}
+    for r in applicable:
+        proof = r.get('priorityEvidence')
+        if (r.get('priority') is True and isinstance(proof, dict) and proof.get('approved') is True
+                and proof.get('scopeDigest') == probe['scopeDigest']
+                and proof.get('sourceRef') in inspected_refs and proof.get('sourceRef') in probe['requiredSourceRefs']
+                and isinstance(proof.get('overrides'), list) and proof['overrides']
+                and all(isinstance(x, str) and x in by_id and x != r['id'] for x in proof['overrides'])):
+            edges[r['id']] = set(proof['overrides'])
+    # Topological traversal avoids recursion and rejects cycles in the
+    # entire priority graph before removing any rule.
+    indegree = {node: 0 for node in by_id}
+    for targets in edges.values():
+        for target in targets:
+            indegree[target] += 1
+    ready = [node for node, degree in indegree.items() if not degree]
+    visited = 0
+    while ready:
+        node = ready.pop()
+        visited += 1
+        for target in edges.get(node, ()):
+            indegree[target] -= 1
+            if not indegree[target]:
+                ready.append(target)
+    if edges and visited == len(by_id):
+        defeated = set().union(*edges.values())
+        applicable = [r for r in applicable if r['id'] not in defeated]
+        expected = sorted({r['expected'] for r in applicable})
     if missing or undecided or not probe["requiredSourceRefs"] or not searched_version:
         cls = "incomplete_search"
     elif not all(probe[k] for k in ("targetKey", "caseRef", "observableRef", "phase")):
@@ -103,10 +138,11 @@ def classify(probe, rules, inspected_refs, searched_version):
     candidate_id = "GFC-" + _digest([probe_ref, searched_version, cls])[:20] if cls in CANDIDATE_CLASSES else None
     return dict(
         candidateId=candidate_id, probeRef=probe_ref, classification=cls,
-        sourceAnchorRefs=sorted({r["sourceAnchorRef"] for r in applicable}),
+        sourceAnchorRefs=sorted({r["sourceAnchorRef"] for r in evidence_rules}),
         missingUnits=missing, undecidedRules=undecided,
         alternativeInterpretations=expected if cls in ("conflict_candidate", "ambiguous") else [],
-        derivation=[r["id"] for r in applicable], scopeDigest=probe["scopeDigest"],
+        derivation=[r["id"] for r in evidence_rules], scopeDigest=probe["scopeDigest"],
+        priorityEvidence=[deepcopy(r['priorityEvidence']) for r in evidence_rules if r['id'] in edges],
         searchedVersion=searched_version, probe=deepcopy(probe),
         interpretationCandidates=list(readings.values()),
         review="candidate", humanConfirmed=False,

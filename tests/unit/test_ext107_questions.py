@@ -14,6 +14,7 @@ class Ext107QuestionsTest(unittest.TestCase):
             requiredSourceRefs=['REQ-3'], assumptionRefs=[])
         self.rule = dict(id='R1', origin='requirement', approved=True, kind='direct',
             applies=True, observableRef='respond_list', phase='same_edge', expected='include',
+            targetKey='MSHR', scopeDigest='scope-1', caseRef='merge+refill', viewpoint='優先', sourceRef='REQ-3',
             sourceAnchorRef='A1', interpretation='include', sourceText='Include the waiter.',
             assumptions=['space available'])
 

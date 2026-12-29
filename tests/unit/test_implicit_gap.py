@@ -14,8 +14,9 @@ def probe(obs="respond_list"):
 
 
 def rule(id, expected="include", kind="direct", applies=True, obs="respond_list", approved=True, **kw):
-    return dict(id=id, observableRef=obs, phase="same_edge", origin="requirement", kind=kind,
-                applies=applies, approved=approved, expected=expected, sourceAnchorRef="A-" + id, **kw)
+    return dict(dict(id=id, observableRef=obs, phase="same_edge", origin="requirement", kind=kind,
+                targetKey='MSHR', scopeDigest='s1', caseRef='merge+refill', viewpoint='優先', sourceRef=SRC[0],
+                applies=applies, approved=approved, expected=expected, sourceAnchorRef="A-" + id), **kw)
 
 
 class ImplicitGapTest(unittest.TestCase):
@@ -115,16 +116,25 @@ class ImplicitGapTest(unittest.TestCase):
         self.assertEqual(out["counts"], dict(normal=1, mutant=2, unjudged=1))
 
     def test_explicit_priority_with_evidence_resolves_conflict(self):
-        f = self.cls([rule("R1"), rule("R2", expected="exclude"), rule("P1", priority=True)])
+        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0], overrides=['R2'])
+        f = self.cls([rule("R1"), rule("R2", expected="exclude"), rule("P1", priority=True, priorityEvidence=proof)])
         self.assertEqual((f["classification"], f["derivation"]), ("defined_direct", ["R1", "R2", "P1"]))
 
     def test_explicit_priority_without_evidence_stays_conflict(self):
         f = self.cls([rule("R1"), rule("R2", expected="exclude"), dict(rule("P1", priority=True), sourceAnchorRef="")])
-        self.assertEqual(f["classification"], "conflict_candidate")
+        self.assertEqual(f["classification"], "incomplete_search")
 
     def test_cyclic_priority_stays_conflict(self):
-        f = self.cls([rule("R1"), rule("P1", priority=True), rule("P2", expected="exclude", priority=True)])
+        proof = dict(approved=True, scopeDigest='s1', sourceRef=SRC[0])
+        f = self.cls([rule("R1"), rule("P1", priority=True, priorityEvidence=dict(proof, overrides=['P2'])),
+                      rule("P2", expected="exclude", priority=True, priorityEvidence=dict(proof, overrides=['P1']))])
         self.assertEqual(f["classification"], "conflict_candidate")
+
+    def test_missing_or_stale_scope_and_unresolved_source_are_incomplete(self):
+        for change in ({'scopeDigest': None}, {'scopeDigest': 'old'}, {'sourceRef': 'unread'}):
+            result = self.cls([dict(rule('R1'), **change)])
+            self.assertEqual(result['classification'], 'incomplete_search')
+            self.assertIsNone(result['candidateId'])
 
     def test_evaluate_pairs_empty_denominator_is_none(self):
         out = ig.evaluate_pairs([])
