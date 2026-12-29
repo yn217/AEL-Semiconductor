@@ -7983,6 +7983,11 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     nextEditor=e.detail||null
     requestClose()
   },{signal:lifetime.signal})
+  window.addEventListener('beforeunload',e=>{
+    if(editor.isUnsaved||specEditorViewer?.hasPendingEdit?.()){
+      e.preventDefault();e.returnValue=''
+    }
+  },{signal:lifetime.signal})
   window.addEventListener('sael:permission-revoked',()=>{
     nextEditor=null;finish()
   },{once:true,signal:lifetime.signal})
