@@ -6,10 +6,11 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   input.placeholder='登録図 ID';input.setAttribute('aria-label','登録図 ID')
   load.type='button';status.setAttribute('role','status')
   const plus=el('button','拡大'),minus=el('button','縮小'),reset=el('button','全体表示'),links=el('section')
-  for(const b of [plus,minus,reset])b.type='button'
+  const trace=el('button','追跡経路を原文アンカーで重ねる')
+  for(const b of [plus,minus,reset,trace])b.type='button'
   surface.style.cssText='overflow:hidden;min-height:160px;height:300px;background:#17212b;position:relative'
-  host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,status,surface,links)
-  let controller,linkController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin
+  host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,trace,status,surface,links)
+  let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer
   const valid=()=>pin&&context().snapshotId===pin.snapshotId&&context().profileId===pin.profileId
   async function json(url,signal,ctx){
     const r=await request(url,{signal,headers:{'X-SAEL-Session':ctx.session||''}})
@@ -27,6 +28,65 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   }
   plus.onclick=()=>zoom(.75);minus.onclick=()=>zoom(1/.75)
   reset.onclick=()=>{if(original&&valid()){box=[...original];setBox()}}
+  function clearTrace(){traceController?.abort();traceLayer?.remove();traceLayer=null}
+  function highlightTrace(items){
+    clearTrace()
+    if(!valid()||!svg||!path)return
+    const spans=[]
+    for(const edge of path.edges||[])for(const s of edge.sourceSpans||[])
+      if(Number.isSafeInteger(s.start)&&Number.isSafeInteger(s.end)&&s.start<s.end)spans.push(s)
+    const byArtifact=new Map()
+    for(const s of spans){
+      if(!byArtifact.has(s.artifactId))byArtifact.set(s.artifactId,[])
+      byArtifact.get(s.artifactId).push(s)
+    }
+    for(const [artifact,ranges] of byArtifact){
+      ranges.sort((a,b)=>a.start-b.start||a.end-b.end)
+      const merged=[]
+      for(const r of ranges){
+        const last=merged.at(-1)
+        if(last&&r.start<=last.end)last.end=Math.max(last.end,r.end)
+        else merged.push({start:r.start,end:r.end})
+      }
+      byArtifact.set(artifact,merged)
+    }
+    function overlaps(a){
+      const ranges=byArtifact.get(a.artifactId)||[]
+      let lo=0,hi=ranges.length
+      while(lo<hi){const mid=(lo+hi)>>>1;if(ranges[mid].end<=a.start)lo=mid+1;else hi=mid}
+      return lo<ranges.length&&ranges[lo].start<a.end
+    }
+    const layer=doc.createElementNS(ns,'g')
+    layer.setAttribute('pointer-events','none')
+    const base=svg.getScreenCTM()
+    let count=0,matched=0
+    for(const item of items){
+      if(!item.ranges.some(overlaps))continue
+      matched++
+      if(count>=500)continue
+      const node=nodes.get(item.elementId),matrix=node?.getScreenCTM()
+      if(!node?.getBBox||!base||!matrix)continue
+      const b=node.getBBox(),m=base.inverse().multiply(matrix),r=doc.createElementNS(ns,'rect')
+      for(const [k,v] of Object.entries({x:b.x,y:b.y,width:b.width,height:b.height,
+        transform:`matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`,
+        fill:'#ffb52e33',stroke:'#ffb52e','stroke-width':2,'vector-effect':'non-scaling-stroke'}))r.setAttribute(k,v)
+      layer.append(r);count++
+    }
+    svg.append(layer);traceLayer=layer
+    status.textContent='原文アンカーが重なる候補 '+matched+' 要素（描画 '+count+'）。信号の同一性は未確定です。'
+  }
+  trace.onclick=async()=>{
+    if(!valid()||!path||path.snapshotId!==pin.snapshotId||path.profileId!==pin.profileId){
+      status.textContent='現行版の図と追跡経路を取得してください。';return
+    }
+    clearTrace()
+    const owner=traceController=new AbortController(),ctx=pin,selectedPath=path
+    try{
+      const data=await json('/api/v1/diagram/'+ctx.snapshotId+'/'+ctx.id+'?anchors=all',owner.signal,ctx)
+      if(owner.signal.aborted||!valid()||path!==selectedPath)return
+      highlightTrace(data.items||[])
+    }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
+  }
   async function select(id){
     if(!valid()||!known.has(id))return
     linkController?.abort();const owner=linkController=new AbortController(),ctx=pin
@@ -59,7 +119,7 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
   load.onclick=async()=>{
-    controller?.abort();linkController?.abort()
+    controller?.abort();linkController?.abort();clearTrace()
     const owner=controller=new AbortController(),seq=++serial,ctx=context(),id=input.value.trim()
     if(!/^[A-Z][A-Z0-9_-]*$/.test(id)){status.textContent='登録図 ID を確認してください。';return}
     status.textContent='取得中…'
@@ -102,5 +162,7 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
       status.textContent='登録要素を選択すると根拠を表示します。'
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
-  return ()=>{controller?.abort();linkController?.abort();pin=null;surface.replaceChildren();links.replaceChildren()}
+  return {setPath(value){if(path!==value){path=value;clearTrace()}},dispose(){
+    controller?.abort();linkController?.abort();clearTrace();pin=null;surface.replaceChildren();links.replaceChildren()
+  }}
 }

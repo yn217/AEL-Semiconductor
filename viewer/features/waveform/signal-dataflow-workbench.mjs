@@ -40,6 +40,7 @@ export function setupSignalDataflow({button,context,request,openSource}){
   const fetchJson=async(url,signal)=>{const r=await request(url,{signal});if(!r.ok)throw Error('信号フローを取得できません。再試行してください。');return r.json()}
   const base=id=>'/api/signal-dataflow/'+encodeURIComponent(id)
   const draw=path=>{
+    disposeDiagram.setPath(path)
     // No fixed diagram is supplied by the elaboration result. Unmatched paths
     // remain in the endpoint list until an existing diagram is available.
     pathSelect.replaceChildren()
@@ -145,6 +146,6 @@ export function setupSignalDataflow({button,context,request,openSource}){
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()
-  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);disposeDiagram();button.focus()}
+  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);disposeDiagram.dispose();button.focus()}
   return dialog
 }

@@ -4391,7 +4391,7 @@ class Handler(BaseHTTPRequestHandler):
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
-                if len(pairs) > 1 or (pairs and (pairs[0][0] not in ("element", "requirement")
+                if len(pairs) > 1 or (pairs and (pairs[0][0] not in ("element", "requirement", "anchors")
                         or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,255}", pairs[0][1]))):
                     raise ValueError()
                 view = record.get("diagramView", {})
@@ -4412,6 +4412,29 @@ class Handler(BaseHTTPRequestHandler):
                     mode, value = pairs[0]
                     if stale:
                         return self.send(encode(dict(stale=True, items=[])))
+                    if mode == "anchors":
+                        if value != "all":
+                            raise ValueError()
+                        items = []
+                        for item in diagram.links(model, drawing[2]):
+                            if item["elementId"] not in valid_ids:
+                                continue
+                            ranges = []
+                            for anchor in item["anchors"]:
+                                artifact = model.sources.get(anchor["artifactId"])
+                                if artifact is None:
+                                    continue
+                                span = anchor["span"]
+                                try:
+                                    start = artifact.byte_offset(span["startLine"], span["startColumn"])
+                                    end = artifact.byte_offset(span["endLine"], span["endColumn"])
+                                except (ValueError, OSError, source_index.Changed):
+                                    continue
+                                if start < end:
+                                    ranges.append(dict(artifactId=anchor["artifactId"], start=start, end=end))
+                            if ranges:
+                                items.append(dict(elementId=item["elementId"], ranges=ranges))
+                        return self.send(encode(dict(stale=False, items=items)))
                     if mode == "element":
                         items = diagram.links(model, drawing[2], value) if value in valid_ids else []
                     else:
