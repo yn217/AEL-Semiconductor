@@ -424,6 +424,7 @@ def retest_preview(rows, current):
                            **{k: sorted(entry[k])[:20] for k in ("patternIds", "reasons", "checkpoints")})
         if any(len(entry[k]) > 20 for k in ("patternIds", "reasons", "checkpoints")):
             row["detailsTruncated"] = True
+            row["reasonCount"] = len(entry["reasons"])
         result.append(row)
     result.extend(dict(unresolvedId=k, reason=r, profileId=current.profile) for k, r in sorted(unresolved))
     return result

@@ -30,7 +30,8 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
           // response itself remains bounded by the server's page size.
           const cost=JSON.stringify(item).length*2+256
           if(items.size>=maxItems||bytes+cost>maxBytes){limited=true;break}
-          items.set(id,{item,include:true,reason:'',variants:[],priority:'unassigned',priorityReason:''});bytes+=cost
+          const copy=item.targets?{...item,targets:item.targets.slice(),checkpoints:[...(item.checkpoints||[])]}:item
+          items.set(id,{item:copy,include:true,reason:'',variants:[],priority:'unassigned',priorityReason:''});bytes+=cost
         }
         accepted++
       }
@@ -45,6 +46,30 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
       return true
     },
     get(key){return items.get(key)},
+    *pendingLinks(){
+      for(const {item} of items.values())
+        if(item.obligationId&&item.targetCount>item.targets?.length)yield item
+    },
+    appendLinks(item,page){
+      if(items.get(retestItemKey(item))?.item!==item||page.baselineSnapshotId+'/'+page.snapshotId!==identity||
+        page.profileId!==item.profileId||page.target!==item.obligationId||
+        page.total!==item.targetCount-20||page.start!==item.targets.length-20||
+        !Array.isArray(page.items)||page.items.length!==Math.min(50,page.total-page.start)||
+        !page.items.length||page.items.some(t=>!t?.patternId||!t.checkpointId))
+        throw Error('関連先の比較版または取得範囲が一致しません。')
+      const cost=JSON.stringify(page.items).length*6+page.items.length*128
+      if(bytes+cost>maxBytes){limited=true;return false}
+      bytes+=cost
+      item.targets.push(...page.items)
+      item.checkpoints.push(...page.items.map(t=>t.patternId+':'+t.checkpointId))
+      item.patternIds=[...new Set([...item.patternIds,...page.items.map(t=>t.patternId)])]
+      if(item.targets.length===item.targetCount){
+        item.patternIds=[...new Set(item.targets.map(t=>t.patternId))].sort()
+        item.checkpoints=item.targets.map(t=>t.patternId+':'+t.checkpointId).sort()
+        item.detailsTruncated=item.reasonCount!==item.reasons?.length
+      }
+      return true
+    },
     setPriority(key,priority,reason){
       const entry=items.get(key)
       if(!entry?.item.obligationId||!['unassigned','high','normal','low'].includes(priority))return false
@@ -168,6 +193,7 @@ export function createRetestDraftPanel({snapshot,request}){
   root.setAttribute('aria-label','再検証計画のローカル下書き')
   root.innerHTML='<strong>再検証計画の下書き</strong><p>候補を確認し、除外する場合は理由を記入してください。実行と承認は行いません。</p>'+
     '<p data-count role="status"></p><p data-missing></p><button type="button" data-collect>上限まで候補を取得</button> '+
+    '<button type="button" data-links>取得済み義務の関連先を補完</button>'+
     '<button type="button" data-export>JSON を保存</button>'+
     '<button type="button" data-preview>再検証範囲を確認</button>'+
     '<button type="button" data-stop hidden>取得を中断</button><section data-scope hidden></section>'+
@@ -295,6 +321,7 @@ export function createRetestDraftPanel({snapshot,request}){
     $('missing').textContent=missing.length?'未取得の候補番号 '+missing.slice(0,8)
       .map(r=>(r.start+1)+'–'+r.endExclusive).join('、')+(missing.length>8?' ほか':''):''
     $('collect').disabled=state.complete||state.limited||!!controller
+    $('links').disabled=!!controller||state.pendingLinks().next().done
     $('export').disabled=!state.loaded||!!controller
   }
   function hide(){invalidate();root.hidden=true;controller?.abort();controller=null}
@@ -395,6 +422,29 @@ export function createRetestDraftPanel({snapshot,request}){
     }
     box.append(details)
     return box
+  }
+  $('links').onclick=async()=>{
+    if(controller)return
+    const active=controller=new AbortController(),identity=state.identity
+    const [baseline,snapshotId]=identity.split('/')
+    update()
+    try{
+      for(const item of state.pendingLinks()){
+        while(item.targets.length<item.targetCount){
+          $('message').textContent=item.obligationId+' · 関連先 '+item.targets.length+' / '+item.targetCount
+          const query=new URLSearchParams({snapshot:snapshotId,baseline,view:'retest-links',
+            target:item.obligationId,start:String(item.targets.length-20)})
+          const response=await request('/api/v1/change-impact?'+query,{
+            signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+          if(!response.ok)throw Error('関連先の取得に失敗しました。途中から再開できます。')
+          const page=await response.json()
+          if(active.signal.aborted||state.identity!==identity)return
+          if(!state.appendLinks(item,page))throw Error('保持上限のため関連先の取得を中断しました。')
+        }
+      }
+      $('message').textContent='取得済み義務の関連先を下書きに反映しました。変更元の省略は別途確認してください。'
+    }catch(error){if(!active.signal.aborted)$('message').textContent=error.message}
+    finally{if(controller===active){controller=null;update()}}
   }
   $('collect').onclick=async()=>{
     if(controller)return
