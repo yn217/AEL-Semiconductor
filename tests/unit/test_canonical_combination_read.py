@@ -13,6 +13,36 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_decision_viewer_uses_registered_tables_without_candidate_file(self):
+        import copy
+        import combination_preview as preview
+        from sael.combination import canonical_combination_read as formal
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        first = copy.deepcopy(next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable"))
+        second = copy.deepcopy(first)
+        second["id"] = "DT-SECOND"
+        first["lifecycle"] = "approved"
+        anchor = first["rules"][0]["sourceAnchorRefs"][0]
+        refs = {anchor} | {a for r in first["rules"] for v in r["expectations"].values() for a in v["sourceAnchorRefs"]}
+        records = {a: dict(kind="Anchor", artifact="SPEC") for a in refs}
+        records["SPEC"] = dict(kind="Artifact", artifactKind="spec")
+        model = SimpleNamespace(by_kind={"DecisionTable": [first, second]}, profile=first["profileId"],
+            snapshot_id="S", reviews={first["id"]: {"decision": "approved"}}, records=records,
+            resolved=refs, anchor_spans={a: dict(startLine=1) for a in refs}, config={"projectId": "P"})
+        with patch.object(preview, "related_links", return_value={}), patch.object(preview, "related_patterns", return_value={}), \
+             patch.object(formal, "table", wraps=formal.table) as compile_table:
+            page = preview.decision_page(model, 0, 1, table_id=first["id"])
+            preview.decision_page(model, 0, 1, table_id=first["id"])
+            other = preview.decision_page(model, 0, 1, table_id=second["id"])
+            self.assertEqual(compile_table.call_count, 2)
+        self.assertEqual(page["sourceKind"], "canonical")
+        self.assertEqual(other["tableId"], "DT-SECOND")
+        self.assertNotEqual(page["previewDigest"], other["previewDigest"])
+        self.assertTrue(any(b["reviewed"] for row in page["rows"] for cell in row["cells"] for b in cell["candidateBasis"]))
+        self.assertFalse(any(b["reviewed"] for row in other["rows"] for cell in row["cells"] for b in cell["candidateBasis"]))
+        with self.assertRaises(ValueError):
+            preview.decision_page(model, table_id="DT-UNKNOWN")
+
     def test_interaction_index_does_not_survive_model_replacement(self):
         import interaction_preview
         view = SimpleNamespace(model=object())

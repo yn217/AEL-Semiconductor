@@ -340,6 +340,8 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   dialog.setAttribute('aria-label','決定表の候補評価')
   dialog.innerHTML='<header><strong>決定表の候補評価</strong><button data-close>閉じる</button></header>'+
     '<p>未承認の仕様候補。実行結果や検証合格を表しません。</p><p role="status"></p>'+
+    '<div data-table-picker hidden><label>登録済み決定表 <select data-table-select></select></label>'+
+    '<button type="button" data-table-more hidden>次の一覧</button><span data-table-status role="status"></span></div>'+
     '<div class="decision-filters"><label>条件軸 <select data-axis></select></label>'+
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
@@ -467,6 +469,36 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   const rebaseDraft=editor.querySelector('[data-rebase]')
   let rebasing=false
   const draftView=dialog.querySelector('[data-draft-view]')
+  const tablePicker=dialog.querySelector('[data-table-picker]'), tableSelect=dialog.querySelector('[data-table-select]')
+  const tableMore=dialog.querySelector('[data-table-more]'), tableStatus=dialog.querySelector('[data-table-status]')
+  let canonicalTable=null,tableCursor=null,tableLoad=0,tablesStarted=false
+  function bindTable(query){if(canonicalTable)query.set('table',canonicalTable);return query}
+  async function loadTables(cursor=null){
+    const ticket=++tableLoad
+    tableMore.disabled=true;tableStatus.textContent='一覧を取得中…'
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:snapshot.profileId,limit:'100'})
+      if(cursor)query.set('cursor',cursor)
+      const response=await request('/api/v1/decision-tables?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('決定表一覧を取得できません。')
+      const data=await response.json()
+      if(ticket!==tableLoad||!dialog.open)return
+      if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('一覧の版が変わりました。')
+      if(!cursor)tableSelect.replaceChildren()
+      for(const table of data.data)if(![...tableSelect.options].some(o=>o.value===table.id))
+        tableSelect.add(new Option(table.title+' · '+table.id,table.id))
+      if(![...tableSelect.options].some(o=>o.value===canonicalTable))
+        tableSelect.add(new Option(canonicalTable,canonicalTable))
+      tableSelect.value=canonicalTable
+      tableCursor=data.nextCursor;tableMore.hidden=!tableCursor;tableStatus.textContent=''
+    }catch(error){if(ticket===tableLoad)tableStatus.textContent=error.message}
+    finally{if(ticket===tableLoad)tableMore.disabled=false}
+  }
+  tableMore.onclick=()=>{if(tableCursor)loadTables(tableCursor)}
+  tableSelect.onchange=()=>{
+    canonicalTable=tableSelect.value;digest=null;reviewDigest=null;retainedCell=null
+    filters.clear();gapsOnly.checked=false;search='';searchInput.value='';history.length=0;filterLabels();page(0n)
+  }
   let draftRevision=null
   const draftLookup=createDecisionRequestGate()
   dialog.querySelector('[data-edit]').onclick=async()=>{
@@ -882,6 +914,11 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     const sourcePage=lastData
     const evidenceJump=target=>jumpToEvidence(target,sourcePage)
     if(row){
+      if(lastData?.sourceKind==='canonical'){
+        const conditions=document.createElement('pre')
+        conditions.textContent=row.id+' · '+JSON.stringify(row.selections,null,2)
+        detail.append(conditions)
+      }else{
       const caseDigest=digest,caseDraftRevision=draftView.checked?(draftRevision||0):0
       const conditions=document.createElement('dl')
       conditions.setAttribute('aria-label','選択ケースの全条件')
@@ -944,12 +981,31 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
           reviewDigest=null;page(0n)
         }catch(error){message.textContent=error.message;save.disabled=false}
       }
+      }
     }
     if((cell.matchedRuleIds||[]).length){
       const compare=document.createElement('button');compare.textContent='この出力の規則・根拠を比較'
-      compare.onclick=()=>compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict'||cell.candidateConflict);detail.append(compare)
+      compare.onclick=()=>{
+        if(lastData?.sourceKind!=='canonical'){
+          compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict'||cell.candidateConflict);return
+        }
+        const cards=compareDialog.querySelector('[data-cards]'), status=compareDialog.querySelector('[data-status]')
+        cards.replaceChildren();status.textContent=cell.outputId+' · 登録規則'
+        for(const basis of cell.candidateBasis||[]){
+          const card=document.createElement('section'), title=document.createElement('strong'), value=document.createElement('p')
+          title.textContent=basis.ruleId+' · '+(basis.reviewed?'承認済み':'未承認')
+          value.textContent=valueLabel(basis.value);card.append(title,value)
+          for(const id of basis.value.sourceAnchorRefs||[]){
+            const anchor=lastData.anchors[id], link=document.createElement('button')
+            link.textContent=id+' · 原文へ';link.disabled=!anchor
+            link.onclick=()=>jumpFromRule(anchor);card.append(link)
+          }
+          cards.append(card)
+        }
+        compareDialog.showModal()
+      };detail.append(compare)
     }
-    for(const id of cell.matchedRuleIds||[]){
+    for(const id of lastData?.sourceKind==='canonical'?[]:cell.matchedRuleIds||[]){
       const button=document.createElement('button')
       button.textContent=id+' · 規則をレビュー'
       button.onclick=()=>openRuleReview(id)
@@ -1186,6 +1242,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     prev.disabled=next.disabled=true
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
+      bindTable(query)
       if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
       if(gapsOnly.checked)query.set('gaps','1')
@@ -1200,6 +1257,12 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
       reviewDigest=data.reviewDigest
+      if(data.sourceKind==='canonical'){
+        canonicalTable=data.tableId;tablePicker.hidden=false
+        if(!tablesStarted){tablesStarted=true;loadTables()}
+      }
+      draftView.disabled=data.sourceKind==='canonical'
+      dialog.querySelector('[data-edit]').disabled=dialog.querySelector('[data-diff]').disabled=draftView.disabled
       partitions=data.partitions
       lastData=data
       const signature=JSON.stringify([data.axes,data.outputs])
@@ -1239,6 +1302,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     try{
       const result=await collectDecisionMatrix(async cursor=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
+        bindTable(query)
         if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
         if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
         if(gaps)query.set('gaps','1')
@@ -1304,6 +1368,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
+        bindTable(query)
         if(exportDraft)query.set('draft',String(exportDraft))
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
@@ -1374,6 +1439,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       dialog.showModal();page(offset,restore);return
     }
     resumeMatrix=null
+    canonicalTable=null;tableCursor=null;tablesStarted=false;tableLoad++;tablePicker.hidden=true;tableSelect.replaceChildren()
     digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()

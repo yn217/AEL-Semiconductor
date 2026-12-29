@@ -1,11 +1,39 @@
 """Read-only project-local candidate previews, outside the canonical sidecar."""
 from functools import lru_cache
 from collections import OrderedDict
+from threading import Lock
 import json
 from model_loader import safe_path
 from model_loader import profiles
 from decision_table import DecisionTablePreview
 from preview_file import read_preview
+
+_FORMAL_CACHE_INIT = Lock()
+
+
+def _registered_table(model, table_id):
+    """Reuse compiled, read-only tables within one immutable model snapshot."""
+    from sael.combination import canonical_combination_read as canonical
+    with _FORMAL_CACHE_INIT:
+        cache = getattr(model, "_decision_preview_tables", None)
+        if cache is None:
+            cache = model._decision_preview_tables = (
+                canonical.records(model, "DecisionTable"), OrderedDict(), Lock())
+    records, compiled, lock = cache
+    if not records:
+        if table_id is not None:
+            raise ValueError("Registered decision table unavailable")
+        return None
+    key = table_id or min(records)
+    if key not in records:
+        raise ValueError("Registered decision table unavailable")
+    with lock:
+        if key not in compiled:
+            compiled[key] = canonical.table(model, key)
+            if len(compiled) > 16:
+                compiled.popitem(last=False)
+        compiled.move_to_end(key)
+        return compiled[key]
 
 
 @lru_cache(maxsize=4)
@@ -207,8 +235,13 @@ def decision_review_context(model, table_id, digest):
     return reviews, review_digest
 
 
-def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search="", *, include_evidence=True):
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search="", *,
+                  include_evidence=True, table_id=None):
     from hashlib import sha256
+    registered = _registered_table(model, table_id) if not draft else None
+    formal = registered is not None
+    if table_id is not None and draft:
+        raise ValueError("Registered decision table unavailable")
     if draft:
         import decision_drafts
         from hashlib import sha256
@@ -217,19 +250,28 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
             raise decision_drafts.DecisionDraftConflict("Current draft unavailable")
         raw = json.dumps(candidate["table"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         digest = sha256(raw).hexdigest()
+    elif formal:
+        table, preview, digest = registered
+        ids = {a for rule in table["rules"] for value in rule["expectations"].values()
+               for a in value["sourceAnchorRefs"]}
     else:
         path = safe_path(model.root, "analysis/decision-table-preview.json")
         raw, digest = read_preview(path)
-    table, preview, ids = _compile_preview(raw)
+    if not formal:
+        table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
-    reviews, review_digest = decision_review_context(model, table["id"], digest)
-    approved = tuple(sorted(key for key, review in reviews.items() if review["decision"] == "approved"))
-    if approved:
-        _, preview, _ = _compile_preview(raw, approved)
+    if formal:
+        review_digest = sha256(json.dumps([model.snapshot_id, model.profile, digest],
+                                         separators=(',', ':')).encode()).hexdigest()
+    else:
+        reviews, review_digest = decision_review_context(model, table["id"], digest)
+        approved = tuple(sorted(key for key, review in reviews.items() if review["decision"] == "approved"))
+        if approved:
+            _, preview, _ = _compile_preview(raw, approved)
     page = preview.page(start, size, filters, gaps_only, search)
     import decision_case_review
-    classifications = decision_case_review.read(model, digest, table['id'], [row['id'] for row in page['rows']])
+    classifications = {} if formal else decision_case_review.read(model, digest, table['id'], [row['id'] for row in page['rows']])
     for row in page['rows']:
         review = classifications.get(row['id'])
         if review:
@@ -246,7 +288,8 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         row['evaluationDigest'] = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False,
             separators=(',', ':')).encode('utf8')).hexdigest()
     if not include_evidence:
-        return dict(page, tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
+        return dict(page, tableId=table['id'], sourceKind='canonical' if formal else 'candidate',
+                    snapshotId=model.snapshot_id, profileId=model.profile,
                     projectId=getattr(model, 'config', {}).get('projectId'),
                     reviewDigest=review_digest, previewDigest=digest)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
@@ -259,7 +302,8 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
-    return dict(page, title=table["title"], tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
+    return dict(page, title=table["title"], sourceKind='canonical' if formal else 'candidate',
+                tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
                 projectId=getattr(model, 'config', {}).get('projectId'),
                 reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,

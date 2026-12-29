@@ -6157,7 +6157,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
             if url.path == "/api/v1/decision-preview":
                 required = {"snapshot", "start", "size"}
-                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps", "draft", "q"}
+                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps", "draft", "q", "table"}
+                        or "table" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["table"])
                         or len(params.get("q", "")) > 128
                         or params.get("gaps", "0") not in ("0", "1")
                         or "draft" in params and (not params["draft"].isascii() or not params["draft"].isdecimal()
@@ -6175,7 +6176,7 @@ class Handler(BaseHTTPRequestHandler):
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
                     result = decision_page(model, int(params["start"]), int(params["size"]), filters,
                                            params.get("gaps") == "1", int(params["draft"]) if "draft" in params else False,
-                                           params.get("q", ""))
+                                           params.get("q", ""), table_id=params.get("table"))
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")
                 except DecisionDraftConflict as exc:
