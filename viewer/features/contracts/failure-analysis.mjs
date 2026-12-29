@@ -112,7 +112,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     '<section data-fa-col="candidates"><h4>原因候補</h4></section></div>'+
     '<section data-fa-clusters></section><div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded-list></div><p data-fa-selected></p>'+
     '<nav aria-label="FAIL連続確認" data-fa-navigation></nav><div data-fa-comparison></div>' +
-    '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre>'+
+    '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><div data-fa-detail></div>'+
     '<div data-fa-wave-links></div></section>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
@@ -136,7 +136,19 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     if(select)el.addEventListener('click',()=>{
       dialog.dataset.faSelected=select;q('[data-fa-selected]').textContent=select
       const resolved=typeof detail==='function'?detail():detail
-      q('[data-fa-detail]').textContent=JSON.stringify(resolved??{},null,2)
+      const detailHost=q('[data-fa-detail]'),fields=document.createElement('dl')
+      const labels={runId:'Run',checkpoint:'チェックポイント',instance:'Instance',time:'時刻',expected:'期待値',
+        actual:'実測値',classification:'分類',logs:'ログ参照',waves:'波形参照',suggestedWindows:'確認時間範囲'}
+      for(const [key,value] of Object.entries(resolved||{})){
+        const name=document.createElement('dt'),description=document.createElement('dd')
+        name.textContent=labels[key]||key
+        description.textContent=value&&typeof value==='object'&&'state' in value?valueText(value):
+          value&&typeof value==='object'?JSON.stringify(value):text(value)
+        fields.append(name,description)
+      }
+      const raw=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre')
+      summary.textContent='記録の詳細';pre.textContent=JSON.stringify(resolved??{},null,2)
+      raw.append(summary,pre);detailHost.replaceChildren(fields,raw)
       const links=q('[data-fa-wave-links]');links.replaceChildren()
       for(const ref of resolved?.waves||[]){
         if(!openWave||!waveIds.has(ref))continue
