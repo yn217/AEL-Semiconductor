@@ -174,10 +174,10 @@ def _contract_cells(page):
     return page
 
 
-def _decision_page(view, table, preview, generation, start, size):
+def _decision_page(view, table, preview, generation, start, size, *, include_evidence=True):
     if table["id"] not in _canonical_records(view, "DecisionTable"):
         from combination_preview import decision_page
-        page = decision_page(view.model, start, size)
+        page = decision_page(view.model, start, size, include_evidence=include_evidence)
         for row in page["rows"]:
             row.update(tableRef=table["id"], snapshotId=view.snapshot, profileId=view.model.profile)
         return _contract_cells(page)
@@ -187,6 +187,8 @@ def _decision_page(view, table, preview, generation, start, size):
     for row in page["rows"]:
         row.update(tableRef=table["id"], snapshotId=view.snapshot, profileId=view.model.profile)
         row["evaluationDigest"] = digest([generation, row])
+    if not include_evidence:
+        return _contract_cells(dict(page, previewDigest=generation))
     ids = {a for row in page["rows"] for cell in row["cells"]
            for value in cell["expectationCandidates"] for a in value["sourceAnchorRefs"]}
     anchors = {a: dict(artifact=view.model.records[a]["artifact"], span=view.model.anchor_spans[a])
@@ -230,7 +232,7 @@ def _cases(view, table_id, params):
     items, scanned, diagnostics = [], 0, []
     while len(items) < query.limit and ordinal < preview.total and scanned < SCAN_BUDGET:
         size = min(100, SCAN_BUDGET - scanned, preview.total - ordinal)
-        page = _decision_page(view, table, preview, digest, ordinal, size)
+        page = _decision_page(view, table, preview, digest, ordinal, size, include_evidence=False)
         _check_case_page(view, table, digest, query.generation, page)
         for index, row in enumerate(page["rows"]):
             position = ordinal + index
@@ -261,7 +263,7 @@ def _cases_by_id(view, table, preview, query, state, digest):
     items, scanned, diagnostics = [], 0, []
     while position < len(keys) and len(items) < query.limit and scanned < SCAN_BUDGET:
         case_id = keys[position]
-        page = _decision_page(view, table, preview, digest, ordinals[case_id], 1)
+        page = _decision_page(view, table, preview, digest, ordinals[case_id], 1, include_evidence=False)
         _check_case_page(view, table, digest, query.generation, page)
         row = page["rows"][0]
         position += 1

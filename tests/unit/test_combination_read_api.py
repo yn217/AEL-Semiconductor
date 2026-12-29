@@ -58,6 +58,18 @@ class CombinationReadApiTest(unittest.TestCase):
             if not cursor:
                 return seen
 
+    def test_case_list_skips_evidence_expansion_but_detail_keeps_it(self):
+        import combination_preview
+        path = 'decision-tables/DT-FIFO-PREVIEW/cases'
+        with patch.object(combination_preview, 'related_links', wraps=combination_preview.related_links) as expand:
+            row = self.get(path, limit='1')['data']['items'][0]
+            expand.assert_not_called()
+            detail = self.get(path + '/' + row['id'])['data']
+            expand.assert_called_once()
+        self.assertEqual(detail['case']['id'], row['id'])
+        self.assertEqual(detail['case']['cells'], row['cells'])
+        self.assertIn('anchors', detail)
+
     def test_lists_page_without_duplicates_and_match_unpaged(self):
         whole = self.get("operations")["data"]
         self.assertEqual([x["id"] for x in whole], sorted(x["id"] for x in whole))

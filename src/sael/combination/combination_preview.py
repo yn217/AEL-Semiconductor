@@ -196,7 +196,7 @@ def decision_review_context(model, table_id, digest):
     return reviews, review_digest
 
 
-def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search=""):
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search="", *, include_evidence=True):
     from hashlib import sha256
     if draft:
         import decision_drafts
@@ -234,6 +234,9 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         material = [model.snapshot_id, model.profile, digest, review_digest, row]
         row['evaluationDigest'] = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False,
             separators=(',', ':')).encode('utf8')).hexdigest()
+    if not include_evidence:
+        return dict(page, snapshotId=model.snapshot_id, profileId=model.profile,
+                    reviewDigest=review_digest, previewDigest=digest)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
     page_ids.update(anchor for row in page['rows'] for anchor in row.get('classificationReview', {}).get('anchorRefs', ()))
