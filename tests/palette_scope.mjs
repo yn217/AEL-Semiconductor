@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {createCommandRegistry} from '../viewer/state/command-registry.mjs'
-import {PALETTE_SCOPES,paletteRowsInScope,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory} from '../viewer/state/palette-scope.mjs'
+import {PALETTE_SCOPES,paletteRowsInScope,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory,paletteResultContext} from '../viewer/state/palette-scope.mjs'
 
 const rows=[{id:'R',category:'requirements'},{id:'P',category:'patterns'},{id:'F',category:'files'}]
 assert.deepEqual(paletteRowsInScope(rows,'requirements'),[rows[0]])
@@ -20,6 +20,8 @@ history.read('requirements').term='changed'
 assert.equal(history.read('requirements').term,'FIFO')
 history.save('invalid',{term:'x'})
 assert.equal(history.read('invalid').term,'')
+assert.equal(paletteResultContext({revision:'r2',reviewState:'proposed'},{snapshotId:'r1',profileId:'sync'}),'版 r2 · 構成 sync · 状態 proposed')
+assert.equal(paletteResultContext({},{}),'')
 
 const registry=createCommandRegistry()
 let executions=0

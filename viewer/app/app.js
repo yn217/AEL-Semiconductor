@@ -43,7 +43,7 @@ import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.m
 import {paneFocusShortcut,focusSourcePane} from '../features/spec-rtl/source-window.mjs'
 import {createCommandRegistry} from '../state/command-registry.mjs'
 import {bindResultListNavigation} from '../components/result-list-navigation.mjs'
-import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory} from '../state/palette-scope.mjs'
+import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory,paletteResultContext} from '../state/palette-scope.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
@@ -6313,6 +6313,8 @@ worker.addEventListener('message',({data})=>{
     const button=document.createElement('button')
     button.textContent=['開く',item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title,
       item.kind==='Component'?item.extensions?.semiconductor?.rtlModule:null].filter(Boolean).join(' · ')
+    const metadata=paletteResultContext(item,snapshot)
+    if(metadata){const detail=document.createElement('small');detail.textContent=metadata;button.append(detail)}
     if(quickSelected===id)button.setAttribute('aria-current','true')
     button.onclick=()=>{rememberQuick(id);openCatalogItem(id)}
     quickResults.append(button)

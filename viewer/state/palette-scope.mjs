@@ -40,3 +40,10 @@ export function createPaletteHistory(){
     read(scope){return {...(entries.get(scope)||{term:'',offset:0,selected:null})}}
   }
 }
+
+export function paletteResultContext(record,snapshot){
+  const revision=record.revision||record.snapshotId||snapshot?.snapshotId
+  const profile=record.profileId||snapshot?.profileId
+  const state=record.reviewState||record.status
+  return [revision&&'版 '+revision,profile&&'構成 '+profile,state&&'状態 '+state].filter(Boolean).join(' · ')
+}
