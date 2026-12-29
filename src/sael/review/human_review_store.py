@@ -70,7 +70,7 @@ def replay(base, rows):
                    version=rows[-1][0], seen_keys=tuple(r["key"] for r in records))
 
 
-def dependencies(scope, sid, target, pol, pd, src, db):
+def dependencies(scope, sid, target, pol, pd, src, db, state_cache=None):
     """Resolve only declared dependencies against the same published metric."""
     binding = scope_binding(scope)
     queue = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {})
@@ -106,12 +106,17 @@ def dependencies(scope, sid, target, pol, pd, src, db):
             stack.append((dep, iter(children(dep))))
     result = []
     for dep in deps:
+        if state_cache is not None and dep in state_cache:
+            result.append(dict(target=dep, state=state_cache[dep]))
+            continue
         exists = src.execute("SELECT 1 FROM members WHERE binding=? AND snapshot=? AND id=?",
                              (binding, sid, dep)).fetchone()
         oid = digest([binding, sid, dep, pd])
-        history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
-                             (binding, sid, oid)).fetchall() if exists else []
-        state = json.loads(history[-1][1])["state"] if history else ("PENDING" if exists else "UNRESOLVED")
+        latest = db.execute("SELECT body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version DESC LIMIT 1",
+                            (binding, sid, oid)).fetchone() if exists else None
+        state = json.loads(latest[0])["state"] if latest else ("PENDING" if exists else "UNRESOLVED")
+        if state_cache is not None:
+            state_cache[dep] = state
         result.append(dict(target=dep, state=state))
     return dict(severity=config.get("severity") if config.get("severity") in review.PRIORITIES else "UNEVALUATED",
                 due=config.get("due"), dependencies=result,
@@ -166,20 +171,30 @@ def read_page(root, scope, sid, offset=0, limit=50):
     src = dashboard.readonly(root, "metrics.sqlite3")
     db = store(root)
     try:
+        db.execute("BEGIN")
         configs = pol.get("reviewQueue", {}).get(scope_binding(scope), {}).get(sid, {})
         queue_order(src, configs)
         rows = src.execute("""SELECT id,refs,processed,defined,approved,reachable,passed,decided,executed
             FROM members WHERE binding=? AND snapshot=?
             ORDER BY queue_rank0(id),queue_rank1(id),queue_rank2(id),queue_rank3(id),ordinal LIMIT ? OFFSET ?""",
             (scope_binding(scope), sid, limit+1, offset)).fetchall()
+        binding = scope_binding(scope)
+        ids = [digest([binding, sid, row[0], pd]) for row in rows[:limit]]
+        histories = {}
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            for member, version, body in db.execute(
+                    "SELECT member,version,body FROM decisions WHERE binding=? AND metric=? AND member IN ("
+                    + marks + ") ORDER BY member,version", (binding, sid, *ids)):
+                histories.setdefault(member, []).append((version, body))
+        dependency_states = {}
         out = []
         for mid, refs, *values in rows[:limit]:
             flags = dict(zip(("processed", "defined", "approved", "reachable", "passed", "decided", "executed"), values))
             base = obligation(scope, sid, mid, json.loads(refs), flags, pol, pd, snap["family"])
-            history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
-                                 (scope_binding(scope), sid, base.id)).fetchall()
+            history = histories.get(base.id, [])
             o = replay(base, history)
-            queue = dependencies(scope, sid, mid, pol, pd, src, db)
+            queue = dependencies(scope, sid, mid, pol, pd, src, db, dependency_states)
             try:
                 a = bulk_classification(pol, scope_binding(scope), sid, snap["family"], mid)
                 if not fresh or queue["blocked"] or not o.author or o.missing_evidence or o.state in ("APPROVED", "CANCELLED"):
