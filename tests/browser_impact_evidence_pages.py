@@ -44,7 +44,7 @@ def main():
                 out = Path("evidence/browser/impact-evidence-pages")
                 out.mkdir(parents=True, exist_ok=True)
                 for theme in ("light", "dark"):
-                    page.evaluate("(theme) => document.documentElement.dataset.theme=theme", theme)
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme==='light')", theme)
                     panel.screenshot(path=str(out / (theme + ".png")))
             print("Impact evidence paging browser smoke: PASS")
         finally:
