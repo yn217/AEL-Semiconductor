@@ -60,7 +60,64 @@ export function renderBmcWitness(doc,host,result){
   const range=make('input','');range.type='range';range.min='0';range.max=String(last)
   range.setAttribute('aria-label','形式反例の時点')
   const status=make('p',''),frame=make('pre',''),changes=make('p','');status.setAttribute('role','status')
-  function show(i){index=Math.max(0,Math.min(last,i));range.value=String(index)
+  const timeline=make('section',''),tableHost=make('div',''),filter=make('input',''),changedOnly=make('input','')
+  filter.type='search';filter.placeholder='信号名で絞り込み';filter.setAttribute('aria-label','反例の信号名')
+  changedOnly.type='checkbox'
+  const changedLabel=make('label','変化した信号のみ ');changedLabel.append(changedOnly)
+  const rowPrev=make('button','前の信号'),rowNext=make('button','次の信号'),rowStatus=make('span','')
+  rowPrev.type=rowNext.type='button'
+  const symbols=[...new Set(frames.flatMap(f=>Object.keys(f||{})))].sort()
+  const changedSymbols=new Set()
+  for(let i=1;i<frames.length;i++)for(const symbol of symbols){
+    const a=frames[i-1]||{},b=frames[i]||{}
+    if(Object.hasOwn(a,symbol)&&Object.hasOwn(b,symbol)&&a[symbol]!=null&&b[symbol]!=null&&
+      JSON.stringify(a[symbol])!==JSON.stringify(b[symbol]))
+      changedSymbols.add(symbol)
+  }
+  let rowOffset=0
+  function drawTimeline(){
+    const names=symbols.filter(s=>s.toLowerCase().includes(filter.value.trim().toLowerCase())&&
+      (!changedOnly.checked||changedSymbols.has(s)))
+    rowOffset=Math.min(rowOffset,Math.max(0,Math.floor((names.length-1)/40)*40))
+    const first=Math.floor(index/16)*16,stop=Math.min(frames.length,first+16)
+    const table=make('table',''),head=make('thead',''),hr=make('tr',''),body=make('tbody','')
+    hr.append(make('th','信号'))
+    for(let t=first;t<stop;t++){
+      const th=make('th',''),b=make('button','T'+t);b.type='button';b.onclick=()=>show(t)
+      b.dataset.time=String(t)
+      if(t===target)b.textContent+=' · 検出'
+      if(t===index)b.setAttribute('aria-current','true')
+      th.append(b);hr.append(th)
+    }
+    head.append(hr);table.append(head,body)
+    for(const symbol of names.slice(rowOffset,rowOffset+40)){
+      const tr=make('tr',''),th=make('th',symbol);th.scope='row';tr.append(th)
+      for(let t=first;t<stop;t++){
+        const values=frames[t]||{},previous=frames[t-1]||{},has=Object.hasOwn(values,symbol)&&values[symbol]!=null
+        const completed=(completionByTime.get(t)||[]).includes(symbol)
+        const changed=t>0&&has&&Object.hasOwn(previous,symbol)&&previous[symbol]!=null&&
+          JSON.stringify(values[symbol])!==JSON.stringify(previous[symbol])
+        const value=has?String(values[symbol]):'unknown',td=make('td',value+(completed?' *':''))
+        td.dataset.time=String(t)
+        if(changed){td.dataset.changed='true';td.style.fontWeight='bold';td.title='前時点から変化'}
+        if(t===index)td.style.outline='1px solid currentColor'
+        if(completed)td.title='Solver の任意補完'
+        tr.append(td)
+      }
+      body.append(tr)
+    }
+    tableHost.replaceChildren(table)
+    rowStatus.textContent=names.length?(rowOffset+1)+'–'+Math.min(rowOffset+40,names.length)+' / '+names.length:'該当信号なし'
+    rowPrev.disabled=rowOffset===0;rowNext.disabled=rowOffset+40>=names.length
+  }
+  tableHost.style.cssText='overflow:auto;max-height:35vh'
+  rowPrev.onclick=()=>{rowOffset=Math.max(0,rowOffset-40);drawTimeline()}
+  rowNext.onclick=()=>{rowOffset+=40;drawTimeline()}
+  filter.oninput=changedOnly.onchange=()=>{rowOffset=0;drawTimeline()}
+  timeline.append(make('h4','形式反例の信号表'),filter,changedLabel,rowPrev,rowStatus,rowNext,tableHost,
+    make('small','* は Solver の任意補完。未記録値は unknown。'))
+  const raw=make('details','');raw.append(make('summary','選択時点の生データ'),frame)
+  function show(i){const old=index;index=Math.max(0,Math.min(last,i));range.value=String(index)
     const completed=completionByTime.get(index)||[]
     status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')+
       (completed.length?' · 任意補完: '+completed.join(', '):'')
@@ -72,10 +129,21 @@ export function renderBmcWitness(doc,host,result){
       const changed=[...keys].filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key]))
       changes.textContent='前時点からの変化: '+(changed.length?changed.join(', '):'なし')
     }
-    prev.disabled=index===0;next.disabled=index===last}
+    prev.disabled=index===0;next.disabled=index===last
+    if(!tableHost.firstChild||Math.floor(old/16)!==Math.floor(index/16))drawTimeline()
+    else{
+      for(const cell of tableHost.querySelectorAll('[data-time="'+old+'"]')){
+        cell.style.outline='';cell.removeAttribute('aria-current')
+      }
+      for(const cell of tableHost.querySelectorAll('[data-time="'+index+'"]')){
+        if(cell.tagName==='TD')cell.style.outline='1px solid currentColor'
+        else cell.setAttribute('aria-current','true')
+      }
+    }
+  }
   prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);jump.onclick=()=>show(target??0)
   jump.disabled=target===null;range.oninput=()=>show(Number(range.value))
-  host.append(prev,range,next,jump,status,frame,changes);show(index);return true
+  host.append(prev,range,next,jump,status,timeline,changes,raw);show(index);return true
 }
 
 export function witnessReplayLabel(result){
