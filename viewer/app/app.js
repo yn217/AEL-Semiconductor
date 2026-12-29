@@ -4411,8 +4411,13 @@ function pattern(p){
     checkpointTable(p,expected)+patternSectionControls('expected',expected)+'</article>'
 }
 const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
+const comparePreviews=new Map()
+function cancelComparePreviews(){
+  for(const controller of comparePreviews.values())controller.abort()
+  comparePreviews.clear()
+}
 let compareSyntaxRequest=null
-let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
+let comparePatterns=false, compareKey='', compareRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let threePane=false, priorCompare=false, priorRightKind='rtl', priorThreeLeft=null
 const compareSectionOffsets=new Map()
 let compareCheckpointFocus=''
@@ -4733,24 +4738,31 @@ function renderEvidencePane(list,owner){
     pane.append(nav)
   }
 }
-async function loadCompareSva(container,anchor,nav,page=0,focus=null){
-  comparePreviewRequest?.abort()
-  const controller=comparePreviewRequest=new AbortController()
+async function loadCompareSource(container,anchor,nav,page=0,focus=null,slot='sva'){
+  comparePreviews.get(slot)?.abort()
+  const controller=new AbortController()
+  comparePreviews.set(slot,controller)
+  const label=slot==='sva'?'SVA':'刺激コード'
   const file=db.get(anchor.artifact)
-  if(!file){container.textContent='SVA原文を取得できません。';return}
+  if(!file){
+    nav.replaceChildren()
+    container.setAttribute('aria-busy','false')
+    container.textContent=label+'の原文を取得できません。'
+    return
+  }
   const span=focus?.span||anchor.snapshot.span
   const window=anchorPreviewWindow(span,page), first=window.first
   nav.replaceChildren();nav.hidden=!focus&&window.count<=1
   if(focus){
     const back=document.createElement('button')
     back.textContent='関連範囲に戻る'
-    back.onclick=()=>loadCompareSva(container,anchor,nav,focus.origin)
+    back.onclick=()=>loadCompareSource(container,anchor,nav,focus.origin,null,slot)
     nav.append(back)
   }
   for(const [label,index] of [['前へ',window.index-1],['次へ',window.index+1]]){
     const button=document.createElement('button')
     button.textContent=label;button.disabled=index<0||index>=window.count
-    button.onclick=()=>loadCompareSva(container,anchor,nav,index,focus)
+    button.onclick=()=>loadCompareSource(container,anchor,nav,index,focus,slot)
     nav.append(button)
   }
   const position=document.createElement('small')
@@ -4759,7 +4771,7 @@ async function loadCompareSva(container,anchor,nav,page=0,focus=null){
     'L'+first+' · '+(window.index+1)+' / '+window.count
   nav.append(position)
   container.setAttribute('aria-busy','true')
-  container.textContent='SVA原文を取得中…'
+  container.textContent=label+'原文を取得中…'
   try{
     let rows,truncated=null
     const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
@@ -4776,7 +4788,7 @@ async function loadCompareSva(container,anchor,nav,page=0,focus=null){
     if(controller.signal.aborted)return
     const visible=rows.slice(0,12)
     const index=buildHighlightIndex(file.id,[{snapshot:{span}}])
-    container.innerHTML=source(file.id,[],visible,first,index,new Set(),truncated,null,'sva')
+    container.innerHTML=source(file.id,[],visible,first,index,new Set(),truncated,null,file.artifactKind)
     container.scrollTop=0
     container.scrollLeft=0
     if(focus){
@@ -4791,8 +4803,48 @@ async function loadCompareSva(container,anchor,nav,page=0,focus=null){
   }catch(error){
     if(!controller.signal.aborted)container.textContent=error.message
   }finally{
-    if(comparePreviewRequest===controller)container.setAttribute('aria-busy','false')
+    if(comparePreviews.get(slot)===controller){
+      comparePreviews.delete(slot)
+      container.setAttribute('aria-busy','false')
+    }
   }
+}
+function mountStimulusPreview(links,field){
+  const panel=document.createElement('section'),title=document.createElement('strong')
+  const code=document.createElement('div'),nav=document.createElement('nav')
+  const open=document.createElement('button'),close=document.createElement('button')
+  panel.hidden=true
+  code.className='compare-sva-code code'
+  code.setAttribute('role','region')
+  code.setAttribute('aria-label','刺激コード原文')
+  nav.className='pattern-section-pages'
+  open.textContent='テスト画面で開く'
+  close.textContent='原文を閉じる'
+  panel.append(title,code,nav,open,close)
+  links.append(panel)
+  let selected=null
+  function dismiss(){
+    comparePreviews.get('stimulus')?.abort()
+    comparePreviews.delete('stimulus')
+    panel.hidden=true
+    selected?.removeAttribute('aria-current')
+  }
+  close.onclick=()=>{dismiss();selected?.focus({preventScroll:true})}
+  field.addEventListener('click',event=>{
+    if(event.target.closest('[data-field-page]')){dismiss();return}
+    const button=event.target.closest('button[data-id]')
+    if(!button)return
+    const anchor=db.get(button.dataset.id),file=db.get(anchor?.artifact)
+    if(!anchor?.valid||!['test','uvm'].includes(file?.artifactKind))return
+    event.stopPropagation()
+    selected?.removeAttribute('aria-current')
+    selected=button
+    selected.setAttribute('aria-current','true')
+    title.textContent=button.textContent+' · '+(file.path||file.id)+' · 実行未確認'
+    open.dataset.id=anchor.id
+    panel.hidden=false
+    loadCompareSource(code,anchor,nav,0,null,'stimulus')
+  })
 }
 compareToggle.onclick=()=>{
   comparePatterns=!comparePatterns
@@ -4804,7 +4856,7 @@ function renderComparePatterns(r,allPatterns){
   compareToggle.hidden=rightKind!=='rtl'
   compareToggle.setAttribute('aria-pressed',String(comparePatterns))
   comparePanel.hidden=!visible
-  if(!visible){compareSyntaxRequest?.abort();compareRequest?.abort();comparePreviewRequest?.abort();compareEvidenceRequest?.abort();return}
+  if(!visible){compareSyntaxRequest?.abort();compareRequest?.abort();cancelComparePreviews();compareEvidenceRequest?.abort();return}
   if(compareOwner!==r.id){compareRequest?.abort();compareOwner=r.id;compareOffset=0}
   const remote=remotePatterns.get(r.id), total=remote?.total??allPatterns.length
   const offset=remote?.offset??compareOffset
@@ -4818,7 +4870,7 @@ function renderComparePatterns(r,allPatterns){
   const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,stimulusOffset,fieldPageCache.has(stimulusKey),fieldErrors.has(stimulusKey),svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
   if(key===compareKey)return
   compareSyntaxRequest?.abort()
-  comparePreviewRequest?.abort()
+  cancelComparePreviews()
   compareEvidenceRequest?.abort()
   const scroll=comparePanel.dataset.owner===r.id?comparePanel.scrollTop:0
   const contextOpen=comparePanel.dataset.owner===r.id&&!!comparePanel.querySelector('article details')?.open
@@ -4948,6 +5000,7 @@ function renderComparePatterns(r,allPatterns){
       field.innerHTML=fieldLinks(selected,'stimulus',stimulusId)
       if(!field.textContent)field.textContent='刺激コードの関連付けなし'
       links.append(field)
+      mountStimulusPreview(links,field)
       body.append(links)
     }
     let items, total, start
@@ -4993,7 +5046,7 @@ function renderComparePatterns(r,allPatterns){
         const anchor=items[Number(picker.value)].anchor
         compareSvaSelections.delete(selectionKey);compareSvaSelections.set(selectionKey,anchor.id)
         while(compareSvaSelections.size>256)compareSvaSelections.delete(compareSvaSelections.keys().next().value)
-        loadCompareSva(code,anchor,nav)
+        loadCompareSource(code,anchor,nav)
       }
       const inspect=document.createElement('button'),syntax=document.createElement('section')
       inspect.textContent='SVA 構文・実行統計を確認'
@@ -5007,7 +5060,7 @@ function renderComparePatterns(r,allPatterns){
           const {inspectComparisonSva}=await import('../features/verification-plan/compare-sva.mjs')
           if(!signal.aborted)await inspectComparisonSva(syntax,anchor,snapshot,signal,fetch,(span,label)=>{
             if(signal.aborted||!syntax.isConnected)return
-            loadCompareSva(code,anchor,nav,0,{span,label,origin:Number(nav.dataset.origin)||0})
+            loadCompareSource(code,anchor,nav,0,{span,label,origin:Number(nav.dataset.origin)||0})
           })
         }catch{
           if(!signal.aborted)syntax.textContent='SVA 解析画面を読み込めません。'
@@ -5015,7 +5068,7 @@ function renderComparePatterns(r,allPatterns){
       }
       picker.addEventListener('change',()=>{compareSyntaxRequest?.abort();syntax.replaceChildren();inspect.disabled=false})
       preview.append(picker,code,nav,inspect,syntax)
-      loadCompareSva(code,items[Math.max(0,index)].anchor,nav)
+      loadCompareSource(code,items[Math.max(0,index)].anchor,nav)
     }else{
       const empty=document.createElement('p')
       empty.textContent=deferred&&total&&!fieldPageCache.has(svaPageKey)?
