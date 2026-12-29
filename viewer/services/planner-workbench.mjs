@@ -69,7 +69,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>状態 <select data-queue-state><option value="">すべて</option></select></label> '+
     '<button data-queue-refresh>更新</button> <label><input type="checkbox" data-queue-follow>5秒ごとに更新</label>'+
     '<p data-queue-count role="status"></p><div class="decision-scroll"><table><thead><tr>'+
-    '<th>タスク</th><th>状態</th><th>優先度</th><th>Attempt 数</th><th>理由</th></tr></thead>'+
+    '<th>タスク</th><th>状態</th><th>優先度</th><th>Attempt 数</th><th>理由・依存</th></tr></thead>'+
     '<tbody data-queue-rows></tbody></table></div><nav><button data-queue-prev>前へ</button> '+
     '<span data-queue-page></span> <button data-queue-next>次へ</button></nav></details>'+
     '<div data-run-summary role="status"></div>'+
@@ -1384,18 +1384,46 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       filter.replaceChildren(new Option('すべて',''),...states.map(s=>new Option(s,s)));filter.value=current
       $('[data-queue-count]').textContent=d.initialized?
         Object.entries(d.counts||{}).map(([s,n])=>s+' '+n).join(' · '):'台帳未作成'
-      const rows=$('[data-queue-rows]');rows.replaceChildren()
+      const rows=$('[data-queue-rows]'), focused=rows.contains(document.activeElement)?document.activeElement:null
+      const focusKey=focused?.dataset.queueFocus
+      const opened=new Set([...rows.querySelectorAll('details[open]')].map(n=>n.dataset.task))
+      const scroll=rows.closest('.decision-scroll')?.scrollTop
+      rows.replaceChildren()
       for(const item of d.items){
         const tr=document.createElement('tr'),button=document.createElement('button'),cell=document.createElement('td')
         button.type='button';button.textContent=item.task_id
+        button.dataset.queueFocus=item.task_id
         button.setAttribute('aria-current',String(item.task_id===task))
         button.onclick=()=>{task=item.task_id;load()}
         cell.append(button);tr.append(cell)
-        for(const value of [item.state,item.priority,item.attempts,item.reason||'—']){
+        for(const value of [item.state,item.priority,item.attempts]){
           const td=document.createElement('td');td.textContent=String(value);tr.append(td)
         }
+        const reason=document.createElement('td');reason.textContent=item.reason||'—'
+        if(item.blockerCount){
+          const details=document.createElement('details'),summary=document.createElement('summary')
+          details.dataset.task=item.task_id;details.open=opened.has(item.task_id)
+          summary.dataset.queueFocus=item.task_id+':dependencies'
+          summary.textContent='未完了の依存 '+item.blockerCount+' 件';details.append(summary)
+          for(const dep of item.blockers){
+            const b=document.createElement('button');b.type='button'
+            b.dataset.queueFocus=item.task_id+':'+dep.taskId
+            b.textContent=dep.taskId+' · '+(dep.state||'不明')
+            b.onclick=()=>{task=dep.taskId;load()}
+            details.append(b)
+          }
+          if(item.blockerCount>item.blockers.length){
+            const more=document.createElement('p');more.textContent='残り '+(item.blockerCount-item.blockers.length)+' 件。タスク詳細で確認できます。'
+            details.append(more)
+          }
+          reason.append(details)
+        }
+        tr.append(reason)
         rows.append(tr)
       }
+      if(focusKey&&document.activeElement===document.body)
+        [...rows.querySelectorAll('[data-queue-focus]')].find(n=>n.dataset.queueFocus===focusKey)?.focus({preventScroll:true})
+      if(scroll!=null)rows.closest('.decision-scroll').scrollTop=scroll
       queueNext=d.nextOffset
       $('[data-queue-page]').textContent=d.total?(queueOffset+1)+'–'+(queueOffset+d.items.length)+' / '+d.total:'0 / 0'
       $('[data-queue-prev]').disabled=!queueOffset;$('[data-queue-next]').disabled=queueNext==null

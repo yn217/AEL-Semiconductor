@@ -140,7 +140,22 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None)
             (SELECT COUNT(*) FROM attempts a WHERE a.task_id=t.task_id) AS attempts
             FROM tasks t LEFT JOIN task_priorities p ON p.task_id=t.task_id ''' + where +
             ' ORDER BY COALESCE(p.priority,0),t.task_id LIMIT ? OFFSET ?', (*args, limit, offset))
-        return dict(initialized=True, items=[dict(r) for r in rows], counts=counts, total=total,
+        items = [dict(r, blockers=[], blockerCount=0) for r in rows]
+        if items:
+            by_id = {item['task_id']: item for item in items}
+            marks = ','.join('?' for _ in items)
+            deps = db.execute('''SELECT * FROM (
+                SELECT d.task_id,d.depends_on,t.state,
+                COUNT(*) OVER (PARTITION BY d.task_id) AS total,
+                ROW_NUMBER() OVER (PARTITION BY d.task_id ORDER BY d.depends_on) AS position
+                FROM task_deps d LEFT JOIN tasks t ON t.task_id=d.depends_on
+                WHERE d.task_id IN (''' + marks + ''') AND (t.state IS NULL OR t.state!='COMPLETE')
+                ) WHERE position<=5 ORDER BY task_id,position''', tuple(by_id))
+            for dep in deps:
+                item = by_id[dep['task_id']]
+                item['blockerCount'] = dep['total']
+                item['blockers'].append(dict(taskId=dep['depends_on'], state=dep['state']))
+        return dict(initialized=True, items=items, counts=counts, total=total,
                     nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
     finally:
         ledger.close()
