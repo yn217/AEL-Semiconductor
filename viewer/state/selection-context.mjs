@@ -145,6 +145,9 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       return value()
     },
     select(kind,id){
+      // Re-selecting the same target (for example from another pane) is a
+      // feedback event, not a new visit. Keep independent pane requests alive.
+      if((primary?.id??null)===(id??null)&&(!id||primary.kind===kind))return value()
       primary=id?Object.freeze({kind,id}):null
       panes=Object.freeze({})
       revision++;reset()

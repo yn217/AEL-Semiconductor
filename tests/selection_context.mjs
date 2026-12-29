@@ -19,6 +19,16 @@ assert.equal(pane.panes.rtl.id,'RTL-A')
 assert.equal(old.panes.rtl,undefined)
 assert.equal(c.select('Requirement','REQ-B').panes.rtl,undefined)
 
+// Re-selecting the same target preserves pane position and in-flight work.
+c.pane('rtl','Artifact','RTL-B',span)
+const same=c.begin('rtl',{pane:'rtl'})
+const revision=c.value().revision
+assert.equal(c.select('Requirement','REQ-B').revision,revision)
+assert.equal(c.value().panes.rtl.id,'RTL-B')
+assert.equal(c.accepts(same),true)
+assert.equal(c.select('Component','REQ-B').panes.rtl,undefined)
+assert.equal(c.accepts(same),false)
+
 // Reverse completion must never revive an earlier selection, including A→B→A.
 {
   const context=createSelectionContext({project:'fifo',profile:'default',revisionId:'S1'})
