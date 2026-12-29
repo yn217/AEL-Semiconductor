@@ -28,6 +28,9 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     <form data-form>
       <label>ファイル検索 <input data-search type="search" placeholder="path または ID"></label>
       <label>登録原文 <select data-file></select></label>
+      <button type="button" data-file-prev disabled>原文一覧の前へ</button>
+      <span data-file-count aria-live="polite"></span>
+      <button type="button" data-file-next disabled>原文一覧の次へ</button>
       <label>Git 版 <input data-revision value="HEAD" required maxlength="128"></label>
       <button>比較する</button>
       <button type="button" data-structure>RTL 構文を比較</button>
@@ -137,26 +140,41 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     }
     previousChange=nextChange=null
   }
-  let searchTicket=0,searchTimer=0
+  let searchTicket=0,searchTimer=0,fileOffset=0
   function options(matches){
     const previous=select.value
     select.replaceChildren(...matches.map(f=>new Option(f.path+' · '+f.id,f.id)))
     if(matches.some(f=>f.id===previous))select.value=previous
   }
   options(files.slice(0,100))
+  function pageControls(total){
+    el('file-count').textContent=total?`${fileOffset+1}–${Math.min(fileOffset+100,total)} / ${total}`:'0 件'
+    el('file-prev').disabled=fileOffset===0
+    el('file-next').disabled=fileOffset+100>=total
+  }
+  pageControls(files.length)
   function cancelSearch(){
     clearTimeout(searchTimer);searchTicket++
     worker.postMessage({type:'file-search-cancel',side:'diff'})
   }
   search.oninput=()=>{
     cancelSearch()
+    fileOffset=0;el('file-prev').disabled=el('file-next').disabled=true
     const ticket=searchTicket
     select.disabled=true
-    searchTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'diff',ticket,term:search.value}),120)
+    searchTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'diff',ticket,term:search.value,offset:0}),120)
   }
+  function filePage(offset){
+    cancelSearch();fileOffset=offset;select.disabled=true
+    el('file-prev').disabled=el('file-next').disabled=true
+    worker.postMessage({type:'file-search',side:'diff',ticket:searchTicket,term:search.value,offset})
+  }
+  el('file-prev').onclick=()=>filePage(Math.max(0,fileOffset-100))
+  el('file-next').onclick=()=>filePage(fileOffset+100)
   worker.addEventListener('message',({data})=>{
     if(data?.type!=='file-search'||data.side!=='diff'||data.ticket!==searchTicket)return
-    options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false
+    fileOffset=data.offset||0
+    options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false;pageControls(data.total)
   })
   el('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{

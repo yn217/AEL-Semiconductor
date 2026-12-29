@@ -39,7 +39,7 @@ def main():
             assert len(requests) == 1 and 'artifact=B' in requests[0]
             page.keyboard.press('Escape')
             page.route('**/api/v1/global-source-search?*', lambda route: route.fulfill(json={
-                'file': {'id': 'B', 'path': 'b.sv', 'hash': 'b' * 64},
+                'file': {'id': 'B', 'path': 'b.sv', 'hash': 'b' * 64, 'artifactKind': 'rtl'},
                 'items': [{'line': 12, 'column': 4, 'preview': 'rd_accept'}],
                 'next': None, 'index': 1, 'total': 3}))
             page.evaluate("""() => window.addEventListener('sael:source-trace',

@@ -10,7 +10,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   dialog.setAttribute('aria-label','原文を検索')
   dialog.innerHTML='<header><strong>原文を検索</strong><button type="button" data-restore hidden>前回の検索を復元</button><button data-close>閉じる</button></header>'+
     '<form><fieldset data-rtl-files hidden><legend>検索対象 RTL</legend><label>パスで絞り込み <input data-file-filter type="search" maxlength="128"></label>'+
-    '<label>ファイル <select data-file-select></select></label></fieldset><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
+    '<label>ファイル <select data-file-select></select></label><button type="button" data-file-prev disabled>前の一覧</button>'+
+    '<span data-file-count aria-live="polite"></span><button type="button" data-file-next disabled>次の一覧</button></fieldset>'+
+    '<label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
     '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
     '<label>信号 <input name="symbol" required maxlength="256"></label>'+
     '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
@@ -24,7 +26,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
   const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
   const fileSelect=dialog.querySelector('[data-file-select]')
-  let rtlCatalog=[], rtlById=new Map(), rtlInitialized=false, fileTicket=0, fileTimer, pendingRtlTerm=null
+  const rightKind=()=>document.getElementById('right-kind')?.value||''
+  let rtlCatalog=[], rtlById=new Map(), rtlInitialized=false, fileTicket=0, fileTimer, pendingRtlTerm=null, fileOffset=0
+  const filePrev=dialog.querySelector('[data-file-prev]'), fileNext=dialog.querySelector('[data-file-next]')
   function initRtlCatalog(){
     if(worker||rtlInitialized)return
     rtlCatalog=getFiles().filter(f=>f.artifactKind==='rtl')
@@ -36,18 +40,21 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     for(const id of ids){const f=rtlById.get(id);if(f)fileSelect.add(new Option(f.path||f.id,f.id))}
     if(selected&&rtlById.has(selected)&&!ids.includes(selected))fileSelect.add(new Option(file.path||file.id,file.id))
     if(selected&&rtlById.has(selected))fileSelect.value=selected
-    fileSelect.title=total>100?'先頭100件を表示。パスで絞り込んでください。':''
+    dialog.querySelector('[data-file-count]').textContent=total?`${fileOffset+1}–${Math.min(fileOffset+100,total)} / ${total}`:'0 件'
+    filePrev.disabled=fileOffset===0;fileNext.disabled=fileOffset+100>=total
   }
-  function fillRtlFiles(){
+  function fillRtlFiles(offset=0){
+    fileOffset=offset
+    filePrev.disabled=fileNext.disabled=true
     const ticket=++fileTicket, term=filter.value
     clearTimeout(fileTimer)
     if(!worker){
       const key=term.normalize('NFKC').toLowerCase()
       const matches=rtlCatalog.filter(f=>(f.path||f.id).normalize('NFKC').toLowerCase().includes(key))
-      showRtlFiles(matches.slice(0,100).map(f=>f.id),matches.length);return
+      showRtlFiles(matches.slice(offset,offset+100).map(f=>f.id),matches.length);return
     }
     worker.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
-    fileTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'rtl-dialog',ticket,term}),term?120:0)
+    fileTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'rtl-dialog',ticket,term,offset}),term&&offset===0?120:0)
   }
   worker?.addEventListener('message',({data})=>{
     if(data?.type==='file-search'&&data.side==='rtl-dialog'&&data.ticket===fileTicket){
@@ -68,7 +75,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     if(worker)rtlById.clear()
     worker?.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
   })
-  filter.oninput=fillRtlFiles
+  filter.oninput=()=>fillRtlFiles()
+  filePrev.onclick=()=>fillRtlFiles(Math.max(0,fileOffset-100))
+  fileNext.onclick=()=>fillRtlFiles(fileOffset+100)
   fileSelect.onchange=()=>{
     controller?.abort();cursor=null;history=null;results.replaceChildren();next.disabled=prev.disabled=true
     file=rtlById.get(fileSelect.value)||null
@@ -208,7 +217,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   function rememberSearch(){
     if(!searchReady||!searchScope||!term)return
     savedSearches.delete(searchScope)
-    savedSearches.set(searchScope,{term,filter:usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)?filter.value:'',start:structuredClone(pageStart),history,
+    savedSearches.set(searchScope,{term,filter:usesRtlFilePicker(pane,file,rightKind())?filter.value:'',start:structuredClone(pageStart),history,
       scroll:dialog.scrollTop,resultScroll:results.scrollTop,
       focus:[...results.querySelectorAll('button')].indexOf(document.activeElement)})
     if(savedSearches.size>12)savedSearches.delete(savedSearches.keys().next().value)
@@ -224,7 +233,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     if(!saved)return
     term=input.value=saved.term
     history=saved.history
-    if(!globalMode&&usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){filter.value=saved.filter;fillRtlFiles()}
+    if(!globalMode&&usesRtlFilePicker(pane,file,rightKind())){filter.value=saved.filter;fillRtlFiles()}
     const started=interaction
     const pending=(globalMode?scanGlobal:scan)(structuredClone(saved.start))
     const restoringController=controller
@@ -274,7 +283,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     file=getFile(pane)
     if(forceRtl&&file?.artifactKind!=='rtl')file=null
     offerRestore()
-    if(forceRtl||usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){
+    if(forceRtl||usesRtlFilePicker(pane,file,rightKind())){
       if(file)rtlById.set(file.id,file)
       initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
     }
@@ -704,7 +713,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   for(const button of document.querySelectorAll('[data-search-pane]')){
     button.onclick=()=>{
-      const kind=document.getElementById('right-kind').value
+      const kind=rightKind()
       const target=button.dataset.searchPane==='right'?rightSearchPane(kind):'spec'
       if(target)open(target)
     }
@@ -720,7 +729,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     },open:(target,term='')=>{
     const forceRtl=!!term&&target==='rtl'
     open(target,forceRtl)
-    if(forceRtl||term&&usesRtlFilePicker(target,file,document.getElementById('right-kind').value)){
+    if(forceRtl||term&&usesRtlFilePicker(target,file,rightKind())){
       initRtlCatalog()
       rtlFiles.hidden=false;filter.value=''
       if(!file&&rtlCatalog.length===1)file=rtlCatalog[0]
