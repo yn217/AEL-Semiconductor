@@ -1,4 +1,5 @@
 import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
+import {mountLinkedAttempts} from './linked-attempts.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence,svaAspectEvidence,uvmAspectEvidence} from './verification-aspect-evidence.mjs'
@@ -281,6 +282,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       followingButton.onclick=()=>index<items.length-1?review(items[index+1].traceId,queue,'first'):move(after,'first')
       if(queue)host.append(node('p',queue.checkpoint+' · '+queue.role+' · '+(start+index+1)+' / '+queue.total))
       host.append(prior,followingButton)
+      mountLinkedAttempts(host,ctx,request,snapshot.session,signal)
       if(!ctx.expectationDefined){
         host.append(node('strong','期待値未確定 · 期待値の一致判定と実装確認の集計対象外です。'))
       }

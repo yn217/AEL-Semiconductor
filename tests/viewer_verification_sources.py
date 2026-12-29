@@ -125,6 +125,8 @@ def main():
                 roles.get_by_role("button", name="TR-CP-002-01-CP-01", exact=False).click()
                 review = dialog.locator("[data-review]")
                 expect(review).to_contain_text("CP-01 · DRIVER · 1 / 2")
+                review.get_by_role("button", name="対応する実行結果を確認").click()
+                expect(review.get_by_label("検証実装に対応する実行結果")).to_contain_text("対応する実行記録は未確認")
                 roles.get_by_role("row").filter(has_text="MONITOR").get_by_role("button", name="関連を確認").click()
                 roles.get_by_role("button", name="TR-Z-MONITOR-050", exact=False).click()
                 expect(review).to_contain_text("CP-01 · MONITOR · 50 / 51")
