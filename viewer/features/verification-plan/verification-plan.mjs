@@ -55,7 +55,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     for(const [id,p] of proposals){
       const row=document.createElement('p'),edit=document.createElement('button'),remove=document.createElement('button')
       edit.type=remove.type='button';edit.textContent='編集 '+id;remove.textContent='削除'
-      edit.onclick=()=>openProposalEditor({snapshot,row:{requirementId:p.requirements[0]},
+      edit.onclick=()=>openProposalEditor({snapshot,request,row:{requirementId:p.requirements[0]},
         ob:{id,condition:p.precondition,requirementSourceAnchors:p.requirementSourceAnchors},
         cell:{obligations:p.obligationRefs.map(ref=>({id:ref,applicability:'applicable'}))},
         proposals,onSaved:refreshDrafts})
@@ -178,7 +178,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
                 }
                 const draft=document.createElement('button');draft.type='button'
                 draft.textContent=proposals.has(ob.id)?'パタン下書きを編集':'パタン下書きを作成'
-                draft.onclick=()=>openProposalEditor({snapshot,row,ob,cell,proposals,onSaved:()=>{
+                draft.onclick=()=>openProposalEditor({snapshot,request,row,ob,cell,proposals,onSaved:()=>{
                   draft.textContent='パタン下書きを編集';refreshDrafts()
                 }})
                 detail.append(draft)
@@ -300,7 +300,7 @@ export function readProposals(data,snapshot){
 
 // Proposals remain separate from registered patterns and approvals. The plan
 // session retains them across page changes; export provides an explicit handoff.
-function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
+function openProposalEditor({snapshot,request=fetch,row,ob,cell,proposals,onSaved}){
   const make=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
   const initial={kind:'VerificationPatternProposal',status:'draft',proposalId:ob.id,snapshotId:snapshot.snapshotId,
     profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
@@ -314,6 +314,37 @@ function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
   form.append(make('h3','検証パタン下書き · '+row.requirementId),
     make('p','原文参照 · '+(initial.requirementSourceAnchors.join(' / ')||'未記録')),
     make('p','未確定の項目は空欄で保持します。保存はこの画面のセッション内に限ります。'))
+  let previewController=null
+  const locations=ob.requirementSourceLocations||[]
+  if(locations.length){
+    const source=make('details'),select=make('select'),preview=make('pre'),load=make('button','原文を取得')
+    source.append(make('summary','期待値の根拠となる仕様原文'))
+    load.type='button';preview.style.cssText='white-space:pre-wrap;max-height:240px;overflow:auto'
+    for(const [i,loc] of locations.entries()){
+      const option=make('option',loc.id+' · '+loc.artifact+' L'+loc.span.startLine)
+      option.value=String(i);select.append(option)
+    }
+    select.setAttribute('aria-label','仕様原文アンカー')
+    select.onchange=()=>{previewController?.abort();preview.textContent=''}
+    load.onclick=async()=>{
+      previewController?.abort()
+      const owner=previewController=new AbortController(),loc=locations[Number(select.value)]
+      if(!loc)return
+      const span={...loc.span}
+      if(span.endLine-span.startLine>40){span.endLine=span.startLine+40;span.endColumn=1}
+      preview.textContent='取得中…'
+      try{
+        const response=await request('/api/v1/source-range-batch',{method:'POST',signal:owner.signal,
+          headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+          body:JSON.stringify({snapshotId:snapshot.snapshotId,ranges:[{artifact:loc.artifact,hash:loc.hash,span}]})})
+        if(!response.ok)throw Error('仕様原文の版または範囲を確認してください。')
+        const data=await response.json()
+        if(data.snapshotId!==snapshot.snapshotId||data.items?.[0]?.status!=='ok')throw Error('原文範囲を確認してください。')
+        if(!owner.signal.aborted)preview.textContent=data.items[0].text+(span.endLine!==loc.span.endLine?'\n（続きは仕様原文で確認）':'')
+      }catch(error){if(!owner.signal.aborted)preview.textContent=error.message}
+    }
+    source.append(select,load,preview);form.append(source)
+  }
   for(const [key,label] of Object.entries({precondition:'前提条件',stimulus:'刺激・イベント順序',
     expected:'期待動作',observables:'観測対象',timing:'観測 phase・許容時間',termination:'終了条件',checker:'判定条件'})){
     const wrapper=make('label',label+' '),input=make('textarea')
@@ -361,7 +392,7 @@ function openProposalEditor({snapshot,row,ob,cell,proposals,onSaved}){
   close.onclick=()=>{if(mayClose())dialog.close()}
   dialog.addEventListener('cancel',event=>{if(!mayClose())event.preventDefault()})
   form.append(group,save,reset,exportButton,close,status);dialog.append(form);document.body.append(dialog)
-  dialog.onclose=()=>dialog.remove();dialog.showModal()
+  dialog.onclose=()=>{previewController?.abort();dialog.remove()};dialog.showModal()
 }
 
 async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved}){

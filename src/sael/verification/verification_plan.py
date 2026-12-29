@@ -44,6 +44,16 @@ def build(model):
         if r["verificationScope"] == "leaf" and r["lifecycle"] != "deprecated"
         and model.profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
     requirement_sources = {r["id"]: r.get("sourceAnchorRefs", []) for r in requirements}
+    source_locations = {}
+    for req in requirements:
+        locations = []
+        for aid in requirement_sources[req["id"]]:
+            anchor = model.records.get(aid, {})
+            source = model.sources.get(anchor.get("artifact"))
+            if aid in model.resolved and aid in model.anchor_spans and source:
+                locations.append(dict(id=aid, artifact=anchor["artifact"], hash=source.hash,
+                                      span=model.anchor_spans[aid]))
+        source_locations[req["id"]] = locations[:4]
     keys = {(req["id"], ac["id"]) for req in requirements for ac in req["acceptance"]}
     scoped = [ob for key, items in obligations.items() if key[:2] in keys for ob in items]
     coverage_sets = plan_coverage.registered_sets(model, scoped)
@@ -71,6 +81,7 @@ def build(model):
             evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
                                  condition=ob.get("condition"), lifecycle=ob.get("lifecycle"),
                                  requirementSourceAnchors=requirement_sources.get(ob["requirementId"], []),
+                                 requirementSourceLocations=source_locations.get(ob["requirementId"], []),
                                  reviewed=bool(confirmed), planState=('approved' if ob['id'] in a else
                                      'excluded' if ob['id'] in x else 'planned' if ob['id'] in p else 'unplanned'),
                                  patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
