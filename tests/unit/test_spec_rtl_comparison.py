@@ -3,7 +3,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from spec_rtl_comparison import compare_acceptance
+from spec_rtl_fixture import compare_fixture as compare_acceptance
+from sael.analysis.spec_rtl_comparison import compare_acceptance as compare_raw, comparison_scope_digest
+from hashlib import sha256
 
 RTL = Path(__file__).resolve().parents[2].joinpath('examples/sync_fifo/rtl/sync_fifo.sv').read_text(encoding='utf8')
 AC = dict(id='AC-T', condition='rst_n && rd_en && empty', expected='rd_accept=0', timing='sample[clk]')
@@ -45,7 +47,7 @@ class SpecRtlComparisonTest(unittest.TestCase):
         self.assertEqual(compare_acceptance(AC, dup, signal_widths=W)['status'], 'unknown')
 
     def test_non_assigned_target_not_applicable(self):
-        self.assertEqual(compare_acceptance(dict(AC, expected='occupancy=0'), RTL)['status'], 'not_applicable')
+        self.assertEqual(compare_acceptance(dict(AC, expected='occupancy=0'), RTL, signal_widths=dict(W, occupancy=1))['status'], 'not_applicable')
 
     def test_non_code_cannot_supply_or_duplicate_a_driver(self):
         source = 'module m; string note = "assign rd_accept = 1;"; endmodule'
@@ -63,6 +65,28 @@ class SpecRtlComparisonTest(unittest.TestCase):
                           .replace('rst_n && rd_en && !empty;', 'rst_n && rd_en && !empty; endgenerate')):
             with self.subTest(source=source[:60]):
                 self.assertEqual(compare_acceptance(AC, source, signal_widths=W)['status'], 'unknown')
+
+    def test_invalid_mapping_and_unelaborated_scalar_claims(self):
+        for mapping in (False, [], '', 0):
+            self.assertEqual(compare_acceptance(AC, RTL, mapping, W)['status'], 'unknown')
+        widened = RTL.replace('input  logic             rd_en', 'input  logic [3:0]       rd_en')
+        self.assertNotEqual(widened, RTL)
+        self.assertEqual(compare_acceptance(AC, widened, signal_widths=W)['status'], 'unknown')
+        generated = RTL.replace('assign rd_accept =', 'if (DEPTH > 1) begin : g\n  wire local_en;\n  assign rd_accept =')
+        generated = generated.replace('assign rd_accept = rst_n && rd_en && !empty;',
+                                      'assign rd_accept = rst_n && rd_en && !empty;\n  end')
+        self.assertEqual(compare_acceptance(AC, generated, signal_widths=W)['status'], 'unknown')
+
+    def test_mapping_requires_current_scope_and_source_evidence(self):
+        scope = dict(specDigest='a' * 64, rtlDigest=sha256(RTL.encode()).hexdigest(),
+                     module='sync_fifo', profile='fixed')
+        digest = comparison_scope_digest(scope)
+        mapping = {k: dict(rtl=k, approved=True, scopeDigest=digest, sourceRefs=['REQ-1']) for k in W}
+        self.assertEqual(compare_raw(AC, RTL, mapping, W, scope=scope)['status'], 'scoped_match')
+        self.assertEqual(compare_raw(AC, RTL, {}, W, scope=scope)['status'], 'unknown')
+        self.assertEqual(compare_raw(AC, RTL, mapping, W, scope=dict(scope, rtlDigest='0' * 64))['status'], 'unknown')
+        mapping['empty']['sourceRefs'] = []
+        self.assertEqual(compare_raw(AC, RTL, mapping, W, scope=scope)['status'], 'unknown')
 
 
 if __name__ == '__main__':

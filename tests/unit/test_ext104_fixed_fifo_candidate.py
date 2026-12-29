@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from spec_rtl_comparison import compare_acceptance
+from spec_rtl_fixture import compare_fixture as compare_acceptance
 
 SPEC = ROOT / 'examples/sync_fifo/specs/fifo.md'
 RTL = ROOT / 'examples/sync_fifo/rtl/sync_fifo.sv'
