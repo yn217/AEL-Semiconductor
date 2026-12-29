@@ -117,10 +117,11 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-fa-status]')
-  let activeRequest=null, generation=0
+  let activeRequest=null, dependencyRequest=null, generation=0
   const log=[];dialog.dataset.faLog='[]'
   const record=e=>{log.push(e);dialog.dataset.faLog=JSON.stringify(log)}
   const clear=()=>{
+    dependencyRequest?.abort();dependencyRequest=null
     for(const s of ['first','reported','candidates']){
       const col=q(`[data-fa-col="${s}"]`)
       col.replaceChildren(col.querySelector('h4'))
@@ -223,7 +224,45 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         }
         hypotheses.append(detail)
       }
-      comparison.replaceChildren(fields,hypotheses)
+      const dependencies=document.createElement('section')
+      if(f.eventId&&data.sourceDigest){
+        const button=document.createElement('button'),results=document.createElement('div')
+        button.textContent='上流依存を探索'
+        dependencies.append(button,results)
+        async function explore(limit){
+          dependencyRequest?.abort()
+          const controller=dependencyRequest=new AbortController()
+          button.disabled=true;results.textContent='依存関係を取得中…'
+          try{
+            const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId,
+              dependencyFailure:f.eventId,dependencyLimit:String(limit),sourceDigest:data.sourceDigest})
+            const response=await request('/api/v1/failure-analysis?'+query,{signal:controller.signal,
+              headers:{'X-SAEL-Session':snapshot.session||''}})
+            const payload=await response.json()
+            if(controller.signal.aborted||selectedIndex!==index||!dialog.open)return
+            if(!response.ok||payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId||
+              payload.data?.sourceDigest!==data.sourceDigest)throw Error('分析版を再取得してください。')
+            const result=payload.data.dependencyExploration
+            results.replaceChildren()
+            if(result?.status!=='ok'){results.textContent=result?.reason||'依存関係は未確認です。';return}
+            const summary=document.createElement('p')
+            summary.textContent='構造上の上流 '+result.paths.length+' 件 · '+
+              (result.complete?'探索完了':'探索範囲に残件あり')+' · 原因は未確定'
+            results.append(summary)
+            paged(results,result.paths,(list,item)=>{
+              const p=document.createElement('p');p.textContent=item.path.join(' ← ');list.append(p)
+            })
+            if(!result.complete&&limit<1000){
+              const more=document.createElement('button');more.textContent='探索範囲を拡大'
+              more.onclick=()=>explore(Math.min(1000,limit*2));results.append(more)
+            }
+          }catch(error){if(!controller.signal.aborted)results.textContent=error.message}
+          finally{if(!controller.signal.aborted)button.disabled=false}
+        }
+        button.onclick=()=>explore(100)
+      }
+      dependencyRequest?.abort()
+      comparison.replaceChildren(fields,hypotheses,dependencies)
       count.textContent=' '+(index+1)+' / '+cols.failures.length+' '
       previous.disabled=index===0;next.disabled=index===cols.failures.length-1
       for(const button of q('[data-fa-col="reported"]').querySelectorAll('[data-fa-index]'))

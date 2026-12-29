@@ -146,12 +146,13 @@ def prior_mismatches(failure, events):
 def build_dependency_graph(edges):
     """docs/75 6.1 PathEdge objects -> {consumer instanceRef: [producer instanceRef]}. Each edge is validated
     by signal_dataflow.parse_edge; certainty and guardRefs are not interpreted here."""
-    graph = {}
+    graph, seen = {}, set()
     for edge in edges:
         parsed = sdf.parse_edge(edge)
-        ups = graph.setdefault(parsed.toEndpoint.instanceRef, [])
-        if parsed.fromEndpoint.instanceRef not in ups:
-            ups.append(parsed.fromEndpoint.instanceRef)
+        consumer, producer = parsed.toEndpoint.instanceRef, parsed.fromEndpoint.instanceRef
+        if (consumer, producer) not in seen:
+            seen.add((consumer, producer))
+            graph.setdefault(consumer, []).append(producer)
     return graph
 
 
@@ -165,20 +166,74 @@ def dependency_notes(edges):
     return notes
 
 
-def upstream_paths(graph, start, limit=100):
-    """Step 4: BFS over structural dependencies (node -> upstream nodes), cycle-safe. Returns {node: path}."""
+def upstream_slice(graph, start, limit=100, max_depth=16, edge_budget=4096, checkpoint=None):
+    """Bounded structural BFS. Preserve the next edge when a node has many drivers.
+
+    Resume only against the same immutable graph and start. Callers must bind the
+    checkpoint to their graph revision before persisting or accepting it.
+    """
+    if (type(limit) is not int or not 1 <= limit <= 10000 or type(max_depth) is not int
+            or not 1 <= max_depth <= 64 or type(edge_budget) is not int or not 1 <= edge_budget <= 100000):
+        raise ValueError("Invalid dependency exploration bound")
     if not isinstance(graph, dict):
         graph = build_dependency_graph(graph)
-    paths, queue = {}, deque([(start, (start,))])
-    seen = {start}
-    while queue and len(paths) < limit:
-        node, path = queue.popleft()
-        for up in graph.get(node, ()):
-            if up not in seen:
-                seen.add(up)
-                paths[up] = list(path + (up,))
-                queue.append((up, path + (up,)))
-    return paths
+    if checkpoint is None:
+        parents, depths, queue, deferred = {start: None}, {start: 0}, deque([(start, 0)]), []
+    else:
+        if checkpoint.get("start") != start:
+            raise ValueError("Dependency checkpoint start mismatch")
+        parents = dict(checkpoint["parents"])
+        depths = dict(checkpoint["depths"])
+        queue = deque((node, index) for node, index in checkpoint["queue"])
+        deferred = list(checkpoint["depthDeferred"])
+        if len(parents) > limit + 1:
+            raise ValueError("Dependency bound smaller than checkpoint")
+        pending = []
+        for node in deferred:
+            if depths[node] < max_depth:
+                queue.append((node, 0))
+            else:
+                pending.append(node)
+        deferred = pending
+    inspected = 0
+    while queue and inspected < edge_budget:
+        node, index = queue[0]
+        neighbors = graph.get(node, ())
+        if index >= len(neighbors):
+            queue.popleft()
+            continue
+        if depths[node] >= max_depth:
+            deferred.append(node)
+            queue.popleft()
+            continue
+        upstream = neighbors[index]
+        if upstream not in parents and len(parents) - 1 >= limit:
+            break
+        queue[0] = (node, index + 1)
+        inspected += 1
+        if upstream not in parents:
+            parents[upstream] = node
+            depths[upstream] = depths[node] + 1
+            queue.append((upstream, 0))
+    paths = {}
+    for node in parents:
+        if node == start:
+            continue
+        path, cursor = [], node
+        while cursor is not None:
+            path.append(cursor)
+            cursor = parents[cursor]
+        paths[node] = path[::-1]
+    state = dict(start=start, parents=parents, depths=depths, queue=list(queue), depthDeferred=deferred)
+    return dict(paths=paths, checkpoint=state, inspectedEdges=inspected,
+                complete=not queue and not deferred,
+                frontierCount=len(queue) + len(deferred),
+                bounds=dict(nodes=limit, depth=max_depth, edgesPerSlice=edge_budget))
+
+
+def upstream_paths(graph, start, limit=100):
+    """Compatibility view of the first bounded dependency exploration."""
+    return upstream_slice(graph, start, limit=limit)["paths"]
 
 
 def _held_value(changes, time):
@@ -293,11 +348,13 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
         return dict(state="blocked", reasons=["checkpoint_scope_mismatch"], candidates=[])
     failure = restore_failure(row, run["runId"])
     mismatches = prior_mismatches(failure, [e for e in events if _in_run(e, session)])
-    paths = upstream_paths(graph, failure["instanceRef"])
+    exploration = upstream_slice(graph, failure["instanceRef"])
+    paths = exploration["paths"]
     notes = {} if isinstance(graph, dict) else dependency_notes(graph)
     verification = verify_values(failure, _evidence_values(wave, session, failure.get("eventTime")),
                                  _evidence_values(log, session, failure.get("eventTime")))
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
+                dependencyExploration={k: v for k, v in exploration.items() if k != "paths"},
                 candidates=build_candidates(failure, mismatches, paths, verification, notes),
                 reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
 
@@ -429,7 +486,7 @@ def view_for(root, target_profile=None, target_snapshot=None):
     return dict(meta, status="ok", **view)
 
 
-def project_view(project, snapshot_id, profile_id):
+def project_view(project, snapshot_id, profile_id, dependency_failure=None, dependency_limit=100, source_digest=None):
     """Read a registered project analysis. No simulator or external tool is invoked."""
     from sael.source.model_loader import safe_path
     from sael.source.preview_file import read_preview
@@ -439,6 +496,8 @@ def project_view(project, snapshot_id, profile_id):
         return dict(base, status="unknown", reason="analysis_not_registered")
     try:
         raw, digest = read_preview(path)
+        if source_digest is not None and source_digest != digest:
+            return dict(base, status="rejected", reason="analysis_revision_changed")
         data = json.loads(raw)
         if data.get("kind") != "failure-analysis-candidate":
             raise ValueError("invalid kind")
@@ -458,6 +517,20 @@ def project_view(project, snapshot_id, profile_id):
                 raise ValueError("record scope mismatch")
         _check_records(session, data["failures"], data["candidates"])
         view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
+        if dependency_failure is not None:
+            if type(dependency_limit) is not int or not 1 <= dependency_limit <= 1000:
+                raise ValueError("invalid dependency limit")
+            selected = [e for e in data["failures"] if e.get("id") == dependency_failure]
+            edges = data.get("dependencyEdges")
+            if len(selected) != 1 or not _in_run(selected[0], session) or not selected[0].get("instanceRef"):
+                view["dependencyExploration"] = dict(status="unknown", reason="failure_not_resolved")
+            elif not isinstance(edges, list) or len(edges) > 500000:
+                view["dependencyExploration"] = dict(status="unknown", reason="dependency_graph_unavailable")
+            else:
+                result = upstream_slice(edges, selected[0]["instanceRef"], limit=dependency_limit)
+                view["dependencyExploration"] = dict(status="ok", complete=result["complete"],
+                    frontierCount=result["frontierCount"], bounds=result["bounds"],
+                    paths=[dict(instanceRef=ref, path=path) for ref, path in result["paths"].items()])
         return dict(base, **view, status="ok", source="analysis/failure-analysis.json", sourceDigest=digest)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return dict(base, status="rejected", reason="invalid_analysis")
