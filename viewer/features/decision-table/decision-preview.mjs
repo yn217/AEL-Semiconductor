@@ -142,6 +142,12 @@ export function decisionEvidenceTarget(data,snapshot,target){
   if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
   return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:data.projectId}}
 }
+// Restore by stable IDs and the exact evaluated revision. Column positions can
+// change when the table is rebuilt, and old DOM buttons retain old evidence.
+export function decisionSelectionContext(data){
+  return data&&[data.projectId,data.snapshotId,data.profileId,data.tableId,data.previewDigest,data.reviewDigest].every(Boolean)
+    ?[data.projectId,data.snapshotId,data.profileId,data.tableId,data.previewDigest,data.reviewDigest].join('\0'):null
+}
 // A newer selection or a closed dialog invalidates any pending draft lookup.
 export function createDecisionRequestGate(){
   let current=null
@@ -767,7 +773,9 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     if(selected.size===1&&selected.has(key)){
       detailOrigin=td
       show()
-      retainedCell={id:td.parentElement.dataset.caseId,col,nodes:[...detail.childNodes]}
+      retainedCell={id:td.parentElement.dataset.caseId,col,
+        outputId:td.querySelector('button[data-output-id]')?.dataset.outputId||null,
+        context:decisionSelectionContext(lastData)}
     }
     else{
       detailOrigin=null
@@ -1139,12 +1147,15 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     rovingFocus(body,'td')
     if(retainedCell){
       const row=[...body.rows].find(row=>row.dataset.caseId===retainedCell.id)
-      const cell=row?.cells[retainedCell.col]
+      const output=retainedCell.outputId&&row?[...row.querySelectorAll('button[data-output-id]')]
+        .find(button=>button.dataset.outputId===retainedCell.outputId):null
+      const cell=decisionSelectionContext(data)&&decisionSelectionContext(data)===retainedCell.context
+        ?retainedCell.outputId?output?.closest('td'):row?.cells[retainedCell.col]:null
       if(cell)cell.click()
       else{
         const notice=document.createElement('p')
-        notice.textContent='選択したケース '+retainedCell.id+' は現在のフィルタまたはページの表示範囲外です。'
-        detail.replaceChildren(notice,...retainedCell.nodes)
+        notice.textContent='選択したケース '+retainedCell.id+' は現在の版・フィルタ・ページで復元できません。対象を再選択してください。'
+        detail.replaceChildren(notice)
       }
     }
   }

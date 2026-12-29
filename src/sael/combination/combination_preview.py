@@ -246,7 +246,7 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         row['evaluationDigest'] = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False,
             separators=(',', ':')).encode('utf8')).hexdigest()
     if not include_evidence:
-        return dict(page, snapshotId=model.snapshot_id, profileId=model.profile,
+        return dict(page, tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
                     projectId=getattr(model, 'config', {}).get('projectId'),
                     reviewDigest=review_digest, previewDigest=digest)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
@@ -259,7 +259,7 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
-    return dict(page, title=table["title"], snapshotId=model.snapshot_id, profileId=model.profile,
+    return dict(page, title=table["title"], tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
                 projectId=getattr(model, 'config', {}).get('projectId'),
                 reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,

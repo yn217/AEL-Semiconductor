@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {decisionEvidenceTarget} from '../viewer/features/decision-table/decision-preview.mjs'
+import {decisionEvidenceTarget,decisionSelectionContext} from '../viewer/features/decision-table/decision-preview.mjs'
 
 const snapshot={snapshotId:'s1',profileId:'p1',projectId:'project'}
 const page={snapshotId:'s1',profileId:'p1',projectId:'project'}
@@ -13,4 +13,9 @@ assert.equal(decisionEvidenceTarget({...page,projectId:'other'},snapshot,target)
 assert.equal(decisionEvidenceTarget({...page,projectId:null},snapshot,target),null)
 assert.equal(decisionEvidenceTarget(page,snapshot,{artifact:'RTL-1'}),null)
 assert.equal(decisionEvidenceTarget(null,snapshot,target),null)
+const selection={...page,tableId:'DT',previewDigest:'D1',reviewDigest:'R1'}
+assert.ok(decisionSelectionContext(selection))
+assert.notEqual(decisionSelectionContext(selection),decisionSelectionContext({...selection,reviewDigest:'R2'}))
+assert.notEqual(decisionSelectionContext(selection),decisionSelectionContext({...selection,tableId:'OTHER'}))
+assert.equal(decisionSelectionContext({...selection,tableId:null}),null)
 console.log('Decision evidence context: PASS')
