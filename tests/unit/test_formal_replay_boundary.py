@@ -5,6 +5,25 @@ import formal_workbench as wb
 
 
 class FormalReplayBoundaryTests(unittest.TestCase):
+    def test_static_query_meaning_depends_on_property(self):
+        for kind, sat, unsat in (
+            ('EQUIVALENCE', 'MODEL_DIFFERENCE', 'EQUIVALENT_IN_MODEL'),
+            ('GAP', 'UNCOVERED_CONDITION_CANDIDATE', 'NO_GAP_IN_MODEL'),
+            ('IMPLICATION', 'MODEL_COUNTEREXAMPLE', 'IMPLICATION_HOLDS_IN_MODEL'),
+            ('FORBIDDEN', 'FORBIDDEN_STATE_CANDIDATE', 'NO_FORBIDDEN_STATE_IN_MODEL'),
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(wb.interpretation(kind, 'SAT'), sat)
+                self.assertEqual(wb.interpretation(kind, 'UNSAT'), unsat)
+                self.assertEqual(wb.interpretation(kind, 'UNKNOWN'), 'UNDECIDED')
+
+    def test_bounded_reach_is_not_a_counterexample(self):
+        self.assertEqual(wb.bounded_interpretation('STATE_REACH', 'SAT'), 'BOUNDED_TARGET_REACHED')
+        self.assertEqual(wb.bounded_interpretation('STATE_REACH', 'UNSAT'), 'TARGET_NOT_REACHED_WITHIN_BOUND')
+        self.assertEqual(wb.bounded_interpretation('INVARIANT', 'SAT'), 'MODEL_COUNTEREXAMPLE')
+        self.assertEqual(wb.bounded_interpretation('INVARIANT', 'UNSAT'), 'NO_COUNTEREXAMPLE_WITHIN_BOUND')
+        self.assertEqual(wb.bounded_interpretation('STATE_REACH', 'TIMEOUT'), 'UNDECIDED')
+
     def test_static_and_batch_do_not_interpret_mismatched_witness(self):
         spec = dict(types={'a': {'kind': 'bool'}}, assumptions=[], approximation='EXACT')
         obligation = dict(kind='SAT', terms=dict(condition=dict(op='var', name='a')))

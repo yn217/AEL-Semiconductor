@@ -132,8 +132,7 @@ def execute(spec, obligation):
         result = solve(request)
         if result["result"] == "SAT":
             result["replay"] = replay_trace(request, result["witness"])
-        result["interpretation"] = ("MODEL_COUNTEREXAMPLE" if result["result"] == "SAT" else
-                                    "NO_COUNTEREXAMPLE_WITHIN_BOUND" if result["result"] == "UNSAT" else "UNDECIDED")
+        result["interpretation"] = bounded_interpretation(o["kind"], result["result"])
         reconcile_replay(result)
     else:
         expression = query(o["kind"], o["terms"])
@@ -177,7 +176,31 @@ def interpretation(kind, status):
         return "MODEL_SATISFIABLE" if status == "SAT" else "MODEL_UNSATISFIABLE"
     if kind in ("OVERLAP", "EXCLUSION", "PRIORITY"):
         return "OVERLAP_CANDIDATE" if status == "SAT" else "NO_OVERLAP_IN_MODEL"
+    meanings = {
+        "EQUIVALENCE": ("MODEL_DIFFERENCE", "EQUIVALENT_IN_MODEL"),
+        "GAP": ("UNCOVERED_CONDITION_CANDIDATE", "NO_GAP_IN_MODEL"),
+        "EFFECT_CONFLICT": ("EFFECT_CONFLICT_CANDIDATE", "NO_EFFECT_CONFLICT_IN_MODEL"),
+        "IMPLICATION": ("MODEL_COUNTEREXAMPLE", "IMPLICATION_HOLDS_IN_MODEL"),
+        "FORBIDDEN": ("FORBIDDEN_STATE_CANDIDATE", "NO_FORBIDDEN_STATE_IN_MODEL"),
+        "BOUNDARY": ("BOUNDARY_CANDIDATE", "NO_BOUNDARY_VIOLATION_IN_MODEL"),
+        "OVERFLOW": ("OVERFLOW_CANDIDATE", "NO_OVERFLOW_IN_MODEL"),
+        "INVARIANT": ("MODEL_COUNTEREXAMPLE", "NO_VIOLATION_IN_MODEL"),
+        "LATENCY": ("LATENCY_CANDIDATE", "NO_LATENCY_VIOLATION_IN_MODEL"),
+    }
+    if kind in meanings:
+        return meanings[kind][0 if status == "SAT" else 1]
     return "DIFFERENCE_OR_GAP_CANDIDATE" if status == "SAT" else "NO_DIFFERENCE_IN_MODEL"
+
+
+def bounded_interpretation(kind, status):
+    """A reachable target is a witness, and a bounded absence is not an unbounded proof."""
+    if status not in ("SAT", "UNSAT"):
+        return "UNDECIDED"
+    if kind in ("STATE_REACH", "TRANSITION_REACH", "SEQUENCE", "INITIAL", "SAT", "VACUITY", "ASSUMPTIONS"):
+        return "BOUNDED_TARGET_REACHED" if status == "SAT" else "TARGET_NOT_REACHED_WITHIN_BOUND"
+    if kind in ("INVARIANT", "IMPLICATION", "FORBIDDEN", "BOUNDARY", "OVERFLOW"):
+        return "MODEL_COUNTEREXAMPLE" if status == "SAT" else "NO_COUNTEREXAMPLE_WITHIN_BOUND"
+    return "BOUNDED_QUERY_WITNESS" if status == "SAT" else "BOUNDED_QUERY_UNSAT"
 
 
 def execute_static_batch(spec, obligations):

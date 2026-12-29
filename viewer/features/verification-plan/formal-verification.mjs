@@ -9,6 +9,16 @@ export function formalResultSummary(result,obligation={}){
     OVERLAP_CANDIDATE:'重複候補あり',NO_OVERLAP_IN_MODEL:'モデル内で重複なし',
     DIFFERENCE_OR_GAP_CANDIDATE:'差分・不足の候補あり',NO_DIFFERENCE_IN_MODEL:'モデル内で差分なし',
     MODEL_COUNTEREXAMPLE:'モデル反例あり',NO_COUNTEREXAMPLE_WITHIN_BOUND:'指定 bound 内で反例なし',
+    BOUNDED_TARGET_REACHED:'指定 bound 内で対象に到達',TARGET_NOT_REACHED_WITHIN_BOUND:'指定 bound 内で対象に未到達',
+    BOUNDED_QUERY_WITNESS:'指定 bound 内で検査式の充足例あり',BOUNDED_QUERY_UNSAT:'指定 bound 内で検査式は充足不能',
+    MODEL_DIFFERENCE:'モデル内で差分あり',EQUIVALENT_IN_MODEL:'対象モデル内で等価',
+    UNCOVERED_CONDITION_CANDIDATE:'未被覆条件の候補',NO_GAP_IN_MODEL:'モデル内で未被覆条件なし',
+    EFFECT_CONFLICT_CANDIDATE:'効果競合の候補',NO_EFFECT_CONFLICT_IN_MODEL:'モデル内で効果競合なし',
+    IMPLICATION_HOLDS_IN_MODEL:'対象モデル内で含意成立',FORBIDDEN_STATE_CANDIDATE:'禁止状態の候補',
+    NO_FORBIDDEN_STATE_IN_MODEL:'モデル内で禁止状態なし',BOUNDARY_CANDIDATE:'境界違反の候補',
+    NO_BOUNDARY_VIOLATION_IN_MODEL:'モデル内で境界違反なし',OVERFLOW_CANDIDATE:'オーバーフロー候補',
+    NO_OVERFLOW_IN_MODEL:'モデル内でオーバーフローなし',NO_VIOLATION_IN_MODEL:'モデル内で違反なし',
+    LATENCY_CANDIDATE:'遅延違反の候補',NO_LATENCY_VIOLATION_IN_MODEL:'モデル内で遅延違反なし',
     UNDECIDED:'未判定'
   }
   const meaning=labels[result?.interpretation]||'意味は未判定です'
