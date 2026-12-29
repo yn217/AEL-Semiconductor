@@ -39,7 +39,9 @@ test('diagram search only offers matching VCD names and passes the selected real
     await search.onclick()
     assert.equal(list.children.length,1)
     list.children[0].onclick()
-    assert.deepEqual(opened,[{artifactId:'VCD',signalId:17,name:'top.fifo.rd_accept'}])
+    assert.deepEqual(opened,[{artifactId:'VCD',signalId:17,name:'top.fifo.rd_accept',
+      sourceCandidate:{artifact:'RTL',hash:'hash',word:'rd_accept',
+        span:{startLine:2,startColumn:8,endLine:2,endColumn:17}}}])
     root.children[9].onclick()
     assert.deepEqual(sources,[{artifact:'RTL',hash:'hash',search:true,
       span:{startLine:2,startColumn:8,endLine:2,endColumn:17}}])

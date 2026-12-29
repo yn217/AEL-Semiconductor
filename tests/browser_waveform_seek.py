@@ -123,6 +123,28 @@ def main():
                 page.screenshot(path=str(directory / 'dark.png'))
                 page.locator('body').evaluate("body => body.classList.add('light')")
                 page.screenshot(path=str(directory / 'light.png'))
+            panel.evaluate('el => el.close()')
+            page.evaluate("""async () => {
+              const {setupWaveform}=await import('/features/waveform/waveform.js')
+              const button=document.createElement('button');document.body.append(button)
+              window.lastSourceJump=null
+              window.addEventListener('sael:source-jump',e=>window.lastSourceJump=e.detail,{once:true})
+              const view=setupWaveform([{id:'VCD',path:'run.vcd'},{id:'RTL',path:'fifo.sv',hash:'rtl-hash'}],
+                {snapshotId:'a'.repeat(64)},{requirement:()=>'',searchRtl:()=>{}},button)
+              view.openSignal({artifactId:'VCD',signalId:1,name:'top.clk',
+                sourceCandidate:{artifact:'RTL',hash:'rtl-hash',word:'clk',
+                  span:{startLine:4,startColumn:2,endLine:4,endColumn:5}}})
+            }""")
+            active = page.locator('.wave-panel[open]')
+            expect(active.locator('[data-source-candidate-label]')).to_contain_text('対応未確認')
+            if output:
+                page.locator('body').evaluate("body => body.classList.remove('light')")
+                active.locator('[data-source-candidate]').screenshot(path=str(directory / 'candidate-dark.png'))
+                page.locator('body').evaluate("body => body.classList.add('light')")
+                active.locator('[data-source-candidate]').screenshot(path=str(directory / 'candidate-light.png'))
+            active.locator('[data-source-candidate-open]').click()
+            assert page.evaluate('window.lastSourceJump.artifact') == 'RTL'
+            assert page.evaluate('window.lastSourceJump.span.startLine') == 4
         finally:
             browser.close()
             server.shutdown()

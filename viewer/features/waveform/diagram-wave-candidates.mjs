@@ -135,7 +135,12 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
       const exact=data.signals.filter(s=>s.name.split('.').at(-1).replace(/\[-?\d+(?::-?\d+)?\]$/,'')===word)
       for(const s of exact){
         const b=el('button',s.name+' ['+s.width+'] → 波形を開く');b.type='button'
-        b.onclick=()=>openSignal?.({artifactId:file,signalId:s.id,name:s.name});list.append(b)
+        b.onclick=()=>{
+          const candidate=sourceRows.filter(row=>row.word===names.value)[Number(locations.value)]
+          openSignal?.({artifactId:file,signalId:s.id,name:s.name,
+            sourceCandidate:candidate?{artifact:candidate.artifact,hash:candidate.hash,span:candidate.span,
+              word:candidate.word}:null})
+        };list.append(b)
       }
       after=data.nextAfter;more.hidden=after==null
       status.textContent='名前一致の候補を表示中 · '+(exact.length?'選択して確認':'このページに一致なし')

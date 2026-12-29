@@ -41,6 +41,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<button data-add-expected disabled>カーソルに期待値を追加</button></div><div data-expected-list></div>'+
     '<div class="wave-controls"><button data-edge-evaluate>選択信号をクロックとして時点評価</button><output data-edge-result></output></div><p data-cursor role="status">カーソル未選択</p>'+
     '<details data-value-inspector><summary>カーソル信号の完全な値</summary><p data-value-label></p><pre data-value-full tabindex="0"></pre></details>'+
+    '<div data-source-candidate hidden><span data-source-candidate-label></span> <button data-source-candidate-open>候補RTL原文へ戻る</button></div>'+
     '<section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
@@ -298,6 +299,16 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     showMarkers();showExpected();$('expected-signal').replaceChildren()
     $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
+    const candidate=initial?.sourceCandidate
+    const valid=candidate&&files.some(file=>file.id===candidate.artifact&&file.hash===candidate.hash)&&
+      candidate.span&&Number.isSafeInteger(candidate.span.startLine)&&Number.isSafeInteger(candidate.span.startColumn)
+    $('source-candidate').hidden=!valid
+    $('source-candidate-label').textContent=valid?'名前一致の候補 · '+initial.name+' ↔ '+candidate.word+' · 対応未確認':''
+    $('source-candidate-open').onclick=valid?()=>{
+      panel.close()
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:candidate.artifact,
+        hash:candidate.hash,span:candidate.span,search:true}}))
+    }:null
     $('search').value=search;$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
     $('save-view').disabled=true;$('restore-view').disabled=true;$('view-status').textContent=''
@@ -704,8 +715,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('retry').onclick=()=>request({retry:'1'},'signals')
   new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
   window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
-  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name})=>{
+  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name,sourceCandidate})=>{
     if(!Number.isSafeInteger(signalId)||signalId<1||typeof name!=='string'||!name||name.length>1024)return false
-    return open(artifactId,{signalId,name})
+    return open(artifactId,{signalId,name,sourceCandidate})
   }}
 }
