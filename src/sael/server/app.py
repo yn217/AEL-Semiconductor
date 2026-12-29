@@ -7448,9 +7448,23 @@ class Handler(BaseHTTPRequestHandler):
                         model = self.state.publish(model)
                     if (body["expectedSnapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot or profile changed")
+                    basis = gap_drafts.context(model, body["caseId"], body["expectationId"])
+                    def verify_recheck_basis():
+                        latest = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
+                        changed = latest.fatal or latest.snapshot_id != model.snapshot_id
+                        if not changed:
+                            try:
+                                changed = gap_drafts.context(latest, body["caseId"], body["expectationId"])["previewDigest"] != basis["previewDigest"]
+                            except (KeyError, ValueError):
+                                changed = True
+                        if changed:
+                            if not latest.fatal:
+                                self.state.publish(latest)
+                            raise gap_drafts.DraftConflict("Snapshot or preview changed during recheck")
                     try:
                         result = gap_drafts.recheck(model, body["caseId"], body["expectationId"], body["draftId"],
-                                                    body["expectedRevision"], body["requestId"], body["reason"])
+                                                    body["expectedRevision"], body["requestId"], body["reason"],
+                                                    verify_current=verify_recheck_basis)
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                     except (KeyError, OSError, sqlite3.Error):

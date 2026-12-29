@@ -27,6 +27,16 @@ class GapDraftTest(unittest.TestCase):
                          expectationId='E', anchorId='A', draftId=None, expectedRevision=0,
                          requestId='a'*32, replacement='new text', reason='reason')
 
+    def test_recheck_rolls_back_when_external_basis_changes(self):
+        first = gap_drafts.save(self.model, self.body)
+        def changed():
+            raise gap_drafts.DraftConflict('external edit')
+        with patch.object(gap_drafts, 'draft_impact', return_value={}), self.assertRaisesRegex(
+                gap_drafts.DraftConflict, 'external edit'):
+            gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'd'*32, 'check',
+                               verify_current=changed)
+        self.assertEqual(gap_drafts.list_rechecks(self.model, first['draftId']), [])
+
     def test_revision_replay_and_conflict(self):
         first = gap_drafts.save(self.model, self.body)
         self.assertEqual(gap_drafts.save(self.model, self.body), first)

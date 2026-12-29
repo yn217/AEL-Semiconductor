@@ -314,7 +314,7 @@ def review_choices(model, gap):
     return choices
 
 
-def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reason):
+def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reason, *, verify_current=None):
     """Re-evaluate a draft's impact against the current model and append the outcome.
 
     The record is evidence only: it never resolves a gap or touches source files.
@@ -327,6 +327,8 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
                      snapshot=model.snapshot_id, profile=model.profile))
     request_digest = sha256(key.encode()).hexdigest()
     path = _path(model.root)
+    history, _ = draft_history(model, case_id, expectation_id, draft_id)
+    head_revision = history[0]['revision'] if history else None
     try:
         packet = export_review(model, case_id, expectation_id, draft_id, revision)
         result = dict(outcome='current', conflict=None, impact=packet['impact'], currentImpact=None)
@@ -362,8 +364,13 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
                     and saved['profileId'] == model.profile)):
                 raise DraftConflict('Request ID reused with different content')
             return saved
+        head = db.execute('SELECT MAX(revision) FROM draft_revision WHERE draft_id=?', (draft_id,)).fetchone()[0]
+        if head != head_revision:
+            raise DraftConflict('Draft revision changed during recheck')
         db.execute('INSERT INTO draft_recheck VALUES (?,?,?,?,?)',
                    (request_id, request_digest, draft_id, revision, _json(record)))
+        if verify_current:
+            verify_current()
     return record
 
 
