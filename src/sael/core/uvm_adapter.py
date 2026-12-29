@@ -144,6 +144,12 @@ def inspect(source):
         elif kind in ("covergroup", "property", "sequence"):
             row["name"] = token_name(getattr(node, "name", None))
         elif kind == "coverpoint":
+            # The declaration's sourceRange can cover only the semicolon in slang.
+            # Navigate to the expression, whose range identifies the observed signal.
+            expression = node.expr.sourceRange
+            ea, eb = expression.start.offset, expression.end.offset
+            if 0 <= ea < eb <= len(raw):
+                row["span"] = span(ea, eb)
             row["name"] = str(node.expr).strip()[:256]
             label = str(node.label).strip().rstrip(":").strip() if node.label else ""
             if label:

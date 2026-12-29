@@ -48,7 +48,8 @@ def main():
                             raise AssertionError(f'page errors: {errors}; status: {page.locator("#status").inner_text()}') from exc
                         dialog = page.get_by_role('dialog', name='UVM 構造')
                         for kind, search, expected_line in [('class', 'bus_base_seq', 11),
-                                ('covergroup', 'cg_addr', 40), ('macro', 'uvm_do', 15)]:
+                                ('covergroup', 'cg_addr', 40), ('coverpoint', 'addr[3:0]', 41),
+                                ('macro', 'uvm_do', 15)]:
                             page.locator('details:has(#uvm-structure-open)').last.evaluate('(menu) => menu.open=true')
                             page.locator('#uvm-structure-open').click()
                             dialog.locator('[data-kind]').select_option(kind)
