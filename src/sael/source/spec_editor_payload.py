@@ -8,6 +8,19 @@ import threading
 
 MAX_BYTES = 1024 * 1024
 _INDEX_LOCK = threading.Lock()
+REQUIREMENT_FIELDS = ("id", "title", "statement", "applicability", "condition", "effect", "exceptions",
+                      "timing", "sourceAnchors", "priority")
+
+
+def related_requirements(model, refs):
+    """Project only requirements applicable to this snapshot's profile."""
+    result = []
+    for rid, kind in sorted(refs):
+        record = model.records.get(rid, {})
+        if (kind == "Requirement" and record.get("kind") == "Requirement"
+                and model.profile in record.get("applicability", {}).get("profiles", [])):
+            result.append({key: record[key] for key in REQUIREMENT_FIELDS if key in record})
+    return result
 
 
 def _editor_index(model):
@@ -126,14 +139,7 @@ def read_payload(model, artifact_id):
         except (KeyError, TypeError, ValueError):
             continue
         part = raw[start:end]
-        requirements = []
-        for rid in sorted(refs.get(aid, [])):
-            record = model.records.get(rid, {})
-            if record.get("kind") != "Requirement" or model.profile not in record.get("applicability", {}).get("profiles", []):
-                continue
-            requirements.append({key: record[key] for key in (
-                "id", "title", "statement", "applicability", "condition", "effect", "exceptions",
-                "timing", "sourceAnchors", "priority") if key in record})
+        requirements = related_requirements(model, ((rid, "Requirement") for rid in refs.get(aid, [])))
         elements.append(dict(id=aid, kind="anchor", text=part.decode("utf-8"), relatedRequirements=requirements,
                              affectedEntityRefs=sorted(refs.get(aid, [])),
                              impact={key: sorted(value) for key, value in

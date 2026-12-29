@@ -87,7 +87,7 @@ function renderPanes(doc, root, model, input, handlers){
   panes.dataset.panes = ''
   const left = doc.createElement('div')
   left.dataset.pane = 'left'
-  const mapped=mapSourceElements(input.sourceText,input.elements??[],input.sourceBaseOffset??0)
+  const mapped=input.sourceMapping??mapSourceElements(input.sourceText,input.elements??[],input.sourceBaseOffset??0)
   if(left.style)left.style.whiteSpace='pre-wrap'
   for(const segment of mapped.segments??mapped.elements.map(element=>({element,text:element.text}))){
     const element=segment.element
@@ -355,7 +355,12 @@ export async function restoreSpecDraft(editor,saved,check){
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
 export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views, sourceBaseOffset=0}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null, editing=null
-  const currentElements=()=>mapSourceElements(sourceText,views?.[tab]??elements,sourceBaseOffset).elements
+  const mappings=new Map()
+  const currentMapping=()=>{
+    if(!mappings.has(tab))mappings.set(tab,mapSourceElements(sourceText,views?.[tab]??elements,sourceBaseOffset))
+    return mappings.get(tab)
+  }
+  const currentElements=()=>currentMapping().elements
   const sourceSlice=range=>{
     const bytes=new TextEncoder().encode(sourceText)
     const start=range.start-sourceBaseOffset,end=range.end-sourceBaseOffset
@@ -374,7 +379,8 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     })
     const result=renderSpecEditorShell(doc, host, {
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
-    sourceText:tab==='source'?sourceText:undefined, sourceBaseOffset, diff, threeWay: merge, draftState: editor.state,
+    sourceText:tab==='source'?sourceText:undefined, sourceBaseOffset,
+    sourceMapping:tab==='source'?currentMapping():undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,selectedElement:currentElements().find(e=>String(e.id)===lastSelection?.id),
     editing,error:lastError,canEditSource:typeof sourceText==='string'
   }, {select, action, tab:id=>{
@@ -516,12 +522,19 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   }
   draw()
   return {select: (k, s, i) => { const r = select(k, s, i); if(r.accepted)draw(); return r }, action, redraw: draw,
-    setWindow(payload){
+    setWindow(payload,focus=null){
       if(editing)return false
       elements=payload.elements;sourceText=payload.sourceText;sourceBaseOffset=payload.window.byteOffset
+      mappings.clear()
       views={markdown:elements,structure:elements.map(e=>({...e,
         text:[e.id,...(e.affectedEntityRefs||[])].join(' · ')+'\n'+e.text}))}
-      lastSelection=null;diff=null;merge=null;tab='source';right=rightKind;draw()
+      lastSelection=null;diff=null;merge=null;tab='source';right=rightKind
+      if(focus&&elements.some(e=>e.id===focus&&e.sourceMap?.resolved))select('anchor','gutter',focus)
+      draw()
+      if(lastSelection){
+        const row=[...(host.querySelectorAll?.('[data-element-id]')??[])].find(e=>e.dataset.elementId===lastSelection.id)
+        row?.scrollIntoView?.({block:'nearest',inline:'nearest'})
+      }
       return true
     },
     hasPendingEdit:()=>!!editing,

@@ -7966,12 +7966,15 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     const nav=document.createElement('div'),status=document.createElement('span')
     const prev=document.createElement('button'),next=document.createElement('button')
     const deferred=document.createElement('select'),open=document.createElement('button')
+    const jumpInput=document.createElement('input'),jump=document.createElement('button')
     prev.textContent='前の範囲';next.textContent='次の範囲';open.textContent='アンカー全体を開く'
     deferred.setAttribute('aria-label','範囲をまたぐアンカー');status.setAttribute('role','status')
-    nav.append(prev,next,deferred,open,status);modal.insertBefore(nav,host)
+    jumpInput.placeholder='行番号 / アンカーID';jumpInput.setAttribute('aria-label','移動先の行番号またはアンカーID')
+    jump.textContent='移動'
+    nav.append(prev,next,jumpInput,jump,deferred,open,status);modal.insertBefore(nav,host)
     let current={...detail.window,anchorOffset:0,focus:null},history=[],busy=false
     const refresh=()=>{
-      prev.disabled=busy||!history.length
+      prev.disabled=busy||(!history.length&&current.previousLine==null)
       next.disabled=busy||(current.nextAnchorOffset==null&&current.nextLine==null)
       deferred.replaceChildren()
       for(const anchor of current.deferredAnchors||[]){
@@ -7979,7 +7982,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
         option.textContent=anchor.id+' (L'+anchor.startLine+'–'+anchor.endLine+')';deferred.append(option)
       }
       deferred.hidden=open.hidden=!deferred.options.length
-      deferred.disabled=open.disabled=busy
+      deferred.disabled=open.disabled=jump.disabled=busy
       status.textContent=' L'+current.firstLine+' / '+current.totalLines+' · 差分は表示範囲'
     }
     const move=async(start,offset=0,focus=null,back=false)=>{
@@ -7990,18 +7993,32 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       try{
         const result=await detail.loadWindow(start,offset,focus)
         if(lifetime.signal.aborted)return
-        if(!specEditorViewer?.setWindow(result))throw Error('編集中の原文を先に処理してください。')
-        if(back)history.pop();else history.push(current)
+        if(!specEditorViewer?.setWindow(result,focus))throw Error('編集中の原文を先に処理してください。')
+        if(back)history.pop()
+        else{
+          history.push({firstLine:current.firstLine,anchorOffset:current.anchorOffset,focus:current.focus})
+          if(history.length>256)history.shift()
+        }
         current=result.window
         // Preserve the requested cursor for backward navigation.
         current={...current,anchorOffset:offset,focus}
       }catch(error){errorMessage=error.message}
       finally{busy=false;if(!lifetime.signal.aborted){refresh();if(errorMessage)status.textContent=errorMessage}}
     }
-    prev.onclick=()=>{const page=history.at(-1);if(page)move(page.firstLine,page.anchorOffset??0,page.focus??null,true)}
+    prev.onclick=()=>{
+      const page=history.at(-1)
+      if(page)move(page.firstLine,page.anchorOffset??0,page.focus??null,true)
+      else if(current.previousLine!=null)move(current.previousLine,0,null,true)
+    }
     next.onclick=()=>current.nextAnchorOffset!=null
       ?move(current.firstLine,current.nextAnchorOffset):move(current.nextLine)
     open.onclick=()=>{if(deferred.value)move(0,0,deferred.value)}
+    jump.onclick=()=>{
+      const value=jumpInput.value.trim()
+      if(/^[0-9]{1,10}$/.test(value)&&Number(value)>=1&&Number(value)<=current.totalLines)move(Number(value))
+      else if(/^[A-Za-z0-9_:.\-]{1,160}$/.test(value)&&!/^\d+$/.test(value))move(0,0,value)
+      else status.textContent='有効な行番号またはアンカーIDを入力してください。'
+    }
     refresh()
   }
   const scope=specDraftScope(detail.artifactId)

@@ -6,7 +6,7 @@ original line endings. No source writes or anchor relocation occur here.
 from bisect import bisect_left
 import hashlib
 
-from sael.source.spec_editor_payload import _editor_index
+from sael.source.spec_editor_payload import _editor_index, related_requirements
 
 WINDOW_LINES = 128
 WINDOW_BYTES = 1024 * 1024
@@ -56,7 +56,7 @@ from threading import Lock
 _lock = Lock()
 
 
-def _element(source, stream, aid, span, references, overlaps):
+def _element(model, source, stream, aid, span, references, overlaps, include_related=True):
     start = source._byte_offset(stream, span["startLine"], span["startColumn"])
     end = source._byte_offset(stream, span["endLine"], span["endColumn"])
     if not 0 < end - start <= WINDOW_BYTES:
@@ -69,6 +69,7 @@ def _element(source, stream, aid, span, references, overlaps):
     impact = dict(requirements=sorted(rid for rid, kind in refs if kind == "Requirement"),
                   anchors=[aid], patterns=sorted(rid for rid, kind in refs if kind == "VerificationPattern"))
     return dict(id=aid, kind="anchor", text=raw.decode("utf-8"),
+                relatedRequirements=related_requirements(model, refs) if include_related else [],
                 affectedEntityRefs=sorted(rid for rid, _ in refs), impact=impact,
                 sourceMap=dict(resolved=aid not in overlaps, anchorRef=aid, byteSpan=dict(start=start, end=end),
                                digest=hashlib.sha256(raw).hexdigest()))
@@ -99,7 +100,7 @@ def read_window(model, artifact_id, *, first=1, anchor_ids=None, anchor_offset=0
                 if (not record or record.get("kind") != "Anchor" or record.get("artifact") != artifact_id
                         or aid not in model.resolved or not span):
                     raise ValueError("unknown anchor")
-                elements.append(_element(source, stream, aid, span, references, overlaps))
+                elements.append(_element(model, source, stream, aid, span, references, overlaps, False))
             # Validation needs source maps only, never the source text.
             for element in elements:
                 element.pop("text", None)
@@ -143,7 +144,7 @@ def read_window(model, artifact_id, *, first=1, anchor_ids=None, anchor_offset=0
                 deferred.append(dict(id=aid, startLine=span["startLine"], endLine=span["endLine"]))
                 continue
             try:
-                element = _element(source, stream, aid, span, references, overlaps)
+                element = _element(model, source, stream, aid, span, references, overlaps)
                 bounds = element["sourceMap"]["byteSpan"]
                 if start <= bounds["start"] < bounds["end"] <= end:
                     elements.append(element)
