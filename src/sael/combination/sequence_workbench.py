@@ -1,5 +1,6 @@
 """Source-bound SEC-022 sequence exploration and observation ledger."""
 import json
+import re
 import sqlite3
 import itertools
 from collections import Counter
@@ -275,6 +276,12 @@ def action(root, scope, operation, actor, reason, payload):
                 db.execute('INSERT OR IGNORE INTO runs VALUES (?,?,?,?)', (binding, run, '0',
                     None if generated.count is None else str(generated.count)))
                 cursor = int(db.execute('SELECT cursor FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()[0])
+                expected = payload.get('expectedCursor')
+                if expected is not None:
+                    if not isinstance(expected, str) or not re.fullmatch(r'0|[1-9][0-9]{0,255}', expected):
+                        raise ValueError('invalid sequence cursor')
+                    if int(expected) != cursor:
+                        raise ValueError('sequence cursor changed; reload the page before generating')
                 end = min(generated.count, cursor + size) if generated.count is not None else 0
                 compiled = indexes(spec)
                 counts, order_counts = Counter(), Counter()

@@ -716,7 +716,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const d=await graphRequest('formal-detail',{modelDigest:fmDigest(),index:fmIndex})
     $('[data-fm-result]').textContent=JSON.stringify(d.diagnostics,null,2)
   })
-  let seqSpec=null,seqToken=null,seqApproval=null,seqSelected=null,seqRequest=0
+  let seqSpec=null,seqToken=null,seqApproval=null,seqSelected=null,seqRequest=0,seqGenerating=false
+  const sequenceCursors=new Map()
   const seqDigest=()=> $('[data-seq-digest]').value.trim()
   function seqRun(selector,fn){$(selector).onclick=async()=>{try{
     const r=await fn();if(r)$('[data-seq-result]').textContent=JSON.stringify(r,null,2)
@@ -780,6 +781,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     return {sequenceId:seq.sequenceId,details:seq.details,reachability:seq.reachability,orderingChecks:seq.orderingChecks}
   }
   function seqRender(r){const body=$('[data-seq-rows]');++seqRequest;body.replaceChildren()
+    sequenceCursors.set(seqDigest(),r.cursor)
+    while(sequenceCursors.size>32)sequenceCursors.delete(sequenceCursors.keys().next().value)
     if(!r.rows.some(row=>row.index===seqSelected)){$('[data-seq-wave]').replaceChildren();$('[data-seq-observations]').replaceChildren()}
     for(const row of r.rows){const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td'),pick=document.createElement('button')
       pick.textContent=row.index;pick.onclick=()=>seqDetail(row.index).then(v=>{$('[data-seq-result]').textContent=JSON.stringify(v,null,2)}).catch(e=>{$('[data-seq-result]').textContent=e.message})
@@ -790,8 +793,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     return {runId:r.runId,frontier:r.frontier,observationCounts:r.observationCounts,
       orderingCounts:r.orderingCounts,perspectives:r.perspectives}
   }
-  async function seqPage(){return seqRender(await graphRequest('sequence-page',{specDigest:seqDigest(),offset:$('[data-seq-offset]').value}))}
-  seqRun('[data-seq-generate]',async()=>{const r=await graphRequest('sequence-generate',{specDigest:seqDigest(),size:50});$('[data-seq-offset]').value='0';return seqRender(r)})
+  async function seqPage(){
+    const digest=seqDigest(),r=await graphRequest('sequence-page',{specDigest:digest,offset:$('[data-seq-offset]').value})
+    return digest===seqDigest()?seqRender(r):null
+  }
+  seqRun('[data-seq-generate]',async()=>{
+    if(seqGenerating)return null
+    const digest=seqDigest(),button=$('[data-seq-generate]')
+    seqGenerating=true;button.disabled=true
+    try{
+      const r=await graphRequest('sequence-generate',{specDigest:digest,size:50,expectedCursor:sequenceCursors.get(digest)||'0'})
+      if(digest!==seqDigest())return null
+      $('[data-seq-offset]').value='0';return seqRender(r)
+    }finally{seqGenerating=false;button.disabled=false}
+  })
   seqRun('[data-seq-page]',seqPage)
   function seqMove(n){const el=$('[data-seq-offset]');let v=BigInt(el.value||'0')+BigInt(n);el.value=String(v<0n?0n:v);return seqPage()}
   seqRun('[data-seq-prev]',()=>seqMove(-20));seqRun('[data-seq-next]',()=>seqMove(20))

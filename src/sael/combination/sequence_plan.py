@@ -237,16 +237,20 @@ class Plan:
                            boundaryInclusive=p.get('inclusive'), crossDomainUnknown=not same, representativeOnly=True)
         elif mode == 'INTERLEAVING':
             streams = p['transactions']; positions = [0] * len(streams)
-            while any(positions[i] < len(s['events']) for i, s in enumerate(streams)):
+            remaining = [len(s['events']) for s in streams]
+            total_left, completions = sum(remaining), self.count
+            while total_left:
                 for i, stream in enumerate(streams):
-                    if positions[i] >= len(stream['events']):
+                    if not remaining[i]:
                         continue
-                    remaining = [len(s['events']) - positions[j] - int(i == j) for j, s in enumerate(streams)]
-                    count = math.factorial(sum(remaining)) // math.prod(math.factorial(n) for n in remaining)
+                    # Of the remaining multinomial paths, this fraction starts
+                    # with stream i. Avoid recomputing factorials at each step.
+                    count = completions * remaining[i] // total_left
                     if index >= count:
                         index -= count
                         continue
                     k = stream['events'][positions[i]]; positions[i] += 1
+                    remaining[i] -= 1; total_left -= 1; completions = count
                     context = {key: stream[key] for key in ('resource', 'address', 'bank') if key in stream}
                     events.append(event(k, None, known, transactionId=stream['id'], **context))
                     break
