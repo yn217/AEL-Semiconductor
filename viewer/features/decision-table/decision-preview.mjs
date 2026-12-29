@@ -498,7 +498,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(detailOrigin?.isConnected){
       if(detailOrigin.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
       detailOrigin.focus()
-    }else current?.focus()
+    }else (current||matrixToggle)?.focus()
     detailOrigin=null
   })
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
@@ -667,7 +667,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
   let partitions={}, pivot=null, axisSignature=null, retainedCell=null
-  let resumeMatrix=null, matrixSelection=null, matrixRestore=null
+  let resumeMatrix=null, matrixSelection=null, matrixRestore=null, matrixRestoreFocus=false
   const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
   function suggestions(){
     const term=valueInput.value.toLocaleLowerCase(),matches=[]
@@ -1003,7 +1003,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
             detail.append(summary)
             const drill=document.createElement('button');drill.type='button';drill.textContent='構成条件を個別に表示'
             drill.onclick=()=>{
-              matrixReturn={filters:new Map(filters),matrixStart,rowOffset,colOffset}
+              matrixReturn={filters:new Map(filters),matrixStart,rowOffset,colOffset,cell:matrixSelection}
               filters.set(rAxis,rVal);filters.set(cAxis,cVal);matrixToggle.checked=false
               retainedCell=null;filterLabels();page(0n)
             }
@@ -1026,6 +1026,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         btn.onkeydown=event=>{
           const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
           if(!move)return
+          event.preventDefault()
           let y=r+move[0],x=c+move[1]
           while(y>=0&&y<body.rows.length&&x>0&&x<body.rows[y].cells.length){
             const target=body.rows[y].cells[x].querySelector('button')
@@ -1039,6 +1040,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const target=[...body.querySelectorAll('td > button')].find(item=>item.dataset.key===matrixRestore)
         matrixRestore=null
         target?.click()
+        if(matrixRestoreFocus){(target||matrixToggle).focus();matrixRestoreFocus=false}
       }
       return
     }
@@ -1080,8 +1082,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
       td.onkeydown=event=>{
         if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
         const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
-        const target=move&&body.rows[r+move[0]]?.cells[c+move[1]]
-        if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
+        if(!move)return
+        event.preventDefault()
+        const target=body.rows[r+move[0]]?.cells[c+move[1]]
+        if(target){target.focus();if(event.shiftKey)target.onclick(event)}
       }
     }
     rovingFocus(body,'td')
@@ -1103,7 +1107,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   returnMatrix.onclick=()=>{
     if(!matrixReturn)return
     filters.clear();for(const [axis,value] of matrixReturn.filters)filters.set(axis,value)
-    const saved=matrixReturn;matrixToggle.checked=true;matrixReturn=null;filterLabels();page(0n,saved)
+    const saved=matrixReturn;matrixToggle.checked=true;matrixReturn=null;matrixRestoreFocus=true;filterLabels();page(0n,saved)
   }
   async function page(start,restoreMatrix=null){
     transpose.disabled=true
@@ -1113,6 +1117,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     matrixController?.abort();matrixStop?.abort();matrixData=null
     matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
     matrixSelection=null;matrixRestore=restoreMatrix?.cell??null
+    if(!matrixRestore&&matrixRestoreFocus){matrixToggle.focus();matrixRestoreFocus=false}
     if(restoreMatrix){matrixStart=restoreMatrix.matrixStart;rowOffset=restoreMatrix.rowOffset;colOffset=restoreMatrix.colOffset}
     matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
