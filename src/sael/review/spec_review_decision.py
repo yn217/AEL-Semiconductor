@@ -70,7 +70,12 @@ def decide(ob, action, *, expected_version, current_digest, approved_scope=None,
     if action == "approve":
         if not approved_scope:
             raise DecisionError("approved_scope_required", "state what is approved")
-        if approved_scope == ["condition"] and ob["reviewKind"] != "condition":
+        if (not isinstance(approved_scope, (list, tuple)) or
+                any(not isinstance(s, str) or s not in (*REVIEW_KINDS, "all") for s in approved_scope) or
+                len(set(approved_scope)) != len(approved_scope) or
+                ("all" in approved_scope and len(approved_scope) != 1)):
+            raise DecisionError("invalid_approved_scope")
+        if list(approved_scope) == ["condition"] and ob["reviewKind"] != "condition":
             raise DecisionError("partial_not_whole", "a condition-only approval is not a whole requirement approval")
     new = dict(ob, state=ACTIONS[action]["state"], version=ob["version"] + 1, reason=reason,
                approvedScope=list(approved_scope) if action == "approve" else None,

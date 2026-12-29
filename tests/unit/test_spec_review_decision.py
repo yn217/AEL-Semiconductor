@@ -11,6 +11,11 @@ def ob(kind="extraction_fidelity", digest="D1", priority="P2", target="T1"):
 
 
 class Decision(unittest.TestCase):
+    def test_reject_unknown_or_ambiguous_approval_scope(self):
+        for scope in (["everything"], ["all", "condition"], ["effect", "effect"], "all", ("condition",)):
+            with self.assertRaises(d.DecisionError):
+                d.decide(ob(), "approve", expected_version=0, current_digest="D1", approved_scope=scope)
+
     def test_kinds_actions_entries(self):
         self.assertEqual(len(d.ENTRY_POINTS), 8)
         self.assertEqual(len(d.ACTIONS), 8)
