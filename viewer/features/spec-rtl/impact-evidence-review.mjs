@@ -57,8 +57,8 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
         <option value="checkpoints">チェックポイント</option><option value="results">実行結果</option>
         <option value="changedDependencies">変更依存</option><option value="unresolvedScope">未解決範囲</option>
       </select></label>
-      <button type="button" data-first>先頭</button><button type="button" data-next>次のページ</button>
-      <p data-page-status role="status"></p><pre data-page-output></pre>
+      <button type="button" data-first>先頭</button><button type="button" data-prev>前のページ</button><button type="button" data-next>次のページ</button>
+      <p data-page-status role="status"></p><div data-page-output></div>
     </details>
     <button type="button" data-reload>最新版の判断を再読込</button>
     <form data-form>
@@ -86,7 +86,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
   }
   const buttons=[...root.querySelectorAll('[data-decision]')]
   let assessment=null,busy=false,conflict=false,disposed=false,retry=null,controller=null
-  let pageController=null,pageSequence=0,nextOffset=null
+  let pageController=null,pageSequence=0,nextOffset=null,currentOffset=0
   const session=typeof snapshot==='object'?snapshot?.session||'':''
   const headers={'X-SAEL-Session':session}
   const status=message=>{el('status').textContent=message}
@@ -109,7 +109,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
   }
   function show(data){
     pageController?.abort();pageSequence++;nextOffset=null
-    el('page-output').textContent='';el('page-status').textContent=''
+    el('page-output').replaceChildren();el('page-status').textContent='';currentOffset=0;el('prev').disabled=true
     el('pages').hidden=!data.bindingDigest
     el('next').disabled=true
     assessment=data
@@ -166,7 +166,28 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
       if(disposed||sequence!==pageSequence||assessment?.bindingDigest!==binding)return
       const data=unwrap(body)
       if(data.bindingDigest!==binding)throw Error('依存の版が変わりました。再読込してください。')
-      el('page-output').textContent=JSON.stringify(data.items,null,2)
+      const output=el('page-output');output.replaceChildren()
+      for(const [index,item] of data.items.entries()){
+        const card=document.createElement('details'), title=document.createElement('summary')
+        const pair=Array.isArray(item)&&item.length===2&&typeof item[0]==='string'
+        const value=pair?item[1]:item
+        title.textContent=pair?item[0]:[value?.runId,value?.patternId,value?.checkpointId,value?.id,
+          typeof value==='string'?value:null].filter(Boolean).join(' · ')||'項目 '+(offset+index+1)
+        card.append(title)
+        card.ontoggle=()=>{
+          if(!card.open||card.childElementCount>1)return
+          const fields=document.createElement('dl')
+          if(value&&typeof value==='object')for(const [name,field] of Object.entries(value)){
+            const term=document.createElement('dt'),description=document.createElement('dd')
+            term.textContent=name;description.textContent=typeof field==='object'?JSON.stringify(field):String(field)
+            fields.append(term,description)
+          }
+          else{const line=document.createElement('p');line.textContent=String(value??'不明');card.append(line)}
+          card.append(fields)
+        }
+        output.append(card)
+      }
+      currentOffset=offset;el('prev').disabled=offset===0
       el('page-status').textContent=(data.items.length?offset+1:0)+'–'+(offset+data.items.length)+' / '+data.total+' 件'
       nextOffset=data.nextOffset;el('next').disabled=nextOffset==null
     }catch(error){
@@ -174,6 +195,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
     }
   }
   el('first').addEventListener('click',()=>page(0))
+  el('prev').addEventListener('click',()=>page(Math.max(0,currentOffset-50)))
   el('next').addEventListener('click',()=>{if(nextOffset!=null)page(nextOffset)})
   el('section').addEventListener('change',()=>page(0))
   el('pages').addEventListener('toggle',()=>{if(el('pages').open)page(0)})
