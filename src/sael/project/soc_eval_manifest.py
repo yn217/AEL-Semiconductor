@@ -21,6 +21,20 @@ def digest(path):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def project_path(root, relative):
+    """Resolve a manifest reference without following it outside the project."""
+    if not isinstance(relative, str) or not relative or "\\" in relative or ":" in relative:
+        raise ValueError("Invalid project path")
+    parts = relative.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("Invalid project path")
+    base = Path(root).resolve()
+    path = (base / relative).resolve()
+    if not path.is_relative_to(base):
+        raise ValueError("Path leaves project")
+    return path
+
+
 def check(manifest, root=ROOT):
     out = []
     for key in ("fixtureId", "version", "stage", "profileRefs", "artifactDigests",
@@ -28,7 +42,11 @@ def check(manifest, root=ROOT):
         if key not in manifest:
             out.append(("manifest.missing_field", key))
     for rel, want in (manifest.get("artifactDigests") or {}).items():
-        p = Path(root) / rel
+        try:
+            p = project_path(root, rel)
+        except ValueError:
+            out.append(("artifact.invalid_path", rel))
+            continue
         if not p.is_file():
             out.append(("artifact.missing", rel))
         elif digest(p) != want:
@@ -44,7 +62,11 @@ def check(manifest, root=ROOT):
         if o.get("status") in DONE and not o.get("executionRef"):
             out.append(("oracle.unbacked_status", o.get("id")))
         for rel, want in (o.get("specDigests") or {}).items():
-            p = Path(root) / rel
+            try:
+                p = project_path(root, rel)
+            except ValueError:
+                out.append(("oracle.invalid_path", rel))
+                continue
             if not p.is_file():
                 out.append(("oracle.spec_missing", rel))
             elif digest(p) != want:
@@ -65,10 +87,10 @@ def main(argv):
             if p.is_file() and rel != MANIFEST_REL:
                 m["artifactDigests"].setdefault(rel, "")
         for rel in m["artifactDigests"]:
-            m["artifactDigests"][rel] = digest(ROOT / rel)
+            m["artifactDigests"][rel] = digest(project_path(ROOT, rel))
         for o in m["oracleRefs"]:
             for rel in o.get("specDigests", {}):
-                o["specDigests"][rel] = digest(ROOT / rel)
+                o["specDigests"][rel] = digest(project_path(ROOT, rel))
         MANIFEST.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     findings = check(m)
     for f in findings:

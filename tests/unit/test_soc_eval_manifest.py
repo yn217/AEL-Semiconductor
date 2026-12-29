@@ -10,6 +10,16 @@ def real():
 
 
 class Manifest(unittest.TestCase):
+    def test_rejects_paths_outside_project_before_reading(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = real()
+            m['artifactDigests'] = {'../outside': 'sha256:bad', '/outside': 'sha256:bad'}
+            m['oracleRefs'] = [dict(id='X', specDigests={'../secret': 'sha256:bad'})]
+            findings = sm.check(m, d)
+            self.assertIn(('artifact.invalid_path', '../outside'), findings)
+            self.assertIn(('artifact.invalid_path', '/outside'), findings)
+            self.assertIn(('oracle.invalid_path', '../secret'), findings)
+
     def test_real_manifest_pinned(self):
         self.assertEqual(sm.check(real()), [])
 
