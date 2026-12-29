@@ -43,7 +43,7 @@ import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.m
 import {paneFocusShortcut,focusSourcePane} from '../features/spec-rtl/source-window.mjs'
 import {createCommandRegistry} from '../state/command-registry.mjs'
 import {bindResultListNavigation} from '../components/result-list-navigation.mjs'
-import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget} from '../state/palette-scope.mjs'
+import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory} from '../state/palette-scope.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
@@ -6145,13 +6145,21 @@ const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.queryS
 const quickScope=quickOpen.querySelector('[data-scope]')
 for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
 let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
+const quickHistory=createPaletteHistory()
+let quickSelected=null,quickActiveScope='all'
+function rememberQuick(selected=null){
+  quickSelected=selected
+  quickHistory.save(quickActiveScope,{term:quickInput.value,offset:quickOffset,selected})
+}
 function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
   return {relatedTarget:owner?owner.id+' · '+rightKind:null,projectTarget:snapshot.projectId+' · '+snapshot.snapshotId}
 }
 function openQuick(scope='all'){
   quickOpener=document.activeElement
-  quickOffset=0;quickScope.value=scope
+  const previous=quickHistory.read(scope)
+  quickActiveScope=scope;quickSelected=previous.selected
+  quickOffset=previous.offset;quickScope.value=scope;quickInput.value=previous.term
   quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
 }
 function quickButtons(){
@@ -6194,9 +6202,14 @@ function searchQuick(){
   }
   quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term,scope,offset:quickOffset}),80)
 }
-quickInput.oninput=quickScope.onchange=()=>{quickOffset=0;searchQuick()}
-quickOpen.querySelector('[data-prev]').onclick=()=>{quickOffset=Math.max(0,quickOffset-100);searchQuick()}
-quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTotal){quickOffset+=100;searchQuick()}}
+quickInput.oninput=()=>{quickOffset=0;rememberQuick();searchQuick()}
+quickScope.onchange=()=>{
+  rememberQuick(quickSelected);quickActiveScope=quickScope.value
+  const previous=quickHistory.read(quickScope.value)
+  quickSelected=previous.selected;quickInput.value=previous.term;quickOffset=previous.offset;searchQuick()
+}
+quickOpen.querySelector('[data-prev]').onclick=()=>{quickOffset=Math.max(0,quickOffset-100);rememberQuick();searchQuick()}
+quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTotal){quickOffset+=100;rememberQuick();searchQuick()}}
 quickInput.onkeydown=e=>{
   if(e.isComposing||e.keyCode===229)return
   if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
@@ -6209,6 +6222,7 @@ quickOpen.addEventListener('keydown',event=>{
 })
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
 quickOpen.addEventListener('close',()=>{
+  rememberQuick(quickSelected)
   clearTimeout(quickTimer);quickTicket++
   if(document.activeElement===document.body||quickOpen.contains(document.activeElement)){
     const target=quickOpener?.isConnected&&quickOpener!==document.body?quickOpener:$('jump')
@@ -6297,7 +6311,8 @@ worker.addEventListener('message',({data})=>{
     const button=document.createElement('button')
     button.textContent=['開く',item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title,
       item.kind==='Component'?item.extensions?.semiconductor?.rtlModule:null].filter(Boolean).join(' · ')
-    button.onclick=()=>openCatalogItem(id)
+    if(quickSelected===id)button.setAttribute('aria-current','true')
+    button.onclick=()=>{rememberQuick(id);openCatalogItem(id)}
     quickResults.append(button)
   }
 })

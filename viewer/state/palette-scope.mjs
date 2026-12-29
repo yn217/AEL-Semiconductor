@@ -28,3 +28,15 @@ export function paletteTarget(command,context){
 export function samePaletteTarget(command,before,after){
   return paletteTarget(command,before)===paletteTarget(command,after)
 }
+
+// Keep navigation state in memory only. Search terms can contain source text.
+export function createPaletteHistory(){
+  const entries=new Map()
+  return {
+    save(scope,{term='',offset=0,selected=null}={}){
+      if(!PALETTE_SCOPES.some(([id])=>id===scope))return
+      entries.set(scope,{term:String(term),offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,selected})
+    },
+    read(scope){return {...(entries.get(scope)||{term:'',offset:0,selected:null})}}
+  }
+}

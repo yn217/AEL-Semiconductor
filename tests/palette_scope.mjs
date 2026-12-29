@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {createCommandRegistry} from '../viewer/state/command-registry.mjs'
-import {PALETTE_SCOPES,paletteRowsInScope,paletteCommands,paletteTarget,samePaletteTarget} from '../viewer/state/palette-scope.mjs'
+import {PALETTE_SCOPES,paletteRowsInScope,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory} from '../viewer/state/palette-scope.mjs'
 
 const rows=[{id:'R',category:'requirements'},{id:'P',category:'patterns'},{id:'F',category:'files'}]
 assert.deepEqual(paletteRowsInScope(rows,'requirements'),[rows[0]])
@@ -12,6 +12,14 @@ assert.deepEqual(paletteRowsInScope(rows,'invalid'),[])
 const component={id:'IP-FIFO',category:'components'}
 assert.deepEqual(paletteRowsInScope([...rows,component],'components'),[component])
 assert.equal(new Set(PALETTE_SCOPES.map(([id])=>id)).size,PALETTE_SCOPES.length)
+const history=createPaletteHistory()
+history.save('requirements',{term:'FIFO',offset:100,selected:'R101'})
+history.save('files',{term:'rtl',offset:0})
+assert.deepEqual(history.read('requirements'),{term:'FIFO',offset:100,selected:'R101'})
+history.read('requirements').term='changed'
+assert.equal(history.read('requirements').term,'FIFO')
+history.save('invalid',{term:'x'})
+assert.equal(history.read('invalid').term,'')
 
 const registry=createCommandRegistry()
 let executions=0
