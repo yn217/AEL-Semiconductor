@@ -62,10 +62,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<textarea data-budget-options rows="10" style="width:100%"></textarea>'+
     '<button data-budget-preview>割当差分を試算</button><div data-budget-summary role="status"></div>'+
     '<details><summary>予算 manifest 詳細</summary><pre data-budget-diff></pre></details></details>'
-  dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
+  dialog.insertAdjacentHTML('beforeend','<details open><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
-    '<div data-run-summary role="status"></div><div data-run-diagnostics></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
+    '<div data-run-summary role="status"></div>'+
     '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
@@ -77,12 +77,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="exchange-profiles">AI 接続能力一覧</option><option value="exchange-export">手動交換ファイル出力</option>'+
     '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
-    '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button>'+
+    '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button><p data-run-feedback role="status"></p>'+
     '<div><label>待機優先度（小さい値が先） <input data-priority type="number" min="-1000" max="1000" value="0"></label> '+
     '<button data-priority-preview disabled>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
     '<pre data-priority-result role="status"></pre></div>'+
     '<div><span data-plan-state></span> <button data-plan-control disabled>計画の新規取得を停止</button></div>'+
-    '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
+    '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label>'+
+    '<div data-run-diagnostics></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
     '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
     '<label>リンク ID <input data-ev-link></label> <label>意味判定 <select data-ev-status>'+
@@ -1440,7 +1441,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   $('[data-run-load]').onclick=()=>runRead()
   $('[data-run-package]').onclick=()=>runRead(true)
+  let runApplying=false
   $('[data-run-apply]').onclick=async()=>{
+    if(runApplying)return
+    const selectedTask=task,selectedDigest=runDigest,apply=$('[data-run-apply]')
+    runApplying=true;apply.disabled=true
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
       if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
@@ -1452,15 +1457,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         '選択タスクに操作 '+operation+' を実行しますか？'
       if(operation==='cancel'){
         const impact=await runControlAction('cancel-preview',null)
+        if(task!==selectedTask||runDigest!==selectedDigest)throw Error('対象が変わりました。状態を再取得してください。')
         prompt='選択タスクを取り消しますか？ 依存先への波及 '+impact.total+' 件。未完了の前提を持つタスクは取得できません。'+
           '\n'+impact.dependents.map(d=>d.task_id+' ('+d.state+')').join('\n')
       }
       if(!window.confirm(prompt))return
+      if(task!==selectedTask||runDigest!==selectedDigest)throw Error('対象が変わりました。状態を再取得してください。')
       const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
-        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task:selectedTask,operation,actor,reason,shardDigest:selectedDigest,payload})})
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'操作できません')
+      if(task!==selectedTask||runDigest!==selectedDigest)return
       $('[data-run-diagnostics]').replaceChildren()
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
       if(operation==='preview-contract'){
@@ -1478,9 +1486,16 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       }else $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
       runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();runImpact()
       runDigest=null;$('[data-run-apply]').disabled=true
-    }catch(e){$('[data-run-state]').textContent=e.message}
+      if(['initialize','claim','pause','resume','cancel','confirm-cancel','recover','submit-contract'].includes(operation)){
+        $('[data-run-feedback]').textContent='操作を記録しました。台帳を更新しています。'
+        await runRead()
+        if(task===selectedTask)$('[data-run-feedback]').textContent=runDigest?'操作を記録し、台帳を更新しました。':'操作を記録しました。台帳を再取得してください。'
+      }
+    }catch(e){if(task===selectedTask)$('[data-run-state]').textContent=e.message}
+    finally{runApplying=false;apply.disabled=!runDigest}
   }
   async function load(){
+    $('[data-run-feedback]').textContent=''
     for(const n of ['source','compare','result'])$('[data-gap-'+n+']').textContent=''
     runDigest=null;runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();$('[data-run-apply]').disabled=true
     $('[data-run-summary]').replaceChildren();runImpact()
@@ -1589,6 +1604,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           correction:c.correction,policy_revision:c.policyRevision},null,2)
       }
       $('[data-budget-preview]').disabled=!task||data.stale
+      // Selecting a task opens its current ledger without a second retrieval action.
+      if(task&&data.detail)void runRead()
     }catch(e){if(!controller.signal.aborted)$('[data-status]').textContent=e.message}
   }
   $('[data-status-filter]').onchange=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;load()}

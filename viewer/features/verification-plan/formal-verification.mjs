@@ -34,6 +34,15 @@ export function formalResultSummary(result,obligation={}){
   return {meaning,scope,applicability,status:result?.result||'NOT_RUN'}
 }
 
+// A solver core is one conflicting subset, not a minimal explanation.
+export function assumptionReviewRows(assumptions=[],audit=null,evidence={}){
+  const core=new Set(audit?.core||[])
+  const sensitivity=new Map((audit?.sensitivity||[]).map(s=>[s.id,s.without]))
+  return assumptions.map(a=>({id:a.id,origin:a.origin||'UNKNOWN',expression:a.expression,
+    inCore:core.has(a.id),without:sensitivity.get(a.id)||null,
+    evidence:(a.evidenceRefs||[]).map(ref=>({ref,source:evidence[ref]??null}))}))
+}
+
 // Only the solver's recorded depth identifies the target frame.
 export function renderBmcWitness(doc,host,result){
   if(!Array.isArray(result.witness)||!result.witness.length)return false
@@ -203,7 +212,7 @@ export function compareModel(result,sourceText,simSamples){
 
 // Source-bound local models use a separate workflow from imported formal reports.
 export function setupLocalFormal({request,snapshot}){
-  const dialog=document.createElement('dialog');dialog.className='decision-preview'
+  const dialog=document.createElement('dialog');dialog.className='decision-preview local-formal-workbench'
   dialog.setAttribute('aria-label','ローカル形式検査 Workbench')
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   dialog.innerHTML='<header><strong>ローカル形式検査 Workbench</strong><button data-close>閉じる</button></header>'+
@@ -221,8 +230,9 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>変換監査</h4><button data-translation disabled>変換対応を表示</button> '+
     '<button data-translation-next disabled>次の対応</button><pre data-mapping style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
     '<h4>仮定監査</h4><button data-assumption-check disabled>仮定整合性を検査</button>'+
-    '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
-    '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<p data-assumption-status role="status"></p>'+
+    '<details><summary>監査結果の詳細</summary><pre data-assumption-raw style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre></details>'+
+    '<div data-assumptions style="max-height:25vh;overflow:auto"></div>'+
     '<label>除外する仮定 <select data-without disabled></select></label> <button data-what-preview disabled>比較を確認</button> '+
     '<section data-what-confirm hidden><pre data-what-plan style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
     '<button data-what-run>仮定を除いて検査</button> <button data-what-cancel>取消</button></section><pre data-what-result style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
@@ -245,7 +255,7 @@ export function setupLocalFormal({request,snapshot}){
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
-  let busy=false,translationNext=null,runPreview=null,whatPreview=null,checkPreview=null,attemptNext=null
+  let busy=false,translationNext=null,runPreview=null,whatPreview=null,checkPreview=null,attemptNext=null,inspectedDetail=null
   function clearCheck(){checkPreview=null;$('check-confirm').hidden=true;$('check-plan').textContent=''}
   function clearRunPreview(){runPreview=null;$('run-confirm').hidden=true;$('run-plan').textContent=''}
   function clearWhat(){whatPreview=null;$('what-confirm').hidden=true;$('what-plan').textContent=''}
@@ -275,6 +285,7 @@ export function setupLocalFormal({request,snapshot}){
     finally{busy=false}
   }}
   function clearDetail(){
+    inspectedDetail=null;$('assumption-raw').textContent=''
     clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
     selected=null;for(const k of ['source','assumptions','result','witness','smtlib'])$(k).replaceChildren()
     $('diagnose').disabled=$('retry').disabled=true
@@ -284,6 +295,26 @@ export function setupLocalFormal({request,snapshot}){
     $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
     clearWhat();$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true;$('what-result').textContent=''
   }
+  function renderAssumptions(detail,audit){
+    const host=$('assumptions');host.replaceChildren()
+    $('assumption-status').textContent=audit?
+      '仮定集合 '+(audit.assumptionStatus||'unknown')+' · Solver '+audit.result+
+        (audit.assumptionStatus==='inconsistent'?' · 矛盾集合は最小とは限りません。':''):'仮定整合性は未検査'
+    $('assumption-raw').textContent=audit?pretty(audit):''
+    for(const row of assumptionReviewRows(detail.assumptions,audit,detail.evidence)){
+      const item=node('div','');item.append(node('strong',row.id+' · '+row.origin))
+      item.append(node('pre',pretty(row.expression)))
+      if(row.inCore)item.append(node('p','矛盾集合に含まれます（最小性未確認）'))
+      if(row.without)item.append(node('p','この仮定を除いた検査 '+row.without))
+      for(const e of row.evidence){
+        const details=document.createElement('details'),label=node('summary','根拠 '+e.ref)
+        details.append(label,node('pre',e.source?pretty(e.source):'根拠未解決'));item.append(details)
+      }
+      if(!row.evidence.length)item.append(node('small','根拠参照なし'))
+      host.append(item)
+    }
+    if(!detail.assumptions.length)host.append(node('p','登録された仮定なし'))
+  }
   async function inspect(index){
     if(!model)return
     clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
@@ -291,8 +322,7 @@ export function setupLocalFormal({request,snapshot}){
     const d=await scoped('inspect',{modelDigest:model.modelDigest,index});selected=index
     const refs=new Set(d.obligation.evidenceRefs||[])
     $('source').textContent=pretty({obligation:d.obligation,types:d.types,evidence:Object.fromEntries([...refs].map(k=>[k,d.evidence[k]]))})
-    $('assumptions').textContent=pretty(d.assumptions.map(a=>({...a,evidence:(a.evidenceRefs||[]).map(k=>d.evidence[k])})))
-    $('assumption-status').textContent=d.assumptionAudit?pretty(d.assumptionAudit):'未検査'
+    inspectedDetail=d;renderAssumptions(d,d.assumptionAudit)
     const r=d.result||{}
     $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
@@ -447,7 +477,9 @@ export function setupLocalFormal({request,snapshot}){
     clearCheck()
     const payload={modelDigest:p.dg,previewDigest:p.token}
     if(p.operation==='audit'){
-      const r=await scoped('formal-assumption-audit',payload,true);$('assumption-status').textContent=pretty(r)
+      const r=await scoped('formal-assumption-audit',payload,true)
+      if(inspectedDetail)renderAssumptions(inspectedDetail,r)
+      else{$('assumption-status').textContent='仮定集合 '+r.assumptionStatus;$('assumption-raw').textContent=pretty(r)}
     }else{
       await scoped('formal-retry',{...payload,index:p.index},true);await obligations(offset);await inspect(p.index)
     }
