@@ -171,7 +171,7 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
     if(finite(drawer.height))state.drawerState.height=clamp(drawer.height,120,480)
   }else field('drawerState')
   state.filters=metadata(raw.filters,['kind','status','profileId','scopeId','includeUnresolved',
-    'rightKind','selectionId','follow','pinned','pinnedId'])
+    'rightKind','selectionId','follow','selectionSync','pinned','pinnedId'])
   state.history=Array.isArray(raw.history)?raw.history.filter(v=>identifier(v)||object(v))
     .map(v=>identifier(v)?v:metadata(v,['id','artifactId','anchorId','snapshotId','profileId','instanceId','selectionId'])):[]
   state.updatedAt=typeof raw.updatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(raw.updatedAt)?raw.updatedAt:null

@@ -1886,7 +1886,7 @@ const short = r=>r.id.replace(/^REQ-/,'')
 let persistWorkspace=()=>{}
 let restoredNavigatorOpen=null
 let restoredNavigatorWidth=null
-let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
+let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false, selectionSync=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,
   revisionId:snapshot.snapshotId,snapshotId:snapshot.snapshotId,instance:snapshot.instanceId})
 function selectWorkspaceTarget(target,originPaneId='workspace'){
@@ -3288,7 +3288,8 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   }
   const epoch=(epochs.get(id)||0)+1
   epochs.set(id,epoch)
-  const target=requested??(active.length?line(active[0]):positions.get(art)||1)
+  const target=requested??(preserveScroll&&mounted.get(id)?.art===art?mounted.get(id).first:
+    active.length?line(active[0]):positions.get(art)||1)
   const columnOwner=linkedColumnRequests.get(id)
   const columnInWindow=windowMove&&columnOwner&&columnOwner.line>=windowMove.first&&columnOwner.line<windowMove.first+page
   if(columnOwner&&(columnOwner.art!==art||columnOwner.hash!==file.hash||
@@ -4969,6 +4970,8 @@ function render(jump){
   selectionContext.paneView('spec',{follow:true,pinned:false})
   selectionContext.paneView('rtl',{follow,pinned:!!pinned})
   selectionContext.paneView('verification',{follow,pinned:false})
+  $('rtl-sync-mode').value=follow?'S02':selectionSync?'S01':'S05'
+  $('rtl-sync-mode').disabled=!!pinned
   $('spec-anchor-status').hidden=true
   if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
   if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
@@ -5387,7 +5390,7 @@ function render(jump){
       }
     }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
       load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor,remoteRangeOwners):previewMode.candidateShown?
-        impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
+        impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor||selectionSync&&!follow&&!pinned?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
     artifactTabs.invalidate()
@@ -6869,6 +6872,7 @@ $('candidate-preview').onclick=()=>{
   render()
 }
 $('follow').onclick=()=>{
+  selectionSync=false
   follow=!follow
   if(!follow){
     pinned=null
@@ -6882,6 +6886,14 @@ $('follow').onclick=()=>{
   recordView(lastJump)
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
+}
+$('rtl-sync-mode').onchange=e=>{
+  if(pinned)return
+  const mode=e.target.value, wantFollow=mode==='S02'
+  if(follow!==wantFollow)$('follow').onclick()
+  selectionSync=mode==='S01'
+  render()
+  persistWorkspace()
 }
 function selectRightKind(kind,restoreComparison=false,redraw=true){
   publishSelectionContext(selectionContext.mode(kind))
@@ -6984,7 +6996,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     if(historyChanged)showSavedHistory()
     const candidate={formatVersion:1,projectId:context.projectId,context,
       paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
-      filters:{rightKind,selectionId:current?.id,follow,pinned:!!pinned,...(pinned?{pinnedId:pinned.id}:{})},
+      filters:{rightKind,selectionId:current?.id,follow,selectionSync,pinned:!!pinned,...(pinned?{pinnedId:pinned.id}:{})},
       navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:workNav?.getWidth()??240},
       drawerState:{open:!$('trace-dock-body').hidden},history:savedHistory,updatedAt:new Date().toISOString()}
     const safe=restoreWorkspaceState(candidate,context,[context.snapshotId]).state
@@ -7074,6 +7086,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           if(['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(state.filters?.rightKind))
             rightKind=state.filters.rightKind
           follow=state.filters?.follow===true
+          selectionSync=!follow&&state.filters?.selectionSync===true
           const pin=known.get(pinId)||db.get(pinId)
           pinned=pin?.kind==='Requirement'?pin:null
           render()
