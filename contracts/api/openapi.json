@@ -8190,6 +8190,18 @@
         "description": "Returns paginated change impact rows comparing a baseline snapshot against the specified snapshot. `start` must not exceed 1000000000 (larger values return 400). Requires two retained snapshots and the current session.",
         "parameters": [
           {
+            "name": "view",
+            "in": "query",
+            "description": "retest-links pages additional pattern/checkpoint pairs after the first 20 shown in retest. start is relative to that overflow list. Each page holds up to 50 pairs.",
+            "schema": {"type": "string", "enum": ["impact", "retest", "retest-links", "path", "eco"]}
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "description": "Required for path and retest-links only. For retest-links use the obligation ID.",
+            "schema": {"type": "string", "minLength": 1, "maxLength": 160}
+          },
+          {
             "name": "snapshot",
             "in": "query",
             "required": true,

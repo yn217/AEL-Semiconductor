@@ -365,6 +365,13 @@ def eco_report(baseline, current):
                 unaffectedClaim="not_established", approval="not_applied")
 
 
+class RetestRows(list):
+    """Keep overflow links out of the serialized summary and ECO preview."""
+    def __init__(self):
+        super().__init__()
+        self.overflow = {}
+
+
 def retest_preview(rows, current):
     """Union explicit obligation links per profile; never infer executable tests or PASS."""
     obligations, unresolved = {}, set()
@@ -402,12 +409,14 @@ def retest_preview(rows, current):
                 entry["patternIds"].add(key)
                 entry["checkpoints"].add(key + ":" + checkpoint)
                 entry["targets"].add((key, checkpoint))
-    result = []
+    result = RetestRows()
     for key in sorted(obligations):
         entry = obligations[key]
         if not entry["patternIds"]:
             unresolved.add((key, "pattern_not_identified"))
         targets = sorted(entry["targets"])
+        if len(targets) > 20:
+            result.overflow[key] = targets[20:]
         row = dict(obligationId=key, profileId=current.profile,
                            requirementId=current.records[key].get("requirementId"),
                            targets=[dict(patternId=p, checkpointId=c) for p, c in targets[:20]],

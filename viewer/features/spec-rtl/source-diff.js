@@ -631,13 +631,52 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
         explanation.classList.add('diff-explanation')
         const draftControl=retestDraft.row(item)
         if(draftControl)explanation.append(draftControl)
-        if(item.requirementId)for(const target of item.targets||[]){
+        const targets=document.createElement('div')
+        explanation.append(targets)
+        function showTargets(items){
+          targets.replaceChildren()
+          for(const target of items){
           const button=document.createElement('button');button.type='button'
           button.textContent=target.patternId+' / '+target.checkpointId
+          button.disabled=!item.requirementId
           button.onclick=()=>{dialog.close();openImpactCheckpoint({...target,requirementId:item.requirementId})}
-          explanation.append(button)
+          targets.append(button)
+          }
         }
-        if(item.targetCount>item.targets?.length){const more=document.createElement('small');more.textContent='関連先 '+item.targetCount+' 件';explanation.append(more)}
+        showTargets(item.targets||[])
+        if(item.targetCount>item.targets?.length){
+          const prev=document.createElement('button'),nextPage=document.createElement('button'),note=document.createElement('small')
+          prev.type=nextPage.type='button';prev.textContent='前の関連先';nextPage.textContent='次の関連先'
+          explanation.append(prev,note,nextPage)
+          const initial=item.targets.length
+          function display(start,items){
+            showTargets(items)
+            note.textContent=' 関連先 '+(start+1)+'–'+(start+items.length)+' / '+item.targetCount+' '
+            prev.disabled=!start;nextPage.disabled=start+items.length>=item.targetCount
+            prev.onclick=()=>load(start===initial?0:start-50)
+            nextPage.onclick=()=>load(start+items.length)
+          }
+          async function load(start){
+            if(!start)return display(0,item.targets)
+            prev.disabled=nextPage.disabled=true;note.textContent='取得中…'
+            const query=new URLSearchParams({snapshot:data.snapshotId,baseline:data.baselineSnapshotId,
+              view:'retest-links',target:item.obligationId,start:String(start-initial)})
+            try{
+              const response=await coreRequest('/api/v1/change-impact?'+query,{
+                headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+              const page=await response.json()
+              if(current!==ticket)return
+              if(!response.ok||page.target!==item.obligationId||page.snapshotId!==data.snapshotId||
+                page.baselineSnapshotId!==data.baselineSnapshotId||page.profileId!==data.profileId||
+                page.start!==start-initial||page.total!==item.targetCount-initial)throw Error()
+              display(start,page.items)
+            }catch(error){
+              if(current!==ticket)return
+              display(0,item.targets);note.textContent+=' 続きを取得できません。比較版を確認してください。'
+            }
+          }
+          display(0,item.targets)
+        }
         rows.append(explanation)
       }
       el('columns').innerHTML='<strong>検証義務</strong><strong>パタン・根拠</strong>'
