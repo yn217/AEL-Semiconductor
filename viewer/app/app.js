@@ -1898,10 +1898,17 @@ window.addEventListener('sael:permission-revoked',()=>{
   selectionContext.revoke()
   sourcePrefetch.cancel()
 },{once:true})
+let lastPublishedSelection=null
 function publishSelectionContext(context){
   const output=$('selection-context')
   output.textContent=describeSelection(context)
   output.title=[context.project,context.profile,context.revisionId].filter(Boolean).join(' · ')
+  // Derived pane updates may publish the same selection again. Avoid sending
+  // feedback events around the workspace for an unchanged selection.
+  const key=JSON.stringify([context.project,context.profile,context.revisionId,context.instance,
+    context.revision,context.primary,context.panes,context.mode,context.comparison])
+  if(key===lastPublishedSelection)return
+  lastPublishedSelection=key
   window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))
 }
 let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
@@ -2298,7 +2305,7 @@ function recordView(jump){
   if(priorAnchor!==jump?.id)window.dispatchEvent(new CustomEvent('sael:anchor-selection-change'))
   if(!restoring){
     const prev=visits[pos]
-    if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
+    if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.selectionSync!==selectionSync||prev.candidatePreview!==candidatePreview||
        prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
@@ -2312,7 +2319,7 @@ function recordView(jump){
         prev.specTabId===(specTabs.current?.id||null)
       storeScroll()
       const key=layoutOnly?prev.key:historySession+'-'+(++historySerial)
-      const visit={key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+      const visit={key,current,raw,follow,selectionSync,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
@@ -2375,6 +2382,7 @@ async function restore(index){
     artifactTabs.restorePosition(position);specTabs.restorePosition(position)
   }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
+  selectionSync=view.selectionSync===true&&!follow
   if(!selectionContext.restore(view.selectionCheckpoint)){
     selectWorkspaceTarget(current,'history')
     selectionContext.mode(rightKind)
