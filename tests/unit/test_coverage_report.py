@@ -57,6 +57,16 @@ class CoverageReportTest(unittest.TestCase):
         self.assertEqual(result["summary"]["gaps"]["unexecuted"], 0)
         self.assertEqual(result["summary"]["dimensions"]["checkpointEvidence"]["numerator"], 0)
 
+    def test_partial_checkpoint_results_are_insufficient_not_unexecuted(self):
+        model = fixture()
+        model.by_kind["VerificationPattern"][0]["expected"].append(dict(id="CP-2", obligationRefs=["OB-0"]))
+        result = report(model)
+        self.assertIn("checkpoint_evidence_missing", result["rows"][0]["reasons"])
+        self.assertFalse(result["rows"][0]["passed"])
+        self.assertEqual(result["summary"]["gaps"]["insufficient_evidence"], 1)
+        self.assertEqual(result["summary"]["gaps"]["unexecuted"], 0)
+        self.assertEqual(result["summary"]["dimensions"]["checkpointEvidence"]["denominator"], 2)
+
     def test_mixed_and_zero_applicable_denominators(self):
         model = fixture()
         rates = report(model)["summary"]["rates"]

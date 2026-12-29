@@ -81,7 +81,8 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         if row["applicability"] != "applicable":
             return
         insufficient = (any(reason in row["reasons"] for reason in
-                            ("select_baseline_run", "duplicate_checkpoint_result", "checkpoint_result_unresolved"))
+                            ("select_baseline_run", "duplicate_checkpoint_result", "checkpoint_result_unresolved",
+                             "checkpoint_evidence_missing"))
                         or (row["plan"] and not row["implementation"]))
         gaps["unlinked"] += not row["plan"]
         gaps["insufficient_evidence"] += bool(insufficient)
@@ -163,6 +164,8 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         if plan and not implemented: issues.append("implementation_unapproved_or_missing")
                         if len(candidates) > 1: issues.append("select_baseline_run")
                         if any(len(values) > 1 for values in results): issues.append("duplicate_checkpoint_result")
+                        if selected is not None and any(not values for values in results):
+                            issues.append("checkpoint_evidence_missing")
                         if any(status not in ("pass", "fail") for values in results for status in values):
                             issues.append("checkpoint_result_unresolved")
                         if not evaluated: issues.append("evaluation_incomplete")
