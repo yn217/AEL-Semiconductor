@@ -350,6 +350,19 @@ class DecisionTableTest(unittest.TestCase):
             cell = DecisionTablePreview(pair, verified_rule_ids=["L", "R"]).page(0, 1)["rows"][0]["cells"][0]
             self.assertEqual(cell["specificationState"], state, (left, right))
 
+    def test_output_links_are_scoped_to_reviewed_rule_and_output(self):
+        table = fifo_table()
+        rule = table['rules'][0]
+        output = next(iter(rule['expectations']))
+        links = {(rule['id'], output): dict(obligationRefs=['OB'], traceRefs=['TR'])}
+        preview = DecisionTablePreview(table, verified_rule_outputs=[(rule['id'], output)], output_links=links)
+        rows = preview.page(0, 100)['rows']
+        cells = [c for row in rows for c in row['cells'] if c['outputId'] == output and rule['id'] in c['matchedRuleIds']]
+        self.assertTrue(cells)
+        self.assertTrue(all(c['obligationRefs'] == ['OB'] and c['verificationState'] == 'not_run' for c in cells))
+        unreviewed = DecisionTablePreview(table, output_links=links).page(0, 100)['rows']
+        self.assertTrue(all(not c['obligationRefs'] for row in unreviewed for c in row['cells']))
+
     def test_verification_state_follows_obligation_trace_and_evidence_links(self):
         def refs(obligation=(), trace=(), evidence=()):
             return dict(obligationRefs=list(obligation), traceRefs=list(trace), evidenceRefs=list(evidence))

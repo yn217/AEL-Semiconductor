@@ -53,6 +53,10 @@ def _resolve(candidates):
     kind = values[0]["kind"]
     merged = dict(values[0])
     merged["sourceAnchorRefs"] = sorted({anchor for value in values for anchor in value["sourceAnchorRefs"]})
+    # Equal values can carry different reasons or search scopes.
+    if len(values) > 1 and kind in ("unknown", "undefined"):
+        merged["candidateReasons"] = [dict(ruleId=rule["id"], reason=value.get("reason"),
+            sourceAnchorRefs=list(value["sourceAnchorRefs"])) for rule, value in candidates if value in values]
     return ("undefined" if kind == "undefined" else "unknown" if kind == "unknown" else "defined"), [merged]
 
 
@@ -408,7 +412,7 @@ def performance_candidate_rows(table_id, profile_id, registered):
 
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
-    def __init__(self, table, *, verified_rule_ids=(), verified_rule_outputs=()):
+    def __init__(self, table, *, verified_rule_ids=(), verified_rule_outputs=(), output_links=None):
         self.table = table
         self.axes = _unique(table["axes"], "axis")
         self.outputs = _unique(table["outputs"], "output")
@@ -429,6 +433,16 @@ class DecisionTablePreview:
         if any(rule not in self.rules or output not in self.rules[rule]["expectations"]
                for rule, output in self.verified_outputs):
             raise ValueError("Unknown verified rule output")
+        # The caller supplies only independently validated, snapshot-scoped links.
+        self.output_links = {}
+        for (rule, output), refs in (output_links or {}).items():
+            if rule not in self.rules or output not in self.rules[rule]["expectations"]:
+                raise ValueError("Unknown linked rule output")
+            if not isinstance(refs, dict) or any(not isinstance(refs.get(k, []), list)
+                    or not all(isinstance(v, str) and v for v in refs.get(k, []))
+                    for k in ("obligationRefs", "traceRefs", "evidenceRefs")):
+                raise ValueError("Invalid output links")
+            self.output_links[rule, output] = refs
         self._selectors = []
         self._rule_buckets = {axis: {} for axis in self.axes}
         self._unconditional = []
@@ -482,10 +496,14 @@ class DecisionTablePreview:
             state, values = _resolve(approved)
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
-            refs = dict(obligationRefs=[], traceRefs=[], evidenceRefs=[])
+            refs = {key: sorted({ref for rule, _ in approved
+                    for ref in self.output_links.get((rule["id"], output), {}).get(key, [])})
+                    for key in ("obligationRefs", "traceRefs", "evidenceRefs")}
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
                               specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
                               unverifiedRuleIds=[rule["id"] for rule, _ in candidates if not verified(rule)],
+                              candidateBasis=[dict(ruleId=rule["id"], value=value, reviewed=verified(rule))
+                                              for rule, value in candidates],
                               **refs, verificationState=verification_state(refs)))
         return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",
                     stimulusLegality="unknown", cells=cells)
