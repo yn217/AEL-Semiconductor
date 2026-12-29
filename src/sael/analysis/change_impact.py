@@ -61,6 +61,23 @@ def explain_page(rows, start, size=100):
     return result
 
 
+def dependency_path_page(rows, target, offset=0, limit=50):
+    """Read a predecessor path from the target side, including removed edges."""
+    if target not in rows.by_id or type(offset) is not int or offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("Invalid dependency path")
+    current = rows.by_id[target]
+    for _ in range(offset):
+        if current["via"] is None:
+            raise ValueError("Dependency path offset exceeds path")
+        current = rows.by_id[current["via"]]
+    steps = []
+    while current["via"] is not None and len(steps) < limit:
+        steps.append(dict(source=current["via"], target=current["id"], reason=current["reason"],
+                          versions=current["edgeVersions"]))
+        current = rows.by_id[current["via"]]
+    return dict(steps=list(reversed(steps)), nextOffset=offset + len(steps) if current["via"] is not None else None)
+
+
 def review_action(kind, present, anchor_state, change="review_candidate"):
     """Suggest a review step without changing approval or execution evidence."""
     if not present:

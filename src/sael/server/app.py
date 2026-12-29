@@ -4020,11 +4020,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=current.snapshot_id, data=reuse.public_review(data))))
         if request_url.path == "/api/v1/change-impact":
-            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
             start = params.get("start", "0")
-            if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view"}
-                    or params.get("view", "impact") not in {"impact", "retest", "eco"}
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view", "target"}
+                    or params.get("view", "impact") not in {"impact", "retest", "eco", "path"}
+                    or (params.get("view") == "path") != ("target" in params)
+                    or ("target" in params and not 1 <= len(params["target"]) <= 160)
                     or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
                     or int(start) > 10**9):
                 return self.error(400, "Invalid change impact page")
@@ -4035,6 +4037,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
             import sael.analysis.change_impact as change_impact
+            if params.get("view") == "path":
+                try:
+                    page = change_impact.dependency_path_page(rows, params["target"], int(start))
+                except ValueError as exc:
+                    return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
+                                             target=params["target"], **page)))
             if params.get("view") == "eco":
                 try:
                     report = rows.eco_review(baseline, current)

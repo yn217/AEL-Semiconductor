@@ -494,13 +494,41 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
         }
         if(item.dependencyPath?.steps.length){
           const path=document.createElement('details'),summary=document.createElement('summary')
-          summary.textContent='依存経路'+(item.dependencyPath.truncated?' · 途中省略':'')
+          summary.textContent='依存経路'
           path.append(summary)
-          for(const step of item.dependencyPath.steps){
+          const steps=document.createElement('div')
+          const renderStep=step=>{
             const line=document.createElement('p')
             line.textContent=step.source+' → '+step.target+' · '+(reasons[step.reason]||step.reason)+
               ' · '+step.versions.map(v=>v==='before'?'比較元':'比較先').join(' / ')
-            path.append(line)
+            return line
+          }
+          for(const step of item.dependencyPath.steps)steps.append(renderStep(step))
+          path.append(steps)
+          if(item.dependencyPath.truncated){
+            const more=document.createElement('button'),message=document.createElement('span')
+            more.type='button';more.textContent='変更元側の経路を取得'
+            let offset=item.dependencyPath.steps.length
+            const signal=request.signal
+            more.onclick=async()=>{
+              more.disabled=true;message.textContent='取得中…'
+              try{
+                const params=new URLSearchParams({snapshot:snapshot.snapshotId,baseline:data.baselineSnapshotId,
+                  view:'path',target:item.id,start:String(offset)})
+                const response=await fetch('/api/v1/change-impact?'+params,{
+                  headers:{'X-SAEL-Session':snapshot.session||''},signal})
+                const page=await response.json()
+                if(signal.aborted)return
+                if(!response.ok||page.snapshotId!==data.snapshotId||page.baselineSnapshotId!==data.baselineSnapshotId||
+                   page.target!==item.id)throw Error('依存経路を取得できません。')
+                steps.prepend(...page.steps.map(renderStep))
+                offset=page.nextOffset
+                message.textContent=offset==null?'変更元まで表示しました。':''
+                more.hidden=offset==null
+              }catch(error){if(!signal.aborted)message.textContent=error.message}
+              finally{more.disabled=false}
+            }
+            path.append(more,message)
           }
           explanation.append(path)
         }
