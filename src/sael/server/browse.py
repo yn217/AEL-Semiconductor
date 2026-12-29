@@ -2187,28 +2187,54 @@ class BrowseIndex:
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
 
+        combined = artifact_kind in ("assertions", "tests")
+
         def build():
-            anchors, approved = {}, {}
+            # The comparison panes use the same pattern links. Partition them
+            # in one traversal, retaining the original trace order in each pane.
+            buckets = ({"assertions": ({}, {}), "tests": ({}, {})} if combined
+                       else {artifact_kind: ({}, {})})
+            for pattern in self.pattern_ids(rid):
+                for trace in self.non_implementation_links.get(pattern, ()):
+                    relation = trace["relation"]
+                    if relation not in ("observed_by", "realized_by") or trace["reviewState"] in ("rejected", "stale"):
+                        continue
+                    for ref in trace["anchors"]:
+                        anchor = self.anchors.get(ref["anchorId"])
+                        if not anchor or not anchor["valid"]:
+                            continue
+                        kind = self.records.get(anchor["artifact"], {}).get("artifactKind")
+                        if combined:
+                            if kind in ("sva", "checker", "coverage"):
+                                bucket = "assertions"
+                            elif kind in ("test", "uvm"):
+                                bucket = "tests"
+                            else:
+                                continue
+                        else:
+                            if artifact_kind and kind != artifact_kind:
+                                continue
+                            bucket = artifact_kind
+                        if relation == "realized_by" and bucket not in ("test", "uvm", "tests"):
+                            continue
+                        anchors, approved = buckets[bucket]
+                        anchors[anchor["id"]] = anchor
+                        if trace["reviewState"] == "approved":
+                            approved[anchor["id"]] = anchor
+
+            return {"pending": buckets}
+
+        key = ("verification-panes", rid) if combined else ("verification-pair", rid, artifact_kind)
+        panes = self._cached_impact(key, build)
+
+        def build_view():
+            # Materialize only the requested pane. Concurrent callers share the
+            # same build, and the temporary ID maps can be released afterwards.
+            anchors, approved = panes["pending"][artifact_kind]
             def order(anchor):
                 span = anchor["snapshot"]["span"]
                 artifact = self.records.get(anchor["artifact"], {})
                 return (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
-            kinds = ({"sva", "checker", "coverage"} if artifact_kind == "assertions" else
-                     {"test", "uvm"} if artifact_kind == "tests" else {artifact_kind})
-            for pattern in self.pattern_ids(rid):
-                for trace in self.non_implementation_links.get(pattern, ()):
-                    relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm", "tests"} else {"observed_by"}
-                    if trace["relation"] not in relations or trace["reviewState"] in ("rejected", "stale"):
-                        continue
-                    for ref in trace["anchors"]:
-                        anchor = self.anchors.get(ref["anchorId"])
-                        if (artifact_kind and anchor and
-                                self.records.get(anchor["artifact"], {}).get("artifactKind") not in kinds):
-                            continue
-                        if anchor and anchor["valid"]:
-                            anchors[anchor["id"]] = anchor
-                            if trace["reviewState"] == "approved":
-                                approved[anchor["id"]] = anchor
 
             def summarize(items, follow):
                 representatives = {}
@@ -2223,13 +2249,14 @@ class BrowseIndex:
                     result["followActive"] = sorted(result["representatives"], key=order)
                 return result
 
-            # Both views share the trace traversal, while their paint indexes
-            # and navigation state remain independent.
             candidates = (anchor for aid, anchor in anchors.items() if aid not in approved)
-            return {"all": summarize(anchors, False), "approved": summarize(approved, True),
+            view = {"all": summarize(anchors, False), "approved": summarize(approved, True),
                     "candidateFirst": min(candidates, key=order, default=None)}
+            with panes["_rangeLock"]:
+                del panes["pending"][artifact_kind]
+            return view
 
-        pair = self._cached_impact(("verification-pair", rid, artifact_kind), build)
+        pair = self._navigation_index(panes, ("view", artifact_kind), build_view)
         if include_candidate:
             return pair
         return pair["approved" if approved_only else "all"]
