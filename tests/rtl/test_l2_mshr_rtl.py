@@ -9,6 +9,7 @@ state and one refill to an unknown entry (VP-MSHR-01..10 at smoke depth). The
 independent gold and UI connection are not covered here.
 """
 from pathlib import Path
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -21,6 +22,29 @@ TB = ROOT / "examples/l2_mshr/verif/l2_mshr_smoke_tb.sv"
 TOP = "l2_mshr_smoke_tb"
 MODULES = ("l2_mshr.sv", "l2_mshr_req_ctrl.sv", "l2_mshr_table.sv",
            "l2_mshr_refill_ctrl.sv", "l2_mshr_resp_ctrl.sv")
+
+
+@unittest.skipUnless(importlib.util.find_spec("pyslang"), "pyslang is required for SV compilation")
+class L2MshrDirectedCompileTest(unittest.TestCase):
+    def test_boundary_benches_elaborate(self):
+        import pyslang
+        from pyslang.ast import Compilation
+        from pyslang.syntax import SyntaxTree
+
+        benches = (
+            RTL_DIR.parent / "verif/l2_mshr_merge_boundaries_tb.sv",
+            ROOT / "tests/l2_mshr_alloc_release_tb.sv",
+            ROOT / "tests/l2_mshr_line_boundaries_tb.sv",
+            ROOT / "tests/l2_mshr_free_alloc_tb.sv",
+            ROOT / "tests/l2_mshr_duplicate_refill_tb.sv",
+        )
+        for bench in benches:
+            with self.subTest(bench=bench.name):
+                compilation = Compilation()
+                for path in [*(RTL_DIR / name for name in MODULES), bench]:
+                    compilation.addSyntaxTree(SyntaxTree.fromFile(str(path)))
+                errors = [d for d in compilation.getAllDiagnostics() if d.isError()]
+                self.assertFalse(errors, pyslang.DiagnosticEngine.reportAll(compilation.sourceManager, errors))
 
 
 def run_smoke(workdir, fault=None, tb=TB, top=TOP):
