@@ -767,6 +767,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           for(const ref of o.evidenceRefs)evidenceButton(ref,local)
         }
         for(const c of local.sequence.orderingChecks||[]){const p=document.createElement('p');p.textContent=`${c.constraintId} · ${c.role} · ${c.status}`;obs.append(p)
+          if(c.missingResponseCandidate){const detail=document.createElement('p');detail.textContent='応答不足候補'+
+            (c.missingTransactionIds?.length?' · Transaction: '+c.missingTransactionIds.join(', '):'');obs.append(detail)}
           for(const ref of c.evidenceRefs)evidenceButton(ref,local)}
       }catch(e){if(token===eventRequest)obs.textContent=e.message}
     }
