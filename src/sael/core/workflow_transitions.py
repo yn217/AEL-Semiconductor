@@ -81,11 +81,16 @@ class Workbench:
 
     def save(self, idempotency_key, base_version, decision):
         """TR08: idempotent and CAS-guarded. Approval on partial evidence is refused; the draft survives failure."""
+        if not isinstance(idempotency_key, str) or not idempotency_key:
+            return "INVALID_KEY"
         if idempotency_key in self._saved_keys:
-            saved_target, saved_snapshot, saved_decision, result = self._saved_keys[idempotency_key]
-            return result if (saved_target, saved_snapshot, saved_decision) == (self.target, self.snapshot, decision) else "KEY_CONFLICT"
+            saved_target, saved_snapshot, saved_decision, saved_version, result = self._saved_keys[idempotency_key]
+            return result if (saved_target, saved_snapshot, saved_decision, saved_version) == (
+                self.target, self.snapshot, decision, base_version) and self.draft is None else "KEY_CONFLICT"
         if self.draft is None:
             return "NO_DRAFT"
+        if self.state not in ("DECISION_DRAFT", "PARTIAL_EVIDENCE", "ERROR", "BLOCKED", "CONFLICT"):
+            return "BLOCKED"
         if not self._evidence_complete and decision == "approve":
             self.state = "BLOCKED"
             return "BLOCKED"
@@ -93,9 +98,9 @@ class Workbench:
             self.state = "CONFLICT"
             return "CONFLICT"
         self.version += 1
-        self.committed[self.target] = {"decision": decision, **self.draft}
+        self.committed[self.target] = {**self.draft, "decision": decision}
         self.draft, self.state = None, "COMMITTED"
-        self._saved_keys[idempotency_key] = (self.target, self.snapshot, decision, "COMMITTED")
+        self._saved_keys[idempotency_key] = (self.target, self.snapshot, decision, base_version, "COMMITTED")
         return "COMMITTED"
 
     def fail_save(self):

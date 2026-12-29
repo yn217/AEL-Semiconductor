@@ -9,6 +9,21 @@ def ready(wb, target="R1", snap="s1"):
 
 
 class T(unittest.TestCase):
+    def test_save_key_cannot_commit_a_new_draft_or_change_version(self):
+        wb = w.Workbench(); ready(wb); wb.edit(decision="reject", note="x")
+        self.assertEqual(wb.save("k", 0, "approve"), "COMMITTED")
+        self.assertEqual(wb.committed["R1"]["decision"], "approve")
+        self.assertEqual(wb.save("k", 1, "approve"), "KEY_CONFLICT")
+        ready(wb); wb.edit(note="new")
+        self.assertEqual(wb.save("k", 0, "approve"), "KEY_CONFLICT")
+        self.assertEqual(wb.draft, {"note": "new"})
+
+    def test_stale_draft_cannot_save(self):
+        wb = w.Workbench(); ready(wb); wb.edit(note="x")
+        wb.revision_changed("s2")
+        self.assertEqual(wb.save("k", 0, "approve"), "BLOCKED")
+        self.assertEqual(wb.draft, {"note": "x"})
+
     def test_direct_selection_preserves_unsaved_draft(self):
         wb = w.Workbench(); ready(wb); wb.edit(note="draft")
         self.assertIsNone(wb.select("R2", "s1"))
