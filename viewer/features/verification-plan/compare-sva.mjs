@@ -11,9 +11,59 @@ function node(tag,text){
   return el
 }
 
+const states={
+  failed:'失敗あり',attempt0:'試行ゼロ',pending:'未完あり',disabled:'全試行無効',
+  vacuous_only:'空成功のみ',nonvacuous_pass:'非空成功あり',not_run:'未実行',
+  constraint_violated:'制約違反あり',constraint_checked:'制約確認済み',
+  covered:'カバー成立',not_covered:'カバー未成立',unknown:'未判定',
+  supported:'根拠あり',partial:'一部のみ',unmet_needs:'必要条件未充足',
+  match:'構文一致',mismatch:'構文不一致',satisfied:'充足',unsatisfied:'未充足'
+}
+const fieldNames={...labels,kind:'種別',operator:'含意',disable_iff:'無効化条件',sample_phase:'サンプル位相'}
+const stateLabel=value=>Object.hasOwn(states,value)?states[value]:value||'未判定'
+
+function syntaxComparison(result,parts,location){
+  const table=document.createElement('table')
+  table.className='sva-syntax-checks'
+  table.append(node('caption',['仕様との構文照合',result.checkpointRef,result.instanceRef,stateLabel(result.status)]
+    .filter(Boolean).join(' · ')))
+  const header=document.createElement('tr')
+  for(const label of ['項目','仕様','SVA 原文','照合'])header.append(node('th',label))
+  table.append(header)
+  for(const check of result.checks||[]){
+    const tr=document.createElement('tr'),field=node('th','')
+    tr.dataset.check=check.status
+    const key=check.field==='disable_iff'?'disable':check.field
+    field.append(location(fieldNames[check.field]||check.field,parts[key]?.span))
+    // Null may mean an explicitly absent operator, or insufficient syntax.
+    const absent=check.status==='unknown'?'未指定／不明':'なし'
+    tr.append(field,node('td',check.expected??absent),node('td',check.observed??absent),
+      node('td',stateLabel(check.status)))
+    table.append(tr)
+  }
+  return table
+}
+
+function checkpointEvidence(result){
+  const section=node('section','')
+  section.append(node('strong','観測点 '+result.checkpointId+' · '+stateLabel(result.status)))
+  if(result.reason)section.append(node('p','判定理由 · '+result.reason))
+  const needs={antecedent:'前件成立',observation:'観測',completion:'完了'}
+  section.append(node('p',Object.entries(needs).map(([key,label])=>label+' '+
+    (result.missing?.includes(key)?'要件未定義':stateLabel(result.needChecks?.[key]))).join(' · ')))
+  if(result.remainingObligations?.length)section.append(node('p','残りの検証義務 · '+result.remainingObligations.join('、')))
+  return section
+}
+
 function describe(row,onLocate){
   const item=document.createElement('details')
-  item.append(node('summary',[row.kind,row.name,row.scope,'L'+row.span.startLine].filter(Boolean).join(' · ')))
+  const outcomes=new Set()
+  for(const result of row.assertionResults||[]){
+    outcomes.add(stateLabel(result.status))
+    for(const condition of result.conditions||[])outcomes.add(stateLabel(condition))
+  }
+  if(row.semanticComparisons?.some(c=>c.status==='mismatch'))outcomes.add('構文不一致')
+  item.append(node('summary',[row.kind,row.name,row.scope,'L'+row.span.startLine,...outcomes].filter(Boolean).join(' · ')))
   function location(label,span){
     const canJump=onLocate&&span&&[span.startLine,span.endLine,span.startColumn,span.endColumn]
       .every(n=>Number.isSafeInteger(n)&&n>0)&&span.endLine>=span.startLine
@@ -48,15 +98,22 @@ function describe(row,onLocate){
       components(row.referencedProperty.components,'宣言側 ')
     }
   }else if(row.reference)item.append(node('p','参照先未解決 · '+row.reference.name))
+  for(const comparison of row.semanticComparisons||[]){
+    item.append(syntaxComparison(comparison,row.components||{},location))
+    if(comparison.sourceAnchorRefs?.length)item.append(node('small','仕様根拠 · '+comparison.sourceAnchorRefs.join('、')))
+  }
   if(!row.assertionResults?.length)item.append(node('p','対応する実行統計なし · 実行結果未確認'))
   for(const result of row.assertionResults||[]){
-    item.append(node('strong',['実行証跡候補',result.runId,result.instanceRef,result.status].filter(Boolean).join(' · ')))
+    item.append(node('strong',['実行証跡候補',result.runId,result.instanceRef,stateLabel(result.status)].filter(Boolean).join(' · ')))
+    if(result.conditions?.length)item.append(node('p','併存する条件 · '+result.conditions.map(stateLabel).join('、')))
+    if(result.toolSemanticsRef)item.append(node('small','集計規則 · '+result.toolSemanticsRef))
     if(result.reason)item.append(node('p',result.reason))
     if(result.counts)item.append(node('p',Object.entries(counts).map(([key,label])=>{
       const n=result.counts[key]
       return label+' '+(Number.isSafeInteger(n)&&n>=0?n:'不明')
     }).join(' · ')))
   }
+  for(const checkpoint of row.checkpointResults||[])item.append(checkpointEvidence(checkpoint))
   return item
 }
 
