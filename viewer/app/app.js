@@ -4330,6 +4330,15 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     }
     evidenceRunSelections.delete(selectionKey)
     evidenceRunSelections.set(selectionKey,selection)
+    function cancelPair(){
+      selection.pending?.abort()
+      selection.pending=null
+    }
+    cancelPair()
+    function syncChoices(){
+      for(const button of container.querySelectorAll('[data-run-compare]'))
+        button.setAttribute('aria-pressed',String(selection.runs.has(button.dataset.runCompare)))
+    }
     const comparison=document.createElement('section')
     comparison.setAttribute('aria-label','実行条件比較')
     const choices=document.createElement('div'), comparisonTable=document.createElement('div')
@@ -4337,8 +4346,9 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     function renderRunComparison(){
       choices.replaceChildren();comparisonTable.replaceChildren()
       for(const [id,run] of selection.runs){
-        const remove=document.createElement('button');remove.type='button';remove.textContent=run.runId+' ×'
-        remove.onclick=()=>{selection.runs.delete(id);renderRunComparison();for(const button of container.querySelectorAll('[data-run-compare]'))button.setAttribute('aria-pressed',String(selection.runs.has(button.dataset.runCompare)))}
+        const remove=document.createElement('button');remove.type='button'
+        remove.textContent=run.runId+' · '+run.recordId+' ×'
+        remove.onclick=()=>{cancelPair();selection.runs.delete(id);renderRunComparison();syncChoices()}
         choices.append(remove)
       }
       if(selection.runs.size!==2){comparisonTable.textContent='比較する Run を2件選択してください。';return}
@@ -4349,11 +4359,16 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         table.append(tr)
       }
       appendRow(['項目',a.runId,b.runId,'比較'],true)
+      appendRow(['記録 ID',a.recordId,b.recordId,'個別記録'])
+      appendRow(['記録結果',labels[a.status]||a.status,labels[b.status]||b.status,
+        a.runId===b.runId&&a.status!==b.status?'同一 Run 内の相違':'個別結果'])
+      appendRow(['理由',a.reason,b.reason,'記録内容'])
+      const location=r=>r.span&&r.artifactId?r.artifactId+' L'+r.span.startLine+'–'+r.span.endLine:'未記録'
+      appendRow(['証跡位置',location(a),location(b),'原文参照'])
       for(const field of compareEvidenceRuns(a,b)){
         appendRow([field.key,displayEvidenceValue(field.left),displayEvidenceValue(field.right),
           field.state==='unknown'?'不明':field.state==='same'?'一致':'変更'])
       }
-      appendRow(['記録結果',labels[a.status]||a.status,labels[b.status]||b.status,'個別結果'])
       comparisonTable.append(table)
     }
     renderRunComparison()
@@ -4389,9 +4404,10 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       const compare=document.createElement('button');compare.type='button';compare.textContent='比較対象'
       compare.dataset.runCompare=item.recordId;compare.setAttribute('aria-pressed',String(selection.runs.has(item.recordId)))
       compare.onclick=()=>{
+        cancelPair()
         if(selection.runs.has(item.recordId))selection.runs.delete(item.recordId)
         else{if(selection.runs.size===2)selection.runs.delete(selection.runs.keys().next().value);selection.runs.set(item.recordId,item)}
-        for(const button of container.querySelectorAll('[data-run-compare]'))button.setAttribute('aria-pressed',String(selection.runs.has(button.dataset.runCompare)))
+        syncChoices()
         renderRunComparison()
       }
       row.append(' ',compare)
@@ -4403,7 +4419,38 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         const opposite=document.createElement('button')
         opposite.textContent='同じ Run の '+(item.status==='pass'?'FAIL':'PASS')+' を先頭に表示'
         opposite.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,item.oppositeVerdictIndex,dedicated,inline)
-        row.append(opposite)
+        const pair=document.createElement('button'),notice=document.createElement('span')
+        pair.type='button';pair.textContent='矛盾した2件を比較'
+        notice.setAttribute('role','status')
+        pair.onclick=async()=>{
+          cancelPair()
+          const pending=selection.pending=new AbortController()
+          const stop=()=>pending.abort()
+          controller.signal.addEventListener('abort',stop,{once:true})
+          pair.disabled=true;notice.textContent='比較対象を取得中…'
+          try{
+            const query=new URLSearchParams({checkpoint,start:String(item.oppositeVerdictIndex),size:'1'})
+            const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal:pending.signal})
+            if(!response.ok)throw Error('比較対象を取得できません。')
+            const other=(await response.json()).items?.[0]
+            if(pending.signal.aborted||controller.signal.aborted||!row.isConnected)return
+            if(!other||other.runId!==item.runId||other.recordId===item.recordId||
+              other.status!==(item.status==='pass'?'fail':'pass')||other.freshness!=='current'||
+              other.profileId!==item.profileId||other.provenance==='synthetic')
+              throw Error('比較対象の版または記録が一致しません。')
+            selection.runs=new Map([[item.recordId,item],[other.recordId,other]])
+            notice.textContent=''
+            renderRunComparison();syncChoices()
+            comparison.scrollIntoView({block:'nearest'})
+          }catch(error){if(!pending.signal.aborted)notice.textContent=error.message}
+          finally{
+            controller.signal.removeEventListener('abort',stop)
+            if(selection.pending===pending)selection.pending=null
+            if(pending.signal.aborted)notice.textContent=''
+            pair.disabled=false
+          }
+        }
+        row.append(opposite,pair,notice)
       }
       if(auditLabel){const note=document.createElement('small');note.textContent=' · '+auditLabel;row.append(note)}
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
