@@ -74,6 +74,22 @@ def check_relation(a, b, rel, *, timebase=None, min_gap=None, max_gap=None, gap_
     if err:
         return err
     if "start" in a or "start" in b:
+        if rel in ("before", "after"):
+            def bounds(item):
+                if "start" in item:
+                    return _interval_bounds(item)
+                cycle = item["cycle"]
+                return None if cycle is None else (cycle, cycle)
+            aa, bb = bounds(a), bounds(b)
+            if aa is None or bb is None:
+                return unknown("cycle-unspecified")
+            if aa[0] > aa[1] or bb[0] > bb[1]:
+                return unknown("empty-interval")
+            gap = bb[0] - aa[1] if rel == "before" else aa[0] - bb[1]
+            sat = gap > 0 and (min_gap is None or gap >= min_gap) and (max_gap is None or gap <= max_gap)
+            return {"status": "satisfied" if sat else "violated"}
+        if min_gap is not None or max_gap is not None:
+            return unknown("gap-not-supported-for-relation")
         return _interval_relation(a, b, rel)
     ca, cb = a["cycle"], b["cycle"]
     if ca is None or cb is None:
@@ -101,7 +117,9 @@ def _interval_relation(a, b, rel):
         if cs is None or b["cycle"] is None:
             return unknown("cycle-unspecified")
         lo, hi = cs
-        sat = lo <= b["cycle"] < hi
+        # Interruption precedes the original end event. An exclusive end
+        # already removes that event from hi, so do not subtract it twice.
+        sat = lo <= b["cycle"] <= hi and b["cycle"] < a["end"]["cycle"]
         return {"status": "satisfied" if sat else "violated"}
     if rel == "during":
         ev, iv = (a, b) if "start" in b else (b, a)

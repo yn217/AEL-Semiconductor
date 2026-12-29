@@ -11,6 +11,15 @@ E = be.make_event
 
 
 class RelationTests(unittest.TestCase):
+    def test_interval_gap_and_exclusive_end_interruption(self):
+        start, end = E("s", "k", "i", "clk", 2), E("e", "k", "i", "clk", 6)
+        iv = be.make_interval(start, end, end_inclusive=False)
+        last = E("last", "k", "i", "clk", 5)
+        later = E("later", "k", "i", "clk", 8)
+        self.assertEqual(be.check_relation(iv, last, "interrupted_by")["status"], "satisfied")
+        self.assertEqual(be.check_relation(iv, later, "before", min_gap=3, max_gap=3)["status"], "satisfied")
+        self.assertEqual(be.check_relation(iv, later, "before", max_gap=2)["status"], "violated")
+
     def test_interval_non_overlap_and_overlap(self):  # T22
         a = be.make_interval(E("a0", "x", "i", "clk", 0), E("a1", "x", "i", "clk", 1))
         b = be.make_interval(E("b0", "x", "i", "clk", 3), E("b1", "x", "i", "clk", 4))
