@@ -60,6 +60,7 @@ def main():
                         page.locator('#right-kind').select_option('rtl')
                         next_page = page.locator('#links [data-link-page="1"]')
                         expect(next_page).to_be_enabled(timeout=30000)
+                        expect(page.locator('#links > small').first).to_contain_text('範囲 · 有効')
                         held = []
                         pattern = re.compile(r'/impact/[^/?]+\?start=100$')
                         def hold(route):
