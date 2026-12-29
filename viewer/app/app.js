@@ -1189,7 +1189,7 @@ function indexPattern(item){
 }
 for(const item of records)indexPattern(item)
 let rightKind='rtl'
-let navigation=0, pendingWindow=null, hitRequest=0, hitController=null, restoreAccessController=null
+let navigation=0, pendingWindow=null, hitRequest=0, hitController=null, restoreAccessController=null, relationMapSelection=null
 const quickIntents=createNavigationIntents()
 const selectionLookup=createSelectionLookup()
 let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
@@ -1373,6 +1373,8 @@ function cancelNavigation(keepIntent=null){
   relatedNavigation?.abort()
   restoreAccessController?.abort()
   restoreAccessController=null
+  relationMapSelection?.abort()
+  relationMapSelection=null
   navigation++
   pendingWindow?.abort()
   pendingWindow=null
@@ -5047,10 +5049,16 @@ function render(jump){
         if(!entity)return
         choose(entity)
         if(snapshot.windowed){
+          const controller=relationMapSelection=new AbortController(), intent=navigation
           try{
-            if(!loaded.has(owner))await fetchWindow(owner)
-            if(remotePatterns.has(owner)&&!remotePatterns.get(owner).ids.includes(id))await fetchPatternPage(owner,{pattern:id})
-          }catch{$('notice').textContent='検証パタンを取得できません。';return}
+            if(!loaded.has(owner))await fetchWindow(owner,controller.signal)
+            if(controller.signal.aborted||intent!==navigation)return
+            if(remotePatterns.has(owner)&&!remotePatterns.get(owner).ids.includes(id))await fetchPatternPage(owner,{pattern:id},controller.signal)
+          }catch{
+            if(!controller.signal.aborted&&intent===navigation)$('notice').textContent='検証パタンを取得できません。'
+            return
+          }finally{if(relationMapSelection===controller)relationMapSelection=null}
+          if(controller.signal.aborted||intent!==navigation)return
           if(current.id!==owner)return
         }
       }
