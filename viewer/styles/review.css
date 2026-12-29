@@ -87,7 +87,8 @@ body>header{padding:6px 14px;gap:8px;min-height:38px}
 .global-commands{margin-left:auto}
 #work-mode{display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
 #selection-context{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
-#active-task-context:not([hidden]){flex:none;padding:4px 14px;background:var(--panel);border-bottom:1px solid var(--line);max-height:30vh;overflow:auto}
+#active-task-context:not([hidden]){display:block;position:relative;z-index:5;flex:0 1 auto;min-height:0;padding:4px 14px;background:var(--panel);border-bottom:1px solid var(--line);max-height:30vh;overflow:auto}
+#active-task-context>section{display:block;overflow:visible;contain:none;padding:6px}
 #active-task-context button{margin:2px}
 #active-task-context details{display:inline-block;vertical-align:top;margin-left:8px}
 #active-task-context details[open]{display:block}

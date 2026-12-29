@@ -221,15 +221,14 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     }
   }
   wf.onchange=()=>selectScenario();sc.onchange=render
-  $('[data-activate]').onclick=()=>{
-    const s=scenarios.find(x=>x.number===Number(sc.value))
+  function activateScenario(s,workflow){
     if(s){lastScenario=s.number
-      const workflow=workflows.find(w=>w.id===wf.value&&w.scenarios.includes(s.number))
-        ||workflowForScenario(s.number,lastWorkflow)
       lastWorkflow=workflow?.id||null
       try{sessionStorage.setItem(storageKey,JSON.stringify({scenario:lastScenario,workflow:lastWorkflow}))}catch{}
-      d.close();activate?.(s.number)
-      showTaskContext(s.number,()=>{button.click()},progress,draftsForTarget,workflow,openWorkflow,context)
+      if(d.open)d.close()
+      activate?.(s.number)
+      const goTo=number=>activateScenario(scenarios.find(x=>x.number===number),workflow)
+      showTaskContext(s.number,()=>{button.click()},progress,draftsForTarget,workflow,openWorkflow,context,goTo)
       // Workflows with a dedicated tool open that tool on this explicit action.
       // A missing target remains visible as a limitation in the task banner.
       if(!scenarioPane(s.number)&&!openTarget(s.actions[0][1])){
@@ -238,6 +237,11 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
         document.getElementById('active-task-context')?.append(notice)
       }
     }
+  }
+  $('[data-activate]').onclick=()=>{
+    const s=scenarios.find(x=>x.number===Number(sc.value))
+    if(s)activateScenario(s,workflows.find(w=>w.id===wf.value&&w.scenarios.includes(s.number))
+      ||workflowForScenario(s.number,lastWorkflow))
   }
   function openWorkflow(id){
     const workflow=workflows.find(w=>w.id===id)
@@ -261,7 +265,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   }}
 }
 
-function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context){
+function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context,goTo){
   const scenario=scenarios.find(s=>s.number===number)
   let host=document.getElementById('active-task-context')
   if(!host){
@@ -310,55 +314,63 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
   const targetNotice=document.createElement('p');targetNotice.hidden=true
   targetNotice.setAttribute('role','status')
   const reopen=document.createElement('button');reopen.textContent='現在の対象で記録を開く';reopen.hidden=true
-  reopen.onclick=()=>showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context)
+  reopen.onclick=()=>showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context,goTo)
   panel.innerHTML='<strong>作業終了記録</strong> <span data-status role="status"></span>'+
     '<label>状態 <select data-state><option value="IN_PROGRESS">作業中</option>'+
     '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
     '<label>理由 <input data-note maxlength="4096"></label> '+
     '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
-    '<button data-save disabled>記録</button> <button data-reload>入力を破棄して再取得</button>'+
+    '<button data-save disabled>記録</button> <button data-save-next disabled>記録して次へ</button> <button data-reload>入力を破棄して再取得</button>'+
     '<button type="button" data-compare>最新記録と比較</button>'+
     '<section data-conflict hidden><pre data-latest></pre><button type="button" data-rebase>最新の版に入力を引き継ぐ</button></section>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
+  const saveNext=q('[data-save-next]'), order=workflow?.scenarios||scenarios.map(s=>s.number)
+  const nextNumber=order[order.indexOf(number)+1]
+  saveNext.hidden=!nextNumber
   let targetCurrent=true,recordReady=false,busy=false,conflicted=false
+  function updateButtons(){save.disabled=!targetCurrent||!recordReady||busy||conflicted;saveNext.disabled=save.disabled}
   host._updateTargetGuard=same=>{
     targetCurrent=same;targetNotice.hidden=same;reopen.hidden=same
     targetNotice.textContent=same?'':'対象が変わりました。入力は元の対象の下書きとして保持します。'
-    save.disabled=!same||!recordReady||busy||conflicted
+    updateButtons()
   }
   host._updateTargetGuard(true)
   let version=null, latest=null
   let request=0
   function fill(r){version=r.version;recordReady=true;q('[data-state]').value=r.state;q('[data-note]').value=r.note
-    q('[data-refs]').value=r.refs.join('\n');conflicted=false;save.disabled=!targetCurrent||busy}
+    q('[data-refs]').value=r.refs.join('\n');conflicted=false;updateButtons()}
   function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
     refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
   function conflict(r){
-    latest=r;conflicted=true;save.disabled=true
+    latest=r;conflicted=true;updateButtons()
     q('[data-conflict]').hidden=false
     q('[data-latest]').textContent='最新版 '+r.version+' · '+r.state+'\n'+r.note+'\n'+r.refs.join('\n')
     status.textContent='保存競合。最新版と入力を比較してください。'
   }
   panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
-  save.onclick=async()=>{
-    if(!targetCurrent||!recordReady)return
-    const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;busy=true;save.disabled=true
+  async function saveRecord(advance=false){
+    if(!targetCurrent||!recordReady||busy||conflicted)return
+    const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;busy=true;updateButtons()
     const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]')]
     fields.forEach(el=>el.disabled=true)
     try{const r=await targetProgress('write',scenario.id,data);drafts.delete(scenario.id,savedDraft)
       if(ticket!==request)return
-      if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
+      if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'
+        if(advance&&nextNumber&&targetCurrent)goTo(nextNumber)}
     }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=!targetCurrent
       if(e.status===409){try{const r=await targetProgress('read',scenario.id);if(host.contains(panel))conflict(r)}catch{}}}}
-    finally{busy=false;fields.forEach(el=>el.disabled=false);save.disabled=!targetCurrent||!recordReady||conflicted}
+    finally{busy=false;fields.forEach(el=>el.disabled=false);updateButtons()}
   }
+  save.onclick=()=>saveRecord()
+  saveNext.onclick=()=>saveRecord(true)
   q('[data-reload]').onclick=async()=>{
     if(drafts.get(scenario.id)&&!window.confirm('未保存の入力を破棄して再取得しますか？'))return
-    const ticket=++request;save.disabled=true;status.textContent='再取得中…'
+    const ticket=++request;busy=true;updateButtons();status.textContent='再取得中…'
     try{const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       drafts.delete(scenario.id);latest=null;q('[data-conflict]').hidden=true;fill(r);status.textContent='再取得しました'
-    }catch(e){if(ticket===request&&host.contains(panel)){status.textContent=e.message;save.disabled=!targetCurrent||conflicted}}
+    }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
+    finally{busy=false;updateButtons()}
   }
   q('[data-compare]').onclick=async()=>{
     const ticket=++request;status.textContent='最新版を取得中…'
@@ -366,15 +378,15 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
       const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       if(r.version!==version)conflict(r)
-      else {q('[data-conflict]').hidden=true;latest=null;conflicted=false;save.disabled=!targetCurrent||busy||!recordReady;status.textContent='同じ版です'}
+      else {q('[data-conflict]').hidden=true;latest=null;conflicted=false;updateButtons();status.textContent='同じ版です'}
     }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
   }
   q('[data-rebase]').onclick=()=>{
     if(!latest)return
     version=latest.version;drafts.set(scenario.id,draft());latest=null
-    q('[data-conflict]').hidden=true;conflicted=false;save.disabled=!targetCurrent||busy;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
+    q('[data-conflict]').hidden=true;conflicted=false;updateButtons();status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
-  host.append(title,switcher,close,selection,targetNotice,reopen,controls,next,detail,panel)
+  host.append(title,switcher,close,selection,targetNotice,reopen,controls,next,panel,detail)
   status.textContent='取得中…'
   targetProgress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
