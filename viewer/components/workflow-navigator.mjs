@@ -35,7 +35,7 @@ function traceDetails(id){
 // Tab-local drafts are bound to the exact project, profile and snapshot.
 export function createWorkflowDraftStore(storage,context){
   const key=['sael.workflow-drafts.v1',context.project,context.profile,context.snapshot]
-    .map(encodeURIComponent).join(':')
+    .concat(context.target?[context.target]:[]).map(encodeURIComponent).join(':')
   const data=new Map(), states=new Set(['IN_PROGRESS','BLOCKED','COMPLETE'])
   function valid(id,d){
     return typeof id==='string'&&/^SC-[0-9]{2}$/.test(id)&&d&&Number.isSafeInteger(d.version)&&d.version>=0&&
@@ -66,6 +66,12 @@ export function createWorkflowDraftStore(storage,context){
       const removed=data.delete(id);if(removed)persist();return removed
     }
   }
+}
+
+// A draft belongs to the selected design context, even when the scenario is shared.
+export function workflowTargetKey(selection={}){
+  return JSON.stringify([selection.instance||null,selection.requirement||null,
+    selection.pattern||null,selection.checkpoint||null])
 }
 // Navigation uses existing viewer commands. Opening a workspace never records a decision.
 export const workflows=[
@@ -150,7 +156,11 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   let lastScenario=0,lastWorkflow=null
   let tabStorage=null
   try{tabStorage=globalThis.sessionStorage}catch{}
-  const drafts=createWorkflowDraftStore(tabStorage,context)
+  const targetDrafts=new Map()
+  const draftsForTarget=target=>{
+    if(!targetDrafts.has(target))targetDrafts.set(target,createWorkflowDraftStore(tabStorage,{...context,target}))
+    return targetDrafts.get(target)
+  }
   async function progress(operation,scenario,extra={}){
     const response=await fetch('/api/v1/workflow-progress',{method:'POST',headers:{'Content-Type':'application/json',
       'X-SAEL-Session':context.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
@@ -219,7 +229,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
       lastWorkflow=workflow?.id||null
       try{sessionStorage.setItem(storageKey,JSON.stringify({scenario:lastScenario,workflow:lastWorkflow}))}catch{}
       d.close();activate?.(s.number)
-      showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow,context)
+      showTaskContext(s.number,()=>{button.click()},progress,draftsForTarget,workflow,openWorkflow,context)
       // Workflows with a dedicated tool open that tool on this explicit action.
       // A missing target remains visible as a limitation in the task banner.
       if(!scenarioPane(s.number)&&!openTarget(s.actions[0][1])){
@@ -251,7 +261,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   }}
 }
 
-function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,context){
+function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context){
   const scenario=scenarios.find(s=>s.number===number)
   let host=document.getElementById('active-task-context')
   if(!host){
@@ -260,6 +270,9 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,con
     document.getElementById('work-mode').after(host)
   }
   host.hidden=false;host.replaceChildren()
+  const targetKey=workflowTargetKey(context.getSelection?.())
+  const drafts=draftsForTarget(targetKey)
+  const targetProgress=(operation,scenario,extra={})=>progress(operation,scenario,{...extra,target:targetKey})
   const title=document.createElement('strong');title.textContent=scenario.id+' '+scenario.name+' '
   const selection=document.createElement('p');selection.setAttribute('aria-label','現在の対象と版')
   function updateSelection(){
@@ -267,6 +280,7 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,con
     selection.textContent=[context.project,context.profile,'版 '+(context.snapshot||'不明'),
       'IP instance '+(s.instance||'未指定'),'要求 '+(s.requirement||'未選択'),
       s.pattern?'パタン '+s.pattern:null,s.checkpoint?'確認点 '+s.checkpoint:null].filter(Boolean).join(' · ')
+    host._updateTargetGuard?.(workflowTargetKey(s)===targetKey)
   }
   if(host._selectionUpdate){
     window.removeEventListener('sael:requirement-change',host._selectionUpdate)
@@ -293,6 +307,10 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,con
     next.append(button)
   }
   const panel=document.createElement('section')
+  const targetNotice=document.createElement('p');targetNotice.hidden=true
+  targetNotice.setAttribute('role','status')
+  const reopen=document.createElement('button');reopen.textContent='現在の対象で記録を開く';reopen.hidden=true
+  reopen.onclick=()=>showTaskContext(number,choose,progress,draftsForTarget,workflow,openWorkflow,context)
   panel.innerHTML='<strong>作業終了記録</strong> <span data-status role="status"></span>'+
     '<label>状態 <select data-state><option value="IN_PROGRESS">作業中</option>'+
     '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
@@ -302,55 +320,63 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow,con
     '<button type="button" data-compare>最新記録と比較</button>'+
     '<section data-conflict hidden><pre data-latest></pre><button type="button" data-rebase>最新の版に入力を引き継ぐ</button></section>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
+  let targetCurrent=true,recordReady=false,busy=false,conflicted=false
+  host._updateTargetGuard=same=>{
+    targetCurrent=same;targetNotice.hidden=same;reopen.hidden=same
+    targetNotice.textContent=same?'':'対象が変わりました。入力は元の対象の下書きとして保持します。'
+    save.disabled=!same||!recordReady||busy||conflicted
+  }
+  host._updateTargetGuard(true)
   let version=null, latest=null
   let request=0
-  function fill(r){version=r.version;q('[data-state]').value=r.state;q('[data-note]').value=r.note
-    q('[data-refs]').value=r.refs.join('\n');save.disabled=false}
+  function fill(r){version=r.version;recordReady=true;q('[data-state]').value=r.state;q('[data-note]').value=r.note
+    q('[data-refs]').value=r.refs.join('\n');conflicted=false;save.disabled=!targetCurrent||busy}
   function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
     refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
   function conflict(r){
-    latest=r;save.disabled=true
+    latest=r;conflicted=true;save.disabled=true
     q('[data-conflict]').hidden=false
     q('[data-latest]').textContent='最新版 '+r.version+' · '+r.state+'\n'+r.note+'\n'+r.refs.join('\n')
     status.textContent='保存競合。最新版と入力を比較してください。'
   }
   panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
   save.onclick=async()=>{
-    const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;save.disabled=true
+    if(!targetCurrent||!recordReady)return
+    const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;busy=true;save.disabled=true
     const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]')]
     fields.forEach(el=>el.disabled=true)
-    try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id,savedDraft)
+    try{const r=await targetProgress('write',scenario.id,data);drafts.delete(scenario.id,savedDraft)
       if(ticket!==request)return
       if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
-    }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false
-      if(e.status===409){try{const r=await progress('read',scenario.id);if(host.contains(panel))conflict(r)}catch{}}}}
-    finally{fields.forEach(el=>el.disabled=false)}
+    }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=!targetCurrent
+      if(e.status===409){try{const r=await targetProgress('read',scenario.id);if(host.contains(panel))conflict(r)}catch{}}}}
+    finally{busy=false;fields.forEach(el=>el.disabled=false);save.disabled=!targetCurrent||!recordReady||conflicted}
   }
   q('[data-reload]').onclick=async()=>{
     if(drafts.get(scenario.id)&&!window.confirm('未保存の入力を破棄して再取得しますか？'))return
     const ticket=++request;save.disabled=true;status.textContent='再取得中…'
-    try{const r=await progress('read',scenario.id)
+    try{const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       drafts.delete(scenario.id);latest=null;q('[data-conflict]').hidden=true;fill(r);status.textContent='再取得しました'
-    }catch(e){if(ticket===request&&host.contains(panel)){status.textContent=e.message;save.disabled=false}}
+    }catch(e){if(ticket===request&&host.contains(panel)){status.textContent=e.message;save.disabled=!targetCurrent||conflicted}}
   }
   q('[data-compare]').onclick=async()=>{
     const ticket=++request;status.textContent='最新版を取得中…'
     try{
-      const r=await progress('read',scenario.id)
+      const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       if(r.version!==version)conflict(r)
-      else {q('[data-conflict]').hidden=true;latest=null;save.disabled=false;status.textContent='同じ版です'}
+      else {q('[data-conflict]').hidden=true;latest=null;conflicted=false;save.disabled=!targetCurrent||busy||!recordReady;status.textContent='同じ版です'}
     }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
   }
   q('[data-rebase]').onclick=()=>{
     if(!latest)return
     version=latest.version;drafts.set(scenario.id,draft());latest=null
-    q('[data-conflict]').hidden=true;save.disabled=false;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
+    q('[data-conflict]').hidden=true;conflicted=false;save.disabled=!targetCurrent||busy;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
-  host.append(title,switcher,close,selection,controls,next,detail,panel)
+  host.append(title,switcher,close,selection,targetNotice,reopen,controls,next,detail,panel)
   status.textContent='取得中…'
-  progress('read',scenario.id).then(r=>{
+  targetProgress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
     const pending=drafts.get(scenario.id);fill(pending||r)
     if(pending&&pending.version!==r.version)conflict(r)

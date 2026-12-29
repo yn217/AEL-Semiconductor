@@ -7151,9 +7151,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     args = (self.state.project, body["snapshot"], body["profile"], body["scenario"])
                     if body.get("operation") == "read":
-                        result = workflow_progress.read(*args)
+                        result = workflow_progress.read(*args, target=body.get("target"))
                     elif body.get("operation") == "write":
-                        result = workflow_progress.write(*args, body["version"], body["state"], body["note"], body["refs"])
+                        result = workflow_progress.write(*args, body["version"], body["state"], body["note"], body["refs"],
+                                                         target=body.get("target"))
                     else:
                         return self.error(400, "Unknown workflow operation")
                 except (KeyError, ValueError) as exc:

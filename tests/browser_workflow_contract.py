@@ -41,6 +41,20 @@ def main():
                 tool.wait_for(state="visible", timeout=15000)
                 tool.locator("[data-close]").click()
                 assert "REQ-" in page.locator("#active-task-context [aria-label='現在の対象と版']").inner_text()
+                if scheme == "light":
+                    task = page.locator("#active-task-context")
+                    task.locator('[data-save]:enabled').wait_for()
+                    task.locator('[data-note]').fill('対象別の下書き')
+                    original = page.locator('#jump').input_value()
+                    other = page.locator('#jump option').evaluate_all(
+                        '(options, current) => options.find(o => o.value && o.value !== current)?.value', original)
+                    assert other
+                    page.locator('#jump').select_option(other)
+                    task.get_by_text('対象が変わりました。', exact=False).wait_for()
+                    assert task.locator('[data-save]').is_disabled()
+                    page.locator('#jump').select_option(original)
+                    task.locator('[data-save]:enabled').wait_for()
+                    assert task.locator('[data-note]').input_value() == '対象別の下書き'
                 if os.environ.get("SAEL_UI_EVIDENCE_DIR"):
                     page.screenshot(path=str(Path(os.environ["SAEL_UI_EVIDENCE_DIR"]) / f"active-{scheme}.png"))
                 page.close()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {workflows,scenarios,scenarioPane,nextWorkflowIds,workflowForScenario,scenarioTrace} from '../viewer/components/workflow-navigator.mjs'
+import {workflows,scenarios,scenarioPane,nextWorkflowIds,workflowForScenario,scenarioTrace,createWorkflowDraftStore,workflowTargetKey} from '../viewer/components/workflow-navigator.mjs'
 
 assert.equal(workflows.length,8)
 assert.equal(scenarios.length,20)
@@ -28,3 +28,10 @@ assert.equal(workflowForScenario(3,'WF03').id,'WF03')
 assert.equal(workflowForScenario(3,'WF02').id,'WF02')
 assert.equal(workflowForScenario(3,'WF08').id,'WF02')
 assert.equal(workflowForScenario(-1,'WF03'),null)
+const storage=new Map(),adapter={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
+const context={project:'p',profile:'f',snapshot:'r'}
+const a=workflowTargetKey({requirement:'R1'}),b=workflowTargetKey({requirement:'R2'})
+const first=createWorkflowDraftStore(adapter,{...context,target:a})
+first.set('SC-01',{version:0,state:'IN_PROGRESS',note:'draft',refs:[]})
+assert.equal(createWorkflowDraftStore(adapter,{...context,target:b}).get('SC-01'),undefined)
+assert.equal(createWorkflowDraftStore(adapter,{...context,target:a}).get('SC-01').note,'draft')
