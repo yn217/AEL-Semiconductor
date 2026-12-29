@@ -19,9 +19,22 @@ export function structuredPreview(kind,values){
     const entry=values[key]||{kind:'blank'}
     if(!valueKinds.includes(entry.kind))throw Error('値の状態が不正です')
     if(entry.kind==='value'&&typeof entry.value!=='string')throw Error('値を入力してください')
+    if(entry.kind==='value'&&/[\r\n]/.test(entry.value))throw Error('値は1行で入力してください')
     lines.push('- '+label+' · '+labels[entry.kind]+(entry.kind==='value'?' · '+entry.value:''))
   }
   return lines.join('\n')
+}
+
+export function structuredChanges(beforeKind,before,afterKind,after){
+  const changes=[]
+  if(beforeKind!==afterKind)changes.push({field:'kind',before:beforeKind,after:afterKind})
+  const normalize=v=>v?.kind==='value'?{kind:'value',value:v.value??''}:{kind:v?.kind??'blank'}
+  const keys=new Set([...(fields[beforeKind]||[]),...(fields[afterKind]||[])].map(([key])=>key))
+  for(const field of keys){
+    const a=normalize(before?.[field]),b=normalize(after?.[field])
+    if(JSON.stringify(a)!==JSON.stringify(b))changes.push({field,before:a,after:b})
+  }
+  return changes
 }
 
 // Recognize only blocks emitted by structuredPreview. Other Markdown remains untouched.
@@ -55,6 +68,7 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
   summary.textContent='構造化メモから Markdown を作成'
   section.append(summary);parent.append(section)
   state.kind??='REQ';state.values??={}
+  const initialKind=state.kind, initialValues=structuredClone(state.values[state.kind]||{})
   const select=doc.createElement('select'), form=doc.createElement('div'), preview=doc.createElement('pre')
   form.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;margin:8px 0'
   const show=doc.createElement('button'), insert=doc.createElement('button'), status=doc.createElement('p')
@@ -89,7 +103,13 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
   }
   select.onchange=()=>{state.kind=select.value;invalidate();draw()}
   show.onclick=()=>{
-    try{rendered=structuredPreview(state.kind,state.values[state.kind]||{});preview.textContent=rendered;insert.disabled=false}
+    try{
+      const values=state.values[state.kind]||{}
+      rendered=structuredPreview(state.kind,values)
+      const changes=structuredChanges(initialKind,initialValues,state.kind,values)
+      preview.textContent=rendered+'\n\n変更項目\n'+(changes.map(c=>c.field+' · '+JSON.stringify(c.before)+' → '+JSON.stringify(c.after)).join('\n')||'変更なし')
+      insert.disabled=false
+    }
     catch(error){status.textContent=error.message}
   }
   insert.onclick=()=>{
