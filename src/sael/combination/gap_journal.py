@@ -43,6 +43,9 @@ class GapJournal:
         db.execute('PRAGMA foreign_keys=ON')
         return db
 
+    def _read_connect(self):
+        return sqlite3.connect(Path(self.path).resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+
     def _ensure_tables(self, db):
         db.execute('CREATE TABLE IF NOT EXISTS gap_state (gap_id TEXT PRIMARY KEY, state TEXT NOT NULL)')
         db.execute('''CREATE TABLE IF NOT EXISTS gap_action (
@@ -60,6 +63,11 @@ class GapJournal:
             seq INTEGER PRIMARY KEY AUTOINCREMENT, action_id TEXT NOT NULL, gap_id TEXT NOT NULL,
             kind TEXT NOT NULL, payload TEXT NOT NULL, applied INTEGER NOT NULL,
             at TEXT, previous TEXT, after TEXT NOT NULL)''')
+        db.executemany('INSERT INTO gap_log (action_id,gap_id,kind,payload,applied,at,previous,after) '
+                       'VALUES (?,?,?,?,?,?,?,?)', [row[1:] for row in self._legacy_rows(db)])
+
+    def _legacy_rows(self, db):
+        """Project pre-log history without changing the database."""
         notes = {}
         if _has_table(db, 'gap_approval_meta'):
             notes = {row[0]: row[1:] for row in db.execute(
@@ -77,8 +85,7 @@ class GapJournal:
                 seq, at, previous, after = notes.get(action_id, (0, None, None, None))
                 legacy.append((seq, action_id, gap_id, 'reassess', payload, 1, at, previous, after))
         legacy.sort(key=lambda row: row[0])
-        db.executemany('INSERT INTO gap_log (action_id,gap_id,kind,payload,applied,at,previous,after) '
-                       'VALUES (?,?,?,?,?,?,?,?)', [row[1:] for row in legacy])
+        return legacy
 
     def _log(self, db, action_id, gap_id, kind, payload, applied, previous, after):
         at = datetime.now(timezone.utc).isoformat(timespec='seconds')
@@ -117,7 +124,7 @@ class GapJournal:
     def read(self, gap_id):
         if not Path(self.path).exists():
             raise KeyError(gap_id)
-        with closing(self._connect()) as db:
+        with closing(self._read_connect()) as db:
             try:
                 row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (gap_id,)).fetchone()
             except sqlite3.OperationalError as error:
@@ -146,7 +153,9 @@ class GapJournal:
             self._remember_basis(db, state, gap)
 
     def basis(self, gap_id, revision):
-        with closing(self._connect()) as db:
+        if not Path(self.path).exists():
+            raise KeyError((gap_id, revision))
+        with closing(self._read_connect()) as db:
             try:
                 row = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
                                  (gap_id, revision)).fetchone()
@@ -199,11 +208,12 @@ class GapJournal:
         """
         if not Path(self.path).exists():
             return []
-        with closing(self._connect()) as db, db:
-            db.execute('BEGIN IMMEDIATE')
-            self._ensure_log(db)
-            rows = db.execute('SELECT kind,payload,applied,at,previous,after FROM gap_log '
-                              'WHERE gap_id=? ORDER BY seq', (gap_id,)).fetchall()
+        with closing(self._read_connect()) as db:
+            if _has_table(db, 'gap_log'):
+                rows = db.execute('SELECT kind,payload,applied,at,previous,after FROM gap_log '
+                                  'WHERE gap_id=? ORDER BY seq', (gap_id,)).fetchall()
+            else:
+                rows = [row[3:] for row in self._legacy_rows(db) if row[2] == gap_id]
         entries = []
         for kind, payload, applied, at, previous, after in rows:
             event, view = json.loads(payload), json.loads(after)
@@ -224,7 +234,9 @@ class GapJournal:
         return entries
 
     def read_version(self, gap_id, revision):
-        with closing(self._connect()) as db:
+        if not Path(self.path).exists():
+            raise KeyError((gap_id, revision))
+        with closing(self._read_connect()) as db:
             row = db.execute('SELECT state FROM gap_version WHERE gap_id=? AND revision=?',
                              (gap_id, revision)).fetchone()
         if not row:

@@ -71,6 +71,18 @@ class GapJournalTest(unittest.TestCase):
         [rebuilt] = self.journal.history('G')
         self.assertEqual((rebuilt['actionId'], rebuilt['applied'], rebuilt['headAfter'], rebuilt['at'],
                           rebuilt['previousState']), ('A', True, 'A', None, None))
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='gap_log'").fetchone())
+
+    def test_missing_journal_reads_do_not_create_a_database(self):
+        missing = Path(self.temp.name) / 'missing.sqlite'
+        journal = GapJournal(missing)
+        self.assertEqual(journal.history('G'), [])
+        for read in (lambda: journal.read('G'), lambda: journal.read_version('G', 1),
+                     lambda: journal.basis('G', 1)):
+            with self.assertRaises(KeyError):
+                read()
+        self.assertFalse(missing.exists())
 
     def test_concurrent_heads_do_not_branch(self):
         def attempt(identity):
