@@ -3955,10 +3955,10 @@ class Handler(BaseHTTPRequestHandler):
                 data=coverage.page(index, int(offset), params.get("gaps") == "1"))))
         if request_url.path == "/api/v1/verification-source-inventory":
             import sael.verification.verification_source_inventory as inventory
-            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
             offset = params.get("offset", "0")
-            if (len(params) != len(pairs) or set(params) - {"snapshot", "pattern", "offset"}
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "pattern", "offset", "checkpoint", "role"}
                     or not re.fullmatch(r"[0-9]{1,10}", offset) or int(offset) > 10**9):
                 return self.error(400, "Invalid verification inventory query")
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")), None)
@@ -3973,7 +3973,8 @@ class Handler(BaseHTTPRequestHandler):
                     while len(self.state.verification_inventories) > 2:
                         self.state.verification_inventories.popitem(last=False)
             try:
-                data = inventory.page(model, index, params.get("pattern"), int(offset))
+                data = inventory.page(model, index, params.get("pattern"), int(offset),
+                                      params.get("checkpoint"), params.get("role"))
             except ValueError as error:
                 return self.error(400, str(error))
             return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))

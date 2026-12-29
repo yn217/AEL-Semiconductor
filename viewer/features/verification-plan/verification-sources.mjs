@@ -14,7 +14,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
-  let controller=null,reviewController=null,offset=0,following=null,pattern=''
+  let controller=null,reviewController=null,roleController=null,offset=0,following=null,pattern=''
   const drafts=new Map(), histories=new Map()
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
   const draftStatus=document.createElement('p')
@@ -28,7 +28,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   })
   let pageItems=[], split='horizontal'
   function renderRoles(data){
-    const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table','')
+    roleController?.abort()
+    const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table',''), details=node('section','')
     host.replaceChildren(node('strong','チェックポイント別 role 関連状況'))
     host.append(node('p','適用種別を選択してください。関連承認は意味一致・実行・PASSを保証しません。'))
     checkpoints.setAttribute('aria-label','チェックポイント')
@@ -37,6 +38,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     kind.add(new Option('種別未選択',''))
     for(const key of Object.keys(data.roleApplicability||{}))kind.add(new Option(key,key))
     function draw(){
+      roleController?.abort();details.replaceChildren()
       table.replaceChildren()
       const required=data.roleApplicability?.[kind.value]||[]
       if(!required.length||!checkpoints.value)return
@@ -49,10 +51,38 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const row=body.insertRow(), counts=values[role]||{}
         for(const value of [role,counts.approved||0,counts.candidate||0,counts.stale||0,counts.unresolved||0,'未確認'])
           row.insertCell().textContent=String(value)
+        const inspect=node('button','関連を確認')
+        row.cells[0].append(inspect)
+        inspect.onclick=()=>loadRole(checkpoints.value,role,0)
       }
     }
+    async function loadRole(checkpoint,role,start){
+      roleController?.abort();const signal=(roleController=new AbortController()).signal
+      details.replaceChildren(node('p','関連を取得中…'))
+      try{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:data.patternId,
+          checkpoint,role,offset:String(start)})
+        const response=await request('/api/v1/verification-source-inventory?'+query,
+          {signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        const result=await response.json()
+        if(!response.ok||result.snapshotId!==snapshot.snapshotId)throw Error('関連を取得できません。')
+        if(signal.aborted)return
+        const page=result.data
+        details.replaceChildren(node('strong',checkpoint+' · '+role+' · '+page.total+' 件'))
+        if(!page.items.length)details.append(node('p','登録された関連はありません。探索完了は未確認です。'))
+        for(const item of page.items){
+          const b=node('button',item.traceId+' · '+item.reviewState+' · '+(item.path||'原文未解決'))
+          b.onclick=()=>review(item.traceId);details.append(b)
+        }
+        const prev=node('button','前の関連'),next=node('button','次の関連')
+        prev.disabled=start===0;next.disabled=page.next===null
+        prev.onclick=()=>loadRole(checkpoint,role,Math.max(0,start-50))
+        next.onclick=()=>{if(page.next!==null)loadRole(checkpoint,role,page.next)}
+        details.append(prev,next)
+      }catch(error){if(!signal.aborted)details.replaceChildren(node('p',error.message))}
+    }
     checkpoints.onchange=kind.onchange=draw
-    host.append(checkpoints,kind,table);draw()
+    host.append(checkpoints,kind,table,details);draw()
   }
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
@@ -88,7 +118,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       host.replaceChildren(title,status)
       const index=pageItems.findIndex(item=>item.traceId===traceId)
       const prior=node('button','前の実装'), followingButton=node('button','次の実装')
-      prior.disabled=index<=0&&offset===0
+      prior.disabled=index<0||index===0&&offset===0
       followingButton.disabled=index<0||(index===pageItems.length-1&&following===null)
       prior.onclick=()=>index>0?review(pageItems[index-1].traceId):load(Math.max(0,offset-50),'last')
       followingButton.onclick=()=>index<pageItems.length-1?review(pageItems[index+1].traceId):load(following,'first')
@@ -488,7 +518,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   $('prev').onclick=()=>load(Math.max(0,offset-50))
   $('next').onclick=()=>{if(following!==null)load(following)}
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{controller?.abort();reviewController?.abort()}
+  dialog.onclose=()=>{controller?.abort();reviewController?.abort();roleController?.abort()}
   function open(){
     const selected=getSelection()
     dialog.showModal()

@@ -33,6 +33,16 @@ def main():
                 dialog.locator("[data-pattern]").fill("VP-FIFO-002-01")
                 dialog.get_by_role("button", name="表示", exact=True).click()
                 expect(dialog.locator("[data-rows]")).to_contain_text("TR-CP-002-01-CP-01", timeout=30000)
+                dialog.get_by_label("必要 role の種別").select_option("handshake")
+                roles = dialog.locator("[data-roles]")
+                roles.get_by_role("row").filter(has_text="DRIVER").get_by_role("button", name="関連を確認").click()
+                expect(roles).to_contain_text("CP-01 · DRIVER", timeout=15000)
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-role-links")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        roles.screenshot(path=str(out / (theme + ".png")))
                 dialog.get_by_role("button", name="意味レビュー").first.click()
                 try:
                     expect(dialog.locator("[data-review]")).to_contain_text("関連レビュー", timeout=15000)

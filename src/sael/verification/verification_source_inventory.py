@@ -11,6 +11,7 @@ class InventoryIndex(dict):
     def __init__(self, values):
         super().__init__(values)
         self.summaries = OrderedDict()
+        self.role_indexes = OrderedDict()
         self.lock = Lock()
 
 
@@ -54,13 +55,31 @@ def role_summary(model, index, pattern_id):
     return counts
 
 
-def page(model, index, pattern_id, offset=0):
+def page(model, index, pattern_id, offset=0, checkpoint=None, role=None):
     pattern = model.records.get(pattern_id, {})
     if pattern.get("kind") != "VerificationPattern" or model.profile not in model_loader.profiles(pattern):
         raise ValueError("Active verification pattern required")
     if type(offset) is not int or not 0 <= offset <= 10**9:
         raise ValueError("Invalid offset")
     ids = index.get(pattern_id, ())
+    if checkpoint is not None or role is not None:
+        if (role not in ROLES or not isinstance(checkpoint, str)
+                or checkpoint not in {c["id"] for c in pattern.get("expected", ())}):
+            raise ValueError("Invalid checkpoint role filter")
+        with index.lock:
+            role_index = index.role_indexes.get(pattern_id)
+            if role_index is None:
+                role_index = {}
+                for tid in ids:
+                    trace = model.records[tid]
+                    key = trace["from"].get("fieldId"), trace.get("role", "").upper()
+                    role_index.setdefault(key, []).append(tid)
+                index.role_indexes[pattern_id] = role_index
+                while len(index.role_indexes) > 16:
+                    index.role_indexes.popitem(last=False)
+            else:
+                index.role_indexes.move_to_end(pattern_id)
+            ids = role_index.get((checkpoint, role), ())
     items = []
     for tid in ids[offset:offset+50]:
         trace = model.records[tid]
@@ -80,8 +99,11 @@ def page(model, index, pattern_id, offset=0):
     summary = role_summary(model, index, pattern_id)
     checkpoints = pattern.get("expected", ())
     checkpoint_ids = {c["id"] for c in checkpoints[offset:offset+50]}
+    if checkpoint:
+        checkpoint_ids = {checkpoint}
     checkpoint_ids.update(item["checkpointId"] for item in items if item["checkpointId"])
     return dict(patternId=pattern_id, profileId=model.profile, total=len(ids), start=offset,
                 roleSummary={cid: summary.get(cid, {}) for cid in sorted(checkpoint_ids)},
                 roleApplicability=ROLE_APPLICABILITY,
-                next=offset+50 if offset+50 < max(len(ids), len(checkpoints)) else None, items=items)
+                next=offset+50 if offset+50 < (len(ids) if role else max(len(ids), len(checkpoints))) else None,
+                items=items)
