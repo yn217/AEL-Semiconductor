@@ -37,6 +37,31 @@ class ImpactProvider:
                 'recommendedChecks':['Rerun the directed full/empty regression.']}], 'unresolved':[]}
 
 class ChangeImpactTests(unittest.TestCase):
+    def test_spec_rtl_and_verification_source_revisions_report_impact(self):
+        import reviews
+        for artifact in ('ART-SPEC', 'ART-RTL', 'ART-SVA'):
+            with self.subTest(artifact=artifact), tempfile.TemporaryDirectory() as tmp:
+                project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(tmp) / 'fixture',
+                                         ignore=shutil.ignore_patterns('.sael-cache'))
+                model = model_loader.load(project, verify=True)
+                trace = next(t for t in model.by_kind['Trace'] if reviews.describe(model, t)['canApprove'])
+                state = reviews.describe(model, trace)
+                review_id = reviews.write(project, model, '/api/v1/reviews', dict(
+                    profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId=trace['id'],
+                    targetDigest=state['targetDigest'], decision='approved', reason='Baseline review'))
+                baseline = model_loader.load(project, verify=True)
+                review_path = project / '.sael/reviews' / (review_id + '.json')
+                original = review_path.read_bytes()
+                source = project / baseline.records[artifact]['path']
+                with source.open('ab') as stream:
+                    stream.write(b'\n// revision for impact review\n')
+                current = model_loader.load(project, previous=baseline, verify=True)
+                rows = {row['id']: row for row in change_impact.compare(baseline, current)}
+                self.assertEqual(rows[artifact]['change'], 'source_changed')
+                self.assertEqual(rows[artifact]['requiredAction'], 'reparse')
+                self.assertEqual(review_path.read_bytes(), original)
+                self.assertEqual(current.records[review_id]['decision'], 'approved')
+
     def test_review_actions_preserve_uncertainty_and_removed_targets(self):
         cases = [
             ("Anchor", True, "unchanged", "investigate"),
