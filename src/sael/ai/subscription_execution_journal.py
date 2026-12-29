@@ -46,6 +46,8 @@ class SubscriptionJournal:
                 CREATE INDEX IF NOT EXISTS attempts_work ON attempts(work_digest);
                 CREATE TABLE IF NOT EXISTS events (
                     sequence INTEGER PRIMARY KEY, attempt TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
+                CREATE TABLE IF NOT EXISTS submissions (
+                    attempt TEXT PRIMARY KEY, context TEXT NOT NULL, receipt TEXT NOT NULL);
             ''')
 
     def _connect(self):
@@ -110,6 +112,32 @@ class SubscriptionJournal:
         if hashlib.sha256(row[0]).hexdigest() != metadata['rawDigest']:
             raise ValueError('stored output digest mismatch')
         return row[0], metadata
+
+    def submission(self, attempt, context):
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT context,receipt FROM submissions WHERE attempt=?', (attempt,)).fetchone()
+        if row is None:
+            return None
+        if json.loads(row[0]) != context:
+            raise ValueError('submission context mismatch')
+        return json.loads(row[1])
+
+    def record_submission(self, attempt, context, receipt):
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            prior = db.execute('SELECT context,receipt FROM submissions WHERE attempt=?', (attempt,)).fetchone()
+            if prior:
+                if json.loads(prior[0]) != context:
+                    raise ValueError('submission context mismatch')
+                return json.loads(prior[1])
+            row = db.execute('SELECT state FROM attempts WHERE id=?', (attempt,)).fetchone()
+            if not row or row[0] != 'pending_validation':
+                raise ValueError('attempt is not ready for submission')
+            db.execute('INSERT INTO submissions VALUES(?,?,?)',
+                       (attempt, json.dumps(context, sort_keys=True), json.dumps(receipt, sort_keys=True)))
+            db.execute("UPDATE attempts SET state='submitted' WHERE id=?", (attempt,))
+            self._event(db, attempt, 'validation_submitted', digest(context))
+        return receipt
 
     def mark_uncertain(self, attempt, *, authorized=False, reason=None):
         if authorized is not True or not isinstance(reason, str) or not reason.strip():

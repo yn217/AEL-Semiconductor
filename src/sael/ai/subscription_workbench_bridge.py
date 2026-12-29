@@ -62,6 +62,10 @@ def inspect_staged(root, snapshot, profile_id, task_id, attempt, *, actor, reaso
     if not path.is_file():
         raise ValueError('subscription journal unavailable')
     journal = SubscriptionJournal(path)
+    context = dict(snapshot=snapshot, profile=profile_id, task=task_id)
+    receipt = journal.submission(attempt, context)
+    if receipt is not None:
+        return receipt
     status = journal.status(attempt)
     if status['state'] != 'pending_validation':
         raise ValueError('attempt has no successful staged output')
@@ -70,7 +74,10 @@ def inspect_staged(root, snapshot, profile_id, task_id, attempt, *, actor, reaso
     if (package.get('attempt') != attempt or package.get('generation') != metadata.get('generation')
             or package.get('packageDigest') != metadata.get('packageDigest')):
         raise ValueError('staged output does not match current task package')
-    return workbench.action(root, snapshot, profile_id, task_id,
-                            'submit-contract' if submit else 'preview-contract', actor, reason,
-                            package['shardDigest'], dict(attempt=attempt, generation=metadata['generation'],
-                                                        raw=raw.decode('utf-8'), format='jsonl'))
+    result = workbench.action(root, snapshot, profile_id, task_id,
+                              'submit-contract' if submit else 'preview-contract', actor, reason,
+                              package['shardDigest'], dict(attempt=attempt, generation=metadata['generation'],
+                                                          raw=raw.decode('utf-8'), format='jsonl'))
+    if submit and isinstance(result.get('registration'), dict):
+        return journal.record_submission(attempt, context, result)
+    return result
