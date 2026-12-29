@@ -1007,7 +1007,7 @@ function rememberPatternPage(id,page){
 }
 const remoteRangeOwners=new WeakMap(), remoteRangePages=createDisplayWindowCache()
 const verificationRanges=new Map()
-let verificationRequest=null
+const verificationRequests=new Map(),verificationFailures=new Set()
 function rangeEndpoint(owner){
   return owner.startsWith('s:')?browse+'source-ranges/'+owner.slice(2):
     /^(v|va|vt|vta):/.test(owner)?
@@ -1023,13 +1023,18 @@ function rangeUrl(owner,params){
   if(owner.startsWith('ip:'))params.set('proposed','1')
   return rangeEndpoint(owner)+'?'+params
 }
+function verificationKey(id,kind){
+  return kind==='tests'?'tests:'+id:id
+}
 function requestVerificationRanges(id,kind='assertions'){
-  const key=kind==='tests'?'tests:'+id:id
-  if(verificationRanges.has(key)||verificationRequest?.key===key)return
-  verificationRequest?.controller.abort()
+  const key=verificationKey(id,kind)
+  if(verificationRanges.has(key)||verificationRequests.has(key)||verificationFailures.has(key))return
   const controller=new AbortController()
-  verificationRequest={key,controller}
-  fetch(browse+'verification/'+id+'?kind='+kind,{signal:controller.signal}).then(response=>{
+  verificationRequests.set(key,controller)
+  const signal=globalThis.AbortSignal?.any&&globalThis.AbortSignal?.timeout
+    ?AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]):controller.signal
+  const relevant=()=>current?.id===id&&rightKind===(kind==='tests'?'test':'sva')
+  fetch(browse+'verification/'+id+'?kind='+kind,{signal}).then(response=>{
     if(!response.ok)throw Error('検証対応範囲を取得できません。')
     return response.json()
   }).then(data=>{
@@ -1038,10 +1043,28 @@ function requestVerificationRanges(id,kind='assertions'){
     remoteRangeOwners.set(data.followActive,(kind==='tests'?'vta:':'va:')+id)
     verificationRanges.set(key,data)
     while(verificationRanges.size>4)verificationRanges.delete(verificationRanges.keys().next().value)
-    if(current?.id===id)scheduleRender()
-  }).catch(error=>{
-    if(error.name!=='AbortError'&&current?.id===id)$('notice').textContent=error.message
-  }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
+    if(relevant())scheduleRender()
+  }).catch(()=>{
+    if(controller.signal.aborted)return
+    verificationFailures.add(key)
+    if(relevant())scheduleRender()
+  }).finally(()=>{if(verificationRequests.get(key)===controller)verificationRequests.delete(key)})
+}
+function showVerificationRequest(pane,id,kind){
+  const key=verificationKey(id,kind)
+  const failed=verificationFailures.has(key)
+  const status=document.createElement('p')
+  status.setAttribute('role','status')
+  status.textContent=failed?'検証対応範囲を取得できませんでした。':'検証対応範囲を取得中…'
+  pane.replaceChildren(status)
+  if(!failed)return
+  const retry=document.createElement('button')
+  retry.textContent='再取得'
+  retry.onclick=()=>{
+    verificationFailures.delete(key)
+    scheduleRender()
+  }
+  pane.append(retry)
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
 const reverseTargetButton=document.createElement('button')
@@ -5274,6 +5297,14 @@ function render(jump){
   const remotePattern=remotePatterns.get(r.id)
   patternOffset=remotePattern?remotePattern.offset:Math.min(patternOffset,Math.max(0,Math.ceil(ps.length/patternPageSize)-1)*patternPageSize)
   const visiblePatterns=remotePattern?ps:ps.slice(patternOffset,patternOffset+patternPageSize)
+  // Allow the two verification panes of one requirement to share in-flight
+  // work across tab switches. Retire requests when the requirement changes.
+  for(const [key,controller] of verificationRequests){
+    if(key===r.id||key==='tests:'+r.id)continue
+    controller.abort()
+    verificationRequests.delete(key)
+  }
+  for(const key of verificationFailures)if(key!==r.id&&key!=='tests:'+r.id)verificationFailures.delete(key)
   const remoteVerification=remotePattern&&!chosenPattern?verificationRanges.get(r.id):null
   if(remotePattern&&!chosenPattern&&rightKind==='sva'&&!remoteVerification)requestVerificationRanges(r.id)
   const remoteTests=remotePattern&&!chosenPattern?verificationRanges.get('tests:'+r.id):null
@@ -5519,7 +5550,8 @@ function render(jump){
       (follow?null:defaultFile('test')||defaultFile('uvm'))
     const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:mode.candidateShown?[auto]:linked
     load('rtl',file,ranges,jumpRTL?line(jump):autoLine)
-    if(!file&&follow&&(!remotePattern||remoteTests))showMissingComparison($('rtl'),{
+    if(!file&&follow&&remotePattern&&!chosenPattern&&!remoteTests)showVerificationRequest($('rtl'),r.id,'tests')
+    else if(!file&&follow)showMissingComparison($('rtl'),{
       message:candidate?'承認済みのテストコードはありません。候補を明示して確認できます。':
         '選択中の要求または観測点に承認済みのテストコードがありません。',
       kinds:['test','uvm'],label:'テスト',hasCandidate:!!candidate})
@@ -5569,7 +5601,7 @@ function render(jump){
       const firstApproved=chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint)[0]:remotePattern?
         remoteVerification?.followActive?.[0]:
         visiblePatterns.map(p=>approvedChecks(p)[0]).filter(Boolean).sort(compareSourceAnchors)[0]
-      const candidate=!firstApproved?
+      const candidate=!firstApproved?remotePattern&&!chosenPattern?remoteVerification?.candidateFirst:
         (chosenPattern?[chosenPattern]:visiblePatterns).map(p=>
           firstCandidateCheck(p,p===chosenPattern?selectedCheckpoint:null)
         ).filter(Boolean).sort(compareSourceAnchors)[0]:null
@@ -5585,7 +5617,8 @@ function render(jump){
       patternKey=null
       load('verification',file,jumpSVA?[jump]:explicitSVA?[explicitSVA.anchor]:verificationMode.candidateShown?[candidate]:cs,
         jumpSVA?line(jump):autoLine,!auto&&!explicitSVA&&!jumpSVA)
-      if(!file&&follow)showMissingComparison($('verification'),{
+      if(!file&&follow&&remotePattern&&!chosenPattern&&!remoteVerification)showVerificationRequest($('verification'),r.id,'assertions')
+      else if(!file&&follow)showMissingComparison($('verification'),{
         message:candidate?'承認済みの観測コードはありません。候補を明示して確認できます。':
           '選択中の要求または観測点に承認済みの観測コードがありません。',
         kinds:['sva','checker','coverage'],label:'SVA / Checker',hasCandidate:!!candidate})
