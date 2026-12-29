@@ -37,10 +37,21 @@ def build(root=ROOT):
             sid = scenario["id"]
             entries = []
             if source == SOURCES[0]:
+                for field in ("start", "roles", "acceptance"):
+                    if scenario.get(field):
+                        entries.append((field, field, scenario[field], "AT06"))
+                for field, prefix in (("steps", "step"), ("panes", "pane"), ("exceptions", "exception"),
+                                      ("preserved", "preserved")):
+                    for i, value in enumerate(scenario.get(field, [])):
+                        rule = f"preserved-{value}" if field == "preserved" else f"{prefix}-{i}"
+                        expected = f"保持する項目 {value}" if field == "preserved" else value
+                        entries.append((f"{field}/{i}", rule, expected, "AT06"))
                 if scenario.get("end"):
                     entries.append(("end", "end", scenario["end"], "AT06"))
-                for i, field in enumerate(scenario.get("preserved", [])):
-                    entries.append((f"preserved/{i}", f"preserved-{field}", f"保持する項目 {field}", "AT06"))
+                if scenario.get("requiresRealData"):
+                    entries.append(("requiresRealData", "real-data", "実データで標準経路を実行", "AT06"))
+                for i, rule in enumerate(data.get("common", [])):
+                    entries.append((f"@common/{i}", f"common-{rule}", rule, "AT06"))
             else:
                 for i, step in enumerate(scenario.get("steps", [])):
                     if "assert" in step:
@@ -50,7 +61,9 @@ def build(root=ROOT):
                 oid = f"GUI029-{sid}-{rule}"
                 obligations.append(dict(
                     obligationId=oid, specIssueId="GUI-002" if source == SOURCES[0] else "UNASSIGNED",
-                    specRevision=revision, ruleId=rule, sourceAnchor=f"{source}#/scenarios/{index}/{anchor}",
+                    specRevision=revision, ruleId=rule,
+                    sourceAnchor=(f"{source}#/{anchor[1:]}" if anchor.startswith("@")
+                                  else f"{source}#/scenarios/{index}/{anchor}"),
                     workflowId=sid, microStepId=rule, componentId="workbench",
                     precondition=f"{sid} の契約に記載された開始状態と操作列",
                     expected=expected, severity="major", testMethod=method,
