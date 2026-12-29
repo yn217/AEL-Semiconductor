@@ -76,6 +76,15 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_cancel_impact_includes_transitive_dependencies(self):
+        self.led.create_plan("P", "pd", {
+            "A": dict(scope_digest="s", obligations=["a"]),
+            "B": dict(scope_digest="s", obligations=["b"], depends_on=["A"]),
+            "C": dict(scope_digest="s", obligations=["c"], depends_on=["B"])})
+        impact = self.led.cancel_impact("A")
+        self.assertEqual(impact["total"], 2)
+        self.assertEqual([r["task_id"] for r in impact["dependents"]], ["B", "C"])
+
     def test_priority_preview_dispatch_and_stale_change(self):
         self.plan(n=1, tasks=3)
         preview = self.led.priority_preview("T2", -10)

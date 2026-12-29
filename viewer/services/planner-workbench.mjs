@@ -1448,8 +1448,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const payload=operation==='confirm-cancel'?{attempt:runView?.attempt,generation:runView?.generation,stopped:true}:
         operation==='cancel'?{state:runView?.state,generation:runView?.generation}:
         (operation.includes('output')||operation.includes('contract'))?JSON.parse($('[data-run-payload]').value):null
-      const prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
+      let prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
         '選択タスクに操作 '+operation+' を実行しますか？'
+      if(operation==='cancel'){
+        const impact=await runControlAction('cancel-preview',null)
+        prompt='選択タスクを取り消しますか？ 依存先への波及 '+impact.total+' 件。未完了の前提を持つタスクは取得できません。'+
+          '\n'+impact.dependents.map(d=>d.task_id+' ('+d.state+')').join('\n')
+      }
       if(!window.confirm(prompt))return
       const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},

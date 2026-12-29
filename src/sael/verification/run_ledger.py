@@ -535,6 +535,17 @@ class RunLedger:
             st = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()[0]
             self._set_task(task_id, "PAUSE_REQUESTED" if st in LIVE_TASK else "PAUSED", "USER_PAUSE", now)
 
+    def cancel_impact(self, task_id):
+        """Find direct and transitive dependents without changing their state."""
+        if not self.db.execute("SELECT 1 FROM tasks WHERE task_id=?", (task_id,)).fetchone():
+            raise LedgerError("unknown task")
+        rows = self.db.execute("""WITH RECURSIVE affected(id) AS (
+              SELECT task_id FROM task_deps WHERE depends_on=?
+              UNION SELECT d.task_id FROM task_deps d JOIN affected a ON d.depends_on=a.id
+            ) SELECT t.task_id,t.state FROM tasks t JOIN affected a ON t.task_id=a.id
+              WHERE t.task_id!=? ORDER BY t.task_id""", (task_id, task_id)).fetchall()
+        return dict(task=task_id, total=len(rows), dependents=[dict(r) for r in rows[:100]])
+
     def request_cancel(self, task_id, now=0.0, *, expected_state=None, generation=None, actor=None, reason=None):
         """Fence active output immediately; external stop still needs confirmation."""
         with self._tx():

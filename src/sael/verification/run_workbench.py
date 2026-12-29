@@ -304,6 +304,8 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             if not isinstance(payload, dict) or set(payload) != {'priority', 'digest'}:
                 raise ValueError('priority preview required')
             ledger.set_priority(task_id, payload['priority'], payload['digest'], actor, reason, now)
+        elif operation == 'cancel-preview':
+            return ledger.cancel_impact(task_id)
         elif operation == 'cancel':
             if (not isinstance(payload, dict) or set(payload) != {'state', 'generation'}
                     or not isinstance(payload['state'], str) or type(payload['generation']) is not int):
