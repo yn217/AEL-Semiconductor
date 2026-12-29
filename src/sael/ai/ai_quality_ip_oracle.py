@@ -4,10 +4,11 @@ The catalog remains a review candidate set. Evaluating a supplied local
 vector does not execute RTL or approve gold.
 """
 from copy import deepcopy
+import json
 import re
 
-from sael.verification.ip_oracle_contract import evaluate_local, scenario_inventory
-from sael.verification.ip_oracle_runner import ROOT, SPECS
+from sael.verification.ip_oracle_contract import LOCAL_VERSION, evaluate_local, scenario_inventory
+from sael.verification.ip_oracle_runner import ROOT, SPECS, source_digest
 
 
 def _source_anchors(ip, refs):
@@ -41,6 +42,46 @@ def quality_inventory():
     return dict(status="candidates", scenarios=rows,
                 ipCount=len({r["ip"] for r in rows}), scenarioCount=len(rows),
                 rtlExecution="not_run", independentGold="unapproved", integration="not_integrated")
+
+
+def evaluate_catalog_vectors(vectors=None):
+    """Check manually specified local vectors against the source-pinned oracle.
+
+    Vector expectations are draft controls. A successful comparison does not
+    establish independent approval, RTL execution, or unmodeled checkpoints.
+    """
+    catalog = {row["id"]: row for row in scenario_inventory()}
+    if vectors is None:
+        document = json.loads((ROOT / "tests/contracts/ip-oracle-local-vectors.json").read_text(encoding="utf8"))
+        if document.get("version") != LOCAL_VERSION:
+            raise ValueError("unsupported vector version")
+        vectors = document["vectors"]
+    if not isinstance(vectors, list):
+        raise ValueError("vectors must be a list")
+    results, seen = [], set()
+    for vector in vectors:
+        if not isinstance(vector, dict):
+            raise ValueError("vector must be an object")
+        sid = vector.get("scenarioId")
+        if not isinstance(sid, str) or sid not in catalog or sid in seen:
+            raise ValueError("unknown or duplicate scenario")
+        seen.add(sid)
+        ip = vector.get("ip")
+        if ip != catalog[sid]["ip"]:
+            raise ValueError("scenario IP mismatch: " + sid)
+        if vector.get("sourceDigest") != source_digest(ip):
+            results.append(dict(scenarioId=sid, status="unknown", reason="source digest mismatch"))
+            continue
+        request = dict(caseId=sid, fixtureId=ip, profileId="default", sourceDigest=vector["sourceDigest"],
+                       oracleVersion=LOCAL_VERSION, initialState=dict(kind="local", state=vector.get("state")),
+                       event=dict(domain="clk", edge=0, phase="post", inputs=vector.get("inputs"),
+                                  observed=vector.get("expected")))
+        check = evaluate_local(request)
+        unassessed = vector.get("unassessed", [])
+        status = "unknown" if check["status"] == "pass" and unassessed else check["status"]
+        results.append(dict(scenarioId=sid, status=status, localComparison=check, unassessed=unassessed))
+    return dict(results=results, missingScenarios=sorted(set(catalog) - seen),
+                rtlExecution="not_run", independentGold="unapproved", reachability="not_established")
 
 
 def assess_local_pair(control, fault, intended_checkpoint):

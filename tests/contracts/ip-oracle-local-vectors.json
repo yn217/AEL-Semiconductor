@@ -1,0 +1,56 @@
+{
+  "version": "ip-local-v1",
+  "vectors": [
+    {
+      "scenarioId": "SF-01", "ip": "sync_fifo",
+      "sourceDigest": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+      "state": {"queue": [11, 22], "wptr": 2, "rptr": 0, "rdData": 0},
+      "inputs": {"reset": false, "wr": true, "rd": true, "data": 33},
+      "expected": {"wrAccept": true, "rdAccept": true, "queue": [22, 33], "wptr": 3, "rptr": 1, "rdValid": true, "rdData": 11}
+    },
+    {
+      "scenarioId": "SF-02", "ip": "sync_fifo",
+      "sourceDigest": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+      "state": {"queue": [0, 1, 2, 3, 4, 5, 6, 7], "wptr": 0, "rptr": 0, "rdData": 0},
+      "inputs": {"reset": false, "wr": true, "rd": true, "data": 99},
+      "expected": {"wrAccept": false, "rdAccept": true, "queue": [1, 2, 3, 4, 5, 6, 7], "wptr": 0, "rptr": 1, "rdValid": true, "rdData": 0},
+      "unassessed": ["memory_non_update"]
+    },
+    {
+      "scenarioId": "SF-03", "ip": "sync_fifo",
+      "sourceDigest": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+      "state": {"queue": [], "wptr": 0, "rptr": 0, "rdData": 5},
+      "inputs": {"reset": false, "wr": true, "rd": true, "data": 9},
+      "expected": {"wrAccept": true, "rdAccept": false, "queue": [9], "wptr": 1, "rptr": 0, "rdValid": false, "rdData": 5}
+    },
+    {
+      "scenarioId": "SF-04", "ip": "sync_fifo",
+      "sourceDigest": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+      "state": {"queue": [11], "wptr": 1, "rptr": 0, "rdData": 7},
+      "inputs": {"reset": true, "wr": true, "rd": true, "data": 9},
+      "expected": {"wrAccept": false, "rdAccept": false, "queue": [], "wptr": 0, "rptr": 0, "rdValid": false, "rdData": 0}
+    },
+    {
+      "scenarioId": "SF-05", "ip": "sync_fifo",
+      "sourceDigest": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+      "state": {"queue": [], "wptr": 7, "rptr": 7, "rdData": 0},
+      "inputs": {"reset": false, "wr": true, "rd": false, "data": 9},
+      "expected": {"wrAccept": true, "rdAccept": false, "queue": [9], "wptr": 0, "rptr": 7, "rdValid": false, "rdData": 0}
+    },
+    {
+      "scenarioId": "AF-01", "ip": "async_fifo",
+      "sourceDigest": "494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41",
+      "state": {"pointer": 0},
+      "inputs": {"domain": "write", "ready": true, "request": true, "fullOrEmpty": true},
+      "expected": {"accept": false, "pointer": 0, "gray": 0, "grayChangedBits": 0},
+      "unassessed": ["simultaneous_remote_read", "global_occupancy"]
+    },
+    {
+      "scenarioId": "AF-02", "ip": "async_fifo",
+      "sourceDigest": "494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41",
+      "state": {"pointer": 7},
+      "inputs": {"domain": "write", "ready": true, "request": true, "fullOrEmpty": false},
+      "expected": {"accept": true, "pointer": 8, "gray": 12, "grayChangedBits": 1}
+    }
+  ]
+}
