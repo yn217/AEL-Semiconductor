@@ -308,11 +308,20 @@ def _case_ordinals(view, preview, table, digest):
         return cache[1]
     if preview.total > CASE_INDEX_MAX:
         raise Error(503, "Case index is not generated for a table of this size")
-    # Sorting by ID needs identities only. Evaluating every rule and output
-    # here made the first sorted request proportional to the full cell count.
-    ids = {preview.case_identity_at(ordinal): ordinal for ordinal in range(preview.total)}
-    view._combination_case_index = (digest, ids)
-    return ids
+    # Concurrent first requests share a build, without blocking other views
+    # or the short lock used for listed-case cache operations.
+    with _CASE_CACHE_LOCK:
+        lock = getattr(view, "_combination_case_index_lock", None)
+        if lock is None:
+            lock = view._combination_case_index_lock = Lock()
+    with lock:
+        cache = getattr(view, "_combination_case_index", None)
+        if cache and cache[0] == digest:
+            return cache[1]
+        # Sorting by ID needs identities only, without evaluating output cells.
+        ids = {preview.case_identity_at(ordinal): ordinal for ordinal in range(preview.total)}
+        view._combination_case_index = (digest, ids)
+        return ids
 
 
 def _case(view, table_id, case_id):

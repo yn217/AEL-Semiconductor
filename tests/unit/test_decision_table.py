@@ -46,6 +46,23 @@ class DecisionTableTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview.case_identity_at(ordinal)
 
+    def test_concurrent_identity_index_requests_share_one_build(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import sael.combination.combination_read_api as read_api
+        preview = DecisionTablePreview(fifo_table())
+        view, start = SimpleNamespace(), Barrier(4)
+        def request(_):
+            start.wait(timeout=5)
+            return read_api._case_ordinals(view, preview, preview.table, 'digest')
+        with patch.object(preview, 'case_identity_at', wraps=preview.case_identity_at) as identity:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(request, range(4)))
+        self.assertTrue(all(result is results[0] for result in results))
+        self.assertEqual(identity.call_count, preview.total)
+
     def test_fixed_conditions_preserve_full_denominator(self):
         preview = DecisionTablePreview(fifo_table())
         for gaps in (False, True):
