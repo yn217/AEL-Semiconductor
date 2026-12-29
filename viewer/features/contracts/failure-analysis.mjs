@@ -74,6 +74,25 @@ export function compareCheckpointResults(before,after){
   return {state,conditions,reasons,causeConfirmed:false}
 }
 
+// Match only explicit checkpoint obligations on the recorded run.
+export function regressionHandoffs(data,{snapshotId,profileId,runId,pattern,checkpoint}){
+  if(data?.status!=='ok'||data.snapshotId!==snapshotId||data.profileId!==profileId)return []
+  const checkpointId=pattern+'/'+checkpoint, matches=[]
+  for(const batch of data.batches||[]){
+    for(const attempt of batch.attempts||[]){
+      if(attempt.runId!==runId||attempt.snapshotId!==snapshotId||attempt.profileId!==profileId||
+        !Array.isArray(attempt.requiredCheckpointIds)||!attempt.requiredCheckpointIds.includes(checkpointId))continue
+      const target=(batch.requiredTargets||[]).find(t=>t.testRef===attempt.testRef&&t.profileId===profileId&&
+        t.seed===attempt.seed&&t.compileDigest===attempt.compileDigest&&t.runOptionsDigest===attempt.runOptionsDigest)
+      if(!target)continue
+      matches.push({batchId:batch.id,attemptId:attempt.attemptId,runId,checkpointId,
+        target:{testRef:target.testRef,profileId,seed:target.seed,compileDigest:target.compileDigest,
+          runOptionsDigest:target.runOptionsDigest},snapshotId,execution:'not_requested'})
+    }
+  }
+  return matches
+}
+
 export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource}){
   const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
@@ -388,6 +407,41 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
           const link=document.createElement('button');link.textContent='記録原文を開く'
           link.onclick=()=>{dialog.close();openSource(item.artifactId,item.span)}
           row.append(link)
+        }
+        if(failOnly&&item.status==='fail'){
+          const link=document.createElement('button'),detail=document.createElement('div')
+          link.textContent='登録済み再検証対象を照合'
+          link.onclick=async()=>{
+            link.disabled=true;detail.textContent='照合中…'
+            try{
+              const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId})
+              const response=await request('/api/v1/regression-management?'+query,
+                {signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+              if(!response.ok)throw Error('回帰管理を取得できません。')
+              const body=await response.json()
+              if(controller.signal.aborted)return
+              const matches=regressionHandoffs(body.data??body,{snapshotId:snapshot.snapshotId,profileId,
+                runId:item.runId,pattern,checkpoint})
+              detail.replaceChildren()
+              if(!matches.length)detail.textContent='このRunとチェックポイントに一致する計画は未確認です。'
+              for(const match of matches){
+                const p=document.createElement('p')
+                p.textContent=[match.batchId,match.attemptId,match.target.testRef,'seed '+match.target.seed,
+                  '実行は未要求'].join(' · ');detail.append(p)
+                const exportButton=document.createElement('button');exportButton.textContent='再検証対象を引継ぎ出力'
+                exportButton.onclick=()=>{
+                  const blob=new Blob([JSON.stringify({kind:'failure-retest-handoff',...match},null,2)],
+                    {type:'application/json'})
+                  const url=URL.createObjectURL(blob),a=document.createElement('a')
+                  a.href=url;a.download='failure-retest-handoff.json';a.click()
+                  setTimeout(()=>URL.revokeObjectURL(url),1000)
+                }
+                detail.append(exportButton)
+              }
+            }catch(error){if(!controller.signal.aborted)detail.textContent=error.message}
+            finally{link.disabled=false}
+          }
+          row.append(link,detail)
         }
         list.append(row)
         if(offset+local===focusIndex){row.tabIndex=-1;row.focus()}

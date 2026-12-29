@@ -19,6 +19,12 @@ def main():
               const button=document.createElement('button');document.body.append(button)
               setupFailureAnalysis(button,{snapshot:{snapshotId:'a'.repeat(64)},profileId:'p',
                 request:async url=>({ok:true,json:async()=>{
+                  if(url.includes('/regression-management')){
+                    const target={testRef:'T',profileId:'p',seed:1,compileDigest:'c',runOptionsDigest:'r'}
+                    return {status:'ok',snapshotId:'a'.repeat(64),profileId:'p',batches:[{id:'B',
+                      requiredTargets:[target],attempts:[{...target,runId:'old',attemptId:'A',
+                        snapshotId:'a'.repeat(64),requiredCheckpointIds:['PAT/CP']}]}]}
+                  }
                   const q=new URL(url,location.href).searchParams
                   if(q.has('group'))return q.get('group')==='all'
                     ?{total:1,items:[{signature:'a'.repeat(64),reason:'timeout',count:25}]}
@@ -43,6 +49,8 @@ def main():
             expect(dialog.locator("[data-run-compare]")).to_contain_text("旧原因の修正は未確定")
             dialog.locator("[data-compare-swap]").click()
             dialog.locator("[data-recorded-form] button").first.click()
+            dialog.get_by_role("button", name="登録済み再検証対象を照合").click()
+            expect(dialog.get_by_role("button", name="再検証対象を引継ぎ出力")).to_be_visible()
             group = dialog.locator("[data-recorded-groups] details").first
             group.locator("summary").click()
             expect(group.locator("button").first).to_contain_text("FAIL #1")

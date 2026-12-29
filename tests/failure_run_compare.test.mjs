@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {compareRunConditions,compareCheckpointResults} from '../viewer/features/contracts/failure-analysis.mjs'
+import {compareRunConditions,compareCheckpointResults,regressionHandoffs} from '../viewer/features/contracts/failure-analysis.mjs'
+
+test('handoff requires an explicit run, checkpoint and matching target configuration',()=>{
+  const target={testRef:'T',profileId:'p',seed:1,compileDigest:'c',runOptionsDigest:'r'}
+  const attempt={...target,runId:'R',attemptId:'A',snapshotId:'s',requiredCheckpointIds:['VP/CP']}
+  const data={status:'ok',snapshotId:'s',profileId:'p',batches:[{id:'B',requiredTargets:[target],attempts:[attempt]}]}
+  const context={snapshotId:'s',profileId:'p',runId:'R',pattern:'VP',checkpoint:'CP'}
+  assert.equal(regressionHandoffs(data,context)[0].execution,'not_requested')
+  assert.deepEqual(regressionHandoffs(data,{...context,runId:'other'}),[])
+  assert.deepEqual(regressionHandoffs(data,{...context,checkpoint:'other'}),[])
+  assert.deepEqual(regressionHandoffs(data,{...context,snapshotId:'other'}),[])
+  attempt.compileDigest='other'
+  assert.deepEqual(regressionHandoffs(data,context),[])
+})
 
 test('a later recorded pass never confirms the cause or hides changed conditions',()=>{
   const before={recordId:'R1',status:'fail',freshness:'stale',manifest:{inputs:{rtl:'a'},tool:'v1',seed:1,profileId:'p'}}
