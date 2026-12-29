@@ -1,8 +1,9 @@
 """Opt-in, isolated #198 benchmark. No project or production database writes.
 
 Evaluates the real combination core in bounded chunks, then measures a local
-HTTP window and a synthetic browser table. The table is a benchmark probe,
-not a Workbench acceptance run. Use --channel msedge for installed Edge.
+HTTP window and the planner's actual result-table renderer. The HTTP probe
+does not exercise durable generation or the complete Workbench. Use
+--channel msedge for installed Edge.
 """
 import argparse
 import hashlib
@@ -25,7 +26,11 @@ from sael.combination import condition_combination as cc
 from benchmark_formal_workbench import rss_bytes
 
 PAGE = b'''<!doctype html><meta charset="utf-8"><title>Combination scale probe</title>
-<table><thead><tr><th>Index</th><th>Assignments</th><th>State</th></tr></thead><tbody></tbody></table>'''
+<table><thead></thead><tbody></tbody></table><section></section>
+<script type="module">
+import {renderCombinationRows} from '/combination-result-table.mjs';
+window.renderCombinationRows=renderCombinationRows;
+</script>'''
 CHUNK = 1000
 
 
@@ -77,6 +82,9 @@ def make_handler(domains, requirements, count):
             url = urlsplit(self.path)
             if url.path == '/':
                 body, mime = PAGE, 'text/html; charset=utf-8'
+            elif url.path == '/combination-result-table.mjs':
+                body = (ROOT / 'viewer/services/combination-result-table.mjs').read_bytes()
+                mime = 'text/javascript; charset=utf-8'
             elif url.path == '/window':
                 try:
                     query = parse_qs(url.query)
@@ -85,7 +93,11 @@ def make_handler(domains, requirements, count):
                         raise ValueError('offset')
                     started = perf_counter()
                     rows = evaluate_window(domains, requirements, offset, min(50, count - offset))
-                    body = json.dumps(dict(rows=rows, coreMs=(perf_counter() - started) * 1000)).encode()
+                    core_ms = (perf_counter() - started) * 1000
+                    body = json.dumps(dict(rows=rows, coreMs=core_ms,
+                        domains=[d['id'] for d in domains], targets=['out'],
+                        requirements={r['id']: dict(r, evidenceRefs=[]) for r in requirements},
+                        evidence={})).encode()
                     mime = 'application/json'
                 except (ValueError, KeyError):
                     self.send_error(400)
@@ -109,10 +121,12 @@ def browser_measure(domains, requirements, count, samples, channel):
         thread.start()
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True, **({'channel': channel} if channel else {}))
+                browser = playwright.chromium.launch(headless=True, args=['--enable-precise-memory-info'],
+                    **({'channel': channel} if channel else {}))
                 try:
                     page = browser.new_page(viewport=dict(width=1920, height=1080))
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
+                    page.wait_for_function("typeof window.renderCombinationRows === 'function'")
                     cdp = page.context.new_cdp_session(page)
                     before = cdp.send('Runtime.getHeapUsage')
                     raw = page.evaluate('''async ({count,samples}) => {
@@ -124,25 +138,29 @@ def browser_measure(domains, requirements, count, samples, channel):
                           const response=await fetch('/window?offset='+offset,{cache:'no-store',signal:AbortSignal.timeout(30000)});
                           if(!response.ok)throw Error('HTTP '+response.status);
                           const data=await response.json(), received=performance.now();
-                          const body=document.querySelector('tbody');
-                          const rows=data.rows.map(r=>{const tr=document.createElement('tr');
-                            for(const v of [r.index,JSON.stringify(r.assignments),r.rowState]){
-                              const td=document.createElement('td');td.textContent=v;tr.append(td)}return tr});
-                          body.replaceChildren(...rows);
+                          window.renderCombinationRows({head:document.querySelector('thead'),
+                            body:document.querySelector('tbody'),detail:document.querySelector('section')},data);
+                          const rows=document.querySelectorAll('tbody tr');
+                          if(rows.length!==data.rows.length)throw Error('rendered row count mismatch');
+                          if(rows.length)rows[0].querySelector('button').click();
                           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
                           const painted=performance.now();
                           results[phase].push({offset,coreMs:data.coreMs,httpAndDecodeMs:received-start,
                             httpOverheadMs:Math.max(0,received-start-data.coreMs),
-                            renderMs:painted-received,totalMs:painted-start,rows:rows.length});
+                            renderMs:painted-received,totalMs:painted-start,rows:rows.length,
+                            heapBytes:performance.memory?.usedJSHeapSize??null});
                         } catch(error) {results.failures.push({phase,offset,error:String(error)})}
                       }
                       return results;
                     }''', dict(count=count, samples=samples))
                     after = cdp.send('Runtime.getHeapUsage')
                     return dict(browser=browser.version, channel=channel, viewport=[1920, 1080],
-                                scope='synthetic table using real core and local HTTP; no Workbench acceptance',
+                                scope='real core and planner table renderer through a local HTTP probe; '
+                                      'durable generation and full Workbench navigation not measured',
                                 cacheMode='distinct windows then revisit; HTTP no-store; OS cache not cleared',
                                 raw=raw, heapBefore=before, heapAfter=after,
+                                peakSampledJsHeapBytes=max((s['heapBytes'] for phase in ('firstPass', 'revisit')
+                                    for s in raw[phase] if s['heapBytes'] is not None), default=None),
                                 summary={phase: {key: summary([s[key] for s in raw[phase]])
                                                   for key in ('coreMs', 'httpAndDecodeMs', 'httpOverheadMs', 'renderMs', 'totalMs')}
                                          for phase in ('firstPass', 'revisit')})
@@ -171,7 +189,9 @@ def main():
         browser = dict(raw=dict(failures=[dict(error=str(error))]), status='unavailable')
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=False)
     hashes = {name: hashlib.sha256(Path(path).read_bytes()).hexdigest() for name, path in
-              [('benchmark', __file__), ('combinationCore', cc.__file__)]}
+              [('benchmark', __file__), ('combinationCore', cc.__file__),
+               ('plannerRenderer', ROOT / 'viewer/services/combination-result-table.mjs'),
+               ('plannerWorkbench', ROOT / 'viewer/services/planner-workbench.mjs')]}
     report = dict(seed=args.seed, count=args.count, os=platform.platform(), python=platform.python_version(),
                   cpuCount=os.cpu_count(), sourceSha256=hashes,
                   commit=head.stdout.strip() if head.returncode == 0 else None, core=core, browser=browser,

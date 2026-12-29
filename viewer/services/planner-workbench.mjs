@@ -1,5 +1,6 @@
 import {renderRunLedger} from './run-ledger-view.mjs'
 import {mountChangeImpactPanel} from './change-impact-panel.mjs'
+import {renderCombinationRows} from './combination-result-table.mjs'
 
 // Keep termination, structural coverage and semantic review visible separately.
 export function renderOutputDiagnostics(host,report,raw=''){
@@ -814,36 +815,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   })
   function renderComb(r){
     const head=$('[data-comb-head]'),body=$('[data-comb-rows]'),detail=$('[data-comb-evidence]')
-    head.replaceChildren();body.replaceChildren();detail.replaceChildren()
-    const tr=document.createElement('tr')
-    for(const label of ['行',...r.domains,...r.targets,'定義状態','到達性','レビュー']){
-      const th=document.createElement('th');th.textContent=label;tr.append(th)
-    }head.append(tr)
-    for(const row of r.rows){const line=document.createElement('tr'),pick=document.createElement('button')
-      pick.textContent=row.index;pick.onclick=()=>{
-        combSelected=row.index
-        detail.replaceChildren();const pre=document.createElement('pre');pre.textContent=JSON.stringify(row,null,2);detail.append(pre)
-        const refs=new Set([...row.excludedBy,...(row.constraintUnknown||[])])
-        for(const out of row.outputs)for(const id of [...out.matchedRequirementRefs,...out.unresolvedReferences]){
-          const req=r.requirements[id];if(req){const block=document.createElement('pre');block.textContent=JSON.stringify(req,null,2);detail.append(block)
-            for(const ref of [...req.evidenceRefs,...(req.priorityEvidenceRefs||[])])refs.add(ref)}
-        }
-        for(const ref of refs){const ev=r.evidence[ref];if(!ev)continue
-          const p=document.createElement('p');p.textContent=ev.quote;detail.append(p)
-          const span=ev.sourceLocator,button=document.createElement('button');button.textContent='原文へ · '+ref
-          button.disabled=![span?.startLine,span?.startColumn,span?.endLine,span?.endColumn].every(Number.isSafeInteger)
-          button.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',
-            {detail:{artifact:ev.artifactId,hash:ev.sourceHash,span}}))};detail.append(button)
-        }
-      }
-      const first=document.createElement('td');first.append(pick);line.append(first)
-      const outs=new Map(row.outputs.map(o=>[o.target,o]))
-      const values=[...r.domains.map(d=>row.assignments[d]??'未指定'),...r.targets.map(t=>{
-        const o=outs.get(t);return !o?'対象外':o.value===null?o.definitionState:String(o.value)
-      }),row.rowState,row.reachability,row.reviewState]
-      for(const value of values){const td=document.createElement('td');td.textContent=String(value);line.append(td)}body.append(line)
-      if(combSelected===row.index)pick.click()
-    }
+    renderCombinationRows({head,body,detail},r,{selected:combSelected,onSelect:index=>{combSelected=index},
+      onSourceJump:detail=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))}})
     $('[data-comb-count]').textContent=`${r.status} · 生成 ${r.cursor} / ${r.total} · 表示対象 ${r.filteredTotal} · ${r.mode} · 出力列 ${r.targetOffset+1}–${r.targetOffset+r.targets.length} / ${r.targetTotal}`
     combTargetOffset=r.targetOffset;$('[data-comb-target-prev]').disabled=combTargetOffset===0
     $('[data-comb-target-next]').disabled=combTargetOffset+r.targets.length>=r.targetTotal
