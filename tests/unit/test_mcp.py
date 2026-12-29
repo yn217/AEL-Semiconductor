@@ -35,7 +35,9 @@ class McpTests(unittest.TestCase):
         replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
         self.assertEqual(len(replies), 9)
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(len(replies[2]["result"]["tools"]), 6)
+        self.assertEqual({tool["name"] for tool in replies[2]["result"]["tools"]},
+                         {"project_info", "find_records", "get_record", "list_links", "read_source",
+                          "verify_selection", "reference_scoreboard_view"})
         self.assertTrue(replies[5]["result"]["isError"])
         for i in (3, 4, 6, 7):
             self.assertFalse(replies[i]["result"].get("isError"), f"request {i}")
@@ -139,6 +141,25 @@ class McpTests(unittest.TestCase):
         self.assertEqual(payload(replies[1])["state"], "stale")
         self.assertFalse(replies[2]["result"].get("isError"))
         self.assertEqual(payload(replies[2])["id"], "REQ-FIFO-003")
+
+    def test_programmatic_echo_does_not_consume_user_token(self):
+        boot = run_session([tool(1, "project_info"),
+                            tool(2, "read_source", artifactId="ART-RTL", first=1, count=1)])
+        snap, digest = payload(boot[1]), payload(boot[2])["hash"]
+        selection = dict(messageId="echo", correlationToken="cycle", snapshotId=snap["snapshotId"],
+                         profileId=snap["profileId"], selectionKind="signal_slice",
+                         artifactRef=dict(artifactId="ART-RTL", revisionDigest=digest))
+        replies = run_session([
+            tool(10, "verify_selection", **dict(selection, cause="programmatic")),
+            tool(11, "verify_selection", **dict(selection, messageId="user", cause="user")),
+            tool(12, "verify_selection", **dict(selection, messageId="reflection", cause="user")),
+            tool(13, "verify_selection", **dict(selection, correlationToken="unknown", cause="unknown")),
+            tool(14, "get_record", id="REQ-FIFO-003"),
+        ])
+        self.assertEqual([payload(replies[i])["state"] for i in range(10, 14)],
+                         ["ignored", "unsupported", "ignored", "unsupported"])
+        self.assertTrue(payload(replies[11])["versionVerified"])
+        self.assertEqual(payload(replies[14])["id"], "REQ-FIFO-003")
 
 
 def run_session(msgs):

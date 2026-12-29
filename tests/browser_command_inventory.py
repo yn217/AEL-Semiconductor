@@ -33,7 +33,8 @@ def main():
                     page.evaluate("""light => {
                       if (document.body.classList.contains('light') !== light) document.getElementById('theme').click();
                     }""", light)
-                    result = page.evaluate("""keys => {
+                    result = page.evaluate("""contract => {
+                      const keys = Object.keys(contract)
                       const buttons = [...document.querySelectorAll('button')];
                       function key(b) {
                         if (b.id) return b.id;
@@ -44,13 +45,43 @@ def main():
                       for (const b of buttons) counts.set(key(b), (counts.get(key(b)) || 0) + 1);
                       const idCounts = new Map();
                       for (const b of buttons.filter(b => b.id)) idCounts.set(b.id, (idCounts.get(b.id) || 0) + 1);
+                      const surfaceCounts = new Map();
+                      for (const b of buttons.filter(b => !b.closest('dialog, [hidden]'))) {
+                        const surface = b.closest('#work-guide, #work-mode, #work-commands, .pane-commands, .global-commands, #pane-switch');
+                        if (!surface) continue;
+                        const pane = b.closest('[data-mp-pane]')?.dataset.mpPane || '';
+                        const section = b.closest('section');
+                        const sectionIndex = section ? [...document.querySelectorAll('main section')].indexOf(section) : '';
+                        const identity = (surface.id || surface.className) + ':' + pane + ':' + sectionIndex + ':' + key(b);
+                        surfaceCounts.set(identity, (surfaceCounts.get(identity) || 0) + 1);
+                      }
+                      const misplaced = [];
+                      for (const [id, entry] of Object.entries(contract)) {
+                        if (!/^(menu|group):/.test(entry.destination) || id.startsWith('text:') || id.startsWith('data-')) continue;
+                        const button = document.getElementById(id);
+                        if (!button) continue; // reported by missing
+                        let actual = null;
+                        for (let node = button.parentElement; node; node = node.parentElement) {
+                          if (node.matches('details[data-command-menu]')) {
+                            actual = 'menu:' + node.querySelector(':scope > summary')?.textContent.trim(); break;
+                          }
+                          if (node.matches('.command-group[aria-label]')) {
+                            actual = 'group:' + node.getAttribute('aria-label'); break;
+                          }
+                        }
+                        if (actual !== entry.destination) misplaced.push([id, entry.destination, actual]);
+                      }
                       return {missing: keys.filter(k => !counts.has(k)),
-                        duplicate: keys.filter(k => idCounts.get(k) > 1),
+                        duplicate: keys.filter(k => (idCounts.get(k) || 0) > 1),
+                        duplicateOnSurface: [...surfaceCounts].filter(([, count]) => count > 1),
+                        misplaced,
                         guideNext: document.querySelectorAll('#work-guide [data-next]').length,
                         overflowOpen: document.getElementById('work-overflow').open};
-                    }""", list(contract["static"]))
+                    }""", contract["static"])
                     assert not result["missing"], (width, light, result)
                     assert not result["duplicate"], (width, light, result)
+                    assert not result["duplicateOnSurface"], (width, light, result)
+                    assert not result["misplaced"], (width, light, result)
                     assert result["guideNext"] == 1, (width, light, result)
                     assert result["overflowOpen"] == (width > 1439), (width, light, result)
                     menu = page.locator('.global-commands summary').filter(has_text="表示")

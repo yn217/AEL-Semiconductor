@@ -117,6 +117,10 @@ class Server:
             state, reason = "stale", "snapshot or profile differs from the pinned one"
         elif args["correlationToken"] in self.seen_tokens:
             state, reason = "ignored", "correlation token already processed"
+        elif args.get("cause") == "programmatic":
+            state, reason = "ignored", "programmatic selection is not a new user event"
+        elif args.get("cause", "user") != "user":
+            state, reason = "unsupported", "unknown selection cause"
         elif args["selectionKind"] not in SELECTION_KINDS:
             state, reason = "unsupported", "unknown selectionKind"
         elif ref["artifactId"] not in m.sources:
@@ -125,7 +129,7 @@ class Server:
             state, reason = "stale", "artifact digest or profile differs"
         else:
             state, reason = "unsupported", "version verified; no approved payload mapping exists"
-        if state not in ("ignored",):
+        if state != "ignored" and args.get("cause", "user") == "user":
             self.seen_tokens.add(args["correlationToken"])
         return dict(messageId=args["messageId"], state=state, reason=reason,
                     versionVerified=reason.startswith("version verified"))
