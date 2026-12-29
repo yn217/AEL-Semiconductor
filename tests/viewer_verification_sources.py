@@ -259,6 +259,21 @@ def main():
                 expect(dialog.get_by_label("計画の確認根拠")).to_contain_text("前件成立 0 回")
                 expect(filters).to_have_value("missing")
                 expect(resume).to_be_hidden()
+                review.get_by_label("判断の根拠").fill("再読み込み後の下書き")
+                page.reload()
+                expect(page.locator("#verification-sources-open")).to_be_attached(timeout=30000)
+                # Open the review and select the same trace and aspect.
+                button = page.locator("#verification-sources-open")
+                for menu in button.locator("xpath=ancestor::details").all():
+                    if not menu.evaluate("e => e.open"):
+                        menu.locator("summary").first.click()
+                button.click()
+                dialog.locator("[data-pattern]").fill("VP-FIFO-002-01")
+                dialog.get_by_role("button", name="表示", exact=True).click()
+                dialog.locator("[data-rows]").get_by_role("button", name="意味レビュー").first.click()
+                expect(review.get_by_label("確認項目", exact=True)).to_be_visible()
+                review.get_by_label("確認項目", exact=True).select_option("vacuity")
+                expect(review.get_by_label("判断の根拠")).to_have_value("再読み込み後の下書き")
             finally:
                 browser.close()
                 server.shutdown()
