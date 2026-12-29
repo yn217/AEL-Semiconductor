@@ -308,7 +308,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     <div data-matrix class="decision-scroll"></div><section data-cases></section>
     <section data-timeline></section><section data-detail></section>`
   document.body.append(dialog)
-  setupCombinationNavigation(dialog,'interaction')
+  setupCombinationNavigation(dialog,'interaction',snapshot)
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
   let reportTicket=0

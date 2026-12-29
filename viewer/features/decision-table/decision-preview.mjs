@@ -364,7 +364,26 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
   document.body.append(dialog)
-  setupCombinationNavigation(dialog,'decision')
+  const conditionSync=setupCombinationNavigation(dialog,'decision',snapshot)
+  const sharedCondition=document.createElement('button')
+  sharedCondition.type='button';sharedCondition.textContent='共有条件で絞り込む';sharedCondition.disabled=true
+  dialog.querySelector('[data-clear]').after(sharedCondition)
+  function sharedAssignment(){
+    const selection=conditionSync.read()
+    if(!selection||!lastData||selection.tableId!==lastData.tableId||
+      selection.previewDigest!==lastData.previewDigest)return null
+    const entries=Object.entries(selection.assignments)
+    return entries.length&&entries.every(([axis,value])=>lastData.partitions?.[axis]?.includes(value))?entries:null
+  }
+  function updateSharedButton(){sharedCondition.disabled=!sharedAssignment()}
+  conditionSync.subscribe(updateSharedButton)
+  sharedCondition.onclick=()=>{
+    const entries=sharedAssignment()
+    if(!entries)return
+    filters.clear()
+    for(const [axis,value] of entries)filters.set(axis,value)
+    filterLabels();page(0n)
+  }
   const diffDialog=document.createElement('dialog')
   diffDialog.className='decision-preview'
   diffDialog.setAttribute('aria-label','決定表候補の差分')
@@ -785,7 +804,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     }
     th.append(handle)
   }
-  function selectCell(td,row,col,event,show){
+  function selectCell(td,row,col,event,show,conditionRow){
     const key=row+':'+col
     if(event.shiftKey&&pivot){
       selected.clear()
@@ -803,6 +822,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     for(const cell of selected.values())cell.setAttribute('aria-selected','true')
     if(selected.size===1&&selected.has(key)){
+      conditionSync.publish(lastData,conditionRow)
       detailOrigin=td
       show()
       retainedCell={id:td.parentElement.dataset.caseId,col,
@@ -810,6 +830,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         context:decisionSelectionContext(lastData)}
     }
     else{
+      conditionSync.clear()
       detailOrigin=null
       retainedCell=null
       detail.replaceChildren()
@@ -1100,6 +1121,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
           btn.setAttribute('aria-controls',detail.id);btn.setAttribute('aria-expanded','false')
           btn.dataset.key=JSON.stringify([rVal,cVal])
           btn.onclick=()=>{
+            conditionSync.clear()
             if(detailOrigin?.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
             detailOrigin=btn;btn.setAttribute('aria-expanded','true')
             matrixSelection=btn.dataset.key
@@ -1190,9 +1212,9 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       const show=()=>c<2?rowEvidence(visible[r],data):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
         inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r],data.relatedPatterns)
-      td.onclick=event=>selectCell(td,r,c,event,show)
+      td.onclick=event=>selectCell(td,r,c,event,show,visible[r])
       td.onkeydown=event=>{
-        if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show,visible[r]);return}
         const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
         if(!move)return
         event.preventDefault()
@@ -1238,7 +1260,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     const active=controller=new AbortController()
     status.textContent='候補を読み込み中…'
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
-    selected.clear();pivot=null;lastData=null
+    selected.clear();pivot=null;lastData=null;updateSharedButton()
     prev.disabled=next.disabled=true
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
@@ -1265,6 +1287,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       dialog.querySelector('[data-edit]').disabled=dialog.querySelector('[data-diff]').disabled=draftView.disabled
       partitions=data.partitions
       lastData=data
+      updateSharedButton()
       const signature=JSON.stringify([data.axes,data.outputs])
       if(axisSignature!==signature){
         axisSignature=signature
