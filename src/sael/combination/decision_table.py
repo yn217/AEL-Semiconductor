@@ -482,6 +482,13 @@ class DecisionTablePreview:
             selection[axis] = values[digit]
         return dict(sorted(selection.items()))
 
+    def case_identity_at(self, ordinal):
+        """Compute a case identity without evaluating rules or allocating cells."""
+        if type(ordinal) is not int or not 0 <= ordinal < self.total:
+            raise ValueError("Invalid case ordinal")
+        selection = self._selection(ordinal, self.ordered)
+        return case_id(self.table["id"], self.table["profileId"], selection)
+
     def _row(self, selection, rules, key):
         candidates_by_output = {}
         for rule in rules:

@@ -33,6 +33,19 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_identity_index_does_not_evaluate_rules(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import sael.combination.combination_read_api as read_api
+        preview = DecisionTablePreview(fifo_table())
+        expected = {row['id']: i for i, row in enumerate(preview.page(0, 100)['rows'])}
+        view = SimpleNamespace()
+        with patch.object(preview, '_row', side_effect=AssertionError('unexpected evaluation')):
+            self.assertEqual(read_api._case_ordinals(view, preview, preview.table, 'digest'), expected)
+        for ordinal in (-1, preview.total, True):
+            with self.assertRaises(ValueError):
+                preview.case_identity_at(ordinal)
+
     def test_fixed_conditions_preserve_full_denominator(self):
         preview = DecisionTablePreview(fifo_table())
         for gaps in (False, True):

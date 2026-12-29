@@ -306,10 +306,9 @@ def _case_ordinals(view, preview, table, digest):
         return cache[1]
     if preview.total > CASE_INDEX_MAX:
         raise Error(503, "Case index is not generated for a table of this size")
-    ids = {}
-    for start in range(0, preview.total, 100):
-        for index, row in enumerate(preview.page(start, min(100, preview.total - start))["rows"]):
-            ids[row["id"]] = start + index
+    # Sorting by ID needs identities only. Evaluating every rule and output
+    # here made the first sorted request proportional to the full cell count.
+    ids = {preview.case_identity_at(ordinal): ordinal for ordinal in range(preview.total)}
     view._combination_case_index = (digest, ids)
     return ids
 
