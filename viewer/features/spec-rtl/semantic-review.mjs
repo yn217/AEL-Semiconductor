@@ -73,7 +73,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   const $=name=>dialog.querySelector('[data-'+name+']')
   mountComparisonLayout(document,$('panes'),[$('spec').parentElement,$('rtl').parentElement])
   let current=null, offset=0, total=0, ticket=0, searchTicket=0, key=null, busy=false
-  const drafts=new Map(), comparisonPositions=new Map()
+  const drafts=new Map(), comparisonPositions=new Map(), explicitDrafts=new Map()
   let preferredAspect=null
   let fileCursor=0,reverseOffset=0,reverseNext=null,reverseTicket=0,reverseBasis=null
   function filesPage(reset=true){
@@ -135,8 +135,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   }
   function close(){
     if(busy)return false
-    if(drafts.size&&!window.confirm('未記録の判断入力を破棄して閉じますか？'))return false
-    drafts.clear();dialog.close();return true
+    if((drafts.size||explicitDrafts.size)&&!window.confirm('未記録の判断・比較入力を破棄して閉じますか？'))return false
+    drafts.clear();explicitDrafts.clear();dialog.close();return true
   }
   const labels={scope:'適用範囲',guard:'条件',effect:'効果',exception:'例外',priority:'優先',
     timing:'時間・観測',width:'幅・符号',clock_reset:'クロック・リセット'}
@@ -265,8 +265,20 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     rtl.setAttribute('aria-label','RTL側の構造化値 JSON')
     const fields=compareExplicitAspect(aspect,{},{}).map(r=>r.field)
     spec.value=rtl.value=JSON.stringify(Object.fromEntries(fields.map(f=>[f,null])),null,2)
+    const draftKey=JSON.stringify([current.context.snapshotId,current.context.profileId,current.context.traceId,
+      current.context.traceDigest,current.context.instance,aspect])
+    const saved=explicitDrafts.get(draftKey)
+    if(saved){spec.value=saved.spec;rtl.value=saved.rtl;detail.open=true}
+    spec.maxLength=rtl.maxLength=12000
     const button=document.createElement('button');button.type='button';button.textContent='比較する'
     const result=document.createElement('div');result.setAttribute('role','status')
+    const rememberComparison=()=>{
+      explicitDrafts.delete(draftKey)
+      explicitDrafts.set(draftKey,{spec:spec.value,rtl:rtl.value})
+      while(explicitDrafts.size>128)explicitDrafts.delete(explicitDrafts.keys().next().value)
+      result.replaceChildren()
+    }
+    spec.oninput=rtl.oninput=rememberComparison
     button.onclick=()=>{
       try{
         const rows=compareExplicitAspect(aspect,JSON.parse(spec.value),JSON.parse(rtl.value))
