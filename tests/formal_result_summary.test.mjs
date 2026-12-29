@@ -15,3 +15,8 @@ test('bounded reachability is presented as a target, not a counterexample',()=>{
   assert.equal(value.meaning,'指定 bound 内で対象に到達')
   assert.equal(value.scope,'BMC · bound 4')
 })
+test('over-approximation witness requires source replay',()=>{
+  const value=formalResultSummary({result:'SAT',applicability:{usage:'NEEDS_SOURCE_REPLAY'}})
+  assert.equal(value.applicability,'原文での再評価が必要')
+  assert.equal(formalResultSummary({result:'UNSAT'}).applicability,'変換の適用性は未確認')
+})

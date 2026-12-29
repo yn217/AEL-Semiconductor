@@ -23,7 +23,15 @@ export function formalResultSummary(result,obligation={}){
   }
   const meaning=labels[result?.interpretation]||'意味は未判定です'
   const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明'):'静的モデル'
-  return {meaning,scope,status:result?.result||'NOT_RUN'}
+  const usageLabels={
+    UNDECIDED:'適用未判定',MODEL_ONLY:'モデル内の結果のみ',
+    DECLARED_PROOF_CANDIDATE:'宣言された変換に基づく証明候補',
+    DECLARED_WITNESS_CANDIDATE:'宣言された変換に基づく充足例候補',
+    NEEDS_SOURCE_REPLAY:'原文での再評価が必要',
+    TRANSLATION_REVIEW_REQUIRED:'変換の確認が必要'
+  }
+  const applicability=usageLabels[result?.applicability?.usage]||'変換の適用性は未確認'
+  return {meaning,scope,applicability,status:result?.result||'NOT_RUN'}
 }
 
 // Only the solver's recorded depth identifies the target frame.
@@ -289,7 +297,7 @@ export function setupLocalFormal({request,snapshot}){
     $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
-      ' · Solver '+(r.solver||'未取得')+' · 変換適用 '+(r.applicability?.usage||'未確認')+' · 元 RTL 全体の証明ではありません。'
+      ' · Solver '+(r.solver||'未取得')+' · '+summary.applicability+' · 元 RTL 全体の証明ではありません。'
     const {smtlib,smtQueries,frontierCheck,...result}=r
     renderSolverInputs(document,$('smtlib'),r)
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
