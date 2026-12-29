@@ -3111,7 +3111,7 @@ const centerPane=createPaneCenterQueue()
 // Keep one bounded set of recently visited windows per pane for Follow revisits.
 const newDetachedWindowCache=()=>createDetachedWindowCache({maxEntries:32,maxBytes:4*1024*1024})
 function rememberDetachedWindow(id,prior,pane){
-  if(!prior?.windowKey||!pane.contains(prior.node))return
+  if(!prior?.windowKey||prior.syntaxAnalysis?.pending||!pane.contains(prior.node))return
   let cache=detachedWindows.get(id)
   if(!cache){cache=newDetachedWindowCache();detachedWindows.set(id,cache)}
   cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens,prior)
@@ -3336,7 +3336,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       detail:{phase:id+'-'+phase,ms:performance.now()-begin}})))
   }
   const contextTask=!cachedView&&!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
-    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
+    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed&&!prior.syntaxAnalysis.pending)?
     measureTask('lex-context',svContextCache.read(file,first,controller.signal))
       .then(value=>({value}),error=>({error})):null
   // Independent metadata requests share cancellation with the source request.
@@ -3454,10 +3454,11 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   if(rows.length>page)rows=rows.slice(0,page)
   // Lexing needs rows and lexical context, but not link metadata. Start it
   // while the independent metadata requests are still in flight.
+  let syntaxResult=null
   const syntaxTask=measureTask('syntax',(async()=>{
     if(cachedView)return cachedView.syntaxAnalysis
     if(['spec','log'].includes(file.artifactKind))return null
-    if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)return prior.syntaxAnalysis
+    if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed&&!prior.syntaxAnalysis.pending)return prior.syntaxAnalysis
     let context=priorSyntax
     if(!context&&contextTask){
       const result=await contextTask
@@ -3465,7 +3466,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       context=result.value
     }
     return prepareSyntaxForWindow(rows,context||{},controller.signal)
-  })()).then(value=>({value}),error=>({error}))
+  })()).then(value=>({value}),error=>({error})).then(result=>(syntaxResult=result))
   // A table header may be the final row of this source window. Read the
   // following window only when its first row can establish a table.
   let markdownNextRow=''
@@ -3538,7 +3539,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const controls=file.lines>page?'<form class="paging"><button type="button" data-step="-1">‹</button><input type="number" aria-label="行番号" min="1" max="'+file.lines+'" value="'+target+'"> / '+file.lines+' <button>移動</button><button type="button" data-step="1">›</button>'+(file.lines>1000?'<input type="range" class="source-overview" aria-label="ファイル全体の行位置" min="1" max="'+file.lines+'" value="'+target+'">':'')+'</form>':''
   let syntaxAnalysis=null
   try{
-    const result=await syntaxTask
+    // Mount usable source and trace controls before a cold syntax worker finishes.
+    // Keep scroll-window and existing-view updates on their normal path.
+    const deferSyntax=file.artifactKind==='rtl'&&(!keep||prior?.syntaxAnalysis?.pending)&&!windowMove&&!cachedView&&!syntaxResult
+    const result=deferSyntax?{value:{tokens:rows.map(()=>[]),states:[],pending:true}}:(syntaxResult||await syntaxTask)
     if(result.error)throw result.error
     syntaxAnalysis=result.value
   }catch(error){
@@ -3555,6 +3559,9 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const codeTokens=syntaxAnalysis?.tokens
   if(keep){
     let dirty=new Set()
+    if(prior.syntaxAnalysis?.pending&&syntaxAnalysis&&!syntaxAnalysis.pending&&!syntaxAnalysis.failed){
+      for(let i=0;i<rows.length;i++)if(codeTokens?.[i]?.length)dirty.add(first+i)
+    }
     if(prior.active!==active||prior.highlightIndex!==selectedIndex){
       const before=prior.highlightIndex||buildHighlightIndex(art,prior.active.filter(a=>a.valid))
       const after=selectedIndex||buildHighlightIndex(art,active.filter(a=>a.valid))
@@ -3562,7 +3569,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       if(!samePackedHighlightWindow(before,after,first,last)){
         const candidates=highlightLinesInWindow(before,first,last)
         for(const line of highlightLinesInWindow(after,first,last))candidates.add(line)
-        dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
+        for(const line of changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates))dirty.add(line)
       }
     }
     if(prior.primary?.id!==primary?.id){
@@ -3623,6 +3630,14 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,primary,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  if(syntaxAnalysis?.pending){
+    syntaxTask.then(result=>{
+      if(controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket||
+        mounted.get(id)?.syntaxAnalysis!==syntaxAnalysis)return
+      if(result.error){$('notice').textContent='RTL構文表示を取得できません。原文を表示しています。';return}
+      if(result.value)load(id,art,inputActive,target,true,null,archiveFile)
+    })
+  }
   sourceLocations.schedule(id)
   if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
   if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
