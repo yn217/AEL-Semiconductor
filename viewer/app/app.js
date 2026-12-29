@@ -1630,7 +1630,8 @@ function warmPickerFile(file){
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
-  const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
+  const count=total?'<small>'+total+' 範囲 · 有効 '+(result.activeCount??active?.length??0)+
+    ' · 直接 '+direct+' · 子要求経由 '+indirect+'</small>':''
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
