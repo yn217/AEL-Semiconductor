@@ -169,7 +169,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     sourcePane.setAttribute('aria-label','原文根拠')
     requirementPane.append(title,text,state)
     panes.append(sourcePane,requirementPane);detail.append(panes)
-    mountComparisonLayout(document,panes,[sourcePane,requirementPane],{initial:split,onChange:value=>{split=value}})
+    mountComparisonLayout(document,panes,[sourcePane,requirementPane],{layoutKey:'spec-review',initial:split,onChange:value=>{split=value}})
     revealed=!el('source-first').checked
     requirementPane.hidden=!revealed
     el('reveal').hidden=revealed

@@ -40,6 +40,7 @@ def main():
                         {"executable_path": executable} if executable else {"channel": "msedge"}))
                     try:
                         page = browser.new_page(viewport={"width": 1440, "height": 900})
+                        page.on("pageerror", lambda error: print("Browser error:", error, flush=True))
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         open_command(page, "仕様書作成エディタ")
                         picker = page.locator("dialog[open]").filter(has=page.locator("[data-open]"))
@@ -105,6 +106,11 @@ def main():
                         separator.press("ArrowRight")
                         expect(separator).to_have_attribute("aria-orientation", "vertical")
                         assert separator.get_attribute("aria-valuenow") != before
+                        resized = separator.get_attribute("aria-valuenow")
+                        review.get_by_role("button", name="上下分割").first.click()
+                        expect(separator).to_have_attribute("aria-orientation", "horizontal")
+                        review.get_by_role("button", name="左右分割").first.click()
+                        expect(separator).to_have_attribute("aria-valuenow", resized)
                         if os.environ.get("SAEL_SPLIT_SCREENSHOT_DIR"):
                             directory = Path(os.environ["SAEL_SPLIT_SCREENSHOT_DIR"])
                             directory.mkdir(parents=True, exist_ok=True)

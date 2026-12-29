@@ -8,12 +8,21 @@ export function resizeAdjacent(sizes,index,delta,minimum){
 }
 
 // Layout controls preserve the actual panes and their scroll positions.
-export function mountComparisonLayout(doc, host, panes, {labels=['左右分割','上下分割'], initial='horizontal', onChange=()=>{}}={}){
+export function mountComparisonLayout(doc, host, panes, {labels=['左右分割','上下分割'], initial='horizontal', onChange=()=>{}, layoutKey=null}={}){
   let split=initial
   const controls=doc.createElement('nav')
   controls.setAttribute('aria-label','比較ペインの配置')
   const buttons=[]
   const handles=[], dimensions={horizontal:null,vertical:null}
+  const storageKey=layoutKey?'sael:comparison-size:'+layoutKey+':'+panes.length:null
+  if(storageKey)try{
+    const saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey)||'null')
+    for(const mode of ['horizontal','vertical']){
+      const values=saved?.[mode]
+      if(Array.isArray(values)&&values.length===panes.length&&values.every(n=>Number.isFinite(n)&&n>0&&n<=100000))
+        dimensions[mode]=values
+    }
+  }catch{}
   function measure(){
     return panes.map(p=>{
       const rect=p.getBoundingClientRect()
@@ -45,6 +54,7 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
     const sizes=resizeAdjacent(start,index,delta,split==='horizontal'?280:120)
     if(!sizes||sizes.some(n=>!Number.isFinite(n)||n<=0))return
     dimensions[split]=sizes;applySizes()
+    if(storageKey)try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(dimensions))}catch{}
   }
   // Older embedded renderers may only provide basic DOM operations.
   if(host.insertBefore&&panes.every(p=>p.getBoundingClientRect)){

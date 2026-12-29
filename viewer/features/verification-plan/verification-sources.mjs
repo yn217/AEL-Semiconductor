@@ -351,7 +351,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.className='verification-semantic-compare'
       host.append(comparison)
-      mountComparisonLayout(document,comparison,[plan,source],{initial:split,onChange:value=>{split=value}})
+      mountComparisonLayout(document,comparison,[plan,source],{layoutKey:'verification-sources',initial:split,onChange:value=>{split=value}})
       plan.setAttribute('aria-label','検証計画');source.setAttribute('aria-label','実装原文')
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
       plan.append(node('strong',ctx.patternId+' · 検証計画'))

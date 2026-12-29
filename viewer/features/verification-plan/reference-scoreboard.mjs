@@ -48,7 +48,7 @@ export function renderReferenceLinks(host,graph,{openAnchor}={}){
       related.append(button)
     }
     panes.append(current,related);detail.append(panes)
-    mountComparisonLayout(document,panes,[current,related],{initial:split,onChange:value=>{split=value}})
+  mountComparisonLayout(document,panes,[current,related],{layoutKey:'reference-scoreboard',initial:split,onChange:value=>{split=value}})
     visiblePanes=[current,related]
     if(position)visiblePanes.forEach((pane,i)=>{
       if(position[i]){pane.scrollTop=position[i][0];pane.scrollLeft=position[i][1]}
