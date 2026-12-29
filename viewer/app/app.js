@@ -1887,7 +1887,8 @@ let persistWorkspace=()=>{}
 let restoredNavigatorOpen=null
 let restoredNavigatorWidth=null
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
-const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
+const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,
+  revisionId:snapshot.snapshotId,snapshotId:snapshot.snapshotId,instance:snapshot.instanceId})
 window.addEventListener('sael:permission-revoked',()=>{
   selectionContext.revoke()
   sourcePrefetch.cancel()
@@ -6117,7 +6118,9 @@ window.addEventListener('sael:source-jump',async event=>{
   if(requirement&&selectionContext.value().primary?.id!==requirement.id)
     publishSelectionContext(selectionContext.select(requirement.kind,requirement.id))
   const selectionPane=kind==='spec'?'spec':kind==='rtl'?'rtl':'verification'
-  publishSelectionContext(selectionContext.pane(selectionPane,'Artifact',artifact.id,span))
+  publishSelectionContext(selectionContext.pane(selectionPane,'Artifact',artifact.id,span,{
+    originPaneId:selectionPane,revisionId:snapshot.snapshotId,
+    scope:{artifactId:artifact.id,instanceId:snapshot.instanceId??null}}))
   if(requirement)window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   setMobilePane(kind==='spec'?'spec':'right')
   raw=true;preserveSpecScroll=false

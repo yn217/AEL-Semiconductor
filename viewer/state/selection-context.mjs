@@ -66,6 +66,28 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalRange(value[key],depth+1)]))
     throw Error('Invalid query range')
   }
+  // Artifact and elaborated-instance IDs may contain path separators or indices.
+  const stableId=v=>typeof v==='string'&&v.length>0&&v.length<=512&&!/[\u0000-\u001f\u007f]/.test(v)
+  function selectionRecord(kind,id,metadata={}){
+    if(typeof kind!=='string'||!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(kind)||!stableId(id))return null
+    const result={kind,id}
+    if(metadata.originPaneId!=null){
+      if(!stableId(metadata.originPaneId))return null
+      result.originPaneId=metadata.originPaneId
+    }
+    if(metadata.revisionId!=null){
+      if(typeof metadata.revisionId!=='string'||!metadata.revisionId.length||metadata.revisionId.length>256)return null
+      result.revisionId=metadata.revisionId
+    }
+    if(metadata.scope!=null){
+      try{
+        const scope=canonicalRange(metadata.scope)
+        if(JSON.stringify(scope).length>2048)return null
+        result.scope=scope
+      }catch{return null}
+    }
+    return Object.freeze(result)
+  }
   function queryKey(options){
     const range=options.range==null?null:canonicalRange(options.range)
     const pane=options.pane??null
@@ -100,8 +122,8 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     },
     restore(saved){
       if(accessRevoked||!saved||saved.schema!==1||saved.identity!==identity())return false
-      const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v)
-      const selection=v=>v&&id(v.kind)&&id(v.id)
+      const id=stableId
+      const selection=v=>v&&selectionRecord(v.kind,v.id,v)
       if(saved.primary!==null&&!selection(saved.primary))return false
       if(typeof saved.mode!=='string'||!/^[a-z][a-z_-]{0,31}$/.test(saved.mode))return false
       if(!saved.panes||typeof saved.panes!=='object'||Array.isArray(saved.panes))return false
@@ -115,7 +137,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
           anchor=Object.fromEntries(fields.map(k=>[k,anchor[k]]))
           if(anchor.endLine<anchor.startLine||anchor.endLine===anchor.startLine&&anchor.endColumn<anchor.startColumn)return false
         }else if(typeof anchor==='string'&&!id(anchor))return false
-        next[name]=Object.freeze({kind:p.kind,id:p.id,anchor})
+        next[name]=Object.freeze({...selection(p),anchor})
       }
       let compare=null
       if(saved.comparison){
@@ -129,7 +151,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
         if(v)restoredViews[name]=v
       }
       reset();clearCache();paneViews=Object.freeze(restoredViews)
-      primary=saved.primary?Object.freeze({kind:saved.primary.kind,id:saved.primary.id}):null
+      primary=saved.primary?selection(saved.primary):null
       mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
       return true
     },
@@ -144,11 +166,15 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       if(comparison){comparison=null;revision++;reset();clearCache()}
       return value()
     },
-    select(kind,id){
+    select(kind,id,metadata){
       // Re-selecting the same target (for example from another pane) is a
       // feedback event, not a new visit. Keep independent pane requests alive.
-      if((primary?.id??null)===(id??null)&&(!id||primary.kind===kind))return value()
-      primary=id?Object.freeze({kind,id}):null
+      const next=id?selectionRecord(kind,id,metadata):null
+      if(id&&!next)return value()
+      if((primary?.id??null)===(id??null)&&(!id||primary.kind===kind)&&
+        (!metadata||JSON.stringify(primary?.scope??null)===JSON.stringify(next?.scope??null)&&
+          (primary?.revisionId??null)===(next?.revisionId??null)))return value()
+      primary=next
       panes=Object.freeze({})
       revision++;reset()
       return value()
@@ -163,18 +189,22 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       const view=paneViews[name]
       return paneNames.includes(name)&&!view?.pinned&&(explicit||!view||view.follow)
     },
-    pane(pane,kind,id,anchor=null){
+    pane(pane,kind,id,anchor=null,metadata={}){
       if(!['spec','rtl','verification'].includes(pane))return value()
+      const target=id?selectionRecord(kind,id,metadata):null
+      if(id&&!target)return value()
       const previous=panes[pane]
       if((previous?.id??null)===(id??null)&&(!id||(previous.kind===kind&&
-        JSON.stringify(previous.anchor)===JSON.stringify(anchor))))return value()
+        JSON.stringify(previous.anchor)===JSON.stringify(anchor)&&
+        JSON.stringify(previous.scope??null)===JSON.stringify(target.scope??null)&&
+        (previous.revisionId??null)===(target.revisionId??null))))return value()
       paneGenerations.set(pane,(paneGenerations.get(pane)||0)+1)
       // A pane can change independently of the primary selection. Fence its
       // outstanding requests without disturbing other panes or their focus.
       for(const [lane,entry] of [...lanes])if(entry.ticket.pane===pane)stop(lane)
       for(const [lane,view] of views)if(view.pane===pane)views.delete(lane)
       const next={...panes}
-      if(id)next[pane]=Object.freeze({kind,id,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
+      if(id)next[pane]=Object.freeze({...target,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
       else delete next[pane]
       panes=Object.freeze(next)
       return value()
