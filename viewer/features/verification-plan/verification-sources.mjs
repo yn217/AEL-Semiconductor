@@ -1,7 +1,7 @@
 import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
-import {verificationAspectEvidence,svaAspectEvidence} from './verification-aspect-evidence.mjs'
+import {verificationAspectEvidence,svaAspectEvidence,uvmAspectEvidence} from './verification-aspect-evidence.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 import {antecedentSources,readAntecedents} from '../gap-review/antecedent-coverage.mjs'
 export function setupVerificationSources(button,{request,snapshot,files=[],getSelection=()=>null}){
@@ -311,14 +311,15 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       }
       const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
       syntax.setAttribute('aria-label','静的UVM構文')
-      inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length
+      let uvmRows=null
+      inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length||!/\.svh?$/i.test(ctx.path)
       const inspectSva=node('button','選択範囲の静的SVA根拠')
       inspectSva.disabled=!['sva','checker','coverage'].includes(ctx.artifactKind)||!ctx.anchors.length
       inspectSyntax.onclick=()=>inspectStatic('uvm')
       inspectSva.onclick=()=>inspectStatic('sva')
       async function inspectStatic(kind){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
-        selectedSva=null;renderAspectEvidence()
+        selectedSva=null;uvmRows=null;renderAspectEvidence()
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
           const result=await pollAnalysis(async requestSignal=>{
@@ -336,6 +337,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             return
           }
           if(result.stale)throw Error('原文が失効しています。')
+          if(kind==='uvm'){uvmRows=result.items;renderAspectEvidence()}
           syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
             (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
           if(result.attemptImportError)syntax.append(node('p','SVA実行統計の候補ファイルを読み込めません。'))
@@ -385,7 +387,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
       }
       async function excerpt(anchor){
-        selectedAnchor=anchor;selectedSva=null;renderAspectEvidence();syntaxSerial++;syntax.replaceChildren()
+        selectedAnchor=anchor;selectedSva=null;uvmRows=null;renderAspectEvidence();syntaxSerial++;syntax.replaceChildren()
         for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
@@ -427,6 +429,19 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
         for(const fact of facts)evidence.append(node('p',fact))
         if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
+        if(uvmRows){
+          const leads=uvmAspectEvidence(uvmRows,aspect.value)
+          evidence.append(node('strong','選択範囲の UVM 構文候補 · '+leads.length+' 件'))
+          for(const lead of leads){
+            const jump=node('button','L'+lead.span.startLine+' · '+lead.text)
+            jump.onclick=()=>{
+              dialog.close()
+              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+                span:lead.span,search:true,relatedIds:[ctx.patternId]}}))
+            }
+            evidence.append(jump,node('p',lead.note))
+          }
+        }
         if(selectedSva){
           evidence.append(node('strong','SVA 構文候補 · '+(selectedSva.name||'property')))
           const parts=svaAspectEvidence(selectedSva,aspect.value)

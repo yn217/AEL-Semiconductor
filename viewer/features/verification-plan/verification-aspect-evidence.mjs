@@ -52,3 +52,35 @@ export function svaAspectEvidence(property,aspect){
   return [...parts(property?.components,'',!!property?.reference),
     ...(ref?parts(ref.components,ref.name+' · '):[])]
 }
+
+// Select syntactic review leads only. Calls cannot prove runtime delivery.
+export function uvmAspectEvidence(rows,aspect){
+  const leads=[]
+  for(const row of rows){
+    if(!row.span)continue
+    const name=(row.name||'').split(/\.|::/).at(-1)
+    let aspects=[],note=''
+    if(row.kind==='coverpoint'){
+      aspects=['observation','sample_phase']
+      note='観測式。bin のヒットや期待値の一致は未確認'
+    }else if(['config','factory','registration'].includes(row.category)){
+      aspects=['configuration']
+      note='構成候補。実行時の設定値と override の適用先は未確認'
+    }else if(row.category==='sequence'){
+      aspects=['stimulus','ordering','handshake']
+      note='シーケンスの受け渡し。DUT の駆動・受理は未確認'
+    }else if(row.category==='analysis'){
+      aspects=['observation','configuration']
+      note='接続・転送候補。受信先と比較の実行は未確認'
+    }else if(row.kind==='call'&&name==='randomize'){
+      aspects=['constraint','stimulus']
+      note='ランダム化要求。制約の充足と戻り値は未確認'
+    }else if(row.kind==='call'&&['raise_objection','drop_objection','set_drain_time'].includes(name)){
+      aspects=['termination']
+      note='終了制御。未比較トランザクションの有無は未確認'
+    }
+    if(aspects.includes(aspect))leads.push({span:row.span,note,
+      text:[row.scope,row.name+(row.callArguments||row.arguments||'')].filter(Boolean).join(' · ')})
+  }
+  return leads
+}

@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import json
+import hashlib
 import shutil
 import sys
 import tempfile
@@ -35,6 +36,17 @@ def main():
             tid = f"TR-Z-MONITOR-{i:03}"
             (trace_path.parent / (tid + ".json")).write_text(
                 json.dumps(dict(trace, id=tid, title=tid, role="MONITOR")), encoding="utf-8")
+        code = "class seq extends uvm_sequence; task body(); start_item(req); finish_item(req); endtask endclass"
+        (project / "verif/fixture_seq.sv").write_bytes(code.encode())
+        register(project, "ART-SEQ", "uvm", "verif/fixture_seq.sv")
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        anchor = dict(schemaVersion=1, revision=1, lifecycle="draft", owner="fixture", kind="Anchor",
+                      id="ANC-SEQ", title="seq", artifact="ART-SEQ", anchorKind="range",
+                      locator=dict(type="range", textHash=digest), snapshot=dict(contentHash=digest,
+                      span=dict(startLine=1, startColumn=1, endLine=1, endColumn=len(code)+1)))
+        (project / ".sael/anchors/ANC-SEQ.json").write_text(json.dumps(anchor), encoding="utf-8")
+        (trace_path.parent / "TR-SEQ.json").write_text(json.dumps(dict(trace, id="TR-SEQ", role="SEQUENCE",
+            to=dict(id="ART-SEQ"), anchors=[dict(anchorId="ANC-SEQ", role="check", order=0)])), encoding="utf-8")
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True
             server.project = project
@@ -142,6 +154,20 @@ def main():
                     for theme in ("light", "dark"):
                         page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
                         roles.screenshot(path=str(out / (theme + ".png")))
+                roles.get_by_role("row").filter(has_text="SEQUENCE").get_by_role("button", name="関連を確認").click()
+                roles.get_by_role("button", name="TR-SEQ", exact=False).click()
+                expect(review).to_contain_text("TR-SEQ · 意味レビュー")
+                review.get_by_label("確認項目", exact=True).select_option("stimulus")
+                review.get_by_role("button", name="選択範囲の静的UVM根拠").click()
+                facts = review.get_by_label("計画の確認根拠")
+                expect(facts).to_contain_text("start_item(req)", timeout=15000)
+                expect(facts).to_contain_text("finish_item(req)")
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    out = Path("evidence/browser/verification-uvm-aspects")
+                    out.mkdir(parents=True, exist_ok=True)
+                    for theme in ("light", "dark"):
+                        page.evaluate("(light)=>document.body.classList.toggle('light',light)", theme == "light")
+                        facts.screenshot(path=str(out / (theme + ".png")))
                 dialog.get_by_role("button", name="意味レビュー").first.click()
                 try:
                     expect(dialog.locator("[data-review]")).to_contain_text("関連レビュー", timeout=15000)
