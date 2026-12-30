@@ -125,14 +125,35 @@ class Server:
             state, reason = "unsupported", "unknown selectionKind"
         elif ref["artifactId"] not in m.sources:
             state, reason = "missing", "artifact unavailable in this profile"
+        elif ref["artifactId"] in m.stale:
+            state, reason = "stale", "artifact source changed"
         elif not artifact_version_matches(ref, m.profile, m.sources[ref["artifactId"]].hash):
             state, reason = "stale", "artifact digest or profile differs"
         else:
             state, reason = "unsupported", "version verified; no approved payload mapping exists"
+            payload = args.get("selectionPayload") or {}
+            aid = ref["artifactId"]
+            view = m.records.get(aid, {}).get("diagramView")
+            if args["selectionKind"] == "diagram_element" and isinstance(view, dict):
+                from sael.source import diagram
+                eid = payload.get("elementId")
+                if isinstance(eid, str) and eid and payload.get("viewId") == view.get("viewId"):
+                    target = diagram.target(m, aid, eid)
+                    result = diagram.resolve_targets(m, aid, [target])
+                    if result["resolved"]:
+                        state, reason = "resolved", "version verified; registered SVG element resolved read-only"
+                        selection = result["resolved"][0]
+                    elif result["missing"]:
+                        state, reason = "missing", "version verified; element absent from registered SVG"
+                    else:
+                        state, reason = "stale", "diagram target version differs"
         if state != "ignored" and args.get("cause", "user") == "user":
             self.seen_tokens.add(args["correlationToken"])
-        return dict(messageId=args["messageId"], state=state, reason=reason,
-                    versionVerified=reason.startswith("version verified"))
+        result = dict(messageId=args["messageId"], state=state, reason=reason,
+                      versionVerified=reason.startswith("version verified"))
+        if state == "resolved":
+            result["selection"] = selection
+        return result
 
     def handle(self, message):
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):

@@ -9,6 +9,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class McpTests(unittest.TestCase):
+    def test_diagram_selection_resolves_only_current_registered_element(self):
+        from sael.source import model_loader
+        from sael.integration.mcp import Server
+        model = model_loader.load(ROOT / 'examples/sync_fifo')
+        server = Server(model)
+        aid = 'ART-FIFO-DIAGRAM'
+        args = dict(messageId='m1', correlationToken='t1', snapshotId=model.snapshot_id,
+                    profileId=model.profile, selectionKind='diagram_element',
+                    artifactRef=dict(artifactId=aid, revisionDigest=model.sources[aid].hash),
+                    selectionPayload=dict(viewId='fifo-functional', elementId='write_gate'))
+        result = server.call('verify_selection', args)
+        self.assertEqual(result['state'], 'resolved')
+        self.assertEqual(result['selection']['target']['elementId'], 'write_gate')
+        self.assertEqual(server.call('verify_selection', args)['state'], 'ignored')
+        stale = dict(args, correlationToken='t2', artifactRef=dict(args['artifactRef'], revisionDigest='old'))
+        self.assertEqual(server.call('verify_selection', stale)['state'], 'stale')
+
     def test_stdio(self):
         def request(i, method, params=None):
             return dict(jsonrpc="2.0", id=i, method=method, params=params or {})
