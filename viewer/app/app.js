@@ -1534,10 +1534,12 @@ function failedWindow(){
   $('fresh').hidden=false
 }
 async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
+  // Bound the entire request, including stalled headers and response bodies.
+  signal=AbortSignal.any([signal,AbortSignal.timeout(120000)])
   const deadline=performance.now()+120000
   while(true){
     const response=await fetch(browse+action+'?'+query,{signal})
-    if(signal.aborted)throw new DOMException('Aborted','AbortError')
+    if(signal.aborted)throw signal.reason
     if(response.status!==202&&response.status!==429){
       if(!response.ok)throw Error('関連範囲を取得できません。')
       return response.json()
@@ -1545,7 +1547,7 @@ async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
     if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。再試行してください。')
     onWait(response.status)
     await new Promise((resolve,reject)=>{
-      const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+      const abort=()=>{clearTimeout(timer);reject(signal.reason)}
       const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},350)
       if(signal.aborted)abort()
       else signal.addEventListener('abort',abort,{once:true})
