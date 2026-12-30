@@ -1587,16 +1587,28 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           line.textContent=attempt.attempt+' · 世代 '+attempt.generation+' · '+attempt.state
           if(attempt.state==='pending_validation'){
             const preview=document.createElement('button');preview.textContent='保存結果を検証'
+            const submit=document.createElement('button');submit.textContent='検証結果を台帳に登録';submit.disabled=true
             const result=document.createElement('pre');result.setAttribute('role','status')
             preview.onclick=async()=>{
-              preview.disabled=true;result.textContent='検証中…'
+              preview.disabled=true;submit.disabled=true;result.textContent='検証中…'
               try{
                 const data=await runControlAction('subscription-preview',{attempt:attempt.attempt})
-                if(task===selected)result.textContent=JSON.stringify(data,null,2)
+                if(task===selected){
+                  result.textContent=JSON.stringify(data,null,2)
+                  submit.disabled=data.headerValid!==true
+                }
               }catch(error){result.textContent=error.message}
               finally{preview.disabled=false}
             }
-            line.append(' ',preview,result)
+            submit.onclick=async()=>{
+              if(!window.confirm('検証済みの保存結果を台帳に登録しますか？ 人間の承認は別途必要です。'))return
+              submit.disabled=preview.disabled=true
+              try{
+                const data=await runControlAction('subscription-submit',{attempt:attempt.attempt})
+                if(task===selected){result.textContent=JSON.stringify(data,null,2);await runRead()}
+              }catch(error){result.textContent=error.message;preview.disabled=false}
+            }
+            line.append(' ',preview,submit,result)
           }
           history.append(line)
         }

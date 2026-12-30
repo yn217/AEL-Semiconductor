@@ -231,13 +231,13 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
-    if operation == 'subscription-preview':
+    if operation in ('subscription-preview', 'subscription-submit'):
         if (not isinstance(payload, dict) or set(payload) != {'attempt'}
                 or not isinstance(payload['attempt'], str) or not payload['attempt']):
             raise ValueError('attempt required')
         from sael.ai.subscription_workbench_bridge import inspect_staged
         return inspect_staged(root, snapshot, profile, task_id, payload['attempt'],
-                              actor=actor, reason=reason, submit=False)
+                              actor=actor, reason=reason, submit=operation == 'subscription-submit')
     if operation.startswith('exchange-'):
         import ai_session_exchange as exchange
         if operation == 'exchange-profiles':
