@@ -82,7 +82,7 @@ export function canAnnotateJudgment(result){
 
 // Session-only decisions never invoke providers, alter source, or approve a trace.
 export function createAiDecisionSession(){
-  const drafts=new Map(), records=new Map()
+  const drafts=new Map(), records=new Map(), proposals=new Map()
   let selected=null
   return {
     select(key){selected=key},
@@ -100,8 +100,16 @@ export function createAiDecisionSession(){
       records.set(key,record);drafts.delete(key)
       return record
     },
+    proposal(key){const p=proposals.get(key);return p?{...p}:null},
+    createProposal(key,result,claim){
+      if(key!==decisionKey(result,claim)||!canAnnotateJudgment(result))throw Error('対象主張を確認してください。')
+      if(!proposals.has(key))proposals.set(key,{claimId:claim.id,inputDigest:result.inputDigest,
+        snapshotId:result.snapshotId,text:claim.statement||'',state:'DRAFT'})
+      return {...proposals.get(key)}
+    },
+    editProposal(key,value){const p=proposals.get(key);if(p)proposals.set(key,{...p,text:String(value).slice(0,4000)})},
     recorded(key){return records.get(key)},
-    clear(){drafts.clear();records.clear();selected=null}
+    clear(){drafts.clear();records.clear();proposals.clear();selected=null}
   }
 }
 
@@ -212,7 +220,20 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk
         restoreDecisionFocus(origin,status,doc)
       }catch(error){status.textContent=error.message}
     }
-    band.append(select,reason,save,status)
+    const proposal=session.proposal(key)
+    const preview=make('button','選択主張の採用草稿を作成');preview.type='button'
+    preview.onclick=()=>{session.createProposal(key,result,claim);renderBand()}
+    band.append(select,reason,save,status,preview)
+    if(proposal){
+      const section=make('section'), original=make('p','選択主張 · '+(claim.statement||'不明'))
+      const editor=make('textarea');editor.setAttribute('aria-label','採用草稿');editor.maxLength=4000;editor.value=proposal.text
+      editor.oninput=()=>session.editProposal(key,editor.value)
+      section.append(make('strong','採用草稿 · 原本未変更'),original,editor,
+        make('p','対象版 · '+proposal.snapshotId+' · '+proposal.inputDigest))
+      for(const ref of [...(claim.evidence||[]),...(claim.references||[])])
+        if(typeof ref?.quote==='string')section.append(make('p','原文引用 · '+ref.quote))
+      band.append(section)
+    }
   }
   function renderBody(refreshBand=true){
     body.replaceChildren()
