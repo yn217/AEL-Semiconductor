@@ -7529,6 +7529,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   let workspaceAccess=true
   window.addEventListener('sael:permission-revoked',()=>{
     workspaceAccess=false;saver.discard()
+    restoreAccessController?.abort()
     try{sessionStorage.removeItem(key)}catch{}
   })
   let restoringWorkspace=stored.status==='ok'
@@ -7673,7 +7674,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
             if(!access.signal.aborted)$('notice').textContent='固定した要求を取得できませんでした。'
           }
         }
-        if(access.signal.aborted||navigation!==intent)return
+        if(!workspaceAccess||accessRevoked||access.signal.aborted||navigation!==intent)return
         // Choosing the restored item cancels navigation. Release this guard first.
         if(restoreAccessController===access)restoreAccessController=null
         released=true
