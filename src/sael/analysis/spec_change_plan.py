@@ -29,6 +29,10 @@ def _tokens(text):
     return re.findall(r"[A-Za-z_][A-Za-z_0-9]*|\d+", text or "")
 
 
+def _operators(text):
+    return re.findall(r"===|!==|==|!=|<=|>=|&&|\|\||[<>!≤≥≠]", text or "")
+
+
 def match_sources(old, new):
     """old/new: {sourceId: {text, parent?, lineage?:[oldIds]}}. Never matches by page or text similarity."""
     result, claimed = {}, {}
@@ -86,10 +90,14 @@ def classify(state, old_text, new_text, parent_scope_changed=False):
     elif state in ("SPLIT", "MERGED"):
         kinds.add("CHG-023")
     elif state == "MODIFIED":
-        if _tokens(old_text) == _tokens(new_text):
+        # Token equality drops operators and non-ASCII text. It cannot establish
+        # even a wording-only candidate when the actual text has changed.
+        if _norm(old_text) == _norm(new_text):
             kinds.add("CHG-004")
         else:
             a, b = _tokens(old_text), _tokens(new_text)
+            if _operators(old_text) != _operators(new_text):
+                kinds.add("CHG-005")
             if [t for t in a if t.isdigit()] != [t for t in b if t.isdigit()]:
                 kinds.add("CHG-010")
             changed = " ".join(set(a) ^ set(b))

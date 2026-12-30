@@ -28,6 +28,11 @@ PROVEN = {"OBL-2": {"inputDigest": "i2", "dependencyDigest": "d2", "evaluator": 
 
 
 class T(unittest.TestCase):
+    def test_operator_and_japanese_changes_are_not_wording_only(self):
+        self.assertIn("CHG-005", sp.classify("MODIFIED", "count <= limit", "count < limit"))
+        self.assertNotIn("CHG-004", sp.classify("MODIFIED", "書き込みを許可する", "書き込みを許可しない"))
+        self.assertEqual(sp.classify("MODIFIED", "count  <= limit", "count <= limit"), ["CHG-004"])
+
     def plan(self, **kw):
         return sp.plan(OLD, NEW, EDGES, TARGETS, proven=PROVEN, **kw)
 
