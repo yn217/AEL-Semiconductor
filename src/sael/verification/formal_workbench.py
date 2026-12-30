@@ -250,6 +250,17 @@ def execute_static_batch(spec, obligations):
     return out
 
 
+def mark_what_if(result):
+    """A changed assumption invalidates approval of the original model."""
+    result = dict(result, modelReview="WHAT_IF_UNAPPROVED")
+    applicability = result.get("applicability")
+    if isinstance(applicability, dict):
+        result["applicability"] = dict(applicability,
+            modelUsage=applicability.get("modelUsage", applicability.get("usage")),
+            usage="WHAT_IF_UNAPPROVED", unbounded=False)
+    return result
+
+
 def action(root, scope, operation, actor, reason, payload):
     binding = scope_binding(scope)
     rel = ".sael/coverage/formal.sqlite3"
@@ -363,10 +374,11 @@ def action(root, scope, operation, actor, reason, payload):
             cached = db.execute("SELECT body FROM sensitivity_runs WHERE binding=? AND model=? AND token=?",
                                 (binding, dg, token)).fetchone()
             if cached:
-                return dict(json.loads(cached[0]), reused=True)
+                report = json.loads(cached[0])
+                return dict(report, without=mark_what_if(report["without"]), reused=True)
             draft = dict(spec, assumptions=[a for a in spec.get("assumptions", []) if a["id"] != aid])
             result = execute_static_batch(draft, [spec["obligations"][i]])[0]
-            result["modelReview"] = "WHAT_IF_UNAPPROVED"
+            result = mark_what_if(result)
             report = dict(original=json.loads(original[0]), without=result, removedAssumption=aid,
                           modelDigest=dg, index=i, actor=actor, reason=reason, reused=False)
             db.execute("INSERT OR IGNORE INTO sensitivity_runs VALUES (?,?,?,?)", (binding, dg, token, json.dumps(report)))

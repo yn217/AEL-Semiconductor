@@ -24,7 +24,7 @@ export function formalResultSummary(result,obligation={}){
   const meaning=labels[result?.interpretation]||'意味は未判定です'
   const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明'):'静的モデル'
   const usageLabels={
-    UNDECIDED:'適用未判定',MODEL_ONLY:'モデル内の結果のみ',
+    UNDECIDED:'適用未判定',MODEL_ONLY:'モデル内の結果のみ',WHAT_IF_UNAPPROVED:'仮定変更の未承認比較・証明への適用不可',
     DECLARED_PROOF_CANDIDATE:'宣言された変換に基づく証明候補',
     DECLARED_WITNESS_CANDIDATE:'宣言された変換に基づく充足例候補',
     NEEDS_SOURCE_REPLAY:'原文での再評価が必要',
