@@ -174,7 +174,13 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       if(!result.items.length)details.append(node('p','関連付け未登録'))
       const anchors=result.items.flatMap(item=>item.anchors)
       if(openWaveSignal&&anchors.some(a=>files.some(f=>f.id===a.artifactId&&f.artifactKind==='rtl'))){
-        waveCandidates=mountDiagramWaveCandidates(details,{request,snapshot,files,anchors,openSignal:openWaveSignal})
+        waveCandidates=mountDiagramWaveCandidates(details,{request,snapshot,files,anchors,
+          openSignal:args=>openWaveSignal({...args,returnToDiagram:()=>{
+            // Only restore the exact diagram visit that launched this waveform.
+            if(!panel.open||t!==ticket||!byId.has(id))return false
+            requestAnimationFrame(()=>{if(panel.open&&t===ticket)canvas.focus({preventScroll:true})})
+            return true
+          }})})
       }
     }catch(e){if(t===ticket)details.textContent=e.message}
   }

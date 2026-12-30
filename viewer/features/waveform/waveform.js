@@ -30,7 +30,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<button type="button" data-zoom>カーソル付近を拡大</button>'+
     '<label>バス表示 <select data-radix><option value="binary">2進</option><option value="hex">16進</option>'+
     '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
-    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-lane hidden></i><i data-wave-cursor hidden></i></div></div>'+
+    '<button type="button" data-return-diagram hidden>元の回路図へ戻る</button><p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-lane hidden></i><i data-wave-cursor hidden></i></div></div>'+
     '<details data-wave-table><summary>波形の値変化を表で確認</summary><div data-wave-table-body></div></details>'+
     '<form data-cursor-form><label>カーソル対象 <select data-cursor-signal><option value="">全選択信号</option></select></label><button type="button" data-prev-change>元信号の前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
@@ -346,6 +346,12 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     showMarkers();showExpected();$('expected-signal').replaceChildren()
     $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
+    const returnButton=$('return-diagram')
+    returnButton.hidden=typeof initial?.returnToDiagram!=='function'
+    returnButton.onclick=returnButton.hidden?null:()=>{
+      if(initial.returnToDiagram()){panel.close();return}
+      $('status').textContent='元の回路図の選択が変わりました。回路図から選び直してください。'
+    }
     const candidate=initial?.sourceCandidate
     const valid=candidate&&files.some(file=>file.id===candidate.artifact&&file.hash===candidate.hash)&&
       candidate.span&&Number.isSafeInteger(candidate.span.startLine)&&Number.isSafeInteger(candidate.span.startColumn)
@@ -878,8 +884,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('retry').onclick=()=>request({retry:'1'},'signals')
   new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
   window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
-  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name,sourceCandidate})=>{
+  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name,sourceCandidate,returnToDiagram})=>{
     if(!Number.isSafeInteger(signalId)||signalId<1||typeof name!=='string'||!name||name.length>1024)return false
-    return open(artifactId,{signalId,name,sourceCandidate})
+    return open(artifactId,{signalId,name,sourceCandidate,returnToDiagram})
   }}
 }
