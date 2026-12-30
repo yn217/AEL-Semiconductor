@@ -634,20 +634,34 @@ class GroupEquivalenceError(ValueError):
         self.differences = differences
 
 
-def _group_content(target):
+def _group_content(model, target):
+    """Compare semantic content; bind source evidence to resolved text and artifact.
+
+    Unrecognized evidence remains identity-bound. Context-bearing fields and
+    unknown extensions remain in the comparison.
+    """
     identity = {"id", "revision", "lifecycle", "owner"}
-    return {key: value for key, value in target.items() if key not in identity}
+    if target.get("kind") == "Requirement":
+        identity.add("title")
+    content = {key: value for key, value in target.items() if key not in identity}
+    if target.get("kind") == "Requirement":
+        def evidence(anchor_id):
+            anchor = model.records.get(anchor_id, {})
+            locator = anchor.get("locator", {})
+            text_hash = locator.get("textHash")
+            if (anchor_id in model.resolved and anchor.get("anchorKind") == "range"
+                    and locator.get("type") == "range" and isinstance(text_hash, str) and text_hash):
+                return {"artifact": anchor.get("artifact"), "kind": "range", "textHash": text_hash}
+            return {"anchorId": anchor_id}
+        content["sourceAnchors"] = [evidence(key) for key in target.get("sourceAnchors", [])]
+    return content
 
 
 def _group_equivalence_basis(model, target):
-    """Conservative equality of review content, including references and evidence.
-
-    Identity metadata may differ. Unknown content remains in the comparison,
-    so new semantic fields cannot silently bypass the equivalence check.
-    """
+    """Conservative equality of review content, including references and evidence."""
     if target.get("kind") not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
         raise ValueError("Equivalence is unproven for this target kind; review individually")
-    return loader.digest(_group_content(target))
+    return loader.digest(_group_content(model, target))
 
 
 def _prepare_review_group(project, model, body):
@@ -688,9 +702,9 @@ def _prepare_review_group(project, model, body):
         current = _group_equivalence_basis(model, target) if len(members) > 1 else m["targetId"]
         if signature is None:
             signature = current
-            baseline = _group_content(target)
+            baseline = _group_content(model, target)
         elif current != signature:
-            content = _group_content(target)
+            content = _group_content(model, target)
             fields = sorted(k for k in baseline.keys() | content.keys()
                             if baseline.get(k) != content.get(k) or (k in baseline) != (k in content))
             differences.append(dict(id=m["targetId"], fields=fields))
@@ -717,9 +731,16 @@ def preview_review_group(project, model, body):
     except GroupEquivalenceError as exc:
         return dict(snapshotId=model.snapshot_id, profileId=model.profile,
                     eligible=False, differences=exc.differences)
+    def describe(record):
+        target = model.records[record["targetId"]]
+        refs = list(target.get("sourceAnchors", []))
+        refs.extend(a["anchorId"] for a in target.get("anchors", []) if isinstance(a, dict) and "anchorId" in a)
+        refs.extend(target[k]["id"] for k in ("from", "to") if isinstance(target.get(k), dict) and "id" in target[k])
+        return dict(id=record["targetId"], digest=record["targetDigest"],
+                    previousReviewId=record["previousReviewId"], reason=record["reason"],
+                    title=target.get("title", ""), kind=target["kind"], references=refs)
     return dict(eligible=True, previewDigest=digest, snapshotId=model.snapshot_id, profileId=model.profile,
-                targets=[dict(id=r['targetId'], digest=r['targetDigest'], previousReviewId=r['previousReviewId'],
-                              reason=r['reason']) for r in records])
+                targets=[describe(record) for record in records])
 
 
 def write_review_group(project, model, body):

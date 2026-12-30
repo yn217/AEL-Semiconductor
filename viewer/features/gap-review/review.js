@@ -246,7 +246,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       groupPreview={digest:result.data.previewDigest,body}
       const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件'+
         (samplePlan?' / 母集団 '+samplePlan.population.length+' 件（非抽出は承認なし）':'')+' · '+groupPreview.digest)
-      for(const t of result.data.targets)add(panel,'p',t.id+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし')+' · '+t.reason)
+      for(const t of result.data.targets){
+        const row=add(panel,'section','')
+        add(row,'p',t.id+' · '+(t.title||'')+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし'))
+        add(row,'p','根拠・接続先: '+(t.references||[]).join(', ')+' · 判断理由: '+t.reason)
+      }
     }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
   }
   el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||groupRequest().reviews.some(m=>!m.reason.trim())||writing||frozen}
