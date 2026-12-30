@@ -156,6 +156,14 @@ assert.deepEqual(streamed,{scanned:1200n,total:1200n,count:2n})
 await assert.rejects(()=>streamDecisionExport(async()=>({
   axes:[],outputs:[],total:'5',rows:[],next:'0'
 }),async()=>assert.fail('invalid page written'),true,signal))
+let layoutWrites=0
+await assert.rejects(()=>streamDecisionExport(async cursor=>({
+  axes:cursor===0n?['rst']:['changed'],outputs:[],total:'2',rows:[],next:cursor===0n?'1':null
+}),async()=>{layoutWrites++},true,signal),/列構成/)
+assert.equal(layoutWrites,1)
+await assert.rejects(()=>streamDecisionExport(async()=>({
+  axes:[],outputs:[],total:'1',start:'1',rows:[],next:null
+}),async()=>assert.fail('wrong offset written'),true,signal),/ページ内容/)
 const streamCancel=new AbortController()
 await assert.rejects(()=>streamDecisionExport(async()=>({
   axes:[],outputs:[],total:'2',rows:[],next:'1'

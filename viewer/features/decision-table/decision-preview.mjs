@@ -95,7 +95,7 @@ export async function collectDecisionExport(fetchPage,gapsOnly,signal){
 // Write one bounded page at a time. Gap pages may contain no rows while
 // advancing the cursor; they must still be followed to the end.
 export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onProgress=()=>{}){
-  let cursor=0n,total=null,count=0n,first=true
+  let cursor=0n,total=null,count=0n,first=true,layout=null
   while(true){
     if(signal.aborted)throw abortedExport(cursor,total,count)
     const data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)
@@ -107,6 +107,13 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
     const next=data.next===null?total:BigInt(data.next)
     if(next<cursor||next>total||(data.next!==null&&next===cursor))
       throw Error('CSV 出力のページ位置が無効です。')
+    if(!Array.isArray(data.axes)||!Array.isArray(data.outputs)||!Array.isArray(data.rows)||
+      (data.start!==undefined&&BigInt(data.start)!==cursor)||BigInt(data.rows.length)>next-cursor)
+      throw Error('CSV 出力のページ内容が無効です。')
+    const currentLayout=JSON.stringify([data.axes,data.outputs])
+    if(layout!==null&&layout!==currentLayout)
+      throw Error('CSV 出力中に列構成が変わりました。出力をやり直してください。')
+    layout=currentLayout
     await write(buildDecisionCsv(data.axes,data.outputs,data.rows,{header:first}))
     first=false
     count+=BigInt(data.rows.length)
