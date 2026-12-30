@@ -39,6 +39,10 @@ class LargeRtlRoutingTest(unittest.TestCase):
                                      tuple(restored.slices))
             self.assertEqual(packed_task.digest, plain_task.digest)
             self.assertTrue(packed_task.contains_slices([plain_task.slices[-1]]))
+            provider = ProviderSpec("ASTRA", "Astra", frozenset({packed_task.kind}), 1000000,
+                                    frozenset({"internal"}), is_local=True)
+            router = TaskRouter(envelope_reserve=0)
+            self.assertEqual(router.plan(packed_task, [provider]), router.plan(plain_task, [provider]))
 
     def test_oversized_manifest_is_rejected_before_rtl_analysis(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -459,14 +459,22 @@ class ContextSlice:
     def planning_bytes(self):
         if self.json_text_bytes is None:
             return self.size_bytes
-        first = "null" if self.start_line is None else str(self.start_line)
-        last = "null" if self.end_line is None else str(self.end_line)
-        # All metadata fields are validated ASCII or integers. Match the
-        # default JSON separators used by the provider envelope.
-        metadata = (f'{{"artifactId": "{self.artifact_id}", "rangeId": "{self.range_id}", '
-                    f'"startByte": {self.start_byte}, "endByte": {self.end_byte}, '
-                    f'"startLine": {first}, "endLine": {last}, "digest": "{self.digest}", "text": ""}}')
-        return self.json_text_bytes + len(metadata) + 1
+        return _planning_bytes(self.artifact_id, self.range_id, self.start_byte, self.end_byte,
+                               self.start_line, self.end_line, self.json_text_bytes)
+
+
+_DIGEST_PLACEHOLDER = "0" * 64
+
+
+def _planning_bytes(artifact, range_id, start, end, first, last, text_bytes):
+    first = "null" if first is None else str(first)
+    last = "null" if last is None else str(last)
+    # The provider envelope uses default JSON separators. Digests are always
+    # 64 ASCII characters, so their value does not affect the byte budget.
+    metadata = (f'{{"artifactId": "{artifact}", "rangeId": "{range_id}", '
+                f'"startByte": {start}, "endByte": {end}, '
+                f'"startLine": {first}, "endLine": {last}, "digest": "{_DIGEST_PLACEHOLDER}", "text": ""}}')
+    return text_bytes + len(metadata) + 1
 
 
 class _ContextSliceBuilder:
@@ -1104,13 +1112,17 @@ class TaskRouter:
     def _assignment(provider, slices, preamble, preamble_digest, cancel_event=None):
         digest = sha256(b'{"preambleDigest":"' + preamble_digest.encode("ascii") + b'","ranges":[')
         source_bytes = 0
-        for index, s in enumerate(slices):
+        packed = (isinstance(slices, _OrderedSliceView)
+                  and isinstance(slices._slices, _PackedContextSlices))
+        rows = (slices._slices.identity_at(i) for i in slices._positions) if packed else (
+            (_slice_identity_bytes(s), s.size_bytes) for s in slices)
+        for index, (identity, size) in enumerate(rows):
             if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("task planning canceled")
             if index:
                 digest.update(b",")
-            digest.update(_slice_identity_bytes(s))
-            source_bytes += s.size_bytes
+            digest.update(identity)
+            source_bytes += size
         digest.update(b"]}")
         retained = slices if isinstance(slices, _SliceView) else tuple(slices)
         return Assignment(provider.provider_id, provider.model_id, retained,
@@ -1209,16 +1221,23 @@ class TaskRouter:
                 chosen.append(self._assignment(current_provider, pending, task.preamble, task.preamble_digest, cancel_event))
             pending, current_bytes, current_provider = [], 0, None
 
-        for position, item in enumerate(task.slices):
+        packed_rtl = compact_rtl and isinstance(task.slices, _PackedContextSlices)
+        rows = task.slices.planning_rows() if packed_rtl else (
+            (item, item.planning_bytes) for item in task.slices)
+        for position, row in enumerate(rows):
             if position % 1024 == 0:
                 check_cancelled()
-            item_bytes = item.planning_bytes
+            if packed_rtl:
+                artifact, range_id, size, item_bytes = row
+            else:
+                item, item_bytes = row
+                artifact, range_id, size = item.artifact_id, item.range_id, item.size_bytes
             large_file = (task.kind == "propose_rtl_links" and
-                          rtl_sizes[item.artifact_id] + len(task.preamble) > self.large_context_threshold
-                          and (item.artifact_id in task.heavy_artifacts or task.heavy_ranges is None or
-                               (item.artifact_id, item.range_id) in task.heavy_ranges))
+                          rtl_sizes[artifact] + len(task.preamble) > self.large_context_threshold
+                          and (artifact in task.heavy_artifacts or task.heavy_ranges is None or
+                               (artifact, range_id) in task.heavy_ranges))
             large_slice = (task.kind == "extract_requirement" and
-                           item.size_bytes + len(task.preamble) > self.large_context_threshold)
+                           size + len(task.preamble) > self.large_context_threshold)
             candidates = eligible_providers(item_bytes, large_file or large_slice)
             if not candidates:
                 if task.kind != "propose_rtl_links":
@@ -1990,6 +2009,20 @@ class _PackedContextSlices(_SliceView):
                         f'"endByte":{end},"endLine":{last},"rangeId":"{prefix}-{i:08d}",'
                         f'"startByte":{start},"startLine":{first}}}').encode("ascii")
             yield identity, end - start
+
+    def identity_at(self, i):
+        start, end, first, last = (field[i] for field in self._fields[:4])
+        digest = self._digests[i * 32:(i + 1) * 32].hex()
+        identity = (f'{{"artifactId":"{self._artifact}","digest":"{digest}",'
+                    f'"endByte":{end},"endLine":{last},"rangeId":"{self._prefix}-{i:08d}",'
+                    f'"startByte":{start},"startLine":{first}}}').encode("ascii")
+        return identity, end - start
+
+    def planning_rows(self):
+        for i, (start, end, first, last, text_bytes) in enumerate(zip(*self._fields)):
+            range_id = f"{self._prefix}-{i:08d}"
+            yield (self._artifact, range_id, end - start,
+                   _planning_bytes(self._artifact, range_id, start, end, first, last, text_bytes))
 
     def __len__(self):
         return len(self._digests) // 32
