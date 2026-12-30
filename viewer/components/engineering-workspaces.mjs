@@ -1,6 +1,6 @@
 // Navigation to existing engineering tools. Opening a tool never changes a review.
 export const engineeringWorkspaces=[
-  {id:'GUI-015',issue:657,name:'検証結果分析',actions:[['実行証跡','evidence'],['FAIL原因','failure-analysis-open'],['波形','waveform-open']]},
+  {id:'GUI-015',issue:657,name:'検証結果分析',actions:[['回帰管理','regression-management-open'],['実行証跡','evidence'],['FAIL原因','failure-analysis-open'],['波形','waveform-open']]},
   {id:'GUI-016',issue:658,name:'変更影響',actions:[['版の比較・影響','diff-open'],['検証パタン','pattern'],['人間レビュー','human-review-open']]},
   {id:'GUI-017',issue:659,name:'網羅性管理',actions:[['網羅性と残件','coverage-dashboard-open'],['検証パタン','pattern'],['原文 Coverage Map','source-map-open']]},
   {id:'GUI-018',issue:660,name:'形式検査',actions:[['形式検査','formal-verification-open'],['SVA比較','sva'],['RTL比較','rtl']]},

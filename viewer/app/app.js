@@ -3058,11 +3058,26 @@ bindLazyButton(formalVerificationButton,async()=>{
   setupFormalVerification(formalVerificationButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
 const regressionManagementButton=document.createElement('button')
+regressionManagementButton.id='regression-management-open'
 regressionManagementButton.textContent='回帰管理'
 formalVerificationButton.after(regressionManagementButton)
 bindLazyButton(regressionManagementButton,async()=>{
   const {setupRegressionManagement}=await import('../features/verification-plan/regression-management.mjs')
-  setupRegressionManagement(regressionManagementButton,{request:fetch,snapshot})
+  setupRegressionManagement(regressionManagementButton,{request:fetch,snapshot,
+    currentSnapshot:()=>accessRevoked?null:document.documentElement.dataset.snapshotId||snapshot.snapshotId,
+    openArtifact:async(kind,ref,valid)=>{
+      const matches=files.filter(f=>f.id===ref||f.path===ref)
+      if(matches.length!==1||matches[0].stale||!valid())return false
+      const file=matches[0]
+      if(kind==='wave'&&/\.vcd$/i.test(file.path)){
+        const viewer=await ensureWaveform()
+        return valid()&&viewer?.openFile(file.id)
+      }
+      if(kind!=='log'||file.artifactKind!=='log'||!file.lines)return false
+      artifactTabs.openFile(file.id,1)
+      return true
+    },
+    openEvidence:(host,pattern,checkpoint)=>loadCompareEvidence(host,pattern,checkpoint,0,false,true)})
 },error=>{$('notice').textContent=error.message})
 const signoffButton=document.createElement('button')
 signoffButton.textContent='検証 Sign-off'

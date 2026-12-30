@@ -849,6 +849,24 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-resize:focus{outline:2px solid var(--accent,#3977bb)}
 .decision-filters,.decision-filters [data-filters]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
+.regression-manager .regression-split{display:grid;grid-template-columns:minmax(230px,32%) minmax(0,1fr);border-top:1px solid var(--line);margin-top:8px}
+.regression-manager .regression-split :is([data-rows],[data-detail]){min-width:0;max-height:58vh;overflow:auto;overscroll-behavior:contain}
+.regression-manager [data-rows]{border-right:1px solid var(--line)}
+.regression-manager [data-rows] button[title]{width:100%;padding:9px;text-align:left;white-space:normal;height:auto;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+.regression-manager :is([aria-pressed=true],[aria-current=true]){background:var(--selection-bg);color:var(--selection-fg);box-shadow:inset 3px 0 var(--selection-fg)}
+.regression-manager :is([data-filters],.regression-attempts>div){display:flex;flex-wrap:wrap;gap:4px}
+.regression-manager .regression-attempts{max-height:23vh;overflow:auto}
+.regression-manager .regression-attempts>div{justify-content:space-between;margin:4px 0}
+.regression-manager :is(h3,h4,pre,details){margin:8px 0}
+.regression-manager pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.regression-manager [data-rows] small,.regression-manager tr[data-result=fail]{color:var(--status-fail)}
+.regression-manager tr[data-result=review]{color:var(--status-warning)}
+.regression-manager [data-detail] table{width:100%;border-collapse:collapse}
+.regression-manager [data-detail] :is(td,th){text-align:left;padding:6px;border:1px solid var(--line);overflow-wrap:anywhere;white-space:normal}
+@media(max-width:760px){
+  .regression-manager .regression-split{grid-template-columns:minmax(0,1fr)}
+  .regression-manager .regression-split [data-rows]{max-height:22vh;border:0;border-bottom:1px solid var(--line)}
+}
 .source-identity-view{width:min(1300px,96vw)}
 .source-identity-view table{width:100%}
 .source-identity-view .identity-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}

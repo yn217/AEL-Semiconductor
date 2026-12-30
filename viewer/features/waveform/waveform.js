@@ -644,7 +644,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     if(!panel.open)panel.show();$('context').textContent=requirement()||'';reset(initial)
     const box=$('requirement-context'), context=requirementContext()
     box.replaceChildren()
-    if(!context){box.append(node('p','要求が選択されていません。'));return}
+    if(!context){box.append(node('p','要求が選択されていません。'));return true}
     box.append(node('strong','選択中の要求 · '+context.id),node('p',context.title||''))
     if(context.statement)box.append(node('p',context.statement))
     if(context.anchor){
