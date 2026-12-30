@@ -15,7 +15,7 @@ assert.equal(new Set(PALETTE_SCOPES.map(([id])=>id)).size,PALETTE_SCOPES.length)
 const history=createPaletteHistory()
 history.save('requirements',{term:'FIFO',offset:100,selected:'R101'})
 history.save('files',{term:'rtl',offset:0})
-assert.deepEqual(history.read('requirements'),{term:'FIFO',offset:100,selected:'R101'})
+assert.deepEqual(history.read('requirements'),{term:'FIFO',offset:100,selected:'R101',scrollTop:0})
 history.read('requirements').term='changed'
 assert.equal(history.read('requirements').term,'FIFO')
 history.save('invalid',{term:'x'})
@@ -46,3 +46,10 @@ assert.equal(executions,0)
 assert.equal((await registry.run(command.id,before)).status,'executed')
 assert.equal(executions,1)
 console.log('palette scope ok')
+
+// Identical labels may refer to different scoped objects.
+assert.equal(samePaletteTarget({target:'related'},
+  {relatedTarget:'REQ-1 · rtl',projectScopeKey:'P/S/F',relatedScopeKey:'u0'},
+  {relatedTarget:'REQ-1 · rtl',projectScopeKey:'P/S/F',relatedScopeKey:'u1'}),false)
+assert.equal(samePaletteTarget({target:'project'},
+  {projectTarget:'P',projectScopeKey:'P/S/F1'},{projectTarget:'P',projectScopeKey:'P/S/F2'}),false)

@@ -6729,7 +6729,12 @@ function restoreQuickScroll(){
 }
 function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
-  return {relatedTarget:owner?owner.id+' · '+rightKind:null,projectTarget:snapshot.projectId+' · '+snapshot.snapshotId}
+  const projectScopeKey=JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId,snapshot.instanceId??null])
+  const selection=selectionContext.value()
+  return {relatedTarget:owner?owner.id+' · '+rightKind:null,projectTarget:snapshot.projectId+' · '+snapshot.snapshotId,
+    projectScopeKey,relatedScopeKey:JSON.stringify([owner?.id??null,rightKind,pinned?.id??null]),
+    specScopeKey:JSON.stringify([current?.id??null,specTabs.current?.id??null]),
+    rightScopeKey:JSON.stringify([rightKind,artifactTabs.current?.id??null,pinned?.id??null,selection.primary?.id??null])}
 }
 function openQuick(scope=lastSearchScope){
   quickOpener=document.activeElement
@@ -6746,6 +6751,8 @@ function quickButtons(){
 function appendQuickCommands(){
   const context=quickContext()
   const rows=paletteCommands(paneCommands,context,quickInput.value)
+  // Put the project-wide search ahead of pane searches in the general palette.
+  if(quickActiveScope==='all'&&quickInput.value.trim())rows.sort((a,b)=>Number(b.id==='search.source')-Number(a.id==='search.source'))
   for(const command of rows){
     const button=document.createElement('button')
     button.textContent=command.label+' · '+command.scope+' · '+paletteTarget(command,context)+

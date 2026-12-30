@@ -39,7 +39,13 @@ export function paletteTarget(command,context){
 }
 
 export function samePaletteTarget(command,before,after){
-  return paletteTarget(command,before)===paletteTarget(command,after)
+  // Display labels can coincide across profiles, snapshots and instances.
+  if(paletteTarget(command,before)!==paletteTarget(command,after))return false
+  const keys=command.target==='project'?['projectScopeKey']:
+    command.target==='related'?['projectScopeKey','relatedScopeKey']:
+    command.target==='spec'?['projectScopeKey','specScopeKey']:
+    command.target==='right'?['projectScopeKey','rightScopeKey']:['projectScopeKey']
+  return keys.every(key=>(before?.[key]??null)===(after?.[key]??null))
 }
 
 // Keep navigation state in memory only. Search terms can contain source text.
