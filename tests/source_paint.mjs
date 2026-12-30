@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../viewer/rendering/source-paint.mjs'
+import {sourcePaintSpans,sourceWindowSpans,singlePaintRange,hasVisibleSourcePaint} from '../viewer/rendering/source-paint.mjs'
 import {sourceColumns} from '../viewer/features/spec-rtl/source-window.mjs'
 import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/rendering/span-index.js'
 
@@ -67,3 +67,5 @@ if(process.argv.includes('--benchmark')){
   assert.equal(before.count,after.count)
   console.log(JSON.stringify({rows,iterations,before,after}))
 }
+const windowSpans=[...sourceWindowSpans(spans.map(span=>({valid:true,snapshot:{span}})),3,4)]
+assert.deepEqual(windowSpans,[[],[spans[1]],[spans[1]],[spans[1]]])

@@ -15,7 +15,7 @@ import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-
 import {createSourceActionSelection} from '../features/spec-rtl/source-window.mjs'
 import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
 import {setupSourceLocations} from '../features/spec-rtl/source-location.mjs'
-import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
+import {sourcePaintSpans,sourceWindowSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
 import {samePackedHighlightWindow} from '../features/spec-rtl/source-window.mjs'
 import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
@@ -4150,6 +4150,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
   const markdown=sourceKind==='spec', plain=sourceKind==='log'
   const index=spans.get(art)
   const syntaxRows=markdown||plain?null:(codeTokens||syntaxForWindow(rows).tokens)
+  const activeRows=selectedIndex?null:sourceWindowSpans(active,first,rows.length)
   return rows.map((text,i)=>{
     const n=i+first
     const mapped=mappedLines?mappedLines.has(n):hasAnchorAt(index,n)
@@ -4159,10 +4160,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const paint=sourcePaintSpans(selectedIndex,n,text)
       columns=paint.columns
       for(const span of paint.spans)matched.push(span)
-    }else for(const anchor of active){
-      const span=anchor?.snapshot?.span
-      if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
-    }
+    }else for(const span of activeRows.next().value)matched.push(span)
     // Remote paint windows contain approved ranges. An explicitly selected
     // proposal is also visible, without replacing the remote approved window.
     includePrimaryPaint(matched,primary,art,n)

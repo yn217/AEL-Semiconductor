@@ -4,6 +4,31 @@ import {visibleHighlights,packedHighlightSpans} from './span-index.js'
 // Packed indexes are immutable snapshots. Reuse the decoded spans for repeated
 // viewport paints without retaining source text or entire artifact revisions.
 const paintRows=new WeakMap()
+
+// Distribute active anchors once across the mounted rows. Preserve anchor
+// order for overlapping ranges without rescanning every anchor on every row.
+export function* sourceWindowSpans(active,first,count){
+  const starts=Array.from({length:count},()=>[]),ends=Array.from({length:count+1},()=>[])
+  const last=first+count-1
+  let ordinal=0
+  for(const anchor of active){
+    const span=anchor?.snapshot?.span
+    if(!anchor?.valid||!span)continue
+    const from=Math.max(first,span.startLine),to=Math.min(last,span.endLine)
+    if(from>to)continue
+    starts[from-first].push([ordinal,span]);ends[to-first+1].push(ordinal++)
+  }
+  const visible=new Map()
+  let row=[]
+  for(let i=0;i<count;i++){
+    if(starts[i].length||ends[i].length){
+      for(const id of ends[i])visible.delete(id)
+      for(const [id,span] of starts[i])visible.set(id,span)
+      row=[...visible].sort((a,b)=>a[0]-b[0]).map(entry=>entry[1])
+    }
+    yield row
+  }
+}
 function cachedRows(index){
   let rows=paintRows.get(index)
   if(!rows){rows={entries:new Map(),count:0};paintRows.set(index,rows)}
