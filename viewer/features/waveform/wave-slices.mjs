@@ -29,11 +29,24 @@ export function sliceWaveValue(value,width,slice){
     bits.slice(Math.max(0,slice.first-padding),Math.max(0,end-padding))
 }
 
+// Signals are immutable within an API response. Reuse projections when the
+// display order or another lane changes, and release them with the response.
+const sliceProjections=new WeakMap()
+
 export function projectWaveSlices(wave,slices){
   if(!wave||!slices.size)return wave
   return {...wave,signals:wave.signals.map(signal=>{
     const slice=slices.get(signal.id)
     if(!slice)return signal
+    let recent=sliceProjections.get(signal)
+    if(!recent){recent=[];sliceProjections.set(signal,recent)}
+    const key=JSON.stringify([slice.first,slice.length,slice.label])
+    const hit=recent.findIndex(entry=>entry.key===key)
+    if(hit!==-1){
+      const [entry]=recent.splice(hit,1)
+      recent.unshift(entry)
+      return entry.signal
+    }
     const value=v=>sliceWaveValue(v,signal.width,slice)
     const initial=value(signal.initial), changes=[]
     let previous=initial
@@ -41,8 +54,11 @@ export function projectWaveSlices(wave,slices){
       const next=value(raw)
       if(next!==previous){changes.push([tick,next]);previous=next}
     }
-    return {...signal,name:signal.name.replace(/\[-?\d+(?::-?\d+)?\]$/,'')+slice.label,
+    const projected={...signal,name:signal.name.replace(/\[-?\d+(?::-?\d+)?\]$/,'')+slice.label,
       width:slice.length,initial,changes}
+    recent.unshift({key,signal:projected})
+    if(recent.length>2)recent.pop()
+    return projected
   })}
 }
 
