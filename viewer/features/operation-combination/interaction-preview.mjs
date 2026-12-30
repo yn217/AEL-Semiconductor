@@ -624,11 +624,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
     const file=artifactCatalog.get(anchor.artifact)
-    if(!file?.hash){parent.append(node('span',id+' · 原文の版を取得できません'));return}
+    if(!file?.hash||(anchor.hash&&anchor.hash!==file.hash)){parent.append(node('span',id+' · 原文の版を取得できません'));return}
+    const sourceHash=anchor.hash||file.hash
     const details=node('details',''), summary=node('summary',id+' · 原文を表示'), pre=node('pre','')
     details.dataset.sourceAnchor=id
     pre.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
-    details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span)))
+    details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span,[],sourceHash)))
     let loaded=false, loading=false
     details.ontoggle=async()=>{
       if(!details.open||loaded||loading||signal.aborted)return
@@ -1227,7 +1228,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(notice)notice.after(returnToCase)
     else document.body.prepend(returnToCase)
   }
-  function jump(artifact,span,relatedIds=[]){
+  function jump(artifact,span,relatedIds=[],hash=artifactCatalog.get(artifact)?.hash){
+    if(!hash||artifactCatalog.get(artifact)?.hash!==hash){
+      status.textContent='原文の版が変わりました。候補を開き直してください。'
+      return
+    }
     if(!interactionContextMatches(evidenceContext,snapshot)){
       status.textContent='根拠のプロジェクトまたは版を確認できません。候補を開き直してください。'
       return
@@ -1245,7 +1250,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       else document.body.prepend(returnToGap)
     }
     dialog.close()
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true,focusSource:true,
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,hash,relatedIds,search:true,focusSource:true,
       sourceContext:{...evidenceContext}}}))
   }
   async function editDraft(caseId,expectationId,anchorId,previewDigest){

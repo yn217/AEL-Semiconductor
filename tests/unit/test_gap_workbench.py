@@ -344,3 +344,15 @@ class GapWorkbenchTest(unittest.TestCase):
                 expectedRevision=1, requestId='b'*32, replacement='newer', reason='reason'))
         with self.assertRaises(ValueError):
             gap_drafts.review_reference(self.model, self.gap, reference)
+
+
+class GapSourceAnchorHashTest(unittest.TestCase):
+    def test_resolved_anchor_includes_source_hash(self):
+        from types import SimpleNamespace
+        from sael.analysis.gap_workbench import _source_anchor
+        model = SimpleNamespace(resolved={'A'}, anchor_spans={'A': {'startLine': 1}},
+                                records={'A': {'artifact': 'SPEC'}},
+                                sources={'SPEC': SimpleNamespace(hash='sha256-source')})
+        self.assertEqual(_source_anchor(model, 'A'),
+                         dict(artifact='SPEC', span={'startLine': 1}, hash='sha256-source'))
+        self.assertIsNone(_source_anchor(model, 'missing'))

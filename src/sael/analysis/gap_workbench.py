@@ -27,6 +27,15 @@ def _digest(gap):
                              separators=(',', ':')).encode()).hexdigest()
 
 
+def _source_anchor(model, key):
+    if key not in model.resolved or key not in model.anchor_spans:
+        return None
+    record = model.records.get(key, {})
+    artifact = record.get('artifact')
+    source = getattr(model, 'sources', {}).get(artifact)
+    return dict(artifact=artifact, span=model.anchor_spans[key], hash=getattr(source, 'hash', None))
+
+
 def _candidate(model, gap_id):
     if not re.fullmatch(r'GAP-[A-F0-9]{16}', gap_id):
         raise ValueError('Invalid gap ID')
@@ -362,8 +371,8 @@ def view(model, gap_id):
         if not recheck['available'] or stored.disposition == 'resolved' and (present or stored.recheck_snapshot != model.snapshot_id
                                                   or stored.recheck_digest != digest):
             displayed = replace(stored, review='stale')
-        anchors = {key: dict(artifact=model.records[key]['artifact'], span=model.anchor_spans[key])
-                   for key in gap['sourceAnchorRefs'] if key in model.resolved and key in model.anchor_spans}
+        anchors = {key: anchor for key in gap['sourceAnchorRefs']
+                   if (anchor := _source_anchor(model, key)) is not None}
         return dict(gap=dict(gap, archived=True), state=asdict(displayed), currentDigest=stored.digest,
                     actions=actions, snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors,
                     recheck=recheck, downstream=downstream(model, gap))
@@ -374,9 +383,9 @@ def view(model, gap_id):
     state = current_view(stored, stored.revision, candidate.digest, model.profile)
     anchors = {}
     for key in gap['sourceAnchorRefs']:
-        record = model.records.get(key)
-        if record and key in model.resolved and key in model.anchor_spans:
-            anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
+        anchor = _source_anchor(model, key)
+        if anchor is not None:
+            anchors[key] = anchor
     actions = available_actions(state)
     drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
     return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
