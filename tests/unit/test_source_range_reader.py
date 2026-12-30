@@ -31,6 +31,24 @@ class FakeSource:
 
 
 class SourceRangeReaderTest(unittest.TestCase):
+    def test_adjacent_reads_preserve_buffered_cursor(self):
+        class CountedStream(io.BytesIO):
+            seeks = 0
+            def seek(self, *args):
+                self.seeks += 1
+                return super().seek(*args)
+        source = FakeSource(b"abcdef")
+        stream = CountedStream(b"abcdef")
+        source.path.open = lambda mode: stream
+        with source_range_reader({"A": source}) as read:
+            def span(start):
+                return SimpleNamespace(artifact_id="A", start_byte=start, size_bytes=2)
+            self.assertEqual(read(span(0)), b"ab")
+            self.assertEqual(read(span(2)), b"cd")
+            self.assertEqual(read(span(0)), b"ab")
+            self.assertEqual(stream.seeks, 2)
+            self.assertEqual(source.checks, 6)
+
     def test_reuse_eviction_and_close(self):
         sources = {name: FakeSource(b"abcdef") for name in "ABC"}
         def ref(name):

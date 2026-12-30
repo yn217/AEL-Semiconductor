@@ -52,6 +52,7 @@ def source_range_reader(sources, limit=8, *, root=None):
     if limit < 1:
         raise ValueError("invalid source handle limit")
     opened = OrderedDict()
+    positions = {}
     def read_range(ref):
         source = sources.get(ref.artifact_id)
         if source is None:
@@ -59,7 +60,8 @@ def source_range_reader(sources, limit=8, *, root=None):
         stream = opened.get(ref.artifact_id)
         if stream is None:
             if len(opened) >= limit:
-                _, oldest = opened.popitem(last=False)
+                key, oldest = opened.popitem(last=False)
+                positions.pop(key, None)
                 oldest.close()
             stream = (security_confidentiality.open_under([root], source.path)
                       if root is not None else source.path.open("rb"))
@@ -67,8 +69,14 @@ def source_range_reader(sources, limit=8, *, root=None):
         else:
             opened.move_to_end(ref.artifact_id)
         source.check(stream)
-        stream.seek(ref.start_byte)
+        # Buffered seeks can discard read-ahead data. Adjacent ranges already
+        # share the correct cursor, while nonsequential requests still seek.
+        if positions.get(ref.artifact_id) != ref.start_byte:
+            positions.pop(ref.artifact_id, None)
+            stream.seek(ref.start_byte)
+        positions.pop(ref.artifact_id, None)
         data = stream.read(ref.size_bytes)
+        positions[ref.artifact_id] = ref.start_byte + len(data)
         source.check(stream)
         if len(data) != ref.size_bytes:
             raise Changed("source range is incomplete")
