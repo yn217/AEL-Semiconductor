@@ -59,3 +59,16 @@ console.log('Source read scheduler: PASS')
     ['queue','started',false,12],['transport','completed',false,0]])
   assert.ok(timings.every(event=>Object.keys(event).length===4))
 }
+
+// Sustained interactive reads cannot starve a queued speculative read.
+{
+  const scheduler=createSourceReadScheduler({limit:1,backgroundLimit:1,foregroundBurst:2})
+  const signal=new AbortController().signal,order=[]
+  let release
+  const first=scheduler.schedule(()=>new Promise(resolve=>{release=resolve}),signal)
+  const warm=scheduler.schedule(()=>{order.push('warm')},signal,true)
+  const jobs=Array.from({length:5},(_,i)=>scheduler.schedule(()=>{order.push(i)},signal))
+  release()
+  await Promise.all([first.promise,warm.promise,...jobs.map(j=>j.promise)])
+  assert.deepEqual(order.slice(0,3),[0,'warm',1])
+}
