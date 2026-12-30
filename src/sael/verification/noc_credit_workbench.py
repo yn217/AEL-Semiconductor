@@ -29,7 +29,7 @@ def inspect_noc(model):
             ("FX-08", {"REQ-NOC-004": ("VP-NOC-07", "VP-NOC-08"),
                        "REQ-NOC-005": ("VP-NOC-08", "VP-NOC-09")}),
         ):
-            links, fragments = [], {"implemented_by": [], "verified_by": []}
+            links, paths, fragments = [], [], {"implemented_by": [], "verified_by": []}
             for req, patterns in reqs.items():
                 if req not in view.records:
                     raise ValueError("Missing requirement: " + req)
@@ -48,6 +48,17 @@ def inspect_noc(model):
                 for pattern in patterns:
                     if not any(l["targetId"] == pattern for l in local):
                         raise ValueError("Missing pattern trace: " + pattern)
+                rtl_links = [l for l in local if l["relation"] == "implemented_by"
+                             and l["targetId"].startswith("ART-RTL-")
+                             and any("span" in s for s in l["spans"])]
+                sva_links = [l for l in local if l["relation"] == "verified_by"
+                             and l["targetId"] == "ART-SVA-NOC"
+                             and any("span" in s for s in l["spans"])]
+                if not rtl_links or not sva_links:
+                    raise ValueError("Missing anchored RTL or SVA trace: " + req)
+                paths.append(dict(requirementId=req, patternIds=list(patterns),
+                                  rtlTraceIds=[l["id"] for l in rtl_links],
+                                  svaTraceIds=[l["id"] for l in sva_links]))
                 links.extend(local)
             rtl = "\n".join(fragments["implemented_by"])
             sva = "\n".join(fragments["verified_by"])
@@ -66,7 +77,8 @@ def inspect_noc(model):
                     "owner_hold_assertion": "a_owner_keep:" in sva,
                     "release_assertion": "a_release:" in sva and "$past(accept" in sva,
                 }
-            rows.append(dict(id=fx, requirements=list(reqs), patterns=sorted({p for ps in reqs.values() for p in ps}),
+            rows.append(dict(id=fx, requirements=list(reqs), paths=paths,
+                             executionStatus="not_run", patterns=sorted({p for ps in reqs.values() for p in ps}),
                              checks=checks, links=[dict(id=l["id"], targetId=l["targetId"], spans=l["spans"])
                                                    for l in links],
                              status="pass" if all(checks.values()) else "fail",

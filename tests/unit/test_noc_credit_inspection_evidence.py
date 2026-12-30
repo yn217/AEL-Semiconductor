@@ -35,6 +35,11 @@ class NocInspectionEvidenceTests(unittest.TestCase):
             model = model_loader.load(project)
             receipt = inspect_noc(model)
             self.assertEqual([r["status"] for r in receipt["rows"]], ["pass", "pass"])
+            for row in receipt['rows']:
+                self.assertEqual(row['executionStatus'], 'not_run')
+                self.assertEqual([p['requirementId'] for p in row['paths']], row['requirements'])
+                self.assertTrue(all(p['rtlTraceIds'] and p['svaTraceIds'] and p['patternIds']
+                                    for p in row['paths']))
             raw = receipt_bytes(receipt)
             (project / "verif/inspection.log").write_bytes(raw)
             log = dict(schemaVersion=1, kind="Artifact", id="ART-INSPECTION", title="Inspection receipt",
