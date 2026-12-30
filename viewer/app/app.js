@@ -18,7 +18,6 @@ import {setupSourceLocations} from '../features/spec-rtl/source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
 import {samePackedHighlightWindow} from '../features/spec-rtl/source-window.mjs'
 import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
-import {setupPatternCatalog} from '../features/verification-plan/pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
 import {setWritable,statusMode} from '../services/connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
@@ -7397,7 +7396,10 @@ async function selectCatalogPattern(id,owner){
   })
   return true
 }
-setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:selectCatalogPattern})
+bindLazyButton($('pattern-catalog-open'),async()=>{
+  const {setupPatternCatalog}=await import('../features/verification-plan/pattern-catalog.mjs')
+  setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:selectCatalogPattern})
+},error=>{$('notice').textContent='検証パタン一覧を開けませんでした。再試行してください。'})
 $('compare-preset').onchange=async e=>{
   const preset=comparePresets[e.target.value]
   if(!preset)return
