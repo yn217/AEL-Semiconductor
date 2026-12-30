@@ -1,6 +1,9 @@
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -36,6 +39,19 @@ def approve(model, ob):
 
 
 class QueueStoreTest(unittest.TestCase):
+    def test_concurrent_base_queue_builds_once(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = fixture(root)
+            barrier = Barrier(4)
+            def load():
+                barrier.wait(timeout=5)
+                return store.base_queue(model, "source_quality")
+            with patch.object(store, "obligation", wraps=store.obligation) as build:
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    results = list(pool.map(lambda _: load(), range(4)))
+            self.assertEqual(build.call_count, 65)
+            self.assertTrue(all(result is results[0] for result in results))
+
     def test_changed_source_cannot_be_approved(self):
         with tempfile.TemporaryDirectory() as root:
             model = fixture(root)

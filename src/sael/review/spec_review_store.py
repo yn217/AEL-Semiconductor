@@ -5,9 +5,11 @@ import sqlite3
 import time
 import uuid
 from collections import OrderedDict
+from concurrent.futures import Future
 from threading import Lock
 
 _base_cache_lock = Lock()
+_base_builds = {}
 
 from sael.review import spec_review_decision as decisions
 from sael.source.model_loader import profiles
@@ -108,6 +110,7 @@ def source_order(model, record):
 def base_queue(model, kind):
     """Cache immutable snapshot-derived obligations; decisions remain live in SQLite."""
     key = (model.snapshot_id, model.profile, kind)
+    build_key = (id(model), key)
     with _base_cache_lock:
         cache = getattr(model, "_spec_review_bases", None)
         if cache is None:
@@ -115,15 +118,30 @@ def base_queue(model, kind):
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
-    records = sorted((r for r in model.by_kind.get("Requirement", ()) if model.profile in profiles(r)),
-                     key=lambda r: source_order(model, r))
-    obligations = [obligation(model, record["id"], kind) for record in records]
-    with _base_cache_lock:
-        cache[key] = (records, obligations, {ob["id"]: (r, ob) for r, ob in zip(records, obligations)})
-        cache.move_to_end(key)
-        while len(cache) > 2:
-            cache.popitem(last=False)
-        return cache[key]
+        pending = _base_builds.get(build_key)
+        owner = pending is None
+        if owner:
+            pending = _base_builds[build_key] = Future()
+    if not owner:
+        return pending.result()
+    try:
+        records = sorted((r for r in model.by_kind.get("Requirement", ()) if model.profile in profiles(r)),
+                         key=lambda r: source_order(model, r))
+        obligations = [obligation(model, record["id"], kind) for record in records]
+        result = (records, obligations, {ob["id"]: (r, ob) for r, ob in zip(records, obligations)})
+        with _base_cache_lock:
+            cache[key] = result
+            cache.move_to_end(key)
+            while len(cache) > 2:
+                cache.popitem(last=False)
+            pending.set_result(result)
+            _base_builds.pop(build_key, None)
+        return result
+    except BaseException as exc:
+        with _base_cache_lock:
+            pending.set_exception(exc)
+            _base_builds.pop(build_key, None)
+        raise
 
 
 def page(model, kind, offset=0, *, order="source", state="all", priority="all", queue_id=None):
@@ -138,6 +156,7 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
     with closing(database(model)) as db:
         summary_basis = "queue_created"
         if queue_id is None:
+            revision = db.execute("SELECT COALESCE(MAX(rowid),0) FROM decisions").fetchone()[0]
             queue = list(zip(records, latest_many(db, obligations)))
             # Registered requirements do not establish complete source extraction.
             counts = decisions.aggregate((ob["id"] for _, ob in queue), (ob for _, ob in queue),
@@ -154,7 +173,8 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
                 db.execute("DELETE FROM review_queues WHERE created < ?", (now - 7200,))
                 db.execute("INSERT INTO review_queues VALUES (?,?,?,?)",
                            (queue_id, now, binding, json.dumps([ob["id"] for _, ob in queue])))
-                db.execute("INSERT INTO review_queue_summaries VALUES (?,?)", (queue_id, json.dumps(counts)))
+                db.execute("INSERT INTO review_queue_summaries VALUES (?,?)",
+                           (queue_id, json.dumps(dict(revision=revision, counts=counts))))
                 db.execute("DELETE FROM review_queues WHERE id IN (SELECT id FROM review_queues ORDER BY created DESC LIMIT -1 OFFSET 1000)")
                 db.execute("DELETE FROM review_queue_summaries WHERE id NOT IN (SELECT id FROM review_queues)")
                 db.commit()
@@ -171,13 +191,18 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
             if any(i not in by_id for i in members[offset:offset + 50]):
                 raise ValueError("Queue changed or expired")
             summary = db.execute("SELECT body FROM review_queue_summaries WHERE id=?", (queue_id,)).fetchone()
-            if summary:
-                counts = json.loads(summary[0])
+            saved = json.loads(summary[0]) if summary else {}
+            revision = db.execute("SELECT COALESCE(MAX(rowid),0) FROM decisions").fetchone()[0]
+            if saved.get("revision") == revision and "counts" in saved:
+                counts = saved["counts"]
+                summary_basis = "current"
             else:
                 current = latest_many(db, obligations)
                 counts = decisions.aggregate((ob["id"] for ob in current), current, source_fully_analyzed=False)
                 counts["unprocessedCount"] = counts["counts"]["pending"] + counts["counts"]["unprocessed"]
                 summary_basis = "current"
+                db.execute("INSERT OR REPLACE INTO review_queue_summaries VALUES (?,?)",
+                           (queue_id, json.dumps(dict(revision=revision, counts=counts))))
             total = len(members)
             selected = [by_id[i] for i in members[offset:offset + 50]]
             page_queue = [(r, ob) for (r, _), ob in zip(selected, latest_many(db, [ob for _, ob in selected]))]
