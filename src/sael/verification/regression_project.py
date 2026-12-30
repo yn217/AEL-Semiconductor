@@ -8,6 +8,8 @@ from sael.verification import regression_model as model
 
 SOURCE = "analysis/regression-management.json"
 CONFIG = ("rtlHash", "specHash", "verifHash", "compileDigest", "runOptionsDigest", "toolVersion")
+AUDIT_COUNTS = ("comparedCount", "uncomparedAtEnd")
+AUDIT_FLAGS = ("checkersEvaluated", "disabledChecks", "timedOut")
 SECRET = re.compile(r"token|secret|password|passwd|api[-_]?key|credential|auth|access[-_]?key", re.I)
 
 
@@ -94,8 +96,16 @@ def project_view(project, snapshot_id, profile_id):
                 evidence = by_run.get(run_id, {})
                 if evidence and (evidence.get("snapshotId") != snapshot_id or evidence.get("profileId") != profile_id):
                     raise ValueError("evidence scope mismatch")
+                for source in (manifest, evidence):
+                    if any(k in source and (type(source[k]) is not type(v) or source[k] != v)
+                           for k, v in target.items()):
+                        raise ValueError("recorded target differs from plan")
                 provenance = str(evidence.get("provenance") or "").lower()
-                usable = provenance in ("tool", "simulation", "actual")
+                usable = (provenance in ("tool", "simulation", "actual") and
+                          all(source.get("synthetic", False) is False and
+                              source.get("freshness", "current") == "current" and
+                              source.get("evidence", "CURRENT") == "CURRENT"
+                              for source in (evidence, manifest)))
                 checkpoints = []
                 if usable:
                     seen_checkpoints = set()
@@ -111,6 +121,18 @@ def project_view(project, snapshot_id, profile_id):
                            requiredCheckpointIds=required if isinstance(required, list) else [],
                            compileOk=manifest.get("compileOk") if usable else None)
                 row.update({k: manifest.get(k) for k in CONFIG if k not in ("compileDigest", "runOptionsDigest")})
+                # Project only explicitly recorded audit values. Absence is not zero.
+                if usable:
+                    for key in AUDIT_COUNTS + AUDIT_FLAGS:
+                        if key not in evidence:
+                            continue
+                        value = evidence[key]
+                        if key in AUDIT_COUNTS:
+                            if type(value) is not int or value < 0:
+                                raise ValueError("invalid comparison count")
+                        elif type(value) is not bool:
+                            raise ValueError("invalid comparison flag")
+                        row[key] = value
                 row["logRef"] = manifest.get("logRef") if usable else None
                 row["waveRef"] = manifest.get("waveRef") if usable else None
                 row["command"] = public_command(manifest.get("command"))

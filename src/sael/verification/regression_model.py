@@ -66,16 +66,17 @@ def validate_plan(plan):
         errors.append("plan: requiredTargets must be a list")
     elif targets:
         seen = set()
-        profiles, tests = plan.get("profileRefs"), plan.get("testRefs")
+        profiles = {p for p in plan["profileRefs"] if _text(p)} if isinstance(plan.get("profileRefs"), list) else None
+        tests = {t for t in plan["testRefs"] if _text(t)} if isinstance(plan.get("testRefs"), list) else None
         for i, target in enumerate(targets):
             label = f"requiredTargets[{i}]"
             bad = validate_target(target, label)
             errors += bad
             if bad:
                 continue
-            if isinstance(profiles, list) and target["profileId"] not in profiles:
+            if profiles is not None and target["profileId"] not in profiles:
                 errors.append(f"{label}: profile not in profileRefs")
-            if isinstance(tests, list) and target["testRef"] not in tests:
+            if tests is not None and target["testRef"] not in tests:
                 errors.append(f"{label}: test not in testRefs")
             key = tuple(target[k] for k in TARGET_FIELDS)
             if key in seen:
@@ -115,7 +116,7 @@ def validate_attempts(attempts, target_keys=None):
         for key in ("runId", "manifestRef"):
             if key in item and not _text(item[key]):
                 errors.append(f"{label}: invalid {key}")
-        if target_keys is not None and item.get("targetKey") not in target_keys:
+        if target_keys is not None and _text(item.get("targetKey")) and item["targetKey"] not in target_keys:
             errors.append(f"{label}: unknown targetKey")
         aid = item.get("attemptId")
         if _text(aid):
@@ -127,27 +128,34 @@ def validate_attempts(attempts, target_keys=None):
             if rid in run_ids:
                 errors.append(f"{label}: runId reused {rid}")
             run_ids[rid] = aid
+    cyclic = _retry_cycles(ids)
     for aid, item in ids.items():
         parent = item.get("retryOf")
-        if parent is None:
+        if "retryOf" not in item:
             continue
-        if parent not in ids:
+        if not _text(parent) or parent not in ids:
             errors.append(f"attempt {aid}: retryOf unknown {parent}")
-        elif parent == aid or _cycle(ids, aid):
+        elif aid in cyclic:
             errors.append(f"attempt {aid}: retry cycle")
         elif ids[parent].get("targetKey") != item.get("targetKey"):
             errors.append(f"attempt {aid}: retryOf has different targetKey")
     return errors
 
 
-def _cycle(ids, start):
-    seen, cur = set(), start
-    while cur in ids and ids[cur].get("retryOf") is not None:
-        cur = ids[cur]["retryOf"]
-        if cur == start or cur in seen:
-            return True
-        seen.add(cur)
-    return False
+def _retry_cycles(ids):
+    """Resolve each parent chain once, including attempts leading into a cycle."""
+    resolved, cyclic = set(), set()
+    for start in ids:
+        if start in resolved:
+            continue
+        path, cur = set(), start
+        while _text(cur) and cur in ids and cur not in resolved and cur not in path:
+            path.add(cur)
+            cur = ids[cur].get("retryOf")
+        if _text(cur) and (cur in path or cur in cyclic):
+            cyclic.update(path)
+        resolved.update(path)
+    return cyclic
 
 
 def derive_verdict(attempt, runs, required=None):

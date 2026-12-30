@@ -33,32 +33,38 @@ class Regression:
             raise ValueError("duplicate target")
         self.seed_conventions = frozenset(approved_seed_conventions)
         self.attempts = []
+        self._by_target = {}
+        self._by_id = {}
         self.manifests = {}
 
     def queue(self):
-        latest = {}
-        for a in self.attempts:
-            latest[a["targetKey"]] = a
         return [k for k in self.targets
-                if k not in latest or latest[k]["executionStatus"] == "not_run"]
+                if k not in self._by_target or self._by_target[k][-1]["executionStatus"] == "not_run"]
 
     def start_attempt(self, key, retry_of=None, now=None):
         if key not in self.targets:
             raise ValueError("target not in frozen plan")
-        prev = [a for a in self.attempts if a["targetKey"] == key]
-        if retry_of is not None and not any(a["attemptId"] == retry_of for a in prev):
+        prev = self._by_target.get(key, ())
+        if retry_of is not None and (not isinstance(retry_of, str) or
+                                     self._by_id.get(retry_of, {}).get("targetKey") != key):
             raise ValueError("retryOf not an attempt of this target")
         if prev and retry_of is None:
             raise ValueError("retry must reference retryOf")
-        a = {"attemptId": "%s#%d" % (key, len(prev) + 1), "targetKey": key, "retryOf": retry_of,
+        a = {"attemptId": "%s#%d" % (key, len(prev) + 1), "targetKey": key,
              "start": now, "executionStatus": "running", "diagnostics": []}
+        if retry_of is not None:
+            a["retryOf"] = retry_of
         self.attempts.append(a)
+        self._by_target.setdefault(key, []).append(a)
+        self._by_id[a["attemptId"]] = a
         return a
 
     def finish_attempt(self, attempt_id, status, exit_code=None, end=None):
         if status not in STATUSES - {"queued", "running"}:
             raise ValueError("invalid final status")
-        a = next(x for x in self.attempts if x["attemptId"] == attempt_id)
+        a = self._by_id.get(attempt_id)
+        if a is None:
+            raise ValueError("unknown attempt")
         if a["executionStatus"] != "running":
             raise ValueError("attempt already finished")
         a.update(executionStatus=status, exitCode=exit_code, end=end)
@@ -88,7 +94,7 @@ class Regression:
         raise Conflict("runId %s already imported with a different digest" % run_id)
 
     def attempts_of(self, key):
-        return [a for a in self.attempts if a["targetKey"] == key]
+        return list(self._by_target.get(key, ()))
 
     def combine_seeds(self, convention, results):
         """Only an approved convention (doc 24) may merge seeds; otherwise unknown."""
