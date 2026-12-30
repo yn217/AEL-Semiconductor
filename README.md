@@ -243,7 +243,7 @@ FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実
 
 | 場所 | 内容 |
 |---|---|
-| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。他のルート直下モジュールは未移設 |
+| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。旧モジュール互換は `compat/python/` |
 | `viewer/{app,components,features,rendering,state,workers,services,styles}/` | ビューワー。旧フラットURLも配信 |
 | `contracts/{schemas,api,db}/` | 機械可読契約 |
 | `tests/reference/`, `tests/contract/candidates/` | 参照オラクルと候補シナリオ試験 |
