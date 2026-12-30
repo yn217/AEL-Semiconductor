@@ -149,6 +149,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
   let queueFilter='all', scope='selection', pageOffset=0, pageInfo={total:0,offset:0,nextOffset:null,counts:null}
   const pageSize=50
+  let searchTerm='',locatedThread=null,loadRequest=null
+  const scopeTerms=new Map()
   let finding={kind:'',evidence:'',reason:''}
   const savedDrafts=new Map()
   const editDrafts=new Map()
@@ -159,17 +161,33 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const option=el('option',label);option.value=value;scopeControl.append(option)
   }
   scopeControl.value=scope
+  const searchForm=el('form'),searchInput=el('input')
+  searchInput.type='search';searchInput.maxLength=128;searchInput.placeholder='指摘ID・原文ID・コメント・投稿者'
+  searchInput.setAttribute('aria-label','レビュー指摘を検索')
+  const searchSubmit=el('button','検索');searchSubmit.type='submit'
+  const clearSearch=action('検索を解除',()=>{
+    searchTerm='';locatedThread=null;searchInput.value='';selected=null;pageOffset=0;void load(0)
+  })
+  searchForm.append(searchInput,searchSubmit,clearSearch)
+  searchForm.onsubmit=event=>{
+    event.preventDefault();searchTerm=searchInput.value.trim();locatedThread=null
+    scopeTerms.set(scope,searchTerm);selected=null;pageOffset=0;void load(0)
+  }
   scopeControl.onchange=()=>{
+    scopeTerms.set(scope,searchTerm)
     scope=scopeControl.value==='project'?'project':'selection'
+    searchTerm=scopeTerms.get(scope)||'';searchInput.value=searchTerm;locatedThread=null
     selected=null;pageOffset=0;void load(0)
   }
-  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,status,body,controls)
+  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,status,body,controls)
   function toggle(open){
     drawer.hidden=!open;button.setAttribute('aria-expanded',String(open))
-    if(open)load();else sequence++
+    if(open)load();else {sequence++;loadRequest?.abort()}
   }
   button.onclick=()=>toggle(drawer.hidden)
   async function load(offset=pageOffset){
+    loadRequest?.abort()
+    const controller=loadRequest=new AbortController()
     const ticket=++sequence, nextSelection=getSelection?.()||null
     if(selectionKey(selection)!==selectionKey(nextSelection)){
       savedDrafts.set(selectionKey(selection),{draft,finding,replyTo})
@@ -188,7 +206,15 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       }
       q.set('offset',String(offset));q.set('limit',String(pageSize))
       if(queueFilter!=='all')q.set('status',queueFilter)
-      const r=await request('/api/v1/review-threads?'+q,{headers});if(!r.ok)throw Error('コメントを取得できません。')
+      const searching=!!searchTerm||!!locatedThread
+      const r=searching?await request('/api/v1/review-thread-search',{
+        method:'POST',signal:controller.signal,headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+          ...(scope==='selection'?{anchor:selection.anchorRefs[0],target:selection.targetRefs?.[0]}:{}),
+          offset,limit:pageSize,...(queueFilter==='all'?{}:{status:queueFilter}),query:searchTerm,
+          ...(locatedThread?{threadId:locatedThread}:{})})
+      }):await request('/api/v1/review-threads?'+q,{headers,signal:controller.signal})
+      if(!r.ok)throw Error('コメントを取得できません。')
       const data=await r.json();if(ticket!==sequence||drawer.hidden)return
       if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
       if(Number.isInteger(data.total)&&data.total>0&&offset>=data.total)
@@ -198,7 +224,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       const next=threads.find(t=>t.id===selected?.id)||threads[0]||null
       if(next?.id!==selected?.id)replyTo=null
       selected=next
-      status.textContent='';render()
+      status.textContent=locatedThread?'指定指摘 · '+locatedThread:'';render()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
   function render(){
@@ -413,5 +439,13 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       await load()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
-  return {refresh:()=>{if(!drawer.hidden)load()},close:()=>toggle(false)}
+  return {
+    refresh:()=>{if(!drawer.hidden)load()},
+    close:()=>toggle(false),
+    openThread(id){
+      scope='project';scopeControl.value=scope;searchTerm='';searchInput.value=''
+      locatedThread=id;queueFilter='all';selected=null;pageOffset=0
+      drawer.hidden=false;button.setAttribute('aria-expanded','true');void load(0)
+    }
+  }
 }

@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import uuid
+import unicodedata
 from difflib import unified_diff
 from copy import deepcopy
 from contextlib import closing
@@ -14,6 +15,8 @@ from source_index import cache_dir
 def _connect(project):
     db = sqlite3.connect(cache_dir(project) / 'review-comments.sqlite3', timeout=5)
     db.execute('CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, profile TEXT NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL)')
+    db.execute('CREATE INDEX IF NOT EXISTS threads_profile ON threads(profile)')
+    db.execute('CREATE TABLE IF NOT EXISTS thread_search (id TEXT PRIMARY KEY, text TEXT NOT NULL)')
     return db
 
 
@@ -25,18 +28,43 @@ def list_threads(project, model, anchor=None, target=None):
     return thread_page(project, model, anchor, target, limit=1000)['threads']
 
 
-def thread_page(project, model, anchor=None, target=None, offset=0, limit=50, status=None):
+def _search_key(value):
+    return unicodedata.normalize("NFKC", value).casefold()
+
+
+def _search_fields(thread):
+    fields = [thread['id'], *thread['anchorRefs'], *thread['targetRefs']]
+    for comment in thread.get('comments', ()):
+        fields.extend((comment.get('actorId', ''), comment.get('body', '')))
+    return [_search_key(field) for field in fields]
+
+
+def thread_page(project, model, anchor=None, target=None, offset=0, limit=50, status=None, query="", thread_id=None):
     if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 1000
-            or status not in (None, 'open', 'resolved', 'stale', 'reopened')):
+            or status not in (None, 'open', 'resolved', 'stale', 'reopened')
+            or not isinstance(query, str) or len(query) > 128 or "\0" in query
+            or (thread_id is not None and (not isinstance(thread_id, str) or len(thread_id) > 128))):
         raise ValueError('Invalid thread page')
+    query = _search_key(query.strip())
     counts = dict.fromkeys(('open', 'resolved', 'stale', 'reopened'), 0)
     total, result = 0, []
     with closing(_connect(project)) as db:
-        rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC', (model.profile,))
+        if thread_id is not None:
+            rows = db.execute('SELECT body FROM threads WHERE profile=? AND id=?', (model.profile, thread_id))
+        elif query:
+            # Older databases may lack a projection. Verify individual fields below.
+            rows = db.execute("""SELECT t.body FROM threads t LEFT JOIN thread_search s ON s.id=t.id
+                WHERE t.profile=? AND (s.text IS NULL OR instr(s.text,?)>0) ORDER BY t.rowid DESC""",
+                (model.profile, query))
+        else:
+            rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC', (model.profile,))
         for row in rows:
             thread = json.loads(row[0])
             if ((anchor is None and target is None) or (anchor is not None and anchor in thread['anchorRefs'])
                     or (target is not None and target in thread['targetRefs'])):
+                if query:
+                    if not any(query in field for field in _search_fields(thread)):
+                        continue
                 state = 'stale' if thread['baseSnapshotId'] != model.snapshot_id else thread['status']
                 if state in counts:
                     counts[state] += 1
@@ -151,6 +179,8 @@ def update(project, model, request):
                     raise ValueError('Unknown comment operation')
             db.execute('INSERT OR REPLACE INTO threads VALUES (?,?,?,?)',
                        (thread['id'], model.profile, thread['revision'], json.dumps(thread, ensure_ascii=False)))
+            db.execute('INSERT OR REPLACE INTO thread_search VALUES (?,?)',
+                       (thread['id'], '\n'.join(_search_fields(thread))))
             db.commit()
             return _public(thread)
         except Exception:

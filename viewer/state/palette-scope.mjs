@@ -1,7 +1,7 @@
 export const PALETTE_SCOPES=Object.freeze([
   ['all','すべて'],['requirements','要求'],['components','IP・モジュール'],['patterns','検証パタン'],
   ['files','比較ファイル'],['spec-files','仕様ファイル'],['rtl-files','RTLファイル'],
-  ['verification-files','検証ファイル'],['commands','操作']
+  ['verification-files','検証ファイル'],['findings','レビュー指摘'],['commands','操作']
 ])
 
 export const PALETTE_FILE_KINDS=Object.freeze({

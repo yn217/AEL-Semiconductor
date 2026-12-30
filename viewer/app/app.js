@@ -3117,7 +3117,7 @@ reviewCommentsButton.id='review-thread-toggle'
 reviewCommentsButton.textContent='レビューコメント'
 specEditorButton.after(reviewCommentsButton)
 let reviewCommentsView=null
-bindLazyButton(reviewCommentsButton,async()=>{
+const ensureReviewComments=createLazyFeature(async()=>{
   const {setupReviewComments}=await import('../features/gap-review/review-comments.mjs')
   reviewCommentsView=setupReviewComments(reviewCommentsButton,{request:fetch,snapshot,
     getSelection:()=>{
@@ -3130,7 +3130,8 @@ bindLazyButton(reviewCommentsButton,async()=>{
       if(revision!==snapshot.snapshotId){$('notice').textContent='旧版のアンカーです。';return}
       void openAnalysisAnchor(id)
     }})
-},error=>{$('notice').textContent=error.message})
+})
+bindLazyButton(reviewCommentsButton,ensureReviewComments,error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:requirement-change',()=>reviewCommentsView?.refresh())
 window.addEventListener('sael:anchor-selection-change',()=>reviewCommentsView?.refresh())
 const aiGenerationButton=document.createElement('button')
@@ -6620,7 +6621,7 @@ document.body.append(quickOpen)
 const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.querySelector('[data-results]')
 const quickScope=quickOpen.querySelector('[data-scope]')
 for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
-let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
+let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null,quickFindRequest=null
 const quickHistory=createPaletteHistory()
 let quickSelected=null,quickActiveScope='all',lastSearchScope='all',quickScrollRestore=null
 function rememberQuick(selected=null){
@@ -6682,10 +6683,45 @@ function searchQuick(){
   const commands=['all','commands'].includes(scope)&&quickOffset===0?appendQuickCommands():0
   quickTotal=0;quickButtons()
   clearTimeout(quickTimer)
+  quickFindRequest?.abort();quickFindRequest=null
+  if(scope==='findings'){
+    const controller=quickFindRequest=new AbortController()
+    quickTimer=setTimeout(()=>void searchQuickFindings(ticket,term,controller),80)
+    return
+  }
   if(scope==='commands'){
     setStatus(quickOpen.querySelector('[role=status]'),commands+' 件の操作');restoreQuickScroll();return
   }
   quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term,scope,offset:quickOffset}),80)
+}
+async function searchQuickFindings(ticket,term,controller){
+  try{
+    if(term.length>128)throw Error('レビュー指摘の検索語は128文字以内で入力してください。')
+    const response=await fetch('/api/v1/review-thread-search',{method:'POST',signal:controller.signal,
+      headers:{'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes','Content-Type':'application/json'},
+      body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+        query:term,offset:quickOffset,limit:100})})
+    if(!response.ok)throw Error('レビュー指摘を取得できません。')
+    const result=await response.json()
+    if(controller.signal.aborted||ticket!==quickTicket||!quickOpen.open)return
+    if(result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
+    quickTotal=result.total;quickButtons()
+    setStatus(quickOpen.querySelector('[role=status]'),'レビュー指摘 '+result.total+' 件')
+    for(const thread of result.threads){
+      const button=document.createElement('button')
+      button.textContent=[thread.id,thread.status,...thread.targetRefs].join(' · ')
+      if(quickSelected===thread.id)button.setAttribute('aria-current','true')
+      button.onclick=async()=>{
+        rememberQuick(thread.id);closeQuick()
+        try{await ensureReviewComments();reviewCommentsView.openThread(thread.id)}
+        catch(error){$('notice').textContent=error.message}
+      }
+      quickResults.append(button)
+    }
+    restoreQuickScroll()
+  }catch(error){
+    if(!controller.signal.aborted&&ticket===quickTicket)setStatus(quickOpen.querySelector('[role=status]'),error.message)
+  }finally{if(quickFindRequest===controller)quickFindRequest=null}
 }
 quickInput.oninput=()=>{quickOffset=0;quickScrollRestore=null;quickResults.scrollTop=0;rememberQuick();searchQuick()}
 quickScope.onchange=()=>{
@@ -6711,7 +6747,7 @@ quickOpen.addEventListener('cancel',()=>rememberQuick(quickSelected))
 quickOpen.addEventListener('close',()=>{
   // A queued close event must not cancel a search from an already reopened dialog.
   if(quickOpen.open)return
-  clearTimeout(quickTimer);quickTicket++
+  clearTimeout(quickTimer);quickTicket++;quickFindRequest?.abort();quickFindRequest=null
   if(document.activeElement===document.body||quickOpen.contains(document.activeElement)){
     const target=quickOpener?.isConnected&&quickOpener!==document.body?quickOpener:$('jump')
     target?.focus()
