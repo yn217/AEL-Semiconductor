@@ -23,6 +23,9 @@ def validate_task(task):
               "time_limit_s", "fault_injection", "scoring_rule"):
         if not task.get(k):
             errs.append(f"missing:{k}")
+    limit = task.get("time_limit_s")
+    if type(limit) not in (int, float) or not math.isfinite(limit) or limit <= 0:
+        errs.append("invalid_time_limit")
     o = task.get("oracle") or {}
     if not isinstance(o, dict):
         return errs + ["invalid_oracle"]
@@ -46,6 +49,9 @@ def validate_task(task):
 def score_attempt(task, att):
     """Verdict for one attempt. Non-completed attempts are never correct."""
     status = att.get("status", "NOT_RUN")
+    elapsed = att.get("time", {}).get("total")
+    if status == COMPLETED and isinstance(elapsed, (int, float)) and elapsed > task["time_limit_s"]:
+        status = "TIMEOUT"
     if status != COMPLETED:
         return {"status": status, "correct": False, "critical": None}
     decision = att.get("decision")

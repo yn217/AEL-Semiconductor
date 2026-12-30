@@ -151,7 +151,13 @@ def analyze(document):
                 raise ValueError("Invalid time measurement")
             if "error" in evaluation.split_time(row):
                 raise ValueError("Time components must sum to total")
-        attempts[key] = row
+        # Preserve the supplied record while scoring late completions as timeouts.
+        # They must not enter completed-time comparisons or evidence denominators.
+        scored = dict(row)
+        if (row['status'] == 'COMPLETED' and 'time' in row and
+                row['time']['total'] > tasks[key[1]]['time_limit_s']):
+            scored['status'] = 'TIMEOUT'
+        attempts[key] = scored
     events = defaultdict(list)
     for row in document["events"]:
         _fields(row, (*_KEY, "kind", "amount", "durationMs"))

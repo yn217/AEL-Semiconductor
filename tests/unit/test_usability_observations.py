@@ -28,6 +28,15 @@ def study():
 
 
 class UsabilityObservations(unittest.TestCase):
+    def test_late_completion_is_not_scored_as_completed(self):
+        data = study()
+        limit = data['tasks'][0]['time_limit_s']
+        data['attempts'][0]['time'].update(reading=limit, judgment=1, total=limit + 1)
+        report = analyze(data)
+        self.assertEqual(report['groups'][0]['statuses']['TIMEOUT'], 1)
+        self.assertEqual(report['pairedTimeComparison']['paired_tasks'], 0)
+        self.assertEqual(data['attempts'][0]['status'], 'COMPLETED')
+
     def test_gaze_aggregation_consent_and_calibration(self):
         data = study()
         key = dict(data["assignments"][0])
