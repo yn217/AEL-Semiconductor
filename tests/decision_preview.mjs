@@ -62,6 +62,8 @@ assert.equal(displayCaseId('CASE-12'), 'CASE-12')
   assert.equal(valueLabel({kind:'dont_care'}),'不問 [dont_care]')
   assert.equal(valueLabel({kind:'unknown'}),'未判定 [unknown]')
   assert.equal(valueLabel({kind:'undefined',reason:'no statement'}),'仕様未定義 [undefined] · no statement')
+  assert.equal(valueLabel({kind:'literal',value:{type:'bits',value:'0xz'}}),'bits: 0xz')
+  assert.equal(valueLabel({kind:'not_applicable'}),'対象外 [not_applicable]')
 }
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')

@@ -304,6 +304,9 @@ export function decisionRowDisplay(row,axes){
     rowState:rowStateText(row),
     axes:axes.map(axis=>row.selections[axis]),
     cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
+      expectationKind:cell.expectationCandidates.length===1?cell.expectationCandidates[0].kind:null,
+      valueType:cell.expectationCandidates.length===1&&cell.expectationCandidates[0].kind==='literal'
+        ?cell.expectationCandidates[0].value.type:null,
       stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
       gapKind:cell.gapKind??null,gapLabel:gapLabel(cell),
       expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
@@ -1221,6 +1224,8 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         action.textContent=cell.text
         action.dataset.outputId=cell.outputId
         action.dataset.specificationState=cell.state
+        if(cell.expectationKind)action.dataset.expectationKind=cell.expectationKind
+        if(cell.valueType)action.dataset.valueType=cell.valueType
         action.setAttribute('aria-label',cell.outputId+' · '+cell.text)
         td.append(action);tr.append(td)
       }

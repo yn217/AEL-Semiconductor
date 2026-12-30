@@ -1,5 +1,6 @@
 """DT-AT-01/03/04: compare rendered FIFO candidate values with the spec oracle."""
 import json
+import os
 from pathlib import Path
 import sys
 from threading import Thread
@@ -32,6 +33,20 @@ def main():
                     dialog = page.get_by_role('dialog', name='決定表の候補評価')
                     rows = dialog.locator('tbody tr[data-case-id]')
                     expect(rows.first).to_be_visible(timeout=30000)
+                    if destination := os.environ.get('SAEL_SCREENSHOT_DIR'):
+                        folder = Path(destination)
+                        folder.mkdir(parents=True, exist_ok=True)
+                        page.screenshot(path=str(folder / 'decision-dark.png'))
+                        page.keyboard.press('Escape')
+                        theme = page.locator('#theme')
+                        menu = page.locator('details.command-menu').filter(has=theme)
+                        if not menu.evaluate('e => e.open'):
+                            menu.locator('summary').click()
+                        theme.click()
+                        page.locator('details:has(#decision-preview-open) > summary').click()
+                        page.locator('#decision-preview-open').click()
+                        expect(rows.first).to_be_visible(timeout=30000)
+                        page.screenshot(path=str(folder / 'decision-light.png'))
                     while True:
                         pages += 1
                         for row in rows.all():
@@ -44,6 +59,7 @@ def main():
                                 cell = row.locator(f'button[data-output-id="{output}"]')
                                 text = cell.inner_text()
                                 if '式 [expression]: ' in text:
+                                    expect(cell).to_have_attribute('data-expectation-kind', 'expression')
                                     expression = text.split('式 [expression]: ', 1)[1].strip()
                                     pre = expected[key]['input']['pre_occupancy']
                                     known = {'pre': pre, 'pre+1': pre + 1, 'pre-1': pre - 1}
@@ -51,6 +67,8 @@ def main():
                                     assert known[expression] == value, (key, output, expression, value)
                                     symbolic += 1
                                 else:
+                                    expect(cell).to_have_attribute('data-expectation-kind', 'literal')
+                                    expect(cell).to_have_attribute('data-value-type', 'integer')
                                     expect(cell).to_contain_text(f'integer: {value}')
                                 # Unapproved rules remain candidates in the actual UI.
                                 expect(cell).to_have_attribute('data-specification-state', 'needs_review')
