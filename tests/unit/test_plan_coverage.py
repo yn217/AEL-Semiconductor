@@ -7,6 +7,19 @@ import plan_coverage as pc
 
 
 class PlanCoverageTests(unittest.TestCase):
+    def test_incomplete_stimulus_or_observation_does_not_plan_obligation(self):
+        pattern = dict(requirements=["R"], viewpoints=["V"],
+                       stimulus=[dict(id="S", event="clock edge", action="read", repeat=1)],
+                       expected=[dict(stimulusRef="S", timing="next edge", expected="pointer holds",
+                                      observables=["rd_ptr"], obligationRefs=["O"])])
+        obligations = {"O": dict(requirementId="R", viewpoint="V")}
+        self.assertEqual(pc.planned_obligation_refs(pattern, obligations), {"O"})
+        pattern["expected"][0]["observables"].append("TBC")
+        self.assertEqual(pc.planned_obligation_refs(pattern, obligations), set())
+        pattern["expected"][0]["observables"].pop()
+        pattern["stimulus"][0]["action"] = "TBD"
+        self.assertEqual(pc.planned_obligation_refs(pattern, obligations), set())
+
     def test_issue_example_1000_800_650_50(self):
         E = {f"O{i}" for i in range(1000)}
         P = {f"O{i}" for i in range(800)}

@@ -66,19 +66,22 @@ def aggregate(expected_by_row, patterns, rows):
 
 
 def expectation_defined(value):
-    return isinstance(value, str) and value.strip().casefold() not in ('', 'tbd', 'todo', '未定', '未確定')
+    return isinstance(value, str) and value.strip().casefold() not in (
+        '', 'tbd', 'tbc', 'todo', '未定', '未確定')
 
 
 def planned_obligation_refs(pattern, obligations):
     """Explicit, scoped links with a usable checkpoint; never infer from RTL."""
-    stimuli = {s['id'] for s in pattern.get('stimulus', [])}
+    stimuli = {s['id'] for s in pattern.get('stimulus', [])
+               if expectation_defined(s.get('event')) and expectation_defined(s.get('action'))
+               and type(s.get('repeat')) is int and s['repeat'] > 0}
     requirements = set(pattern.get('requirements', []))
     viewpoints = set(pattern.get('viewpoints', []))
     refs = set()
     for cp in pattern.get('expected', []):
         if not (cp.get('stimulusRef') in stimuli and expectation_defined(cp.get('timing'))
                 and expectation_defined(cp.get('expected')) and
-                any(expectation_defined(v) for v in (cp.get('observables') or []))):
+                cp.get('observables') and all(expectation_defined(v) for v in cp['observables'])):
             continue
         for oid in cp.get('obligationRefs', []):
             ob = obligations.get(oid)
