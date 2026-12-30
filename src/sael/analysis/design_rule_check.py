@@ -111,6 +111,43 @@ def _path(edges, source, target):
     return False
 
 
+def _scoped_dependency(scope, graph):
+    """Evaluate typed dependency edges without crossing an excluded FF boundary."""
+    kind, traversal, cross = (scope.get(k) for k in ("dependencyKind", "traversal", "crossRegister"))
+    if (not isinstance(kind, str) or not kind or traversal not in ("direct", "transitive")
+            or type(cross) is not bool):
+        return "unknown", "DEPENDENCY_SCOPE_UNKNOWN", None
+    if graph.get("sliceRef") != scope.get("sliceRef") or not scope.get("sliceRef"):
+        return "unknown", "GRAPH_SCOPE_MISMATCH", None
+    edges = graph.get("edges")
+    if not isinstance(edges, (list, tuple)) or any(
+            not isinstance(e, dict) or not all(isinstance(e.get(k), str) and e[k]
+                                              for k in ("from", "to", "kind"))
+            or type(e.get("registerBoundary")) is not bool for e in edges):
+        return "unknown", "GRAPH_INVALID", None
+    adjacency = {}
+    for e in edges:
+        if e["kind"] == kind and (cross or not e["registerBoundary"]):
+            adjacency.setdefault(e["from"], []).append(e["to"])
+    start, target = scope["from"], scope["to"]
+    stack, parents = [start], {start: None}
+    while stack:
+        node = stack.pop()
+        for neighbor in adjacency.get(node, ()):
+            if neighbor == target:
+                path, cursor = [neighbor], node
+                while cursor is not None:
+                    path.append(cursor)
+                    cursor = parents[cursor]
+                return "fail", "prohibition_violation", list(reversed(path))
+            if traversal == "transitive" and neighbor not in parents:
+                parents[neighbor] = node
+                stack.append(neighbor)
+    if graph.get("complete") is True:
+        return "pass", None, None
+    return "unknown", "GRAPH_INCOMPLETE", None
+
+
 def evaluate_rule(rule, observations=None, graph=None, environment_ok=True, scope_bindings=None):
     """observations: {(domainRef, cycleOffset, phase): bindings}; graph: {complete: bool, edges: [(src, dst)]}."""
     kind = rule.get("kind")
@@ -134,6 +171,10 @@ def evaluate_rule(rule, observations=None, graph=None, environment_ok=True, scop
                 return _result(rule, "not_applicable")
         if graph is None:
             return _result(rule, "not_run", "NO_GRAPH", "no dependency graph supplied")
+        if any(k in scope for k in ("dependencyKind", "traversal", "crossRegister", "sliceRef")):
+            status, code, path = _scoped_dependency(scope, graph)
+            return _result(rule, status, code, "scoped dependency check" if code else None,
+                           scope="typed_graph", witnessPath=path)
         edges = graph.get("edges")
         if not isinstance(edges, (list, tuple)) or any(
                 not isinstance(edge, (list, tuple)) or len(edge) != 2

@@ -32,6 +32,22 @@ def obs(**v):
 
 
 class Rules(unittest.TestCase):
+    def test_typed_dependency_traversal_and_register_boundary(self):
+        scope = {"from": "a", "to": "c", "dependencyKind": "data", "traversal": "transitive",
+                 "crossRegister": False, "sliceRef": "fifo"}
+        candidate = rule(kind="forbid_dependency", condition="", observation=None, scope=scope)
+        graph = dict(sliceRef="fifo", complete=True, edges=[
+            {"from": "a", "to": "b", "kind": "data", "registerBoundary": False},
+            {"from": "b", "to": "c", "kind": "data", "registerBoundary": True}])
+        self.assertEqual(drc.evaluate_rule(candidate, graph=graph)["status"], "pass")
+        scope["crossRegister"] = True
+        result = drc.evaluate_rule(candidate, graph=graph)
+        self.assertEqual((result["status"], result["witnessPath"]), ("fail", ["a", "b", "c"]))
+        scope["traversal"] = "direct"
+        self.assertEqual(drc.evaluate_rule(candidate, graph=graph)["status"], "pass")
+        graph["sliceRef"] = "other"
+        self.assertEqual(drc.evaluate_rule(candidate, graph=graph)["status"], "unknown")
+
     def test_decision_structure(self):  # INTENT-1,2,3
         self.assertEqual(drc.validate_decision(decision()), [])
         two = [dict(id="A", disposition="selected"), dict(id="B", disposition="selected")]
