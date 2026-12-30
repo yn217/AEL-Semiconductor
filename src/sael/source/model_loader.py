@@ -2189,7 +2189,7 @@ class Model:
         the normal diagnostics. No source handle survives this pass.
         """
         from resolver import resolve
-        from sael.core.range_search_batch import search_single_line, search_multiline_hashes
+        from sael.core.range_search_batch import search_single_line, search_multiline_hashes, search_multiline_text
         self._range_search_results = {}
         groups = defaultdict(list)
         for r in self.by_kind["Anchor"]:
@@ -2253,6 +2253,10 @@ class Model:
                 except ValueError:
                     # An unsupported multiline window must not discard valid
                     # single-line results from the same batch.
+                    pass
+                try:
+                    results.update(search_multiline_text(self.sources[art], batch, cancel_event))
+                except ValueError:
                     pass
                 self._range_search_results.update(results)
 

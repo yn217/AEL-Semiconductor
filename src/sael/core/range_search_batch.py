@@ -259,3 +259,104 @@ def search_multiline_hashes(source, anchors, cancel_event=None):
                           "changed" if anchor["snapshot"]["span"]["startLine"] in changed else "missing")
                 results[aid] = resolver._result(status, found)
     return results
+
+def search_multiline_text(source, anchors, cancel_event=None):
+    """Share scans for remembered multiline anchors, preserving resolver semantics."""
+    if len(anchors) > 4096:
+        return {}
+    groups = {}
+    with resolver._lock:
+        remembered = {a["locator"]["textHash"]: resolver._known.get(a["locator"]["textHash"])
+                      for a in anchors}
+    for anchor in anchors:
+        span = anchor["snapshot"]["span"]
+        count = span["endLine"] - span["startLine"] + 1
+        old = remembered[anchor["locator"]["textHash"]]
+        if (anchor["locator"]["type"] != "range" or not 2 <= count <= 32 or not old
+                or old.count("\n") != count - 1 or span["startLine"] < 1
+                or anchor["snapshot"]["contentHash"] in (source.hash, source.lf_hash)):
+            continue
+        groups.setdefault(count, {}).setdefault(old, []).append(anchor)
+    if (not groups or len(groups) > 8 or source.stamp[2] * len(groups) > 512 * 1024 * 1024
+            or sum(len(old) for group in groups.values() for old in group) > 262144):
+        return {}
+    sv = source.path.suffix.lower() in (".sv", ".svh")
+    results = {}
+    work = 0
+    for count, patterns in groups.items():
+        parts = {old: old.split("\n") for old in patterns}
+        labels = {old: (match[0] if sv and (match := resolver._sv.match(old)) else None)
+                  for old in patterns}
+        label_tokens = {label for label in labels.values() if label}
+        label_pattern = (re.compile("(?=(" + "|".join(re.escape(label) for label in
+                         sorted(label_tokens, key=len, reverse=True)) + "))") if label_tokens else None)
+        # A reversed trie finds all first-line suffixes, including an empty suffix.
+        edges, terminal = [{}], [[]]
+        for old, lines in parts.items():
+            node = 0
+            for char in reversed(lines[0]):
+                child = edges[node].get(char)
+                if child is None:
+                    child = len(edges)
+                    edges[node][char] = child
+                    edges.append({})
+                    terminal.append([])
+                node = child
+            terminal[node].append(old)
+        hits = {old: [] for old in patterns}
+        invalid = {old: set() for old in patterns}
+        original_lines = {old: {a["snapshot"]["span"]["startLine"] for a in members}
+                          for old, members in patterns.items()}
+        changed = set()
+        wanted = {a["snapshot"]["span"]["startLine"] for old, members in patterns.items()
+                  if not labels[old] for a in members}
+        in_comment = False
+        for line, rows in resolver._windows(source, count):
+            if line % 256 == 1 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("Anchor relocation canceled")
+            code, in_comment = resolver._code(rows[0], in_comment) if sv else (rows[0], False)
+            if line in wanted and code.strip():
+                changed.add(line)
+            if label_tokens:
+                for match in label_pattern.finditer(code):
+                    value = match[1]
+                    work += len(value)
+                    if work > 2_000_000:
+                        return {}
+                    found = {value[:n] for n in range(1, len(value) + 1) if value[:n] in label_tokens}
+                    changed.update(found)
+                    label_tokens.difference_update(found)
+                    if not label_tokens:
+                        break
+            node = 0
+            candidates = list(terminal[0])
+            for char in reversed(rows[0]):
+                child = edges[node].get(char)
+                if child is None:
+                    break
+                node = child
+                candidates.extend(terminal[node])
+            for old in candidates:
+                work += 1
+                if work > 2_000_000:
+                    return {}
+                if len(hits[old]) >= 2:
+                    continue
+                lines = parts[old]
+                if not rows[-1].startswith(lines[-1]) or list(rows)[1:-1] != lines[1:-1]:
+                    continue
+                pos = len(rows[0]) - len(lines[0])
+                token = len(lines[0]) - len(lines[0].lstrip())
+                if not sv or not lines[0].strip() or code[pos + token:pos + token + 1] == rows[0][pos + token:pos + token + 1]:
+                    hits[old].append(resolver._span(line, pos + 1, line + count - 1, len(lines[-1]) + 1))
+                elif line in original_lines[old]:
+                    invalid[old].add(line)
+        for old, members in patterns.items():
+            found = hits[old]
+            for anchor in members:
+                status = ("ambiguous" if len(found) > 1 else "resolved" if found else
+                          "changed" if (anchor["snapshot"]["span"]["startLine"] in invalid[old] or
+                          (labels[old] in changed if labels[old] else
+                           anchor["snapshot"]["span"]["startLine"] in changed)) else "missing")
+                results[anchor["id"]] = resolver._result(status, found)
+    return results
