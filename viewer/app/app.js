@@ -2583,7 +2583,17 @@ async function restore(index){
         return
       }
     }
-    catch(error){if(token===navigation&&!controller.signal.aborted)$('notice').textContent=error.message}
+    catch(error){
+      if(token!==navigation||controller.signal.aborted)return
+      // The requested pattern was not restored. Render the requirement without
+      // attributing a previous pattern/checkpoint to it, and retain a retry.
+      selectedPattern=null;selectedCheckpoint=null
+      const notice=$('notice'), retry=document.createElement('button')
+      notice.textContent=error.message+' · 履歴のパタンを復元できませんでした。 '
+      retry.type='button';retry.textContent='復元を再試行'
+      retry.onclick=()=>{if(token===navigation)restore(index)}
+      notice.append(retry)
+    }
     finally{if(restoreAccessController===controller)restoreAccessController=null}
     if(token!==navigation)return
   }
