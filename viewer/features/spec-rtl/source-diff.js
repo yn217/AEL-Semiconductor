@@ -486,6 +486,13 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
         explanation.classList.add('diff-explanation')
+        if(item.reason&&Array.isArray(item.pathVersions)){
+          const version=document.createElement('p')
+          version.textContent=item.pathVersions.length?'経路を確認できる版 · '+
+            item.pathVersions.map(v=>v==='before'?'比較元':'比較先').join(' / '):
+            '旧新版の依存をまたぐ候補経路 · 同一版での連続性は未確認'
+          explanation.append(version)
+        }
         if(item.dependencyCycle){
           const cycle=document.createElement('p')
           cycle.textContent='探索範囲内の循環 · '+item.dependencyCycle.id+' · '+item.dependencyCycle.size+' ノード'

@@ -5,6 +5,16 @@ from sael.analysis.change_impact import compare, dependency_path_page, incoming_
 
 
 class DeepImpactPathTest(unittest.TestCase):
+    def test_removed_link_path_keeps_its_snapshot_version(self):
+        def snapshot(name, target):
+            records = {'T': dict(kind='Trace', **{'from': {'id': 'A'}, 'to': {'id': target}}),
+                       **{key: dict(kind='Requirement') for key in ('A', 'B', 'C')}}
+            return SimpleNamespace(root='project', profile='p', snapshot_id=name, records=records,
+                record_digests=dict(T=name, A='a', B='b', C='c'), sources={}, resolved=set())
+        rows = compare(snapshot('old', 'B'), snapshot('new', 'C'))
+        self.assertEqual(rows.by_id['B']['pathVersions'], ['before'])
+        self.assertEqual(rows.by_id['C']['pathVersions'], ['after'])
+
     def test_cycle_and_incoming_edges_remain_visible(self):
         records = {'A': dict(kind='Requirement', parent='C'),
                    'B': dict(kind='Requirement', parent='A'),

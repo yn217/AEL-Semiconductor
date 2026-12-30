@@ -283,6 +283,9 @@ def compare(baseline, current):
             return not (spec and anchor_states.get(key) in {"unchanged", "unknown", "unresolved"})
         return True
     paths = {key: (key, None, None) for key in sorted(changed)}
+    # A union-graph route can combine edges that never coexisted in either
+    # snapshot. Track the versions supporting the entire displayed path.
+    path_sides = {key: (1 if key in before else 0) | (2 if key in after else 0) for key in paths}
     queue = deque(paths)
     traversed = set()
     while queue:
@@ -297,6 +300,7 @@ def compare(baseline, current):
             traversed.add((key, target, reason))
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)
+                path_sides[target] = path_sides[key] & edge_sides[(key, target, reason)]
                 queue.append(target)
 
     components = dependency_components(paths, ((a, b) for a, b, _ in traversed))
@@ -396,12 +400,14 @@ def compare(baseline, current):
                          anchorTextState=anchor_states.get(key))
         row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
         row["dependencyKind"] = DEPENDENCY_KINDS.get(reason)
+        row["pathVersions"] = [name for bit, name in ((1, "before"), (2, "after"))
+                               if path_sides[key] & bit] if via is not None else []
         row["reasonPath"], row["reasonPathTruncated"] = reason_path(key)
         component = components.get(key)
         row["dependencyCycle"] = dict(id=component[0], size=component[1]) if component else None
         row["incomingDependencies"] = dict(total=len(incoming[key]), items=incoming[key][:10])
         row["certainty"] = ("changed" if key in changed else
-                            "undetermined" if row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
+                            "undetermined" if not path_sides[key] or row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
         row["scopeDigest"] = hashlib.sha256(json.dumps(
             dict(id=key, root=root, pathDigest=path_digests[key], profile=current.profile,
                  incoming=[(dep, path_digests[dep["source"]]) for dep in incoming[key]],
