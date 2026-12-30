@@ -7091,7 +7091,9 @@ document.onkeydown=e=>{
   if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
     e.preventDefault();moveHistory(pos+(e.key==='ArrowLeft'?-1:1));return
   }
-  void paneCommands.handleKey(e)
+  const focusedPane=e.target.closest('#spec,#rtl,#verification')?.id
+  const activeScopes=['workbench','project',...(focusedPane?[focusedPane==='spec'?'spec':'right']:[])]
+  void paneCommands.handleKey(e,{activeScopes})
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('article[role="button"],.mapped[role="button"]')){
     e.preventDefault()
     e.target.click()
@@ -7951,6 +7953,19 @@ for(const [side,label] of [['spec','表示中の仕様原文を検索'],['right'
   paneCommands.register({id:'search.source',label:'プロジェクト全体の原文を検索',scope:'project',
     ariaLabel:'プロジェクト全体の原文を検索',palette:true,target:'project',
     enabledPredicate:()=>true,execute:()=>sourceSearch.openGlobal()})
+  for(const [side,label] of [['spec','仕様原文の検索'],['right','比較原文の検索']]){
+    const id='search.source.'+side,field=document.createElement('label'),select=document.createElement('select')
+    field.append(label+' ')
+    select.add(new Option('無効',''))
+    for(const binding of ['Ctrl+Alt+J','Ctrl+Alt+K'])select.add(new Option(binding,binding))
+    select.value=paneCommands.binding(id)||''
+    select.onchange=()=>{
+      const result=paneCommands.setBinding(id,select.value||null)
+      if(!result.ok){select.value=paneCommands.binding(id)||''
+        $('notice').textContent='移動キーを設定できませんでした。重複または保存設定を確認してください。'}
+    }
+    field.append(select);shortcutSettings.append(field)
+  }
   const specTraceButton=$('spec-trace-open')
   const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}
   $('right-kind').addEventListener('change',updateSpecTrace)

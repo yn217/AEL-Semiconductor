@@ -50,7 +50,11 @@ export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}=
     return Object.hasOwn(overrides,id)?overrides[id]:command.defaultBinding??fallback
   }
   function conflicts(id,candidate){
-    return [...commands.keys()].filter(other=>other!==id&&binding(other)===candidate)
+    const scope=commands.get(id)?.scope
+    const overlaps=other=>!(['spec','right'].includes(scope)&&
+      ['spec','right'].includes(other)&&scope!==other)
+    return [...commands.keys()].filter(other=>other!==id&&binding(other)===candidate&&
+      overlaps(commands.get(other).scope))
   }
   function register(command){
     if(!command||typeof command!=='object')throw TypeError('Command must be an object')
@@ -92,10 +96,12 @@ export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}=
     if(status!=='enabled')return {status,id}
     return execute(id,context)
   }
-  function lookup(event){
+  function lookup(event,context){
     const key=bindingOf(event)
     if(!key||reservedSet.has(key))return null
-    const hits=[...commands.keys()].filter(id=>binding(id)===key)
+    const scopes=Array.isArray(context.activeScopes)?new Set(context.activeScopes):null
+    const hits=[...commands.keys()].filter(id=>binding(id)===key&&
+      (!scopes||scopes.has(commands.get(id).scope)))
     return hits.length===1?hits[0]:hits.length?hits:null
   }
   // Returns {handled,...}; never takes IME composition, reserved keys or plain typing inside inputs.
@@ -110,7 +116,7 @@ export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}=
     const plainEdit=!event.ctrlKey&&!event.metaKey&&!event.altKey&&(event.key.length===1||['Backspace','Delete','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))
     const ctrlEdit=(event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&['a','c','v','x','y','z'].includes(event.key.toLowerCase())
     if(editable(event.target)&&(plainEdit||ctrlEdit))return {handled:false,reason:'editing'}
-    const hit=lookup(event)
+    const hit=lookup(event,context)
     if(!hit)return {handled:false,reason:'no-binding'}
     if(Array.isArray(hit))return {handled:false,reason:'ambiguous',ids:hit}
     const status=availability(hit,context)

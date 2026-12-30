@@ -12,6 +12,21 @@ function build(opts){
 }
 const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagName:'DIV'},...o})
 
+{ // Independent source panes may share a key without triggering both commands.
+  const r=createCommandRegistry()
+  for(const scope of ['spec','right'])r.register({id:scope,label:scope,scope,ariaLabel:scope,
+    enabledPredicate:()=>true,execute:()=>scope})
+  assert.equal(r.setBinding('spec','Ctrl+Alt+J').ok,true)
+  assert.equal(r.setBinding('right','Ctrl+Alt+J').ok,true)
+  const event=()=>key('j',{ctrlKey:true,altKey:true})
+  assert.equal((await r.handleKey(event(),{activeScopes:['spec']})).id,'spec')
+  assert.equal((await r.handleKey(event(),{activeScopes:['right']})).id,'right')
+  assert.equal((await r.handleKey(event(),{activeScopes:['workbench']})).handled,false)
+  r.register({id:'global',label:'global',scope:'workbench',ariaLabel:'global',
+    enabledPredicate:()=>true,execute:()=>true})
+  assert.equal(r.setBinding('global','Ctrl+Alt+J').reason,'conflict')
+}
+
 { // Omitted bindings use the documented defaults, while personal unbinding wins.
   const r=createCommandRegistry({storage:memory()})
   for(const id of ['related.next','toString'])r.register({id,label:id,scope:'workbench',ariaLabel:id,
