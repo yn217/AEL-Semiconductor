@@ -1,0 +1,56 @@
+"""Read-only, current-snapshot handoff for an approved verification plan."""
+from model_loader import profiles
+from sael.verification.plan_coverage import expectation_defined, planned_obligation_refs
+from sael.verification.verification_pattern_detail import is_tbd
+
+
+def handoff(model, pattern_id):
+    pattern = model.records.get(pattern_id, {})
+    if pattern.get("kind") != "VerificationPattern" or model.profile not in pattern.get("profiles", ()):
+        raise ValueError("Active verification pattern required")
+    issues = []
+
+    def known(value):
+        return expectation_defined(value) and not is_tbd(value)
+
+    def approved(key):
+        return model.reviews.get(key, {}).get("decision") == "approved"
+
+    if pattern.get("lifecycle") == "deprecated":
+        issues.append("廃止済みパタン")
+    if not approved(pattern_id):
+        issues.append("パタンの現行版が未承認")
+    obligations = {key: model.records[key] for cp in pattern.get("expected", ())
+                   for key in cp.get("obligationRefs", ())
+                   if model.records.get(key, {}).get("kind") == "VerificationObligation"}
+    linked = planned_obligation_refs(pattern, obligations)
+    steps = {s["id"]: s for s in pattern.get("stimulus", ())}
+    if not steps or not pattern.get("expected"):
+        issues.append("刺激またはチェックポイントが未登録")
+    for step in steps.values():
+        if not known(step.get("event")) or not known(step.get("action")):
+            issues.append(step["id"] + ": 刺激未確定")
+    for cp in pattern.get("expected", ()):
+        key = cp["id"]
+        if (cp.get("stimulusRef") not in steps or not known(cp.get("expected"))
+                or not known(cp.get("timing"))
+                or not cp.get("observables") or not all(known(v) for v in cp["observables"])
+                or not cp.get("obligationRefs")):
+            issues.append(key + ": 期待値・時点・観測対象・義務の不足")
+        for oid in cp.get("obligationRefs", ()):
+            ob = obligations.get(oid, {})
+            req = model.records.get(ob.get("requirementId"), {})
+            acceptance = {a["id"] for a in req.get("acceptance", ())}
+            if (req.get("kind") != "Requirement" or model.profile not in profiles(req)
+                    or req.get("lifecycle") == "deprecated" or ob.get("lifecycle") == "deprecated"
+                    or oid not in linked or ob.get("profileId") != model.profile
+                    or ob.get("applicability") != "applicable" or not approved(oid)
+                    or ob.get("acceptanceId") not in acceptance
+                    or ob.get("reviewId") not in (None, model.reviews.get(oid, {}).get("id"))):
+                issues.append(key + ": 義務の現行承認または対応が未確認: " + oid)
+    package = None if issues else dict(kind="VerificationPlanHandoff", patternId=pattern_id,
+        revision=pattern["revision"], snapshotId=model.snapshot_id, profileId=model.profile,
+        requirements=pattern.get("requirements", []), preconditions=pattern.get("preconditions", []),
+        stimulus=pattern["stimulus"], expected=pattern["expected"],
+        implementation="unverified", execution="not_run")
+    return dict(ready=not issues, issues=issues, package=package)

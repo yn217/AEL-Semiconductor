@@ -2,7 +2,7 @@
 import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,renderReview,validateEditorSession,setEditorTypedField} from './pattern-editor-commands.mjs'
 import {createCommandRegistry} from '../../state/command-registry.mjs'
 import {relatedPatternCandidates} from './pattern-comparison.mjs'
-import {patternHandoff} from './pattern-handoff.mjs'
+import {request} from '../../services/connection.mjs'
 const UNKNOWN='未判定'
 
 function text(value){return typeof value==='string'&&value!==''?value:null}
@@ -573,10 +573,9 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     const diagnostics=validateEditorSession(session,{revision:session.revision,obligations,context,
       requirements:new Set(records.filter(r=>r.kind==='Requirement').map(r=>r.id))})
     review.append(el('p',diagnostics.length?'検査結果 · '+diagnostics.map(d=>d.ruleId+' '+d.id).join(' / '):'参照検査に問題はありません。'))
-    const transfer=patternHandoff(session.draft,{profileId,dirty:dirty||candidate,obligations})
-    handoff.disabled=!transfer.ready
-    review.append(el('p',transfer.ready?'承認済み計画を実装へ引継ぎ可能です。実装と実行は未確認です。':
-      '引継ぎ保留 · '+transfer.issues.join(' / ')))
+    handoff.disabled=!!(dirty||candidate)
+    review.append(el('p',dirty||candidate?'引継ぎ保留 · 未保存の変更があります。':
+      '引継ぎ出力時に現行版の承認・義務・期待値を確認します。実装と実行は未確認です。'))
     const section=el('section'), candidates=relatedPatternCandidates(session.draft,patterns)
     section.append(el('strong','重複候補との比較'))
     section.append(el('p','取得済みパタンから共通義務または同一刺激を持つ先頭20件を比較します。記録上の一致は意味の同等性を保証しません。'))
@@ -605,13 +604,24 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     const url=URL.createObjectURL(new Blob([JSON.stringify({context:session.context,expectedRevision:session.revision,pattern:session.draft,origin:session.origin,tbd:session.tbd,typedFields:session.typedFields,changes:buildReviewModel(session).diff},null,2)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=currentId+'-draft.json';a.click();URL.revokeObjectURL(url)
   }
-  handoff.onclick=()=>{
-    if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。再読込してください。';return}
-    const transfer=patternHandoff(session?.draft,{profileId,dirty:dirty||candidate,obligations})
-    if(!transfer.ready){handoff.disabled=true;status.textContent=transfer.issues.join(' / ');return}
-    const url=URL.createObjectURL(new Blob([JSON.stringify(transfer.package,null,2)],{type:'application/json'}))
-    const a=el('a');a.href=url;a.download=currentId+'-handoff.json';a.click()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  handoff.onclick=async()=>{
+    if(!isCurrent()||!session||dirty||candidate){status.textContent='現行版の保存済み計画を選択してください。';return}
+    const selected=session, id=currentId
+    handoff.disabled=true;status.textContent='現行版の引継ぎ条件を確認中…'
+    try{
+      const response=await request('/api/v1/verification-plan-handoff/'+snapshotId+'/'+id,
+        {headers:{'X-SAEL-Session':sessionId}})
+      if(!response.ok)throw Error('引継ぎ条件を取得できません。版を確認してください。')
+      const data=await response.json()
+      if(!isCurrent()||session!==selected||dirty||candidate||
+        data.snapshotId!==snapshotId||data.profileId!==profileId)return
+      if(!data.ready||!data.package){status.textContent='引継ぎ保留 · '+data.issues.join(' / ');return}
+      const url=URL.createObjectURL(new Blob([JSON.stringify(data.package,null,2)],{type:'application/json'}))
+      const a=el('a');a.href=url;a.download=id+'-handoff.json';a.click()
+      setTimeout(()=>URL.revokeObjectURL(url),1000)
+      status.textContent='承認済み計画を出力しました。実装と実行は未確認です。'
+    }catch(error){status.textContent=error.message}
+    finally{if(isCurrent()&&session===selected&&!dirty&&!candidate)handoff.disabled=false}
   }
   button.onclick=()=>{if(!session)load();dialog.showModal()}
   return {openFromCase(origin){

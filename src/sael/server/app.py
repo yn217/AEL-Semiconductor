@@ -4498,6 +4498,17 @@ class Handler(BaseHTTPRequestHandler):
                     contractVersion="diagram-selection-1", viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
             except (ValueError, ET.ParseError):
                 return self.error(422, "Unsupported or invalid SVG diagram")
+        handoff = re.fullmatch(r"/api/v1/verification-plan-handoff/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if handoff:
+            current = self.state.versions[0] if self.state.versions else None
+            if not current or current.snapshot_id != handoff[1]:
+                return self.error(409, "Reload the snapshot")
+            try:
+                from sael.verification.plan_handoff import handoff as prepare_handoff
+                return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile,
+                                             **prepare_handoff(current, handoff[2]))))
+            except ValueError as exc:
+                return self.error(400, str(exc))
         wave = re.fullmatch(r"/api/v1/waveform/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if wave:
             import sael.verification.waveform as waveform
