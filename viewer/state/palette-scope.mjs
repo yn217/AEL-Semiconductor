@@ -1,12 +1,25 @@
 export const PALETTE_SCOPES=Object.freeze([
-  ['all','すべて'],['requirements','要求'],['components','IP・モジュール'],['patterns','検証パタン'],['files','比較ファイル'],['commands','操作']
+  ['all','すべて'],['requirements','要求'],['components','IP・モジュール'],['patterns','検証パタン'],
+  ['files','比較ファイル'],['spec-files','仕様ファイル'],['rtl-files','RTLファイル'],
+  ['verification-files','検証ファイル'],['commands','操作']
 ])
+
+export const PALETTE_FILE_KINDS=Object.freeze({
+  'spec-files':['spec'],'rtl-files':['rtl'],
+  'verification-files':['test','uvm','sva','checker','coverage','log']
+})
+export function paletteRowInScope(row,scope){
+  if(scope==='all')return true
+  if(Object.hasOwn(PALETTE_FILE_KINDS,scope))
+    return row.category==='files'&&PALETTE_FILE_KINDS[scope].includes(row.kind)
+  return row.category===scope
+}
 
 // The worker searches only records in the selected scope. Commands stay local.
 export function paletteRowsInScope(rows,scope){
   if(scope==='all')return rows
-  if(!['requirements','components','patterns','files'].includes(scope))return []
-  return rows.filter(row=>row.category===scope)
+  if(!['requirements','components','patterns','files',...Object.keys(PALETTE_FILE_KINDS)].includes(scope))return []
+  return rows.filter(row=>paletteRowInScope(row,scope))
 }
 
 export function paletteCommands(registry,context,term=''){

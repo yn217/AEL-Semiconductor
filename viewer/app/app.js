@@ -6668,7 +6668,7 @@ function searchQuick(){
   const ticket=++quickTicket, term=quickInput.value,scope=quickScope.value
   const context=quickContext()
   quickOpen.querySelector('[data-context]').textContent=snapshot.projectId+' / '+snapshot.profileId+' / '+snapshot.snapshotId+
-    ' · '+(context.relatedTarget||'対象なし')+' · 登録済みの要求・IP・検証パタン・比較ファイル'
+    ' · '+(context.relatedTarget||'対象なし')+' · 登録済みの要求・IP・検証パタン・比較ファイルの ID / 名前'
   setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
   quickResults.replaceChildren()
   const commands=['all','commands'].includes(scope)&&quickOffset===0?appendQuickCommands():0
@@ -7866,7 +7866,7 @@ evidenceFeature('検証表',async button=>{
     files.filter(f=>f.artifactKind==='coverage').map(f=>f.id))
 },'matrix-open')
 
-const sourceSearch=createLazySourceSearch(id=>{
+const sourceSearchFile=id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&
       rightSearchPane(rightKind)!=='verification')return null
   const view=mounted.get(id)
@@ -7874,8 +7874,15 @@ const sourceSearch=createLazySourceSearch(id=>{
   if(id==='rtl'&&(rightSearchPane(rightKind)!=='rtl'||
       !(rightKind==='rtl'?['rtl']:rightKind==='spec'?['spec']:['test','uvm']).includes(view?.file?.artifactKind)))return null
   return view&&$(id)?.contains(view.node)?view.file:null
-},searchArtifacts.list,worker,searchArtifacts.get)
+}
+const sourceSearch=createLazySourceSearch(sourceSearchFile,searchArtifacts.list,worker,searchArtifacts.get)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
+for(const [side,label] of [['spec','表示中の仕様原文を検索'],['right','表示中の比較原文を検索']]){
+  const pane=()=>side==='spec'?'spec':rightSearchPane(rightKind)
+  paneCommands.register({id:'search.source.'+side,label,scope:side,palette:true,target:side,ariaLabel:label,
+    disabledReason:'検索できる原文を表示してください。',enabledPredicate:()=>!!pane()&&!!sourceSearchFile(pane()),
+    execute:()=>sourceSearch.open(pane())})
+}
   paneCommands.register({id:'search.source',label:'プロジェクト全体の原文を検索',scope:'project',
     ariaLabel:'プロジェクト全体の原文を検索',palette:true,target:'project',
     enabledPredicate:()=>true,execute:()=>sourceSearch.openGlobal()})

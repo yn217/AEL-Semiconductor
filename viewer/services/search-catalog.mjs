@@ -1,3 +1,4 @@
+import {PALETTE_FILE_KINDS,paletteRowInScope} from '../state/palette-scope.mjs'
 import {yieldToEventLoop} from './cooperative-yield.mjs'
 import {isComparableArtifact,searchKey} from '../features/spec-rtl/file-search.mjs'
 
@@ -34,11 +35,11 @@ export async function buildPaletteCatalog(records,files,{yieldControl=yieldToEve
 
 export async function scopePaletteCatalog(rows,scope,{yieldControl=yieldToEventLoop,batch=2048}={}){
   if(scope==='all')return rows
-  if(!['requirements','components','patterns','files'].includes(scope))return []
+  if(!['requirements','components','patterns','files',...Object.keys(PALETTE_FILE_KINDS)].includes(scope))return []
   const result=[]
   for(let i=0;i<rows.length;i++){
     if(i&&i%batch===0)await yieldControl()
-    if(rows[i].category===scope)result.push(rows[i])
+    if(paletteRowInScope(rows[i],scope))result.push(rows[i])
   }
   return result
 }
