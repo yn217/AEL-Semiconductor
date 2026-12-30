@@ -3382,7 +3382,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if static_path == "/api/v1/verification-equivalence-view":
             from sael.verification import equivalence_workbench
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=6)
             params = dict(pairs)
             model = self.state.versions[0] if self.state.versions else None
             if not model or params.get("snapshot") != model.snapshot_id:
@@ -3492,7 +3492,8 @@ class Handler(BaseHTTPRequestHandler):
         if static_path == "/api/v1/run-queue":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "task", "offset", "limit", "state"}:
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "task", "offset", "limit", "state", "locate"}
+                    or params.get("locate", "0") not in ("0", "1")):
                 return self.error(400, "Invalid queue query")
             if (not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id
                     or not params.get("task")):
@@ -3501,7 +3502,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = run_workbench.queue_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params["task"], int(params.get("offset", "0")),
-                    int(params.get("limit", "50")), params.get("state") or None)
+                    int(params.get("limit", "50")), params.get("state") or None, params.get("locate") == "1")
             except (KeyError, ValueError, OSError) as exc:
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))

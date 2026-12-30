@@ -67,7 +67,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
     '<details data-queue-panel><summary>実行キュー（shard）</summary>'+
     '<label>状態 <select data-queue-state><option value="">すべて</option></select></label> '+
-    '<button data-queue-refresh>更新</button> <label><input type="checkbox" data-queue-follow>5秒ごとに更新</label>'+
+    '<button data-queue-refresh>更新</button> <button data-queue-locate>選択タスクを表示</button> <label><input type="checkbox" data-queue-follow>5秒ごとに更新</label>'+
     '<p data-queue-count role="status"></p><div class="decision-scroll"><table><thead><tr>'+
     '<th>タスク</th><th>状態</th><th>優先度</th><th>Attempt 数</th><th>理由・依存</th></tr></thead>'+
     '<tbody data-queue-rows></tbody></table></div><nav><button data-queue-prev>前へ</button> '+
@@ -1368,12 +1368,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let runView=null,runReadSeq=0,priorityPreview=null,prioritySeq=0
   let queueOffset=0,queueNext=null,queueRequest,queueTimer
   const queuePanel=$('[data-queue-panel]')
-  async function queueRead(){
+  async function queueRead(locate=false){
     if(!dialog.open||!queuePanel.open||!task)return
     queueRequest?.abort()
     const owner=queueRequest=new AbortController(),selected=task
     queueBusy=true
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,offset:String(queueOffset),limit:'50'})
+    if(locate)params.set('locate','1')
     if($('[data-queue-state]').value)params.set('state',$('[data-queue-state]').value)
     try{
       const res=await request('/api/v1/run-queue?'+params,{signal:owner.signal,
@@ -1382,6 +1383,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(!res.ok)throw Error(body.message||'実行キューを取得できません。')
       if(owner.signal.aborted||task!==selected)return
       const d=body.data, filter=$('[data-queue-state]'), current=filter.value
+      if(locate&&Number.isInteger(d.offset))queueOffset=d.offset
       const states=[...new Set([...Object.keys(d.counts||{}),...(current?[current]:[])])].sort()
       filter.replaceChildren(new Option('すべて',''),...states.map(s=>new Option(s,s)));filter.value=current
       $('[data-queue-count]').textContent=d.initialized?
@@ -1426,6 +1428,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(focusKey&&document.activeElement===document.body)
         [...rows.querySelectorAll('[data-queue-focus]')].find(n=>n.dataset.queueFocus===focusKey)?.focus({preventScroll:true})
       if(scroll!=null)rows.closest('.decision-scroll').scrollTop=scroll
+      if(locate){
+        const active=[...rows.querySelectorAll('[data-queue-focus]')].find(n=>n.dataset.queueFocus===selected)
+        active?.focus();active?.scrollIntoView({block:'nearest',inline:'nearest'})
+      }
       queueNext=d.nextOffset
       $('[data-queue-page]').textContent=d.total?(queueOffset+1)+'–'+(queueOffset+d.items.length)+' / '+d.total:'0 / 0'
       $('[data-queue-prev]').disabled=!queueOffset;$('[data-queue-next]').disabled=queueNext==null
@@ -1441,6 +1447,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   queuePanel.ontoggle=()=>{if(queuePanel.open)void queueRead();else queueRequest?.abort();queueFollow()}
   $('[data-queue-follow]').onchange=queueFollow
   $('[data-queue-refresh]').onclick=()=>void queueRead()
+  $('[data-queue-locate]').onclick=()=>{
+    $('[data-queue-state]').value='';queueOffset=0;void queueRead(true)
+  }
   $('[data-queue-state]').onchange=()=>{queueOffset=0;void queueRead()}
   $('[data-queue-prev]').onclick=()=>{queueOffset=Math.max(0,queueOffset-50);void queueRead()}
   $('[data-queue-next]').onclick=()=>{if(queueNext!=null){queueOffset=queueNext;void queueRead()}}

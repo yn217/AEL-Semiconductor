@@ -119,7 +119,7 @@ def page(root, snapshot, profile, task_id):
         ledger.close()
 
 
-def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None):
+def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None, locate=False):
     """Read the execution queue for the selected task's immutable shard."""
     from sael.verification.run_ledger import TASK_TRANSITIONS
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
@@ -135,6 +135,16 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None)
         counts = {r[0]: r[1] for r in db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')}
         where, args = ('WHERE t.state=?', (state,)) if state else ('', ())
         total = counts.get(state, 0) if state else sum(counts.values())
+        if locate:
+            selected = db.execute('''SELECT t.state,COALESCE(p.priority,0) FROM tasks t
+                LEFT JOIN task_priorities p ON p.task_id=t.task_id WHERE t.task_id=?''', (task_id,)).fetchone()
+            if selected is None or state and selected[0] != state:
+                raise ValueError('selected task is outside the queue filter')
+            prior = db.execute('''SELECT COUNT(*) FROM tasks t LEFT JOIN task_priorities p ON p.task_id=t.task_id
+                WHERE (COALESCE(p.priority,0)<? OR (COALESCE(p.priority,0)=? AND t.task_id<?))'''
+                + (' AND t.state=?' if state else ''),
+                (selected[1], selected[1], task_id, *((state,) if state else ()))).fetchone()[0]
+            offset = (prior // limit) * limit
         rows = db.execute('''SELECT t.task_id,t.state,t.lease_gen,t.attempt_id,t.expires,t.reason,
             COALESCE(p.priority,0) AS priority,
             (SELECT COUNT(*) FROM attempts a WHERE a.task_id=t.task_id) AS attempts
@@ -155,7 +165,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None)
                 item = by_id[dep['task_id']]
                 item['blockerCount'] = dep['total']
                 item['blockers'].append(dict(taskId=dep['depends_on'], state=dep['state']))
-        return dict(initialized=True, items=items, counts=counts, total=total,
+        return dict(initialized=True, items=items, counts=counts, total=total, offset=offset,
                     nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
     finally:
         ledger.close()
