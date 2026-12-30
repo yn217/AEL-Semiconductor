@@ -1838,11 +1838,60 @@ function updateRelatedLinks(owner,impact,offset,anchor){
   selected?.setAttribute('aria-current','true')
   mountedLinks.selected=selected
 }
+async function showImpactFiles(){
+  const owner=db.get($('links').dataset.owner), result=owner&&implementation(owner)
+  if(!result?.remoteId)return
+  const dialog=document.createElement('dialog'),body=document.createElement('div')
+  const title=document.createElement('h2'),close=document.createElement('button'),status=document.createElement('p')
+  const prev=document.createElement('button'),next=document.createElement('button')
+  title.textContent='関連範囲のファイル別一覧';close.textContent='閉じる';prev.textContent='前へ';next.textContent='次へ'
+  status.setAttribute('role','status');dialog.append(title,close,status,body,prev,next);document.body.append(dialog)
+  const controller=new AbortController()
+  const currentOwner=()=>!controller.signal.aborted&&$('links').dataset.owner===owner.id&&implementation(owner)===result
+  let offset=0
+  async function loadFiles(start){
+    prev.disabled=next.disabled=true;status.textContent='取得中…'
+    try{
+      const response=await fetch(browse+'impact-files/'+result.remoteId+'?start='+start,{signal:controller.signal})
+      if(!response.ok)throw Error('ファイル一覧を取得できません。')
+      const page=await response.json()
+      if(!currentOwner())return
+      offset=page.offset;body.replaceChildren()
+      status.textContent=page.total+' ファイル · '+page.targetCount+' 範囲 · 範囲未解決 '+page.unresolved
+      for(const file of page.items){
+        const item=document.createElement('button');item.type='button'
+        item.textContent=(file.path||file.artifact)+' · '+file.count+' 範囲 / 有効 '+file.activeCount
+        item.disabled=!file.firstAnchor
+        item.onclick=async()=>{
+          item.disabled=true
+          try{
+            const response=await fetch(browse+'impact/'+result.remoteId+'?start='+file.firstOffset,{signal:controller.signal})
+            if(!response.ok)throw Error('関連範囲を取得できません。')
+            const page=await response.json()
+            if(!currentOwner())return
+            result.targets=page.targets;result.offset=file.firstOffset;linkOffset=file.firstOffset
+            updateRelatedLinks(owner,result,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
+            const link=[...$('links').querySelectorAll('[data-id]')].find(el=>el.dataset.id===file.firstAnchor)
+            dialog.close();link?.click()
+          }catch(error){if(!controller.signal.aborted)status.textContent=error.message}
+          finally{item.disabled=false}
+        }
+        body.append(item)
+      }
+      prev.disabled=offset===0;next.disabled=page.next==null
+      prev.onclick=()=>loadFiles(Math.max(0,offset-100));next.onclick=()=>loadFiles(page.next)
+    }catch(error){if(!controller.signal.aborted){status.textContent=error.message;prev.disabled=offset===0;next.disabled=true}}
+  }
+  close.onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{controller.abort();dialog.remove()},{once:true})
+  dialog.showModal();loadFiles(0)
+}
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=total?'<small>'+total+' 範囲 · 有効 '+(result.activeCount??active?.length??0)+
-    ' · 直接 '+direct+' · 子要求経由 '+indirect+'</small>':''
+    ' · 直接 '+direct+' · 子要求経由 '+indirect+'</small>'+
+    (result.remoteId?'<button type="button" data-impact-files>ファイル別の範囲</button>':''):''
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
@@ -6323,6 +6372,7 @@ $('rtl').tabIndex=0
 $('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を選択')
 definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
 document.onclick=async e=>{
+  if(e.target.closest('[data-impact-files]')){showImpactFiles();return}
   selectionLookup.cancel()
   const obligation=e.target.closest('[data-checkpoint-obligations]')
   if(obligation){

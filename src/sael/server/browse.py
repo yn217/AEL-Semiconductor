@@ -1207,6 +1207,34 @@ class BrowseIndex:
                         rtlLinkStates=impact["rtlLinkStates"])
         return page
 
+    def impact_files(self, rid, start=0):
+        """Page the complete file distribution of linked ranges, including unresolved counts."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9:
+            raise ValueError("Invalid impact file page")
+        impact = self.implementation(rid)
+        def build():
+            files, unresolved = {}, 0
+            for position, target in enumerate(impact["targets"]):
+                anchor = target.get("anchor")
+                if not anchor or not anchor.get("valid"):
+                    unresolved += 1
+                    continue
+                aid = anchor["artifact"]
+                item = files.setdefault(aid, dict(artifact=aid, path=self.records.get(aid, {}).get("path"),
+                    count=0, activeCount=0, firstAnchor=None, firstOffset=position // IMPACT_PAGE * IMPACT_PAGE))
+                item["count"] += 1
+                if target.get("anyActive", True):
+                    item["activeCount"] += 1
+                    if item["firstAnchor"] is None:
+                        item.update(firstAnchor=anchor["id"], firstOffset=position // IMPACT_PAGE * IMPACT_PAGE)
+            return list(files.values()), unresolved
+        files, unresolved = self._navigation_index(impact, "impactFileDistribution", build)
+        return dict(items=files[start:start + IMPACT_PAGE], total=len(files), unresolved=unresolved,
+                    targetCount=len(impact["targets"]), offset=start,
+                    next=start + IMPACT_PAGE if start + IMPACT_PAGE < len(files) else None)
+
     @staticmethod
     def _navigation_index(impact, key, build):
         """Build a navigation index once without blocking other range operations."""

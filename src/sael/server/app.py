@@ -5349,7 +5349,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid impact overview")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-target|forward-target|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|impact-files|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-target|forward-target|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
@@ -5739,6 +5739,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Unknown requirement")
                 except ValueError:
                     return self.error(400, "Invalid trace dock page")
+            if action == "impact-files" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                params = dict(pairs)
+                start = params.get("start", "0")
+                if len(params) != len(pairs) or set(params) - {"start"} or not start.isdecimal() or len(start) > 10:
+                    return self.error(400, "Invalid impact file page")
+                try:
+                    return self.send(encode(index.impact_files(key, int(start))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid impact file page")
             if action == "impact" and key:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
                 params = dict(pairs)

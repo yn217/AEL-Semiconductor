@@ -42,6 +42,19 @@ class ImpactStepTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.index.impact_step('REQ', 0)
 
+    def test_file_distribution_counts_all_pages_and_unresolved(self):
+        self.impact['targets'][0]['anyActive'] = False
+        self.impact['targets'][4]['anchor']['artifact'] = 'SPEC'
+        self.index.records['RTL']['path'] = 'rtl/fifo.sv'
+        self.index.records['SPEC']['path'] = 'spec/fifo.md'
+        page = self.index.impact_files('REQ')
+        self.assertEqual((page['total'], page['unresolved'], page['targetCount']), (2, 2, 301))
+        rtl = next(f for f in page['items'] if f['artifact'] == 'RTL')
+        self.assertEqual((rtl['count'], rtl['activeCount'], rtl['firstAnchor'], rtl['firstOffset']),
+                         (297, 296, 'ANC-5', 0))
+        with self.assertRaises(KeyError):
+            self.index.impact_files('UNKNOWN')
+
 
 if __name__ == '__main__':
     unittest.main()
