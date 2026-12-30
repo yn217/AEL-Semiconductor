@@ -10,6 +10,7 @@ compared with a cache-free full analysis.
 """
 import copy
 import hashlib
+import sys
 from collections import OrderedDict
 from pathlib import Path
 
@@ -24,12 +25,33 @@ def _adapter_version():
     return pyslang.__version__
 
 
+def _retained_bytes(value):
+    seen, pending, size = set(), [value], 0
+    while pending:
+        item = pending.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        size += sys.getsizeof(item)
+        if isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend(item)
+    return size
+
+
 class UnitCache:
-    def __init__(self, max_units=10_000):
+    def __init__(self, max_units=10_000, max_bytes=64 * 1024**2):
         if type(max_units) is not int or max_units < 1:
             raise ValueError("max_units must be a positive integer")
+        if type(max_bytes) is not int or max_bytes < 1:
+            raise ValueError("max_bytes must be a positive integer")
         self.max_units = max_units
+        self.max_bytes = max_bytes
         self.entries = OrderedDict()
+        self.sizes = {}
+        self.bytes = 0
 
     def get(self, key):
         value = self.entries.get(key)
@@ -38,15 +60,24 @@ class UnitCache:
         return value
 
     def put(self, key, value):
-        if key not in self.entries and len(self.entries) >= self.max_units:
-            self.entries.popitem(last=False)
+        size = _retained_bytes((key, value))
+        if key in self.entries:
+            self.bytes -= self.sizes.pop(key)
+            del self.entries[key]
+        if size > self.max_bytes:
+            return
+        while self.entries and (len(self.entries) >= self.max_units or self.bytes + size > self.max_bytes):
+            oldest, _ = self.entries.popitem(last=False)
+            self.bytes -= self.sizes.pop(oldest)
         self.entries[key] = value
+        self.sizes[key] = size
+        self.bytes += size
         self.entries.move_to_end(key)
 
 
-def _analyze_unit(source, stream, syntax, start, end, line, column):
+def _analyze_unit(source, stream, syntax, start, end, line, column, cancel=None):
     index = sv_adapter.Index(source)
-    ok = sv_adapter._parse_unit(index, source, stream, syntax, start, end, line, column)
+    ok = sv_adapter._parse_unit(index, source, stream, syntax, start, end, line, column, cancel)
     nodes = [dict(locator=dict(n["locator"]), span=dict(n["span"]),
                   startByte=n["startByte"], endByte=n["endByte"]) for n in index.nodes]
     return dict(
@@ -75,22 +106,30 @@ def analyze(source, cache=None, cancel=None):
     from pyslang import syntax
     version = _adapter_version()
     units, reused, recomputed, uncacheable = [], 0, 0, 0
-    with source.path.open("rb") as stream:
+    with source.path.open("rb") as stream, source.path.open("rb") as scan:
         source.check(stream)
-        ranges = list(sv_adapter._large_units(stream, source, cancel))
-        for start, end, line, column in ranges:
+        source.check(scan)
+        for start, end, line, column in sv_adapter._large_units(scan, source, cancel):
             stream.seek(start)
-            raw = stream.read(end - start)
+            remaining, hasher, cacheable = end - start, hashlib.sha256(), True
+            while remaining:
+                if cancel is not None and cancel.is_set():
+                    raise sv_adapter.IndexCancelled("RTL analysis canceled")
+                chunk = stream.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ValueError("RTL unit ended before its indexed boundary")
+                hasher.update(chunk)
+                cacheable = cacheable and b"`" not in chunk
+                remaining -= len(chunk)
             source.check(stream)
-            digest = hashlib.sha256(raw).hexdigest()
+            digest = hasher.hexdigest()
             key = (version, _IMPLEMENTATION, digest, column)
-            cacheable = b"`" not in raw
             entry = cache.get(key) if cache is not None and cacheable else None
             if entry is not None:
                 entry = _rebase(entry, start, line)
                 reused += 1
             else:
-                entry = _analyze_unit(source, stream, syntax, start, end, line, column)
+                entry = _analyze_unit(source, stream, syntax, start, end, line, column, cancel)
                 recomputed += 1
                 if not cacheable:
                     uncacheable += 1
