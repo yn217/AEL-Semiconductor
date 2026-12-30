@@ -142,6 +142,8 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     if(!input||typeof input!=='object')return null
     const ids=['snapshotId','profileId','eventId','instanceId','domainId']
     if(ids.some(k=>!stableId(input[k]))||input.snapshotId!==base.snapshotId||input.profileId!==base.profile)return null
+    // A scoped workspace cannot adopt an event from another instance or domain.
+    if(base.instance!=null&&input.instanceId!==base.instance||base.domain!=null&&input.domainId!==base.domain)return null
     const result=Object.fromEntries(ids.map(k=>[k,input[k]]))
     if(!['expected','observed','solver_candidate'].includes(input.origin))return null
     result.origin=input.origin

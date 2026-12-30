@@ -61,3 +61,12 @@ assert.equal(c.accepts(same),false)
   assert.equal(ctx.value().temporal.absoluteTime.base,'run1')
   assert.equal(ctx.restore({...saved,temporal:{...event,profileId:'other'}}),false)
 }
+
+// Temporal selections must respect the active instance and clock domain.
+{
+  const ctx=createSelectionContext({project:'P',profile:'F',snapshotId:'S',instance:'u0',domain:'clk'})
+  const event={snapshotId:'S',profileId:'F',eventId:'E',instanceId:'u0',domainId:'clk',origin:'observed',localEdge:1}
+  ctx.setTemporal(event)
+  assert.equal(ctx.setTemporal({...event,instanceId:'u1'}).temporal.instanceId,'u0')
+  assert.equal(ctx.setTemporal({...event,domainId:'clk2'}).temporal.domainId,'clk')
+}
