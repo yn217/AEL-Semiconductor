@@ -22,6 +22,8 @@ _sv = re.compile(
     r"(?P<signal>(?:logic|wire|reg)\b[^;]*)|(?P<update>\w+\s*<=)"
 )
 _strings_comments = re.compile(r'"(?:\\.|[^"\\])*"|\\[^\s]+|//.*|/\*.*?\*/|/\*.*$')
+_directive = re.compile(r'^\s*`(define|undef|include|ifdef|ifndef|elsif|else|endif|timescale|default_nettype|'
+                        r'resetall|celldefine|endcelldefine|line|pragma|unconnected_drive|nounconnected_drive)\b')
 
 
 def _code(text, in_comment=False):
@@ -176,12 +178,27 @@ def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None
     label = _sv.match(old) if old and sv else None
     changed = False
     in_comment = False
+    directive_continuation = False
+    old_directive = _directive.match(old) if old and sv else None
     for n, rows in _windows(source, count):
         if n % 256 == 1 and cancel_event is not None and cancel_event.is_set():
             raise IndexCancelled("Anchor relocation canceled")
         row = rows[0]
+        directive_line = False
         if sv:
             row, in_comment = _code(row, in_comment)
+            directive = _directive.match(row)
+            was_continuation = directive_continuation
+            directive_line = was_continuation or bool(directive)
+            directive_continuation = directive_line and rows[0].rstrip().endswith('\\')
+            # A copied statement inside a macro definition is not the same
+            # source location as an ordinary statement or macro invocation.
+            allow_directive = bool(old_directive and directive and
+                                   old_directive[1] == directive[1] and not was_continuation)
+            if directive_line and not allow_directive:
+                if label and label[0] in row or n == first and row.strip():
+                    changed = True
+                continue
         if label and label[0] in row:
             changed = True
         if not label and first == n and row.strip():

@@ -7,11 +7,25 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from resolver import relocate_from_baseline, relocate_batch_from_baseline
+from resolver import resolve, relocate_from_baseline, relocate_batch_from_baseline
 from source_index import Changed, IndexCancelled, ValidationReader, open_source
 
 
 class AnchorRelocationTest(unittest.TestCase):
+    def test_sv_macro_body_cannot_replace_code_anchor(self):
+        old = self.root / 'baseline.sv'
+        new = self.root / 'updated.sv'
+        old.write_text('module m;\nassign x = y;\nendmodule\n', encoding='utf8')
+        baseline = open_source(old)
+        anchor = dict(locator=dict(type='range', textHash=sha256(b'assign x = y;').hexdigest()),
+                      snapshot=dict(contentHash=baseline.hash,
+                                    span=dict(startLine=2, startColumn=1, endLine=2, endColumn=14)))
+        self.assertEqual(resolve(baseline, anchor)['status'], 'resolved')
+        new.write_text('`define COPY \\\nassign x = y;\nmodule m;\nendmodule\n', encoding='utf8')
+        self.assertNotEqual(resolve(open_source(new), anchor)['status'], 'resolved')
+        new.write_text('`define COPY assign x = y;\nmodule m;\nassign x = y;\nendmodule\n', encoding='utf8')
+        self.assertEqual(resolve(open_source(new), anchor)['span']['startLine'], 3)
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
