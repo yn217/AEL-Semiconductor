@@ -1136,8 +1136,11 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
                 if size > MAX_DOCUMENT:
                     raise ValueError("Document exceeds size limit")
                 digest_state.update(chunk)
-        digest = digest_state.hexdigest()
-        if expected_hash is not None and digest != expected_hash:
+        digest = digest_state.hexdigest() if failure is None else None
+        if failure is not None:
+            size = stamp[2]
+            b.diagnostics.append(dict(code="HASH_NOT_COMPUTED_SIZE_LIMIT"))
+        if expected_hash is not None and digest is not None and digest != expected_hash:
             raise StaleSource("Source hash differs from the registered revision; decompose a new revision")
         stream.seek(0)
         if failure is None:

@@ -125,6 +125,17 @@ def kinds(manifest, kind):
 
 
 class MarkdownTests(unittest.TestCase):
+    def test_oversized_source_does_not_report_empty_hash_as_stale(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.md'
+            path.write_text('oversized', encoding='utf-8')
+            with patch.object(ds, 'MAX_DOCUMENT', 1):
+                result = ds.decompose(path, expected_hash='a' * 64)
+            self.assertEqual(result['status'], 'FAILED')
+            self.assertIsNone(result['source']['hash'])
+            self.assertEqual(result['source']['size'], path.stat().st_size)
+            self.assertIn({'code': 'HASH_NOT_COMPUTED_SIZE_LIMIT'}, result['diagnostics'])
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.path = Path(self.tmp.name) / "spec.md"
