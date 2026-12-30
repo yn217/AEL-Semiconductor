@@ -146,6 +146,17 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(led.summarize([rec("A")], legacy_universe=["A"])["complete"])
         self.assertFalse(led.summarize([])["complete"])
 
+    def test_new_and_legacy_only_do_not_close_legacy_obligations(self):
+        result = led.summarize([rec("A"), rec("N", mappingKind="NEW"),
+                                rec("L", mappingKind="LEGACY_ONLY")], ["A", "L"])
+        self.assertEqual(result["L"], ["A", "L"])
+        self.assertEqual(result["unmapped"], ["L"])
+        self.assertEqual(result["unverified"], ["L"])
+        self.assertFalse(result["complete"])
+        collision = led.summarize([rec("N", mappingKind="NEW")], ["N"])
+        self.assertEqual(collision["unlisted"], ["N"])
+        self.assertFalse(collision["complete"])
+
 
 if __name__ == "__main__":
     unittest.main()

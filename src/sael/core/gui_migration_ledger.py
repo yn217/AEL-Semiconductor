@@ -105,13 +105,15 @@ def summarize(records, legacy_universe=None):
     """
     validate_ledger(records)
     by_id = {r["legacyId"]: r for r in records}
-    L = set(by_id) | set(legacy_universe or ())
+    legacy = {i for i, r in by_id.items() if r["mappingKind"] != "NEW"}
+    L = legacy | set(legacy_universe or ())
+    mapped_kinds = {"1:1", "1:N", "N:1", "N:M"}
     M = {i for i, r in by_id.items() if r["status"] in MAPPED_STATUSES
-         and r["mappingKind"] not in ("UNKNOWN", "CONFLICT")}
-    V = {i for i, r in by_id.items() if r["status"] in ("COMPATIBLE", "VERIFIED")}
+         and r["mappingKind"] in mapped_kinds}
+    V = {i for i in M if by_id[i]["status"] in ("COMPATIBLE", "VERIFIED")}
     # Deprecation is a transition period. Only an approved removal closes X.
-    X = {i for i, r in by_id.items() if r["status"] == "REMOVED"}
-    unlisted = L - set(by_id)
+    X = {i for i, r in by_id.items() if r["status"] == "REMOVED" and i in legacy}
+    unlisted = L - legacy
     return {
         "L": sorted(L), "unmapped": sorted(L - M - X), "unverified": sorted(L - V - X),
         "unlisted": sorted(unlisted),
