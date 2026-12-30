@@ -24,6 +24,16 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual((page['projectId'], page['profileId'], page['snapshotId']),
                          ('PROJECT', 'default', 'S'))
 
+    def test_multi_scope_counts_are_catalog_skeletons_not_registered_cases(self):
+        data, _, _, _, indexes = load_interaction(self.model, indexed=True)
+        scope = interaction_page(self.model, multi_ops=())['coverage']['catalogSkeletonScope']
+        n = len(data['operations'])
+        self.assertEqual(scope['operations'], n)
+        self.assertEqual([row['count'] for row in scope['enumerated']],
+                         [str(n * (n + 1) // 2), str(n * n), str(n * (n + 1) * (n + 2) // 6)])
+        self.assertIsNone(scope['notEnumerated'][-1]['count'])
+        self.assertEqual(len(indexes.operations), n)
+
     def test_matrix_counts_match_filtered_pair_lists(self):
         import interaction_preview as preview
         def status(model, case):

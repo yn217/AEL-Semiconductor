@@ -11,6 +11,7 @@ from interaction_cases import (validate_interaction, interaction_diagnostics, se
                                classify_interaction_pairs, resolve_resource_relations, OPC_NOT_DERIVED)
 from combination_preview import related_links, related_patterns, related_execution_evidence
 from gap_review import GapConflict, candidate_id
+from exploration_plan import scope_statement
 
 _gap_cache_lock = Lock()
 _status_cache_lock = Lock()
@@ -392,9 +393,15 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             gaps, _, _ = _gap_index(model, cases, pairs, preview_digest)
             ids = tuple(key for key in ids if gaps[key])
         ids = select(ids)
+        skeleton_scope = scope_statement(len(indexes.operations))
+        # Decimal strings preserve exact counts in browsers for large catalogs.
+        for entry in skeleton_scope['enumerated'] + skeleton_scope['notEnumerated']:
+            if entry['count'] is not None:
+                entry['count'] = str(entry['count'])
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
                     coverage=dict(mode='manual_registration', explored=len(indexes.multi_ids), maxOperations=8,
-                                  unexpandedRange='not_enumerated', searchBound=None),
+                                  unexpandedRange='not_enumerated', searchBound=None,
+                                  catalogSkeletonScope=skeleton_scope),
                     cases=[with_state(dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
                                 occurrenceCount=len({(o['operationId'], o.get('transactionRef'))
                                                      for o in cases[key]['occurrences']}),

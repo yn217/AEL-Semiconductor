@@ -593,6 +593,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const list=el('cases')
       list.append(node('h3','3動作以上 · '+data.total+' 件'))
       if(data.coverage)list.append(node('p','手動登録 '+data.coverage.explored+' 件のみ。未登録の高次組合せは未展開で、探索上限は設定されていません（漏れなしの意味ではありません）。'))
+      const scope=data.coverage?.catalogSkeletonScope
+      if(scope){
+        const labels={simultaneous_pair:'同時ペア',ordered_pair:'順序付きペア',simultaneous_triple:'同時3動作',
+          ordered_triple:'順序付き3動作',simultaneous_quad:'同時4動作',arity_five_or_more:'5動作以上'}
+        const describe=items=>items.map(item=>(labels[item.kind]||item.kind)+' '+(item.count??'未算定')).join(' / ')
+        list.append(node('p','全カタログ '+scope.operations+' 動作 · 骨格数 '+describe(scope.enumerated)))
+        list.append(node('p','対象外の骨格 '+describe(scope.notEnumerated)+'。位相・資源・時刻の展開や検証実績を示す件数ではありません。'))
+      }
       for(const c of data.cases)list.append(action(c.id+' · '+c.title+' · '+c.occurrenceCount+
         ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>multiCases(ops,Math.max(0,start-20))))
