@@ -81,14 +81,14 @@ export function canAnnotateJudgment(result){
 }
 
 // Session-only decisions never invoke providers, alter source, or approve a trace.
-export function createAiDecisionSession(){
+export function createAiDecisionSession(onChange=()=>{}){
   const drafts=new Map(), records=new Map(), proposals=new Map()
   let selected=null
   return {
     select(key){selected=key},
     selected(){return selected},
     draft(key){return drafts.get(key)||{decision:'',reason:''}},
-    edit(key,value){drafts.set(key,{decision:value.decision,reason:value.reason})},
+    edit(key,value){drafts.set(key,{decision:value.decision,reason:value.reason});onChange()},
     record(key,result,claim){
       const draft=drafts.get(key)
       if(!draft||!['accept','reject','hold'].includes(draft.decision)||!text(draft.reason).trim())
@@ -97,7 +97,7 @@ export function createAiDecisionSession(){
         throw Error('この回答は判断を記録できません。')
       const record={key,decision:draft.decision,reason:draft.reason.trim(),claimId:claim.id,
         inputDigest:result.inputDigest,snapshotId:result.snapshotId,recordedAt:new Date().toISOString()}
-      records.set(key,record);drafts.delete(key)
+      records.set(key,record);drafts.delete(key);onChange()
       return record
     },
     proposal(key){const p=proposals.get(key);return p?{...p}:null},
@@ -105,10 +105,24 @@ export function createAiDecisionSession(){
       if(key!==decisionKey(result,claim)||!canAnnotateJudgment(result))throw Error('対象主張を確認してください。')
       if(!proposals.has(key))proposals.set(key,{claimId:claim.id,inputDigest:result.inputDigest,
         snapshotId:result.snapshotId,text:claim.statement||'',state:'DRAFT'})
-      return {...proposals.get(key)}
+      onChange();return {...proposals.get(key)}
     },
-    editProposal(key,value){const p=proposals.get(key);if(p)proposals.set(key,{...p,text:String(value).slice(0,4000)})},
+    editProposal(key,value){const p=proposals.get(key);if(p){proposals.set(key,{...p,text:String(value).slice(0,4000)});onChange()}},
     recorded(key){return records.get(key)},
+    exportState(){return {drafts:[...drafts].slice(-100),records:[...records].slice(-100),proposals:[...proposals].slice(-100)}},
+    restoreState(state,allowedKey){
+      const valid=(key)=>{try{return typeof key==='string'&&allowedKey(JSON.parse(key))}catch{return false}}
+      for(const [name,store] of [['drafts',drafts],['records',records],['proposals',proposals]]){
+        for(const pair of Array.isArray(state?.[name])?state[name].slice(-100):[]){
+          if(!Array.isArray(pair)||!valid(pair[0])||!pair[1]||typeof pair[1]!=='object')continue
+          const [key,value]=pair
+          if(name==='drafts'&&(!['','accept','reject','hold'].includes(value.decision)||typeof value.reason!=='string'))continue
+          if(name==='records'&&(!['accept','reject','hold'].includes(value.decision)||value.key!==key||typeof value.reason!=='string'))continue
+          if(name==='proposals'&&(value.state!=='DRAFT'||typeof value.text!=='string'))continue
+          store.set(key,{...value})
+        }
+      }
+    },
     clear(){drafts.clear();records.clear();proposals.clear();selected=null}
   }
 }

@@ -17,7 +17,13 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     toggle.textContent=toggleLabel+(pending.size?' · 新着 '+pending.size+' 対象':'')
   }
   const selection=createAiReviewSelection(snapshot,openEvidence)
-  const decisions=createAiDecisionSession(), humanFirst=createHumanFirstSession()
+  const decisionStorageKey=['sael:ai-decisions',snapshot.projectId,snapshot.snapshotId,snapshot.profileId].join(':')
+  const saveDecisions=()=>{try{sessionStorage.setItem(decisionStorageKey,JSON.stringify(decisions.exportState()))}catch{}}
+  const decisions=createAiDecisionSession(saveDecisions), humanFirst=createHumanFirstSession()
+  try{
+    decisions.restoreState(JSON.parse(sessionStorage.getItem(decisionStorageKey)||'{}'),
+      key=>Array.isArray(key)&&key[0]===snapshot.snapshotId&&key[1]===snapshot.profileId)
+  }catch{}
   const humanStorageKey=['sael:human-first',snapshot.projectId,snapshot.snapshotId,snapshot.profileId].join(':')
   const scopePrefix=[snapshot.snapshotId,snapshot.profileId,''].join('/')
   try{humanFirst.restoreState(JSON.parse(sessionStorage.getItem(humanStorageKey)||'[]'),s=>s.startsWith(scopePrefix))}catch{}
@@ -32,7 +38,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;selection.revoke();decisions.clear();humanFirst.clear()
     questions.clear();activeQuestion=null
-    try{sessionStorage.removeItem(humanStorageKey);sessionStorage.removeItem(questionKey)}catch{}
+    try{sessionStorage.removeItem(humanStorageKey);sessionStorage.removeItem(questionKey);sessionStorage.removeItem(decisionStorageKey)}catch{}
     results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
   },{once:true})
