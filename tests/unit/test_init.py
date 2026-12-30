@@ -59,6 +59,16 @@ class InitTests(unittest.TestCase):
         self.assertGreater(indexed["records"], 0)
         self.assertEqual(indexed["links"], 1)
         self.assertEqual(source_hashes(), before)
+        if destination := os.environ.get('SAEL_INIT_EVIDENCE'):
+            import platform
+            head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                                  text=True, check=True).stdout.strip()
+            evidence = dict(issue=67, commit=head, platform=platform.platform(), python=platform.python_version(),
+                reproduce='python -m unittest discover -s tests/unit -p test_init.py -k existing_fifo_cli_dry_run_init_and_index_preserve_sources',
+                fixture='sync_fifo specs, rtl, verif copied without sidecars', sourceSha256Before=before,
+                sourceSha256After=source_hashes(), dryRunCreatedSidecars=False, indexRecords=indexed['records'],
+                indexLinks=indexed['links'], result='pass', independentReview='pending')
+            Path(destination).write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
 
     def test_example_rtl_and_spec_originals_match_pinned_digests(self):
         pinned = {
