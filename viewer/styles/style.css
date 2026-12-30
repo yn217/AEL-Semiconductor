@@ -223,6 +223,10 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px 
 .navigator-row button{padding:3px 5px;flex-shrink:0}
 .navigator-row .navigator-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .navigator-item .navigator-id,.navigator-item .navigator-description{display:block;overflow:hidden;text-overflow:ellipsis}
+.navigator-item .navigator-full{display:none}
+.navigator-row:focus-within .navigator-item:has(.navigator-full){white-space:normal;overflow:visible}
+.navigator-row:focus-within .navigator-item:has(.navigator-full) :is(.navigator-id,.navigator-description){display:none}
+.navigator-row:focus-within .navigator-item .navigator-full{display:block;overflow-wrap:anywhere;white-space:normal}
 .navigator-item .navigator-id{font-family:Consolas,monospace;font-weight:600}
 .navigator-item .navigator-description{color:var(--muted);font-size:11px}
 .navigator-item[aria-current="true"] .navigator-description{color:inherit}

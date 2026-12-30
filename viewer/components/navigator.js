@@ -1,6 +1,7 @@
 import {setStatus} from './accessibility.mjs'
 import {navigatorDefault,navigatorWidth} from '../state/workspace-layout.mjs'
 import {navigatorKeyAction,navigatorFocusIndex} from './navigator-keyboard.mjs'
+import {distinctLabels} from './distinct-labels.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
   const storage='sael.navigator.'+project+'.'+profile
@@ -73,6 +74,8 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     prev.disabled=s.start===0;next.disabled=s.start+60>=data.total
     const fragment=document.createDocumentFragment()
     const tree=tab!=='bookmarks'&&!s.term
+    const ids=distinctLabels(data.items.map(row=>row.id))
+    const descriptions=distinctLabels(data.items.map(row=>row.path||row.title||row.id))
     for(const [index,row] of data.items.entries()){
       const line=document.createElement('div');line.className='navigator-row'
       line.dataset.navigatorId=row.id;line.dataset.navigatorIndex=String(index)
@@ -96,9 +99,14 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       item.tabIndex=-1;item.dataset.navAction='open'
       item.className='navigator-item'
       const identity=document.createElement('span'), description=document.createElement('span')
-      identity.className='navigator-id';identity.textContent=row.id
-      description.className='navigator-description';description.textContent=row.path||row.title||row.id
+      const fullDescription=row.path||row.title||row.id
+      identity.className='navigator-id';identity.textContent=ids.get(row.id)
+      description.className='navigator-description';description.textContent=descriptions.get(fullDescription)
       item.append(identity,description)
+      if(identity.textContent!==row.id||description.textContent!==fullDescription){
+        const full=document.createElement('span');full.className='navigator-full'
+        full.textContent=row.id+' · '+fullDescription;item.append(full)
+      }
       item.title=[row.id,row.path||row.title].filter(Boolean).join(' · ')
       if(row.id===selected||row.id===getCurrent()?.id)item.setAttribute('aria-current','true')
       item.onclick=()=>{selected=row.id;openItem(row.id);refresh(tab==='spec'?row.id:null)}
