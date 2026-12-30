@@ -3,6 +3,31 @@ const KEYWORDS=new Set(('assign always always_ff always_comb always_latch begin 
   'posedge negedge logic wire reg input output inout module endmodule or and not parameter localparam '+
   'signed unsigned for generate endgenerate typedef struct packed int integer bit function endfunction').split(' '))
 
+// Source coordinates are half-open. Navigate bounded windows without
+// materializing every line of a potentially large RTL anchor.
+export function candidateSourceWindow(anchors,position={index:0,line:null}){
+  const index=position.index,span=anchors[index]?.span
+  if(!span||!Number.isSafeInteger(span.startLine)||!Number.isSafeInteger(span.endLine))return null
+  const last=span.endLine-(span.endColumn===1&&span.endLine>span.startLine?1:0)
+  const line=position.line??span.startLine
+  if(line<span.startLine||line>last)return null
+  const final=span.endLine<line+8||(span.endLine===line+8&&span.endColumn===1)
+  const end=final?span.endLine:line+8
+  const window={...anchors[index],span:{startLine:line,startColumn:line===span.startLine?span.startColumn:1,
+    endLine:end,endColumn:final?span.endColumn:1}}
+  const next=final?(index+1<anchors.length?{index:index+1,line:null}:null):{index,line:end}
+  let previous=null
+  if(line>span.startLine)previous={index,line:Math.max(span.startLine,line-8)}
+  else if(index>0){
+    const prev=anchors[index-1]?.span
+    if(prev){
+      const prevLast=prev.endLine-(prev.endColumn===1&&prev.endLine>prev.startLine?1:0)
+      previous={index:index-1,line:prev.startLine+Math.floor((prevLast-prev.startLine)/8)*8}
+    }
+  }
+  return {anchor:window,previous,next}
+}
+
 export function candidateIdentifiers(text){
   // Remove comments and strings before collecting identifiers. This is a lexical hint only.
   const clean=String(text||'').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b\d+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+/g,' ')
@@ -42,7 +67,7 @@ export async function collectCandidateSources(anchors,files,read,signal,readBatc
   const tasks=anchors.slice(0,12).flatMap(a=>{
     const file=byId.get(a.artifactId), span=a.span
     if(!file||file.artifactKind!=='rtl'||!file.hash||!span)return []
-    const end=Math.min(span.endLine,span.startLine+7)
+    const end=Math.min(span.endLine,span.startLine+8)
     const path=[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
     if(seen.has(path))return []
     seen.add(path)
@@ -81,7 +106,7 @@ export async function collectCandidateWords(anchors,files,read,signal){
   const tasks=anchors.slice(0,12).flatMap(a=>{
     const file=byId.get(a.artifactId), span=a.span
     if(!file||file.artifactKind!=='rtl'||!file.hash||!span)return []
-    const end=Math.min(span.endLine,span.startLine+7)
+    const end=Math.min(span.endLine,span.startLine+8)
     return [[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')]
   })
   const words=new Array(tasks.length)
@@ -105,6 +130,8 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   const root=el('section'), title=el('strong','波形信号の候補'), status=el('p','RTL 原文を確認中…')
   status.setAttribute('role','status')
   const waves=el('select'), names=el('select'), search=el('button','候補を検索'), more=el('button','次の候補')
+  const previousRange=el('button','前の RTL 範囲'),nextRange=el('button','次の RTL 範囲'),rangeLabel=el('span')
+  previousRange.type=nextRange.type='button'
   waves.setAttribute('aria-label','VCD ファイル');names.setAttribute('aria-label','RTL 識別子')
   for(const f of files.filter(f=>/\.vcd$/i.test(f.path)))waves.add(new Option(f.path,f.id))
   search.type=more.type='button';more.hidden=true;search.disabled=true;waves.disabled=names.disabled=true
@@ -112,9 +139,14 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   const locations=el('select'), jump=el('button','選択識別子の RTL 原文へ')
   locations.setAttribute('aria-label','RTL 識別子の位置');jump.type='button';jump.disabled=true
   root.append(title,el('p','原文の識別子と VCD 名の一致は候補です。instance と bit 範囲を確認してください。'),
-    waves,names,search,more,status,list,locations,jump);host.append(root)
+    previousRange,rangeLabel,nextRange,waves,names,search,more,status,list,locations,jump);host.append(root)
   let controller=null,timer=null,disposed=false,after=null,serial=0
-  let sourceRows=[]
+  let sourceRows=[],position={index:0,line:null}
+  const byId=new Map(files.map(f=>[f.id,f]))
+  const sourceAnchors=anchors.filter(a=>byId.get(a.artifactId)?.artifactKind==='rtl'&&a.span)
+  let rangePage=null
+  previousRange.onclick=()=>{if(rangePage?.previous){position=rangePage.previous;identifiers()}}
+  nextRange.onclick=()=>{if(rangePage?.next){position=rangePage.next;identifiers()}}
   function updateLocations(){
     const matching=sourceRows.filter(row=>row.word===names.value)
     locations.replaceChildren(...matching.map((row,i)=>new Option(
@@ -129,8 +161,16 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   function begin(){controller?.abort();clearTimeout(timer);controller=new AbortController();serial++;return controller.signal}
   async function identifiers(){
     const signal=begin()
+    rangePage=candidateSourceWindow(sourceAnchors,position)
+    previousRange.disabled=!rangePage?.previous;nextRange.disabled=!rangePage?.next
+    rangeLabel.textContent=rangePage?rangePage.anchor.artifactId+' · L'+rangePage.anchor.span.startLine+
+      '–'+rangePage.anchor.span.endLine:'RTL 範囲なし'
+    sourceRows=[];names.replaceChildren();list.replaceChildren();locations.replaceChildren()
+    search.disabled=true;names.disabled=waves.disabled=true;more.hidden=true;after=null
+    if(!rangePage){status.textContent='登録済み RTL 範囲がありません。';return}
+    let rows
     try{
-      sourceRows=await collectCandidateSources(anchors,files,(path,options)=>request(path,{...options,headers}),signal,
+      rows=await collectCandidateSources([rangePage.anchor],files,(path,options)=>request(path,{...options,headers}),signal,
         async(ranges,signal)=>{
           const response=await request('/api/v1/source-range-batch',{method:'POST',signal,
             headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
@@ -142,8 +182,9 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
         })
     }catch(error){if(!signal.aborted)status.textContent=error.message;return}
     if(signal.aborted||disposed)return
+    sourceRows=rows
     const words=sourceRows.map(row=>row.word)
-    names.replaceChildren(...[...new Set(words)].slice(0,24).map(w=>new Option(w,w)))
+    names.replaceChildren(...[...new Set(words)].map(w=>new Option(w,w)))
     status.textContent=!waves.value?'登録済み VCD がありません。':!names.value?'RTL 識別子を取得できません。':
       '識別子を選択して検索してください。'
     waves.disabled=!waves.options.length;names.disabled=!names.options.length

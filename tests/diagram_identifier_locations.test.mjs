@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {identifierLocations,collectCandidateSources} from '../viewer/features/waveform/diagram-wave-candidates.mjs'
+import {identifierLocations,collectCandidateSources,candidateSourceWindow} from '../viewer/features/waveform/diagram-wave-candidates.mjs'
+
+test('RTL source windows cover every half-open range and navigate back',()=>{
+  const anchors=[{artifactId:'A',span:{startLine:4,startColumn:3,endLine:20,endColumn:7}},
+    {artifactId:'B',span:{startLine:30,startColumn:2,endLine:38,endColumn:1}}]
+  const first=candidateSourceWindow(anchors)
+  const second=candidateSourceWindow(anchors,first.next)
+  const third=candidateSourceWindow(anchors,second.next)
+  const fourth=candidateSourceWindow(anchors,third.next)
+  assert.deepEqual(first.anchor.span,{startLine:4,startColumn:3,endLine:12,endColumn:1})
+  assert.deepEqual(second.anchor.span,{startLine:12,startColumn:1,endLine:20,endColumn:1})
+  assert.deepEqual(third.anchor.span,{startLine:20,startColumn:1,endLine:20,endColumn:7})
+  assert.deepEqual(candidateSourceWindow(anchors,fourth.previous).anchor,third.anchor)
+  assert.equal(fourth.next,null)
+})
 
 test('identifier locations retain Unicode columns and omit comments and strings',()=>{
   const rows=identifierLocations('é foo // hidden\nassign bar = "ignored"; /* x */ baz',
