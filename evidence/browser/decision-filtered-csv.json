@@ -1,10 +1,16 @@
 {
   "browser": "msedge 159.0.4402.55",
   "fixture": "sync_fifo + 3 scenarios",
+  "commit": "118663003eb693f35996e31668ef37e49eb75905",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "issue": 110,
   "filter": {
     "rst": "1",
     "gaps": true
   },
   "pages": 2,
-  "rows": 36
+  "rows": 36,
+  "result": "pass",
+  "independentReview": "pending"
 }

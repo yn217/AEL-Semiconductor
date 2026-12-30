@@ -1,6 +1,8 @@
 """DT-AT-08: compare a filtered, multi-page table with its CSV download."""
 import csv
 import json
+import platform
+import subprocess
 from pathlib import Path
 import shutil
 import sys
@@ -81,7 +83,11 @@ def main():
                             assert outputs == {out: (row[out + ':state'], row[out + ':expectation']) for out in outputs}
                         assert not seen
                         evidence = dict(browser=f'msedge {browser.version}', fixture='sync_fifo + 3 scenarios',
-                                        filter={'rst': '1', 'gaps': True}, pages=pages, rows=len(exported))
+                                        commit=subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                                                              text=True, check=True).stdout.strip(),
+                                        platform=platform.platform(), python=platform.python_version(), issue=110,
+                                        filter={'rst': '1', 'gaps': True}, pages=pages, rows=len(exported),
+                                        result='pass', independentReview='pending')
                     finally:
                         browser.close()
             finally:
