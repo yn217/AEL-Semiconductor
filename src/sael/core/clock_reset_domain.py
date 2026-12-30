@@ -245,14 +245,25 @@ def check_gating(gating):
 
 def reconcile_evidence(crossings, evidence):
     """Match STA/CDC/RDC reports to crossings by id; flag snapshot/mode mismatch."""
-    by_id = {c["id"]: c for c in crossings}
+    by_id, ambiguous = {}, set()
+    for crossing in crossings:
+        cid = crossing.get("id")
+        if not isinstance(cid, str) or not cid:
+            continue
+        if cid in by_id:
+            ambiguous.add(cid)
+        else:
+            by_id[cid] = crossing
     out = []
     for e in evidence:
-        c = by_id.get(e.get("crossingId"))
+        cid = e.get("crossingId")
+        c = by_id.get(cid) if isinstance(cid, str) else None
         diags = []
         if e.get("category") is not None and e["category"] not in EVIDENCE_CATEGORIES:
             diags.append(_diag("category_unsupported", "evidence category must be cdc, rdc or sta"))
-        if c is None:
+        if isinstance(cid, str) and cid in ambiguous:
+            diags.append(_diag("crossing_ambiguous", "evidence matches multiple crossings"))
+        elif c is None:
             diags.append(_diag("crossing_unmatched", "evidence matches no crossing"))
         else:
             for key in ("snapshot", "mode", "profile"):

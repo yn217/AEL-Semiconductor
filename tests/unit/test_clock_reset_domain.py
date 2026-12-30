@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".."))
 import clock_reset_domain as crd
@@ -341,11 +342,21 @@ class CliTests(unittest.TestCase):
             path = os.path.join(d, "m.json")
             with open(path, "w", encoding="utf-8") as f:
                 json.dump({"crossings": [{"id": "c", "width": 8}]}, f)
-            out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "clock_reset_domain.py"),
+            launcher = Path(__file__).resolve().parents[2] / "compat" / "python" / "clock_reset_domain.py"
+            out = subprocess.run([sys.executable, str(launcher),
                                   path], capture_output=True, text=True, check=True).stdout
         res = json.loads(out)["crossings"][0]
         self.assertEqual(res["category"], "unknown")
         self.assertEqual(res["coherence"]["coherence"], "unknown")
+
+
+class EvidenceIdentityTests(unittest.TestCase):
+    def test_duplicate_crossing_ids_cannot_resolve_evidence(self):
+        crossing = dict(id="c1", snapshot="s1", mode="m1", profile="p1")
+        evidence = dict(crossingId="c1", snapshot="s1", mode="m1", profile="p1", category="cdc")
+        result = crd.reconcile_evidence([crossing, dict(crossing)], [evidence])[0]
+        self.assertEqual(result["status"], "rejected")
+        self.assertIn("crossing_ambiguous", codes(result))
 
 
 if __name__ == "__main__":
