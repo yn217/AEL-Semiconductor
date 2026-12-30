@@ -21,4 +21,10 @@ controls.get('c').resolve('done')
 assert.equal(await c,'done')
 await assert.rejects(queue.run('b',()=>{throw Error('retry failed')}),/retry failed/)
 assert.equal(await queue.run('b',()=> 'retry saved'),'retry saved')
+const bounded=createSourcePinQueue(1,0)
+let release
+const running=bounded.run('first',()=>new Promise(resolve=>{release=resolve}))
+assert.equal(bounded.run('first',()=>{}),running)
+await assert.rejects(bounded.run('second',()=>{}),error=>error.code==='PIN_QUEUE_FULL')
+await Promise.resolve();release();await running
 console.log('Source pin queue: PASS')

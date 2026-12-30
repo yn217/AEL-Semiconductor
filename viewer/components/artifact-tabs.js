@@ -55,14 +55,15 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     }
     button('追従表示',()=>select(null),active===null,true,'follow')
     for(const [id,t] of tabs){
-      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+(t.archiveState==='pending'?' · 保存中':''),()=>select(id),active===id,true,'tab:'+id)
+      const archiveLabel={pending:' · 保存中',busy:' · 待機上限',failed:' · 保存失敗'}[t.archiveState]||''
+      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+archiveLabel,()=>select(id),active===id,true,'tab:'+id)
       b.title=t.file.path+' · '+snapshot.profileId
       const close=button('×',()=>closeTab(id),false,false,'close:'+id)
       close.setAttribute('aria-label',t.file.path+' を閉じる')
     }
     const selected=tabs.get(active), current=selected&&byId.get(selected.file.id)
     if(selected?.old&&current)button('現行版を開く',()=>open(current),false,false,'current')
-    if(selected?.archiveState==='failed')button('旧版保存を再試行',()=>archive(selected),false,false,'retry:'+active)
+    if(selected&&['failed','busy'].includes(selected.archiveState))button('旧版保存を再試行',()=>archive(selected),false,false,'retry:'+active)
     button('＋ ファイル',()=>{pickerKinds=null;input.value='';filter();dialog.showModal();input.focus()},false,false,'open')
     applyTablist(bar,left?'左ペインのファイルタブ':'比較ファイルのタブ',document.getElementById(left?'spec':paneFor(tabs.get(active)||{kind:'rtl'})))
     if(focusKey){
@@ -114,7 +115,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       if(!response.ok)throw Error('pin')
     }).then(()=>{
       t.archived=true;delete t.archiveState
-    },()=>{t.archiveState='failed'}).then(()=>paint())
+    },error=>{t.archiveState=error?.code==='PIN_QUEUE_FULL'?'busy':'failed'}).then(()=>paint())
   }
   let ticket=0, timer, previewTimer, previewButton
   let interaction=0,pendingPageFocus=null
