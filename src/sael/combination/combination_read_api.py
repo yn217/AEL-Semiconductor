@@ -326,13 +326,15 @@ def _case_ordinals(view, preview, table, digest):
 
 def _case(view, table_id, case_id):
     table, preview, digest = _require_table(view, table_id)
+    generation = _case_generation(view, table, digest)
     ordinal = _listed_case(view, digest, case_id)
     if ordinal is None:
         ordinal = _case_ordinals(view, preview, table, digest).get(case_id)
     if ordinal is None:
         raise Error(404, "Unknown decision case")
     page = _decision_page(view, table, preview, digest, ordinal, 1)
-    if page["previewDigest"] != digest:
+    _check_case_page(view, table, digest, generation, page)
+    if not page["rows"] or page["rows"][0]["id"] != case_id:
         raise Error(409, "Index generation changed; reload")
     return dict(tableId=table_id, ordinal=str(ordinal), case=page["rows"][0], anchors=page["anchors"],
                 relatedLinks=page["relatedLinks"], previewDigest=digest)
