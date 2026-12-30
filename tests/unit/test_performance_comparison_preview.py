@@ -26,6 +26,13 @@ def fixture(unit="GB/s", value="2", metric="bandwidth"):
 
 
 class PerformanceComparisonPreviewTest(unittest.TestCase):
+    def test_measurement_cannot_borrow_another_instance_metric(self):
+        a, b = fixture(), fixture()
+        b["measurement"]["instancePath"] = ["top", "other"]
+        r = compare_pinned(a, b, ("S", "P"), ("S", "P"))
+        self.assertEqual(r["status"], "unjudged")
+        self.assertIn("instance differ", r["reasons"][0])
+
     def test_read_endpoint_requires_target_scope(self):
         import json
         from types import SimpleNamespace

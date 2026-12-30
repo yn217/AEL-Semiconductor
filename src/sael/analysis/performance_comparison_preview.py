@@ -40,6 +40,8 @@ def compare_pinned(a, b, scope_a, scope_b, bases=None, cycle_domains=None):
             return result("unjudged", label + " records invalid, stale or unresolved")
         if side["measurement"]["metricRef"] != side["metric"]["id"]:
             return result("unjudged", label + " metric reference differs")
+        if side["measurement"]["instancePath"] != side["metric"]["instancePath"]:
+            return result("unjudged", label + " measurement and metric instance differ")
         if side["window"]["includeIncomplete"] == "unspecified":
             return result("unjudged", label + " incomplete-sample policy unknown")
         if int(side["measurement"]["sampleCount"]) == 0:
