@@ -63,7 +63,7 @@ _RTL_HINT_COUNT = 100000
 def _restore_partition(source, artifact, prefix, width, strategy, entries):
     if strategy not in {"lexical_module_packed", "fixed_byte_fallback", "ast_module_hybrid"}:
         raise ValueError("invalid partition strategy")
-    refs, cursor, current_line = [], 0, 1
+    refs, cursor, current_line = _ContextSliceBuilder(artifact, prefix), 0, 1
     for index, entry in enumerate(entries):
         if index >= MAX_RTL_PLAN_RANGES:
             raise ValueError("invalid partition count")
@@ -79,7 +79,7 @@ def _restore_partition(source, artifact, prefix, width, strategy, entries):
         cursor, current_line = end, last
     if cursor != source.stamp[2]:
         raise ValueError("incomplete partition")
-    return ContextSliceSet(tuple(refs), cursor, cursor, True, strategy)
+    return ContextSliceSet(refs.finish(), cursor, cursor, True, strategy)
 
 
 def _partition_chunk_tables(db):
@@ -467,6 +467,42 @@ class ContextSlice:
                     f'"startByte": {self.start_byte}, "endByte": {self.end_byte}, '
                     f'"startLine": {first}, "endLine": {last}, "digest": "{self.digest}", "text": ""}}')
         return self.json_text_bytes + len(metadata) + 1
+
+
+class _ContextSliceBuilder:
+    """Keep large, sequential partitions compact while they are being built."""
+
+    def __init__(self, artifact, prefix):
+        self.artifact, self.prefix = artifact, prefix
+        self.small = []
+        self.fields = None
+        self.digests = bytearray()
+
+    def append(self, ref):
+        if self.fields is None and len(self.small) == 4096:
+            self.fields = [array("Q") for _ in range(5)]
+            for previous in self.small:
+                self._pack(previous)
+            self.small.clear()
+        if self.fields is None:
+            self.small.append(ref)
+        else:
+            self._pack(ref)
+
+    def _pack(self, ref):
+        if ref.artifact_id != self.artifact or ref.range_id != f"{self.prefix}-{len(self.digests)//32:08d}":
+            raise ValueError("nonsequential context partition")
+        values = (ref.start_byte, ref.end_byte, ref.start_line, ref.end_line, ref.json_text_bytes)
+        if any(type(value) is not int or not 0 <= value < 2**64 for value in values):
+            raise ValueError("invalid packed context coordinates")
+        for field, value in zip(self.fields, values):
+            field.append(value)
+        self.digests.extend(bytes.fromhex(ref.digest))
+
+    def finish(self):
+        if self.fields is None:
+            return tuple(self.small)
+        return _PackedContextSlices(self.artifact, self.prefix, self.fields, self.digests)
 
 
 def _slice_identity_bytes(ref):
@@ -1296,7 +1332,7 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                 or end <= start or end > source.stamp[2]):
             raise ValueError("invalid or overlapping semantic spans")
         prior_end = end
-    slices = []
+    slices = _ContextSliceBuilder(artifact_id, range_prefix)
     total = 0
     with source.path.open("rb") as stream:
         source.check(stream)
@@ -1381,7 +1417,7 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                 break
         source.check(stream)
     check_cancelled()
-    return ContextSliceSet(tuple(slices), size, total, total == size, strategy)
+    return ContextSliceSet(slices.finish(), size, total, total == size, strategy)
 
 
 def rtl_context_slices(artifact_id, source, ast_index, *, max_slice_bytes=256 * 1024,
@@ -1910,6 +1946,33 @@ class _SliceView(Sequence):
     def __hash__(self):
         # Match tuple hashing when a caller explicitly requests a hash.
         return hash(tuple(self))
+
+
+class _PackedContextSlices(_SliceView):
+    """Read-only range sequence backed by integer columns and binary digests."""
+
+    __slots__ = ("_artifact", "_prefix", "_fields", "_digests")
+
+    def __init__(self, artifact, prefix, fields, digests):
+        self._artifact, self._prefix = artifact, prefix
+        self._fields = tuple(memoryview(field.tobytes()).cast("Q") for field in fields)
+        self._digests = bytes(digests)
+
+    def __len__(self):
+        return len(self._digests) // 32
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        index = integer_index(index)
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        start, end, first, last, size = (field[index] for field in self._fields)
+        digest = self._digests[index * 32:(index + 1) * 32].hex()
+        return ContextSlice(self._artifact, f"{self._prefix}-{index:08d}", start, end,
+                            digest, first, last, size)
 
 
 class _ConcatenatedSlices(_SliceView):

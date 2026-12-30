@@ -17,6 +17,23 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_large_partition_uses_compact_ranges_and_restores_exactly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large.sv"
+            path.write_bytes(b"a" * 4100)
+            source = open_source(path)
+            result = task_router.source_context_slices(source=source, artifact_id="RTL",
+                                                       max_slice_bytes=1)
+            self.assertIsInstance(result.slices, task_router._PackedContextSlices)
+            entries = ((r.start_byte, r.end_byte, r.start_line, r.end_line,
+                        r.digest, r.json_text_bytes) for r in result.slices)
+            restored = task_router._restore_partition(source, "RTL", "SRC", 1,
+                                                       "fixed_byte_fallback", entries)
+            self.assertEqual(restored.slices, result.slices)
+            self.assertEqual(restored.slices[-1].range_id, "SRC-00004099")
+            with self.assertRaises(IndexError):
+                restored.slices[4100]
+
     def test_oversized_manifest_is_rejected_before_rtl_analysis(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'large.sv'
