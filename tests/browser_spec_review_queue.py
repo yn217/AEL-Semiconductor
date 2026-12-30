@@ -49,6 +49,14 @@ def main():
             assert dialog.locator("[data-export]").is_enabled()
             measurement.click()
             dialog.locator("[data-reason]").fill("retained across selection")
+            dialog.locator("[data-next-unprocessed]").click()
+            assert dialog.locator("[data-leave-prompt]").is_visible()
+            if screenshot_dir:
+                for theme in ("dark", "light"):
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
+                    page.screenshot(path=str(directory / ("review-transition-" + theme + ".png")))
+            dialog.locator("[data-leave-cancel]").click()
+            assert dialog.locator("[data-reason]").input_value() == "retained across selection"
             if screenshot_dir:
                 for theme in ("dark", "light"):
                     page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)

@@ -46,8 +46,15 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
       <p data-blocker id="spec-review-save-reason"></p>
+      <section data-leave-prompt hidden aria-label="未保存 Draft の移動確認">
+        <p>未保存の判断があります。記録、破棄、または移動の取消を選択してください。記録には対象版と根拠の確認が必要です。</p>
+        <button type="button" data-leave-save>記録して移動</button>
+        <button type="button" data-leave-discard>破棄して移動</button>
+        <button type="button" data-leave-cancel>移動を取消</button>
+      </section>
       <button data-save disabled aria-describedby="spec-review-save-reason" aria-keyshortcuts="Control+Enter Meta+Enter">判断を記録</button>
       <button type="button" data-save-next disabled aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">記録して次へ</button>
+      <button type="button" data-next-unprocessed>次の未処理へ</button>
       <small>記録 Ctrl/⌘+Enter · 記録して次へ Ctrl/⌘+Shift+Enter</small>
     </form></div></div>`
   document.body.append(dialog)
@@ -101,6 +108,33 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
   let savedItem = null, queueId = null, previewController = null
   let split='horizontal', revealed=false, basisLoaded=false
   const drafts = new Map(), history = createReviewDraftHistory()
+  let pendingPageNavigation=null, traversal=null
+  for(const event of ['pointerdown','keydown'])
+    dialog.addEventListener(event,()=>traversal?.abort(),{capture:true})
+  function requestPageNavigation(action){
+    if(!selected||!drafts.has(selected.obligation.id)){action();return}
+    pendingPageNavigation=action
+    el('leave-prompt').hidden=false
+    el('leave-save').disabled=el('save').disabled
+    el('leave-cancel').focus()
+  }
+  function clearPagePrompt(){
+    const action=pendingPageNavigation
+    pendingPageNavigation=null;el('leave-prompt').hidden=true
+    return action
+  }
+  el('leave-cancel').onclick=()=>{clearPagePrompt();el('reason').focus()}
+  el('leave-discard').onclick=()=>{
+    const action=clearPagePrompt()
+    if(!action||!selected)return
+    discardCurrentDraft()
+    action()
+  }
+  el('leave-save').onclick=async()=>{
+    if(!pendingPageNavigation||el('save').disabled)return
+    const action=pendingPageNavigation
+    if(await saveDecision(false)){clearPagePrompt();action()}
+  }
   const navigation = createReviewNavigation()
   const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
   el('help').onchange=()=>{el('help-text').hidden=!el('help').checked}
@@ -168,6 +202,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !basisLoaded)
     el('keep').disabled = busy || !selected
+    el('next-unprocessed').disabled = busy || !selected
+    el('leave-save').disabled = el('save').disabled
     el('discard').disabled = busy || !selected || !drafts.has(selected.obligation.id) && !sessionDrafts.read(selected.obligation)
     for(const row of el('queue').querySelectorAll('button[data-obligation]')){
       const hasDraft=drafts.has(row.dataset.obligation)
@@ -192,6 +228,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       (index === page.items.length - 1 && next === null)
   }
   function choose(item) {
+    if(pendingPageNavigation&&!busy)clearPagePrompt()
     measurement.select(item.obligation.id)
     if(measurement.active)showMeasurement()
     previewController?.abort()
@@ -401,10 +438,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     if (backwards || forwards) {
       const start = backwards ? Math.max(0, offset - 50) : next
       if (start === null || start === offset) return
-      remember()
-      await load(start,null,false)
-      if (accessLost || offset !== start || !page?.items.length) return
-      destination = backwards ? page.items.length - 1 : 0
+      requestPageNavigation(async()=>{
+        remember()
+        await load(start,null,false)
+        if(accessLost||offset!==start||!page?.items.length)return
+        choose(page.items[backwards?page.items.length-1:0]);visit()
+        el('queue').querySelector('[aria-current="true"]')?.focus()
+      })
+      return
     }
     if (!page?.items[destination]) return
     remember()
@@ -415,9 +456,40 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
   function resetFilters(){queueId=null;navigation.reset();updateNavigation();load()}
   el('kind').onchange = resetFilters
   for (const name of ['state', 'priority', 'order']) el(name).onchange = resetFilters
-  el('prev').onclick = () => {remember();load(Math.max(0, offset - 50))}
-  el('next').onclick = () => { if (next !== null) {remember();load(next)} }
-  dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++; generation++ })
+  el('prev').onclick = () => {
+    const destination=Math.max(0,offset-50)
+    requestPageNavigation(()=>{remember();load(destination)})
+  }
+  el('next').onclick = () => {
+    const destination=next
+    if(destination!==null)requestPageNavigation(()=>{remember();load(destination)})
+  }
+  function unprocessed(item){return ['pending','on_hold','expired'].includes(item.obligation.state)}
+  async function nextUnprocessed(originId){
+    const index=page?.items.findIndex(item=>item.obligation.id===originId)??-1
+    const item=page?.items.slice(index+1).find(unprocessed)
+    if(item){remember();choose(item);visit();el('queue').querySelector('[aria-current="true"]')?.focus();return}
+    traversal?.abort()
+    const intent=traversal=new AbortController()
+    try{
+      let destination=next
+      while(destination!==null&&!accessLost&&!intent.signal.aborted){
+        await load(destination,null,false)
+        if(accessLost||intent.signal.aborted||offset!==destination||!page)return
+        const candidate=page.items.find(unprocessed)
+        if(candidate){choose(candidate);visit();el('queue').querySelector('[aria-current="true"]')?.focus();return}
+        const following=next
+        if(following===null||following<=destination)break
+        destination=following
+      }
+      if(!intent.signal.aborted)el('status').textContent='現在の位置より後に未処理の対象はありません。'
+    }finally{if(traversal===intent)traversal=null}
+  }
+  el('next-unprocessed').onclick=()=>{
+    const originId=selected?.obligation.id
+    requestPageNavigation(()=>nextUnprocessed(originId))
+  }
+  dialog.addEventListener('close', () => { traversal?.abort();clearPagePrompt();previewController?.abort(); previewGeneration++; generation++ })
   el('close').onclick = () => dialog.close()
   el('restart').onclick = resetFilters
   el('return').onclick = () => {
@@ -460,8 +532,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       ? 'Draft をこのタブのセッションに保持しました。' : 'Draft を保持できませんでした。'
     update()
   }
-  el('discard').onclick = () => {
-    if(!selected||busy||!confirm('この対象の入力と保持した Draft を破棄しますか？'))return
+  function discardCurrentDraft(){
+    if(!selected||busy)return
     const ob=selected.obligation
     drafts.delete(ob.id);history.remove(ob.id);sessionDrafts.remove(ob)
     correctionOf=null
@@ -470,6 +542,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     history.seed(ob.id,{action:el('action').value,reason:el('reason').value,correctionOf})
     el('status').textContent='この対象の Draft を破棄しました。'
     update()
+  }
+  el('discard').onclick = () => {
+    if(!selected||busy||!confirm('この対象の入力と保持した Draft を破棄しますか？'))return
+    discardCurrentDraft()
   }
   el('restore').onclick = () => {
     if (!selected) return
@@ -509,7 +585,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     saveDecision(false)
   }
   async function saveDecision(advance) {
-    if (el('save').disabled || !selected) return
+    if (el('save').disabled || !selected) return false
     const origin = dialog.contains(document.activeElement) ? document.activeElement : null
     let moved = false
     const ob = selected.obligation, action = el('action').value
@@ -561,14 +637,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         el('status').textContent += ' 対象は現在のフィルターから外れました。'
       }
     } catch (error) {
-      if (accessLost) return
+      if (accessLost) return false
       el('status').textContent = error.message + ' · 入力を保持しています。'
       el('confirm').checked = false
+      return false
     } finally {
       busy = false; dialog.inert = false; update()
       const destination = moved ? el('queue').querySelector('[aria-current="true"]') : null
       restoreDecisionFocus(origin, el('status'), document, destination)
     }
+    return true
   }
   button.onclick = () => { dialog.showModal(); resetFilters() }
   dialog.showModal()
