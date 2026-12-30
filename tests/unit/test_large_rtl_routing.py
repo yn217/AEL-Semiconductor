@@ -33,6 +33,12 @@ class LargeRtlRoutingTest(unittest.TestCase):
             self.assertEqual(restored.slices[-1].range_id, "SRC-00004099")
             with self.assertRaises(IndexError):
                 restored.slices[4100]
+            packed_task = TaskRequest("TASK", "propose_rtl_links", "PROJECT", "SNAP", "profile",
+                                      restored.slices)
+            plain_task = TaskRequest("TASK", "propose_rtl_links", "PROJECT", "SNAP", "profile",
+                                     tuple(restored.slices))
+            self.assertEqual(packed_task.digest, plain_task.digest)
+            self.assertTrue(packed_task.contains_slices([plain_task.slices[-1]]))
 
     def test_oversized_manifest_is_rejected_before_rtl_analysis(self):
         with tempfile.TemporaryDirectory() as tmp:

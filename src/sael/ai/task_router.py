@@ -655,6 +655,12 @@ def _validate_slice_ids(slices, cancel_event=None):
         if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("task validation canceled")
 
+    if isinstance(slices, _PackedContextSlices):
+        check(0)
+        group = _SortedRangeIds(slices, 0)
+        group.end = len(slices)
+        return {slices._artifact: group}
+
     # Generated RTL ranges have dense eight-digit suffixes. Avoid a hash-set
     # entry per range while validating large plans and their routing scopes.
     if len(slices) >= 4096:
@@ -855,6 +861,8 @@ class TaskRequest:
         from array import array
         if len(self.slices) < 4096 or len(self.slices) >= 2**32 - 1:
             return None
+        if isinstance(self.slices, _PackedContextSlices):
+            return {self.slices._artifact: (self.slices._prefix, range(1, len(self.slices) + 1))}
         counts = {}
         for ref in self.slices:
             prefix, sep, suffix = ref.range_id.rpartition("-")
@@ -1971,8 +1979,18 @@ class _PackedContextSlices(_SliceView):
             raise IndexError(index)
         start, end, first, last, size = (field[index] for field in self._fields)
         digest = self._digests[index * 32:(index + 1) * 32].hex()
-        return ContextSlice(self._artifact, f"{self._prefix}-{index:08d}", start, end,
-                            digest, first, last, size)
+        # Every field was validated when the partition was built. Avoid
+        # repeating regex validation on each traversal of a million ranges.
+        result = object.__new__(ContextSlice)
+        object.__setattr__(result, "artifact_id", self._artifact)
+        object.__setattr__(result, "range_id", f"{self._prefix}-{index:08d}")
+        object.__setattr__(result, "start_byte", start)
+        object.__setattr__(result, "end_byte", end)
+        object.__setattr__(result, "digest", digest)
+        object.__setattr__(result, "start_line", first)
+        object.__setattr__(result, "end_line", last)
+        object.__setattr__(result, "json_text_bytes", size)
+        return result
 
 
 class _ConcatenatedSlices(_SliceView):
