@@ -181,3 +181,81 @@ def search_single_line(source, anchors, cancel_event=None):
                                   'changed' if (label in changed_labels if label else line0 in nonempty_lines)
                                   else 'missing', found)
             for aid, (line0, label) in entries.items() for found in [matches[aid]]}
+
+def search_multiline_hashes(source, anchors, cancel_event=None):
+    """Resolve bounded multiline hash-only anchors in shared window scans.
+
+    Remembered text uses the normal resolver because it can move columns.
+    Unsupported or expensive groups are left to the caller's fallback.
+    """
+    if len(anchors) > 4096:
+        return {}
+    groups = {}
+    with resolver._lock:
+        known = set(resolver._known)
+    for anchor in anchors:
+        span = anchor["snapshot"]["span"]
+        count = span["endLine"] - span["startLine"] + 1
+        if (anchor["locator"]["type"] != "range" or not 2 <= count <= 32
+                or span["startLine"] < 1 or span["startColumn"] < 1
+                or span["endColumn"] < 1 or anchor["locator"]["textHash"] in known
+                or anchor["snapshot"]["contentHash"] in (source.hash, source.lf_hash)):
+            continue
+        key = (count, span["startColumn"], span["endColumn"])
+        groups.setdefault(key, []).append(anchor)
+    counts = {key[0] for key in groups}
+    if (not groups or len(counts) > 8 or source.lines * len(groups) > 2_000_000
+            or source.stamp[2] * len(counts) > 512 * 1024 * 1024):
+        return {}
+    sv = source.path.suffix.lower() in (".sv", ".svh")
+    results = {}
+    for count in counts:
+        by_span = {}
+        changed = set()
+        matches = {}
+        for (length, left, right), members in groups.items():
+            if length != count:
+                continue
+            by_span[left, right] = members
+            for anchor in members:
+                matches[anchor["id"]] = []
+        by_digest = {}
+        wanted = set()
+        for (left, right), members in by_span.items():
+            index = by_digest[left, right] = {}
+            for anchor in members:
+                index.setdefault(anchor["locator"]["textHash"], []).append(anchor["id"])
+                wanted.add(anchor["snapshot"]["span"]["startLine"])
+        in_comment = False
+        for line, rows in resolver._windows(source, count):
+            if line % 256 == 1 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("Anchor relocation canceled")
+            code, in_comment = resolver._code(rows[0], in_comment) if sv else (rows[0], False)
+            if line in wanted and code.strip():
+                changed.add(line)
+            if sv and not code.strip():
+                continue
+            for (left, right), index in by_digest.items():
+                span = dict(startColumn=left, endColumn=right)
+                value = resolver._extract(rows, span)
+                if not value:
+                    continue
+                ids = index.get(sha256(value.encode()).hexdigest(), ())
+                if not ids:
+                    continue
+                first_text = rows[0][left - 1:]
+                offset = len(first_text) - len(first_text.lstrip())
+                column = left - 1 + offset
+                if sv and first_text.strip() and code[column:column + 1] != first_text[offset:offset + 1]:
+                    continue
+                for aid in ids:
+                    if len(matches[aid]) < 2:
+                        matches[aid].append(resolver._span(line, left, line + count - 1, right))
+        for members in by_span.values():
+            for anchor in members:
+                aid = anchor["id"]
+                found = matches[aid]
+                status = ("ambiguous" if len(found) > 1 else "resolved" if found else
+                          "changed" if anchor["snapshot"]["span"]["startLine"] in changed else "missing")
+                results[aid] = resolver._result(status, found)
+    return results

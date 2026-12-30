@@ -2189,7 +2189,7 @@ class Model:
         the normal diagnostics. No source handle survives this pass.
         """
         from resolver import resolve
-        from sael.core.range_search_batch import search_single_line
+        from sael.core.range_search_batch import search_single_line, search_multiline_hashes
         self._range_search_results = {}
         groups = defaultdict(list)
         for r in self.by_kind["Anchor"]:
@@ -2243,7 +2243,9 @@ class Model:
                     break
                 try:
                     size = min(4096, 65536 - len(self._range_search_results))
-                    results = search_single_line(self.sources[art], anchors[start:start + size], cancel_event)
+                    batch = anchors[start:start + size]
+                    results = search_single_line(self.sources[art], batch, cancel_event)
+                    results.update(search_multiline_hashes(self.sources[art], batch, cancel_event))
                 except ValueError:
                     # Preserve per-anchor diagnostics for unsupported windows.
                     continue
