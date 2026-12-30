@@ -21,3 +21,13 @@ assert.equal(context.value().condition.assignments.full,'1')
 assert.equal(context.restore({...checkpoint,condition:{...checkpoint.condition,instanceId:'u1'}}),false)
 context.setCondition(null)
 assert.equal(context.value().condition,null)
+
+// Explicitly scoped selections cannot cross project, profile, snapshot or instance.
+const scope={projectId:'P',profileId:'F',snapshotId:'S',instanceId:'u0'}
+context.select('Requirement','REQ-A',{scope})
+const before=context.checkpoint()
+for(const key of Object.keys(scope)){
+  context.select('Requirement','REQ-B',{scope:{...scope,[key]:'other'}})
+  assert.equal(context.value().primary.id,'REQ-A')
+  assert.equal(context.restore({...before,primary:{...before.primary,scope:{...scope,[key]:'other'}}}),false)
+}

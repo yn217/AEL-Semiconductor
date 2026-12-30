@@ -83,6 +83,11 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       try{
         const scope=canonicalRange(metadata.scope)
         if(JSON.stringify(scope).length>2048)return null
+        // A selection from another workspace cannot become the active target.
+        // Cross-revision comparisons use the separate comparison endpoints.
+        const expected={projectId:base.project,snapshotId:base.snapshotId,profileId:base.profile,instanceId:base.instance}
+        for(const [key,value] of Object.entries(expected))
+          if(value!=null&&scope[key]!=null&&scope[key]!==value)return null
         result.scope=scope
       }catch{return null}
     }
