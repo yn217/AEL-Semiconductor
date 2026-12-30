@@ -15,17 +15,17 @@ assert.deepEqual(await Promise.all([a.then(r=>r.json()),b.then(r=>r.json())]),[{
 const c=reads.read(url,{headers:{'X-SAEL-Session':'one'}})
 const d=reads.read(url,{headers:{'X-SAEL-Session':'two'}})
 const controller=new AbortController()
-const e=reads.read(url,{signal:controller.signal})
+const e=reads.read(url+'/native',{signal:controller.signal})
 await Promise.resolve()
 assert.equal(calls.length,4)
-const native=calls.find(call=>call.options.signal===controller.signal)
+const native=calls.find(call=>call.url===url+'/native')
 assert.ok(native)
-const rejected=Promise.all([assert.rejects(c,{name:'AbortError'}),assert.rejects(d,{name:'AbortError'})])
+const rejected=Promise.all([assert.rejects(c,{name:'AbortError'}),assert.rejects(d,{name:'AbortError'}),
+  assert.rejects(e,{name:'AbortError'})])
 reads.clear()
 await rejected
-assert.ok(calls.some(call=>call.options.signal.aborted))
+assert.equal(native.options.signal.aborted,true)
 native.resolve(new Response('ok'))
-await e
 // Saturation queues distinct reads, shares queued keys and cancels on clear.
 const boundedCalls=[]
 const bounded=createReadCoalescer((url,options)=>new Promise((resolve,reject)=>{
@@ -64,4 +64,27 @@ await new Promise(resolve=>setTimeout(resolve,0))
 assert.equal(slowCalls.length,2)
 slowCalls[1].resolve(new Response('fresh'))
 assert.equal(await (await fresh).text(),'fresh')
+// Caller cancellation removes queued work and preserves the running slot
+// until the transport actually settles.
+const signalCalls=[]
+const limited=createReadCoalescer((url,options)=>new Promise(resolve=>{
+  signalCalls.push({url,options,resolve})
+}),1,1)
+const runningController=new AbortController(), queuedController=new AbortController()
+const running=limited.read(url+'/running',{signal:runningController.signal})
+const waiting=limited.read(url+'/waiting',{signal:queuedController.signal})
+const cancelled=Promise.all([assert.rejects(running,{name:'AbortError'}),assert.rejects(waiting,{name:'AbortError'})])
+await Promise.resolve()
+queuedController.abort();runningController.abort()
+await cancelled
+assert.equal(signalCalls[0].options.signal.aborted,true)
+const replacement=limited.read(url+'/replacement',{signal:new AbortController().signal})
+await Promise.resolve()
+assert.equal(signalCalls.length,1)
+signalCalls[0].resolve(new Response('obsolete'))
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(signalCalls.length,2)
+assert.equal(signalCalls[1].url,url+'/replacement')
+signalCalls[1].resolve(new Response('replacement'))
+assert.equal(await (await replacement).text(),'replacement')
 console.log('Snapshot read coalescing OK')

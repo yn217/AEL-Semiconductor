@@ -34,15 +34,37 @@ export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=
       }
       Promise.resolve().then(()=>{
         if(flight.cancelled)throw aborted()
-        return fetcher(flight.input,{...flight.options,signal:flight.controller.signal})
+        return fetcher(flight.input,{...flight.options,signal:flight.options.signal||flight.controller.signal})
       }).then(response=>finish(response,null),error=>finish(null,error))
     }
   }
   function read(input,options={}){
     const method=(options.method||'GET').toUpperCase()
-    if(options.signal||typeof input!=='string'||!/^\/api\/browse\/[a-f0-9]{64}\//.test(input)||method!=='GET'||
-       Object.keys(options).some(k=>!['method','headers'].includes(k)))
+    if(typeof input!=='string'||!/^\/api\/browse\/[a-f0-9]{64}\//.test(input)||method!=='GET'||
+       Object.keys(options).some(k=>!['method','headers','signal'].includes(k)))
       return fetcher(input,options)
+    if(options.signal){
+      // Independently cancellable reads share the capacity limit without
+      // sharing a response or allowing one caller to cancel another.
+      if(options.signal.aborted)return Promise.reject(aborted())
+      if(active.size>=capacity&&queued.size>=maxQueued)
+        return Promise.reject(new Error('Snapshot read queue is full'))
+      const key=Symbol(), controller=new AbortController()
+      const signal=AbortSignal.any([options.signal,controller.signal])
+      const flight={input,options:{...options,signal},controller,listeners:[],cancelled:false}
+      const result=new Promise((resolve,reject)=>{
+        const cleanup=()=>options.signal.removeEventListener('abort',cancel)
+        const cancel=()=>{
+          flight.cancelled=true;controller.abort()
+          flights.delete(key);queued.delete(key)
+          for(const listener of flight.listeners.splice(0))listener.reject(aborted())
+        }
+        flight.listeners.push({resolve:value=>{cleanup();resolve(value)},reject:error=>{cleanup();reject(error)}})
+        options.signal.addEventListener('abort',cancel,{once:true})
+      })
+      flights.set(key,flight);queued.set(key,flight);pump()
+      return result
+    }
     const headers=[...new Headers(options.headers).entries()].sort(([a],[b])=>a.localeCompare(b))
     const key=JSON.stringify([input,headers])
     let flight=flights.get(key)
