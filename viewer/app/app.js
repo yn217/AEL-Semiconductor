@@ -7953,24 +7953,14 @@ try{
 }catch{}
 setMobileSplit(compactCompare)
 if(compactCompare&&compactScroll&&!stackedView&&!linkState.has('layout'))setCompactScroll(true)
-// A narrow viewport can no longer hold two readable panes. Keep the saved
-// comparison preference and the hidden pane's state while showing one pane.
-let forcedSingle=false
+// Offer stacked comparison when the available width is insufficient. Keep the
+// user's current layout and both pane positions until they choose an alternative.
 function fitCompactWorkspace(){
   const workspace=$('workspace'),style=getComputedStyle(workspace)
   const available=workspace.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0)
   const hint=$('compact-layout-hint')
   hint.hidden=stackedView||available<=0||!!splitPaneWidths(available)
   hint.title='比較ペインの幅が不足しています。上下分割に切り替えます。'
-  const tooNarrow=narrowViewport.matches&&!stackedView&&!splitPaneWidths(available)
-  if(tooNarrow&&!forcedSingle&&workspace.dataset.mobileSplit==='true'){
-    forcedSingle=true;setMobileSplit(false)
-  }else if(!tooNarrow&&forcedSingle){
-    forcedSingle=false
-    let preferred=true
-    try{preferred=localStorage.getItem(mobileSplitKey)!=='false'}catch{}
-    setMobileSplit(preferred)
-  }
 }
 $('compact-layout-hint').onclick=()=>{
   if(stackedView||$('compact-layout-hint').disabled)return
