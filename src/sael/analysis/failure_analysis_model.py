@@ -5,7 +5,7 @@ VALUE_STATES = ("known", "unavailable")
 
 FAILURE_EVENT = dict(required=("runId", "checkpointRef", "instanceRef", "expected", "actual",
                                "logAnchorRefs", "waveRefs", "classification"),
-                     optional=("eventTime", "samplePhase", "transactionId", "comparisonMask"),
+                     optional=("eventTime", "samplePhase", "transactionId", "comparisonMask", "timebaseId", "timeUnit", "clockDomain"),
                      lists=("logAnchorRefs", "waveRefs"))
 CAUSAL_CANDIDATE = dict(required=("failureRef", "upstreamRefs", "dependencyPaths", "observedMismatchRefs",
                                   "hypothesis", "counterEvidenceRefs", "missingEvidenceRefs", "reviewState"),
@@ -58,7 +58,7 @@ def check_failure_event(event):
         _text(event, key, errors)
     _value(event, "expected", errors)
     _value(event, "actual", errors)
-    for key in ("samplePhase", "transactionId"):
+    for key in ("samplePhase", "transactionId", "timebaseId", "timeUnit", "clockDomain"):
         _text(event, key, errors)
     if "comparisonMask" in event and not (isinstance(event["comparisonMask"], str)
             and event["comparisonMask"] and all(c in "01" for c in event["comparisonMask"])):

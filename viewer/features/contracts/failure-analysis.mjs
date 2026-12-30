@@ -13,7 +13,7 @@ export function buildColumns(data){
   const first=data?.firstObservedMismatch||{state:UNKNOWN}
   return {
     first:{state:first.state||UNKNOWN,eventTime:first.eventTime,refs:first.mismatchRefs||[],
-      observations:first.observations||[],reason:first.reason},
+      observations:first.observations||[],timeGroups:first.timeGroups||[],reason:first.reason},
     failures:data?.reportedFailures||[],
     clusters:data?.failureClusters||[],
     candidates:data?.causalCandidates||[],
@@ -234,6 +234,10 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     const first=q('[data-fa-col="first"]')
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
+    paged(first,cols.first.timeGroups,(list,group)=>{
+      add(list,'p',`時刻軸 ${group.timebase||group.domain||UNKNOWN} · ${group.unit||UNKNOWN} · phase ${group.phase||UNKNOWN}`+
+        ` · 最初の観測 ${group.eventTime} · ${group.mismatchRefs.join(', ')}`)
+    })
     paged(first,cols.first.observations,(list,observation)=>{
       add(list,'button',`${observation.id} · ${observation.checkpoint||UNKNOWN} · t=${text(observation.time)}`,
         {faObservation:observation.id},'observation:'+observation.id,observation)

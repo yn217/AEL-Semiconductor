@@ -241,6 +241,21 @@ class FailureViewTest(unittest.TestCase):
                          dict(start=90, end=110, runId="RUN-2", margin=10))
         self.assertEqual(v["waveRanges"], [dict(start=90, end=110, runId="RUN-2", margin=10)])
 
+    def test_mismatch_order_requires_a_common_time_basis(self):
+        mm = [dict(id="A", runId="RUN-2", eventTime=10, clockDomain="clk_a", **SC),
+              dict(id="B", runId="RUN-2", eventTime=2, clockDomain="clk_b", **SC)]
+        first = build_view(S, [fail()], mm, [])["firstObservedMismatch"]
+        self.assertEqual(first["state"], "unknown")
+        self.assertEqual(len(first["timeGroups"]), 2)
+        failure = dict(fa.restore_failure(dict(ROW, clockDomain="clk_a"), "RUN-2"))
+        self.assertEqual(fa.prior_mismatches(failure, [mm[1]])[0]["relation"], "unknown")
+        for m in mm:
+            m.update(timebaseId="global", timeUnit="ns")
+        first = build_view(S, [fail()], mm, [])["firstObservedMismatch"]
+        self.assertEqual(first["mismatchRefs"], ["B"])
+        mm[0]["samplePhase"] = "pre"
+        self.assertEqual(build_view(S, [fail()], mm, [])["firstObservedMismatch"]["state"], "unknown")
+
     def test_first_observations_keep_evidence_and_tied_times(self):
         mm = [dict(id="M2", runId="RUN-2", eventTime=20, waveRefs=["W1"], actual=4, **SC),
               dict(id="M1", runId="RUN-2", eventTime=20, logAnchorRefs=["L1"], **SC),

@@ -119,7 +119,7 @@ def restore_failure(row, run_id):
                  classification=UNKNOWN)
     if row.get("eventTime") is not None:
         event["eventTime"] = row["eventTime"]
-    for key in ("samplePhase", "transactionId", "comparisonMask"):
+    for key in ("samplePhase", "transactionId", "comparisonMask", "timebaseId", "timeUnit", "clockDomain"):
         if row.get(key) is not None:
             event[key] = row[key]
     return event
@@ -130,7 +130,8 @@ def restore_from_evidence(item, checkpoint_id, expected=None):
     unless the row records them; expected comes from the checkpoint definition supplied by the caller."""
     row = dict(status=item.get("status"), checkpointRef=checkpoint_id, instanceRef=item.get("instanceRef"),
                expected=expected, actual=item.get("actual"), eventTime=item.get("eventTime"))
-    row.update({key: item[key] for key in ("samplePhase", "transactionId", "comparisonMask") if key in item})
+    row.update({key: item[key] for key in ("samplePhase", "transactionId", "comparisonMask", "timebaseId",
+                                          "timeUnit", "clockDomain") if key in item})
     return restore_failure(row, item["runId"])
 
 
@@ -143,11 +144,17 @@ def prior_mismatches(failure, events):
                             and event.get("instanceRef") == failure.get("instanceRef")
                             and event.get("eventTime") == failure.get("eventTime")
                             and all(event.get(k) == failure.get(k) for k in
-                                    ("samplePhase", "transactionId", "checkerId", "comparisonMask")))
+                                    ("samplePhase", "transactionId", "checkerId", "comparisonMask",
+                                     "timebaseId", "timeUnit", "clockDomain")))
         if event.get("runId") != failure["runId"] or same_observation:
             continue
         t, f = _time(event.get("eventTime")), _time(failure.get("eventTime"))
-        relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
+        event_basis, failure_basis = mismatch_time_basis(event), mismatch_time_basis(failure)
+        # Equal ticks can be reported as simultaneous at the time-axis level;
+        # phase ordering remains unknown and is never used to infer causality.
+        relation = (UNKNOWN if t is None or f is None or event_basis[:3] != failure_basis[:3]
+                    else "same_time" if t == f else UNKNOWN if event_basis[3] != failure_basis[3]
+                    else "before" if t < f else "after")
         out.append(dict(event, relation=relation))
     out.sort(key=lambda e: (e["relation"] != "before", _time(e.get("eventTime")) is None,
                             _time(e.get("eventTime")) or 0, str(e.get("checkpointRef"))))
@@ -414,6 +421,7 @@ def _failure_row(event):
                 checkerId=event.get("checkerId"), condition=event.get("condition"),
                 dependencyCandidates=event.get("dependencyCandidates"),
                 eventTime=event.get("eventTime"), samplePhase=event.get("samplePhase"),
+                timebaseId=event.get("timebaseId"), timeUnit=event.get("timeUnit"), clockDomain=event.get("clockDomain"),
                 transactionId=event.get("transactionId"), comparisonMask=event.get("comparisonMask"),
                 expected=event["expected"], actual=event["actual"],
                 logAnchorRefs=list(event.get("logAnchorRefs", [])), waveRefs=list(event.get("waveRefs", [])),
@@ -458,6 +466,15 @@ def wave_range(event, margin):
     return dict(start=max(0, time - margin), end=time + margin, runId=event["runId"], margin=margin)
 
 
+def mismatch_time_basis(event):
+    """Only an explicit shared timebase permits cross-domain ordering."""
+    def label(key):
+        value = event.get(key)
+        return value if isinstance(value, str) and value else None
+    timebase = label("timebaseId")
+    return timebase, label("timeUnit"), None if timebase else label("clockDomain"), label("samplePhase")
+
+
 def build_view(session, failures, mismatches, candidates, margin=10):
     """Three separate columns plus excluded records. Other-run/snapshot/profile data is excluded, never merged."""
     run = session["runId"]
@@ -482,6 +499,18 @@ def build_view(session, failures, mismatches, candidates, margin=10):
     elif len(timed) != len(same):
         first = dict(state="unknown", reason="mismatch without time; order undetermined",
                      mismatchRefs=[m["id"] for m in same])
+    elif len({mismatch_time_basis(m) for m in timed}) > 1:
+        # Cycle numbers in different domains are not a shared time axis.
+        # Preserve each group's first observation without claiming a global first.
+        groups = {}
+        for m in timed:
+            groups.setdefault(mismatch_time_basis(m), []).append(m)
+        first = dict(state="unknown", reason="incompatible time bases or sampling phases; order undetermined",
+                     mismatchRefs=sorted(m["id"] for m in same), timeGroups=[])
+        for basis, group in sorted(groups.items(), key=lambda pair: repr(pair[0])):
+            tick = min(m["eventTime"] for m in group)
+            first["timeGroups"].append(dict(timebase=basis[0], unit=basis[1], domain=basis[2], phase=basis[3],
+                eventTime=tick, mismatchRefs=sorted(m["id"] for m in group if m["eventTime"] == tick)))
     else:
         top = min(m["eventTime"] for m in timed)
         first = dict(state="observed", eventTime=top,
