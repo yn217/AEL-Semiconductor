@@ -167,7 +167,19 @@ def _check(db):
 
 
 def _prev(live):
-    return Path(str(live) + ".prev")
+    """Keep migration recovery separate from the normal snapshot .prev."""
+    backup = Path(str(live) + ".migration-prev")
+    if backup.exists() or backup.is_symlink():
+        return backup
+    legacy = Path(str(live) + ".prev")
+    # Recover an already published or interrupted legacy switch only when
+    # its receipt identifies this exact image. Never claim a snapshot backup.
+    for receipt_owner in (live, _rolled_back(live)):
+        if _receipt(receipt_owner).is_file() and legacy.is_file() and not legacy.is_symlink():
+            receipt = _read_receipt(receipt_owner)
+            if _sha(legacy) == receipt["sourceSha256"]:
+                return legacy
+    return backup
 
 
 def _rolled_back(live):

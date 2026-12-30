@@ -141,6 +141,31 @@ class IndexSwitchProcess(unittest.TestCase):
             with self.assertRaisesRegex(im.MigrationRejected, "live_not_typed|migration_basis_changed"):
                 im.rollback(live)
 
+    def test_existing_snapshot_previous_does_not_block_migration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+            build(live, False)
+            old = live.read_bytes()
+            previous = snapshot_index._prev(live)
+            previous.write_bytes(b"existing snapshot")
+            im.migrate_index(live, stage)
+            im.activate(live, stage)
+            self.assertEqual(previous.read_bytes(), b"existing snapshot")
+            im.rollback(live)
+            self.assertEqual(live.read_bytes(), old)
+            self.assertEqual(previous.read_bytes(), b"existing snapshot")
+
+    def test_legacy_migration_backup_can_be_rolled_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+            build(live, False)
+            old = live.read_bytes()
+            im.migrate_index(live, stage)
+            im.activate(live, stage)
+            os.replace(im._prev(live), snapshot_index._prev(live))
+            im.rollback(live)
+            self.assertEqual(live.read_bytes(), old)
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--worker":

@@ -48,10 +48,14 @@ def _snapshot_prev(db_path):
     return db_path.with_name(db_path.name + ".snapshot-prev")
 
 
+def _legacy_migration_backup(db_path):
+    from sael.project.index_migration import _prev as migration_prev
+    return Path(str(db_path) + ".migration.json").exists() and migration_prev(db_path) == _prev(db_path)
+
+
 def _retained(db_path):
-    receipt = Path(str(db_path) + ".migration.json")
     rotated = _snapshot_prev(db_path)
-    previous = rotated if receipt.exists() and rotated.exists() else _prev(db_path)
+    previous = rotated if _legacy_migration_backup(db_path) and rotated.exists() else _prev(db_path)
     return (db_path, previous)
 
 
@@ -85,8 +89,7 @@ def _retain_image(source, destination):
 
 def _publish(staging, live):
     """Keep the live pathname continuously available, including on replace failure."""
-    receipt = Path(str(live) + ".migration.json")
-    previous = _snapshot_prev(live) if receipt.exists() or receipt.is_symlink() else _prev(live)
+    previous = _snapshot_prev(live) if _legacy_migration_backup(live) else _prev(live)
     old_live = live.with_name(live.name + ".publish-live")
     old_previous = live.with_name(live.name + ".publish-prev")
     for path in (old_live, old_previous):

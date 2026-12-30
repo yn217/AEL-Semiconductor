@@ -281,7 +281,7 @@ class IndexSwitchRollback(IndexMigration):
         im.activate(self.src, self.stage)
         self.assertEqual(im.classify(self.src), "m2_typed")
         self.assertFalse(self.stage.exists())
-        self.assertEqual(Path(str(self.src) + ".prev").read_bytes(), old)
+        self.assertEqual(im._prev(self.src).read_bytes(), old)
         im.rollback(self.src)
         self.assertEqual(self.src.read_bytes(), old)
         self.assertEqual(im.classify(self.src), "v1")
@@ -303,7 +303,7 @@ class IndexSwitchRollback(IndexMigration):
         with self.assertRaisesRegex(im.MigrationRejected, "stage_not_typed"):
             im.activate(self.src, other)
         self.assertEqual(im.classify(self.src), "v1")
-        self.assertFalse(Path(str(self.src) + ".prev").exists())
+        self.assertFalse(im._prev(self.src).exists())
         im.migrate_index(self.src, self.stage)
         with self.assertRaisesRegex(im.MigrationRejected, "live_not_old"):
             im.activate(self.stage, self.stage)
@@ -313,19 +313,19 @@ class IndexSwitchRollback(IndexMigration):
     def test_activate_rejects_existing_prev_and_keeps_both(self):
         build(self.src, False)
         im.migrate_index(self.src, self.stage)
-        Path(str(self.src) + ".prev").write_bytes(b"keep")
+        im._prev(self.src).write_bytes(b"keep")
         with self.assertRaisesRegex(im.MigrationRejected, "prev_exists"):
             im.activate(self.src, self.stage)
         self.assertEqual(im.classify(self.src), "v1")
         self.assertTrue(self.stage.exists())
-        self.assertEqual(Path(str(self.src) + ".prev").read_bytes(), b"keep")
+        self.assertEqual(im._prev(self.src).read_bytes(), b"keep")
 
     def test_rollback_rejected_without_activate_or_with_typed_prev(self):
         build(self.src, False)
         with self.assertRaisesRegex(im.MigrationRejected, "no_prev"):
             im.rollback(self.src)
         im.migrate_index(self.src, self.stage)
-        Path(str(self.src) + ".prev").write_bytes(self.stage.read_bytes())
+        im._prev(self.src).write_bytes(self.stage.read_bytes())
         with self.assertRaisesRegex(im.MigrationRejected, "prev_not_old"):
             im.rollback(self.src)
         self.assertEqual(im.classify(self.src), "v1")

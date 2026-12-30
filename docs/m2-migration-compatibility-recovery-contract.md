@@ -132,7 +132,7 @@ candidate/open とし、承認を推定しない。
 切替には元 DB とステージの SHA-256 が一致する移行記録を要する。
 変更済み DB、稼働中の WAL/journal、記録不一致は拒否する。
 切替と rollback は書込停止・排他を確保したローカル環境で実施する。
-ハッシュは真正性や排他を保証しない。旧 DB は .prev に保持する。
+ハッシュは真正性や排他を保証しない。旧 DB は .migration-prev に保持する。旧方式の .prev は移行 receipt のハッシュと一致する場合に限り復旧に使用する。通常の snapshot .prev は移行で上書きしない。
 
 新規の派生索引は `sael --project PROJECT index --combination-db .sael/m2-index.db`
 で生成できる。既存ファイルは上書きしない。既存 DB の移行は
