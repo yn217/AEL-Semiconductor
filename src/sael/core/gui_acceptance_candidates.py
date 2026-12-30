@@ -42,8 +42,26 @@ def extract(issues):
     return rows
 
 
+def individual_candidates(rows):
+    """Expand named IDs for review without inventing individual expectations."""
+    expanded = []
+    for row in rows:
+        match = re.fullmatch(r'(.+-T)(\d{2})〜(\d{2})', row['id'])
+        if row['state'] != 'UNEXPANDED' or not match:
+            expanded.append(dict(row))
+            continue
+        prefix, first, last = match.groups()
+        if int(last) < int(first):
+            raise ValueError('invalid acceptance range')
+        for number in range(int(first), int(last) + 1):
+            expanded.append(dict(row, id=f'{prefix}{number:02d}', sourceRange=row['id'],
+                                 state='NEEDS_EXPECTATION', expected=None))
+    return expanded
+
+
 @lru_cache(maxsize=1)
 def inventory():
     raw = SOURCE.read_bytes()
+    candidates = extract(json.loads(raw.decode('utf-8-sig')))
     return dict(sourceDigest=hashlib.sha256(raw).hexdigest(),
-                candidates=extract(json.loads(raw.decode('utf-8-sig'))), approved=False)
+                candidates=candidates, individualCandidates=individual_candidates(candidates), approved=False)

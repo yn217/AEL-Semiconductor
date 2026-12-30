@@ -71,7 +71,7 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     table.append(head)
     for(const item of rows.slice(candidatePage*size,(candidatePage+1)*size)){
       const row=document.createElement('tr')
-      for(const value of [item.issue,item.id,item.topic,item.state]){
+      for(const value of [item.issue,item.id,item.topic+(item.sourceRange?' · 原文範囲 '+item.sourceRange:''),item.state]){
         const cell=document.createElement('td');cell.textContent=value;row.append(cell)
       }
       table.append(row)
@@ -86,7 +86,7 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
   }
   let candidateIssue=null
   bind('candidates',async()=>{
-    const data=await call('acceptance-candidates');candidateRows=data.candidates;candidatePage=0
+    const data=await call('acceptance-candidates');candidateRows=data.individualCandidates||data.candidates;candidatePage=0
     renderCandidates();q('status').textContent='候補一覧 · 個別期待値と実行結果は未確定'
   })
   let studyRevision=0
