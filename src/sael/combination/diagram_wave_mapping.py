@@ -74,8 +74,43 @@ def sync_cursor(source, target, sync_basis=None):
     the same run, and across clock domains only with an explicit sync basis."""
     if source["runId"] != target["runId"]:
         return dict(ok=False, reason="different-run")
-    if source["timebase"] != target["timebase"] and not sync_basis:
+    def valid_basis():
+        return (isinstance(sync_basis, dict) and sync_basis.get("approved") is True
+                and isinstance(sync_basis.get("evidenceId"), str) and bool(sync_basis["evidenceId"])
+                and sync_basis.get("runId") == source["runId"]
+                and sync_basis.get("source") == {k: source[k] for k in ("domain", "timebase")}
+                and sync_basis.get("target") == {k: target[k] for k in ("domain", "timebase")}
+                and all(type(sync_basis.get(k)) is int and sync_basis[k] >= 0
+                        for k in ("sourceTick", "targetTick")))
+    if source["timebase"] != target["timebase"] and not valid_basis():
         return dict(ok=False, reason="timebase-mismatch")
-    if source["domain"] != target["domain"] and not sync_basis:
+    if source["domain"] != target["domain"] and not valid_basis():
         return dict(ok=False, reason="domain-without-sync-basis")
     return dict(ok=True, reason=None)
+
+
+def map_cursor_tick(source, target, tick, sync_basis=None):
+    """Map an exact tick using an approved, run-bound synchronization anchor.
+
+    Return rational target ticks without rounding. A fractional tick is not a
+    sampled target event and must not be presented as one.
+    """
+    from sael.verification.wave_model import unit_femtoseconds
+    from fractions import Fraction
+    if type(tick) is not int or tick < 0:
+        return dict(ok=False, reason="invalid-tick")
+    eligibility = sync_cursor(source, target, sync_basis)
+    if not eligibility["ok"]:
+        return eligibility
+    try:
+        su, tu = unit_femtoseconds(source["timebase"]), unit_femtoseconds(target["timebase"])
+    except ValueError:
+        return dict(ok=False, reason="unsupported-timebase")
+    if source["domain"] == target["domain"] and source["timebase"] == target["timebase"]:
+        mapped = Fraction(tick)
+    else:
+        mapped = Fraction(sync_basis["targetTick"]) + Fraction((tick - sync_basis["sourceTick"]) * su, tu)
+    if mapped < 0:
+        return dict(ok=False, reason="before-target-start")
+    return dict(ok=True, reason=None, numerator=mapped.numerator, denominator=mapped.denominator,
+                onSampleTick=mapped.denominator == 1)

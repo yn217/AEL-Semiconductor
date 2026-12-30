@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from diagram_wave_mapping import map_element, sync_cursor
+from diagram_wave_mapping import map_element, sync_cursor, map_cursor_tick
 
 EL = dict(stableId="e1", instancePath="top.u0", width=8, diagramRevision="r1")
 SIGS = {
@@ -45,11 +45,18 @@ class Mapping(unittest.TestCase):
         self.assertEqual(map_element(EL, [m("w1", waveBits=(-1, 6))], SIGS)["state"], "UNRESOLVED")
 
     def test_cursor_sync(self):
-        a = dict(runId="A", domain="c", timebase="ns")
+        a = dict(runId="A", domain="c", timebase="1ns")
         self.assertTrue(sync_cursor(a, dict(a))["ok"])
         self.assertEqual(sync_cursor(a, dict(a, runId="B"))["reason"], "different-run")
         self.assertEqual(sync_cursor(a, dict(a, domain="d"))["reason"], "domain-without-sync-basis")
-        self.assertTrue(sync_cursor(a, dict(a, domain="d"), sync_basis="ref")["ok"])
+        b = dict(a, domain="d", timebase="10ns")
+        self.assertFalse(sync_cursor(a, b, sync_basis="ref")["ok"])
+        basis = dict(approved=True, evidenceId="SYNC-1", runId="A",
+                     source=dict(domain="c", timebase="1ns"), target=dict(domain="d", timebase="10ns"),
+                     sourceTick=20, targetTick=3)
+        self.assertEqual(map_cursor_tick(a, b, 25, basis),
+                         dict(ok=True, reason=None, numerator=7, denominator=2, onSampleTick=False))
+        self.assertFalse(map_cursor_tick(a, b, 25, dict(basis, runId="B"))["ok"])
 
 
 if __name__ == "__main__":
