@@ -426,13 +426,15 @@ def evaluate_current(root, scope, db, policy_id, policy):
                 status = "BLOCKED"
                 waiver_refs = []
             reasons.append("DEPENDENCY_NOT_SATISFIED:" + ",".join(unmet))
+        dependency_waivers = gate.dependency_waivers({d: results[d] for d in deps.get(g, []) if d in results})
+        status = gate.conditional_status(status, dependency_waivers)
         remaining = []
         if status not in gate.SATISFIED and n != 30:
             remaining = [dict(reason=r, snapshotIds=own.get("evidenceRefs", [])) for r in reasons]
         results[g] = dict(own, status=status, reasons=reasons, gateId=g, title=gate.GATE_TITLES[n],
                           snapshotDigest=input_digest, gateRevision=1, evaluatorVersion=VERSION,
                           dependencyEvaluationRefs=unmet, hard=n in HARD and status in ("FAIL", "UNKNOWN", "STALE"),
-                          waiverRefs=waiver_refs, remainingItems=remaining)
+                          waiverRefs=waiver_refs, dependencyWaiverRefs=dependency_waivers, remainingItems=remaining)
     overall = gate.overall_status(results)
     return dict(targetStage=policy["stage"], policyRevision=policy["revision"], snapshotDigest=input_digest,
                 overall=overall, gates=results, artifacts=checks, evaluatorVersion=VERSION)
@@ -526,7 +528,8 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("final approval preview changed")
             approved = json.loads(json.dumps(old))
             final = approved["gates"]["GATE-030"]
-            final.update(status="PASS", reasons=[], evidenceRefs=[eid])
+            final.update(status=gate.conditional_status("PASS", final.get("dependencyWaiverRefs", [])),
+                         reasons=[], evidenceRefs=[eid])
             approved["overall"] = gate.overall_status(approved["gates"])
             approval = dict(approver=dict(kind="human", id=actor), reason=reason, snapshotDigest=old["snapshotDigest"])
             manifest = gate.build_manifest(approved, artifacts={str(c["path"]): c["actual"] for c in old["artifacts"]},

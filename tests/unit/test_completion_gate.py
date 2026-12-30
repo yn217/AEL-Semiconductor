@@ -120,6 +120,8 @@ class CompletionGateTest(unittest.TestCase):
         pol = policy(**{"GATE-011": {"waivable": True}})
         r = run(pol, d, approval={"approver": HUMAN})
         self.assertEqual(r["gates"]["GATE-011"]["status"], "WAIVED")
+        self.assertEqual(r["gates"]["GATE-030"]["status"], "CONDITIONAL")
+        self.assertEqual(r["gates"]["GATE-030"]["dependencyWaiverRefs"], ["W1"])
         self.assertEqual(r["overall"], "COMPLETE_WITH_EXCEPTIONS")
         for bad in (waiver("GATE-011", expires="2025-01-01"),
                     waiver("GATE-011", policyRevision="POL-OLD"),

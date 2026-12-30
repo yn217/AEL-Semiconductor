@@ -62,8 +62,18 @@ DEFAULT_DEPS = {
 }
 
 STATUSES = ("NOT_EVALUATED", "BLOCKED", "RUNNING", "PASS", "FAIL", "UNKNOWN",
-            "NOT_APPLICABLE", "WAIVED", "STALE", "ERROR")
-SATISFIED = {"PASS", "NOT_APPLICABLE", "WAIVED"}
+            "NOT_APPLICABLE", "WAIVED", "CONDITIONAL", "STALE", "ERROR")
+SATISFIED = {"PASS", "NOT_APPLICABLE", "WAIVED", "CONDITIONAL"}
+
+
+def dependency_waivers(results):
+    """Carry approved exceptions through dependent gates without marking them PASS."""
+    return sorted({ref for result in results.values()
+                   for ref in (*result.get("waiverRefs", []), *result.get("dependencyWaiverRefs", []))})
+
+
+def conditional_status(status, waiver_refs):
+    return "CONDITIONAL" if status == "PASS" and waiver_refs else status
 HARD_REASONS = {"SOURCE_HASH_MISMATCH", "EXPECTED_SET_TAMPERED", "EVIDENCE_INCONSISTENT",
                 "AUTHORITY_VIOLATION"}
 
@@ -173,10 +183,11 @@ def evaluate_gate(gate_id, spec, data, snapshot, dep_results, policy_revision, n
           "remaining": 0, "status": "NOT_EVALUATED", "reasonCodes": [], "remainingItems": [],
           "evidenceRefs": list(data.get("evidenceRefs", [])),
           "dependencyEvaluationRefs": sorted(dep_results), "waiverRefs": [],
+          "dependencyWaiverRefs": dependency_waivers(dep_results),
           "evaluatorVersion": EVALUATOR_VERSION}
 
     def done(status, *reasons):
-        ev["status"] = status
+        ev["status"] = conditional_status(status, ev["dependencyWaiverRefs"])
         ev["reasonCodes"] = list(dict.fromkeys([*ev["reasonCodes"], *reasons]))
         return ev
 
@@ -326,7 +337,7 @@ def overall_status(results):
     if any(s in ("BLOCKED", "FAIL", "UNKNOWN", "ERROR") for s in others.values()):
         return "INCOMPLETE"
     if st.get("GATE-030") in SATISFIED:
-        return ("COMPLETE_WITH_EXCEPTIONS" if "WAIVED" in st.values()
+        return ("COMPLETE_WITH_EXCEPTIONS" if {"WAIVED", "CONDITIONAL"} & set(st.values())
                 else "COMPLETE_WITHIN_SCOPE")
     return "READY_FOR_APPROVAL"
 
