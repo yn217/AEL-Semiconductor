@@ -107,7 +107,10 @@ def main():
                     assert page.locator('#spec').evaluate('e => e.scrollTop') == position
                     page.locator('#follow').click()
                     expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'true')
+                    assert page.locator('#spec').evaluate('e => e.scrollTop') == position
+                    assert page.locator('#rtl').evaluate('e => e.scrollTop') == right_position
                     page.evaluate('() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                    assert page.locator('#spec').evaluate('e => e.scrollTop') == position
                     assert page.locator('#rtl').evaluate('e => e.scrollTop') == right_position
                     page.wait_for_function("new URLSearchParams(location.hash.slice(1)).get('req')==='REQ-FIFO-002'")
                     before = state(page)
