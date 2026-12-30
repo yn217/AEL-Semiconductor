@@ -120,6 +120,24 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   if(session)root.append(band)
   const groups=evidenceGroups(results), differs=compareJudgments(results).differs
   const comparisons=new Map(groups.map(group=>[group,compareJudgments(group.results).groups[0]]))
+  // Index once per answer. Repeated citation scans make large claim sets
+  // quadratic when users page through the comparison.
+  const citationIndexes=new WeakMap()
+  function citationIndex(result){
+    if(citationIndexes.has(result))return citationIndexes.get(result)
+    const anchors=new Map(), quotes=new Map(), findings=new WeakSet()
+    for(const c of list(result.citations?.citations))if(c?.anchorId){
+      if(!anchors.has(c.anchorId))anchors.set(c.anchorId,[])
+      anchors.get(c.anchorId).push(c)
+    }
+    for(const f of list(result.findings))if(f&&typeof f==='object'){
+      findings.add(f)
+      if(!quotes.has(f.anchorId))quotes.set(f.anchorId,new Map())
+      const byQuote=quotes.get(f.anchorId)
+      byQuote.set(f.quote,(byQuote.get(f.quote)||0)+1)
+    }
+    const index={anchors,quotes,findings};citationIndexes.set(result,index);return index
+  }
   // Bound the number of claim cards mounted at once. A large answer can
   // contain thousands of claims even when only one is being reviewed.
   const claimPageSize=40
@@ -139,14 +157,15 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
   function sourceList(card,label,items,result){
     card.append(make('strong',label))
     if(!items.length){card.append(make('p',label==='反証'?'反証の提示なし・探索済みかは未確認':'根拠の提示なし'));return}
-    for(const item of items){
+    const index=citationIndex(result)
+    function appendItem(item){
       const position=located(item)?item.artifactId+' L'+item.span.startLine+'–'+item.span.endLine:''
       const value=typeof item==='string'?item:[item?.anchorId,position,item?.severity,item?.quote,item?.issue].filter(Boolean).join(' · ')
       card.append(make('p',value||'参照内容不明'))
-      const sameAnchor=list(result.citations?.citations).filter(c=>c?.anchorId&&c.anchorId===item?.anchorId)
-      const quoted=list(result.findings).filter(f=>f?.anchorId===item?.anchorId&&f?.quote===item?.quote)
-      const citation=list(result.findings).includes(item)&&item?.quoteCheck?
-        {status:item.quoteCheck}:sameAnchor.length===1&&quoted.length===1?sameAnchor[0]:null
+      const sameAnchor=index.anchors.get(item?.anchorId)||[]
+      const quoted=index.quotes.get(item?.anchorId)?.get(item?.quote)||0
+      const citation=item&&typeof item==='object'&&index.findings.has(item)&&item.quoteCheck?
+        {status:item.quoteCheck}:sameAnchor.length===1&&quoted===1?sameAnchor[0]:null
       const citationLabels={exact_match:'引用一致',quote_mismatch:'引用不一致',invalid_reference:'参照無効',
         out_of_scope:'対象範囲外',stale_version:'旧版',source_unavailable:'原文取得不可',
         source_digest_mismatch:'原文版不一致',malformed:'形式不正'}
@@ -158,6 +177,15 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
         card.append(jump)
       }
     }
+    let offset=0
+    const more=make('button','参照をさらに表示');more.type='button'
+    function page(){
+      for(const item of items.slice(offset,offset+25))appendItem(item)
+      offset+=25
+      if(offset>=items.length){if(offset>25)more.remove()}
+      else card.append(more)
+    }
+    more.onclick=page;page()
   }
   function renderBand(){
     band.replaceChildren(make('strong','人間の判断 · 外部送信なし'))
