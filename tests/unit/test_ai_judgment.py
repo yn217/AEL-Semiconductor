@@ -111,6 +111,18 @@ class JudgmentTests(unittest.TestCase):
         self.assertIn("COUNTEREVIDENCE_NOT_SEARCHED", r["warnings"])
         self.assertIn("ASSUMPTIONS_UNAPPROVED", r["warnings"])
 
+    def test_counterevidence_quotes_are_checked_without_semantic_approval(self):
+        raw = json.loads(answer())
+        raw["claims"][0]["counterevidence"] = [{"anchorId": "A2", "quote": "WR_ACCEPT=0"}]
+        good = check(json.dumps(raw))
+        self.assertEqual(good["claims"][0]["counterevidenceChecks"][0]["status"], "QUOTE_MATCHED")
+        self.assertEqual(good["claims"][0]["semanticSupport"], "UNREVIEWED")
+        raw["claims"][0]["counterevidence"][0]["quote"] = "invented"
+        bad = check(json.dumps(raw))
+        self.assertEqual(bad["validationState"], "INVALID")
+        with self.assertRaises(ValueError):
+            aj.review(bad, "APPROVED", claim_ids=["c1"])
+
     def test_confidence_not_probability(self):
         r = check(answer(confidence=0.99))
         self.assertIn("not a probability", r["displayConfidence"]["label"])

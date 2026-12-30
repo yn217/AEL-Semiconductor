@@ -25,6 +25,31 @@ def _error(errors, code, where=""):
     errors.append({"code": code, "where": where})
 
 
+
+def citation_checks(items, sources):
+    """Check literal citations without treating free-text notes as source evidence."""
+    checks = []
+    if not isinstance(items, list):
+        return [dict(status="INVALID_COLLECTION")]
+    for item in items:
+        if not isinstance(item, dict) or "anchorId" not in item:
+            checks.append(dict(status="UNVERIFIED_NOTE"))
+            continue
+        anchor, quote = item.get("anchorId"), item.get("quote")
+        if not isinstance(anchor, str) or anchor not in sources:
+            status = "ANCHOR_MISSING"
+        elif not isinstance(quote, str) or not quote or quote not in sources[anchor]:
+            status = "QUOTE_MISMATCH"
+        else:
+            status = "QUOTE_MATCHED"
+        checks.append(dict(anchorId=anchor if isinstance(anchor, str) else None, status=status,
+                           semanticSupport="UNREVIEWED"))
+    return checks
+
+
+def citations_valid(checks):
+    return all(c["status"] in ("QUOTE_MATCHED", "UNVERIFIED_NOTE") for c in checks)
+
 def validate(raw, expected, sources):
     """Check a raw answer. `expected` holds taskId/snapshotId/profileId/instanceId/inputManifestDigest/targetIds;
     `sources` maps anchorId -> source text. The raw text is never modified."""
@@ -69,6 +94,9 @@ def validate(raw, expected, sources):
     result["judgment"] = data
     if "confidence" in data:
         result["displayConfidence"] = {"value": data["confidence"], "label": "self-reported, not a probability"}
+    result["citationChecks"] = {key: citation_checks(data[key], sources) for key in ("evidence", "counterevidence")}
+    if any(not citations_valid(checks) for checks in result["citationChecks"].values()):
+        result["warnings"].append("INVALID_GLOBAL_CITATION")
     stale = [k for k in SCOPE_FIELDS if data[k] != expected.get(k)]
     claim_errors = 0
     seen_ids = set()
@@ -91,17 +119,24 @@ def validate(raw, expected, sources):
         found = [a.get("anchorId") in sources for a in anchors if isinstance(a, dict)]
         quote = [isinstance(a, dict) and a.get("anchorId") in sources and bool(a.get("quote"))
                  and a["quote"] in sources[a["anchorId"]] for a in anchors]
+        counter_checks = citation_checks(claim.get("counterevidence", []), sources)
         claims_out.append({"stableId": claim["stableId"], "claimIndex": i, "anchorExists": bool(found) and all(found),
                            "quoteMatches": bool(quote) and all(quote),
                            "semanticSupport": "UNREVIEWED", "humanApproval": "UNREVIEWED",
-                           "counterevidence": claim.get("counterevidence") or []})
-        if not claims_out[-1]["anchorExists"]:
+                           "counterevidence": claim.get("counterevidence") or [],
+                           "counterevidenceChecks": counter_checks,
+                           "citationsValid": citations_valid(counter_checks)})
+        if not claims_out[-1]["citationsValid"]:
+            _error(errors, "INVALID_COUNTEREVIDENCE_CITATION", where)
+            claim_errors += 1
+        elif not claims_out[-1]["anchorExists"]:
             _error(errors, "ANCHOR_MISSING", where)
             claim_errors += 1
         elif not claims_out[-1]["quoteMatches"]:
             _error(errors, "QUOTE_MISMATCH", where)
             claim_errors += 1
-    if not data["counterevidence"] and not any(c["counterevidence"] for c in claims_out):
+    if not any(c["status"] == "QUOTE_MATCHED" for c in result["citationChecks"]["counterevidence"]) and not any(
+            check["status"] == "QUOTE_MATCHED" for c in claims_out for check in c["counterevidenceChecks"]):
         result["warnings"].append("COUNTEREVIDENCE_NOT_SEARCHED")
     if data["assumptions"]:
         result["warnings"].append("ASSUMPTIONS_UNAPPROVED")
@@ -112,7 +147,7 @@ def validate(raw, expected, sources):
         result["staleFields"] = stale
     elif claim_errors == len(data["claims"]):
         result["validationState"] = "INVALID"
-    elif claim_errors:
+    elif claim_errors or "INVALID_GLOBAL_CITATION" in result["warnings"]:
         result["validationState"] = "PARTIAL"
     else:
         result["validationState"] = "VALIDATED"
@@ -129,7 +164,7 @@ def review(result, action, reason="", claim_ids=None):
             raise ValueError("Answer is not approvable: " + result["validationState"])
         if not claim_ids:
             raise ValueError("Approval requires explicit claim selection")
-        valid = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
+        valid = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"] and c.get("citationsValid", True)}
         if not set(claim_ids) <= valid:
             raise ValueError("Claim is not approvable")
     if action in ("REJECTED", "HOLD", "REVISION_REQUESTED") and not reason.strip():
@@ -165,7 +200,7 @@ def compare(a, b):
                 "confirmed": False, "autoApproved": False}
     def comparable_claims(result):
         return {c["stableId"]: result["judgment"]["claims"][c["claimIndex"]]
-                for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
+                for c in result["claims"] if c["anchorExists"] and c["quoteMatches"] and c.get("citationsValid", True)}
     ca, cb = comparable_claims(a), comparable_claims(b)
     fields = ("field", "statement", "classification", "anchors", "counterevidence", "conditions")
     differences = []
@@ -189,12 +224,12 @@ def partial_adoption(result, claim_ids):
     """Build a draft from selected claims only; the draft is never committed here."""
     if result.get("validationState") not in ("VALIDATED", "PARTIAL") or not result.get("judgment"):
         raise ValueError("Only validated answers can be used for a draft")
-    eligible = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
+    eligible = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"] and c.get("citationsValid", True)}
     if not set(claim_ids) <= eligible:
         raise ValueError("Claim evidence does not match")
     requested = set(claim_ids)
     chosen = {c["stableId"]: result["judgment"]["claims"][c["claimIndex"]]
-              for c in result["claims"] if c["stableId"] in requested and c["anchorExists"] and c["quoteMatches"]}
+              for c in result["claims"] if c["stableId"] in requested and c["anchorExists"] and c["quoteMatches"] and c.get("citationsValid", True)}
     if not chosen or set(chosen) != requested:
         raise ValueError("Unknown or empty claim selection")
     return {"kind": "draft", "committed": False, "sourceDigest": result["rawArtifactDigest"],
