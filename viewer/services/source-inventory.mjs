@@ -20,6 +20,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     '<label>仕様書 <select data-file></select></label> <label>状態 <select data-state>'+
     '<option value="">すべて</option><option value="unprocessed">未処理</option>'+
     '<option value="partial">一部関連付け</option><option value="extracted">抽出済み</option></select></label>'+
+    '<label>種類 <select data-kind><option value="">すべて</option></select></label>'+
     '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr>'+
     '<th>位置</th><th>種類</th><th>状態</th><th>アンカー</th><th>原文</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
@@ -27,6 +28,8 @@ export function setupSourceInventory(button,{request,snapshot,files}){
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
   const file=$('[data-file]'), filter=$('[data-state]'), status=$('[data-status]'), body=$('tbody')
+  const kindFilter=$('[data-kind]')
+  for(const [id,label] of Object.entries(kinds))kindFilter.append(new Option(label,id))
   const filesById=new Map(files.map(item=>[item.id,item]))
   for(const item of files.filter(f=>f.artifactKind==='spec')){
     const option=document.createElement('option')
@@ -68,6 +71,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
       artifact:file.value,limit:'100'})
     if(filter.value)query.set('disposition',filter.value)
+    if(kindFilter.value)query.set('kind',kindFilter.value)
     if(cursors[index])query.set('cursor',cursors[index])
     try{
       const response=await request('/api/v1/source-inventory?'+query,{
@@ -127,6 +131,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
   function reset(){returnUnit=null;cursors=[null];index=0;page()}
   file.onchange=reset
   filter.onchange=()=>{body.replaceChildren();reset()}
+  kindFilter.onchange=()=>{body.replaceChildren();reset()}
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>{active?.abort();previewRequest?.abort();active=null}
   $('[data-prev]').onclick=()=>{if(index>0){index--;page()}}

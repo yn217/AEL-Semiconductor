@@ -392,6 +392,7 @@ class View:
         elif route == "search":
             data = page(self._search(p, offset, limit), skip=0)
         elif route == "source-inventory":
+            import source_inventory
             # Candidate contract (docs/verification-obligation-discovery-contract.md section 2); read-only.
             artifact = p.get("artifact")
             require(artifact, 400, "artifact is required")
@@ -400,8 +401,10 @@ class View:
             built = self._source_inventory(artifact, source)
             disposition = p.get("disposition")
             require(disposition is None or disposition in ("extracted", "partial", "unprocessed"))
+            kind = p.get("kind")
+            require(kind is None or kind in source_inventory.UNIT_KINDS)
             unavailable = list(self.unavailable_specs)
-            units, total = built["pages"].page(offset, limit, disposition)
+            units, total = built["pages"].page(offset, limit, disposition, kind)
             units = [{k: v for k, v in unit.items() if k in SOURCE_UNIT_FIELDS} for unit in units]
             if total > offset + limit:
                 following = cursor(offset + limit)

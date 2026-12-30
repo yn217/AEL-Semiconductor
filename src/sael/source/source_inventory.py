@@ -21,6 +21,7 @@ from interval_index import IntervalIndex
 import source_completeness
 
 PARSER_VERSION = "md-inventory-6"
+UNIT_KINDS = ("heading", "paragraph", "list_item", "table_header", "table_cell", "footnote", "code_block", "unparsed")
 
 
 class LongLine(str):
@@ -368,6 +369,8 @@ class InventoryPages:
         self.lock = Lock()
         self.offsets = array("Q")
         self.by_disposition = {state: array("Q") for state in ("extracted", "partial", "unprocessed")}
+        self.by_kind = {}
+        self.by_kind_disposition = {}
 
     def append(self, row):
         # Called only during construction, before the store is published.
@@ -375,9 +378,15 @@ class InventoryPages:
         self.file.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
         self.offsets.append(offset)
         self.by_disposition[row["disposition"]].append(offset)
+        self.by_kind.setdefault(row["kind"], array("Q")).append(offset)
+        self.by_kind_disposition.setdefault((row["kind"], row["disposition"]), array("Q")).append(offset)
 
-    def page(self, start, size, disposition=None):
-        offsets = self.offsets if disposition is None else self.by_disposition[disposition]
+    def page(self, start, size, disposition=None, kind=None):
+        if kind is not None:
+            offsets = (self.by_kind.get(kind, ()) if disposition is None else
+                       self.by_kind_disposition.get((kind, disposition), ()))
+        else:
+            offsets = self.offsets if disposition is None else self.by_disposition[disposition]
         rows = []
         with self.lock:
             position = None
