@@ -17,3 +17,19 @@ export async function buildDecorationWindow(data,signal){
     await createIntervalWindowCooperatively(rows,yieldToEventLoop,()=>signal?.aborted)
   return {ranges,query:(first,last)=>index.query(first,last).map(row=>row.range)}
 }
+
+// Anchor pages can contain many overlapping spans. Index once for viewport
+// and folded-range queries rather than scanning the page on every repaint.
+export async function buildAnchorWindow(anchors,signal){
+  const rows=[]
+  for(let i=0;i<anchors.length;i++){
+    if(i&&i%4096===0){await yieldToEventLoop();signal?.throwIfAborted()}
+    const anchor=anchors[i]
+    if(Number.isSafeInteger(anchor?.startLine)&&Number.isSafeInteger(anchor.endLine)&&anchor.endLine>=anchor.startLine)
+      rows.push({start:anchor.startLine,end:anchor.endLine,ordinal:i,anchor})
+  }
+  signal?.throwIfAborted()
+  const index=rows.length<2048?createIntervalWindow(rows):
+    await createIntervalWindowCooperatively(rows,yieldToEventLoop,()=>signal?.aborted)
+  return {query:(first,last)=>index.query(first,last).map(row=>row.anchor)}
+}

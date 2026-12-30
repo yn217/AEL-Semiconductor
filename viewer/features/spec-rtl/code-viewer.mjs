@@ -8,7 +8,7 @@ import {overlappingAnchors,gutterCandidates} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 import {sourceJumpMatchesArtifact} from './source-window.mjs'
 import {createFilePickerSearch} from './file-picker-search.mjs'
-import {buildDecorationWindow} from './decoration-window.mjs'
+import {buildDecorationWindow,buildAnchorWindow} from './decoration-window.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -180,7 +180,32 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const body=q('[data-cv-body]'),popupHost=q('[data-cv-popup]'),focusBox=q('[data-cv-focus]')
   const decorationStatus=document.createElement('small')
   decorationStatus.setAttribute('role','status');body.before(decorationStatus)
+  const anchorStatus=document.createElement('small')
+  anchorStatus.setAttribute('role','status');body.before(anchorStatus)
   const decorationWindows=new WeakMap()
+  const anchorWindows=new WeakMap()
+  let anchorIndexJob=null
+  function anchorWindow(data){
+    const rows=data.anchors
+    if(anchorIndexJob&&anchorIndexJob.rows!==rows){anchorIndexJob.controller.abort();anchorIndexJob=null}
+    if(!Array.isArray(rows)||rows.length<2048){anchorStatus.textContent='';return null}
+    const ready=anchorWindows.get(rows)
+    if(ready){anchorStatus.textContent='';return ready}
+    if(!anchorIndexJob){
+      const controller=new AbortController(),job=anchorIndexJob={rows,controller}
+      anchorStatus.textContent='アンカー表示を索引中…'
+      buildAnchorWindow(rows,controller.signal).then(index=>{
+        if(controller.signal.aborted)return
+        anchorWindows.set(rows,index)
+        if(anchorIndexJob===job)anchorIndexJob=null
+        if(st.data===data&&data.anchors===rows)paint()
+      }).catch(()=>{
+        if(anchorIndexJob===job)anchorIndexJob=null
+        if(!controller.signal.aborted)anchorStatus.textContent='アンカー表示の索引を取得できません。'
+      })
+    }
+    return null
+  }
   let decorationJob=null
   function decorationWindow(data){
     if(decorationJob&&decorationJob.data!==data){decorationJob.controller.abort();decorationJob=null}
@@ -204,6 +229,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   dialog.addEventListener('close',()=>{
     decorationJob?.controller.abort();decorationJob=null
+    anchorIndexJob?.controller.abort();anchorIndexJob=null
   })
   // Keep the DOM bounded even for projects with thousands of source files.
   const pickerSize=100, largePicker=list.length>pickerSize
@@ -541,27 +567,30 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       data.window.first,data.window.last)
     // Count distinct loaded ranges inside a folded block without expanding it.
     // Anchor pages may be incomplete, so keep that uncertainty visible.
-    const foldRanges=new Map()
-    if(foldEnabled){
-      for(const a of anchors())if(a.span)foldRanges.set(a.id,a.span)
-      if(!indexed)for(const r of supplied)if(r.span)foldRanges.set(r.id,r.span)
+    const anchorIndex=anchorWindow(data), largeAnchors=(data.anchors?.length||0)>=2048
+    const anchorsIn=(first,last)=>{
+      if(!largeAnchors)return anchors().filter(a=>a.startLine<=last&&a.endLine>=first)
+      const rows=anchorIndex?.query(first,last)||[]
+      if(extraAnchor&&extraAnchor.startLine<=last&&extraAnchor.endLine>=first&&!rows.some(a=>a.id===extraAnchor.id))rows.push(extraAnchor)
+      return rows
     }
     const hiddenRanges=fold=>{
       let count=0,selected=false
       // Query only the folded interval; a large response may have many
       // unrelated decorations. Keep the original ID-based deduplication.
-      const ranges=indexed?new Map([...foldRanges,...indexed.query(fold.line,fold.endLine)
-        .filter(r=>r.span).map(r=>[r.id,r.span])]):foldRanges
+      const ranges=new Map()
+      for(const a of anchorsIn(fold.line,fold.endLine))if(a.span)ranges.set(a.id,a.span)
+      for(const r of indexed?indexed.query(fold.line,fold.endLine):supplied)if(r.span)ranges.set(r.id,r.span)
       for(const [id,span] of ranges){
         if(span.startLine<=fold.endLine&&span.endLine>fold.line){
           count++;selected||=id===st.selectedAnchor
         }
       }
-      return {count,selected,partial:data.anchors==null||data.anchorNext!=null||
+      return {count,selected,partial:largeAnchors&&!anchorIndex||data.anchors==null||data.anchorNext!=null||
         fold.endLine>data.window.last||anchorPages.length>1}
     }
     const byLine=new Map()
-    for(const a of anchors())for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
+    for(const a of anchorsIn(data.window.first,data.window.last))for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
       if(!byLine.has(n))byLine.set(n,[])
       byLine.get(n).push(a)
     }
@@ -575,7 +604,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       const gutter=add(document,row,'button','',{gutter:''})
       gutter.dataset.focusKey='gutter:'+line
       gutter.setAttribute('aria-label',`L${line} 関連アンカー`)
-      renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
+      renderGutterCell(document,gutter,Array.isArray(data.anchors)&&(!largeAnchors||anchorIndex)?traceGutterModel(byLine.get(line)||[],line):null)
       gutter.onclick=()=>showCandidates(line)
       const lineNo=add(document,row,'span',String(line),{lineNo:''})
       const fold=foldItems.get(line)
