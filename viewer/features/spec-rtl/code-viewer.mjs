@@ -543,11 +543,15 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     const foldRanges=new Map()
     if(foldEnabled){
       for(const a of anchors())if(a.span)foldRanges.set(a.id,a.span)
-      for(const r of supplied)if(r.span)foldRanges.set(r.id,r.span)
+      if(!indexed)for(const r of supplied)if(r.span)foldRanges.set(r.id,r.span)
     }
     const hiddenRanges=fold=>{
       let count=0,selected=false
-      for(const [id,span] of foldRanges){
+      // Query only the folded interval; a large response may have many
+      // unrelated decorations. Keep the original ID-based deduplication.
+      const ranges=indexed?new Map([...foldRanges,...indexed.query(fold.line,fold.endLine)
+        .filter(r=>r.span).map(r=>[r.id,r.span])]):foldRanges
+      for(const [id,span] of ranges){
         if(span.startLine<=fold.endLine&&span.endLine>fold.line){
           count++;selected||=id===st.selectedAnchor
         }
