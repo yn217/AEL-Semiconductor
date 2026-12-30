@@ -6622,10 +6622,18 @@ const quickScope=quickOpen.querySelector('[data-scope]')
 for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
 let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
 const quickHistory=createPaletteHistory()
-let quickSelected=null,quickActiveScope='all',lastSearchScope='all'
+let quickSelected=null,quickActiveScope='all',lastSearchScope='all',quickScrollRestore=null
 function rememberQuick(selected=null){
   quickSelected=selected
-  quickHistory.save(quickActiveScope,{term:quickInput.value,offset:quickOffset,selected})
+  quickHistory.save(quickActiveScope,{term:quickInput.value,offset:quickOffset,selected,scrollTop:quickResults.scrollTop})
+}
+function closeQuick(){
+  rememberQuick(quickSelected)
+  quickOpen.close()
+}
+function restoreQuickScroll(){
+  if(quickScrollRestore===null)return
+  quickResults.scrollTop=quickScrollRestore;quickScrollRestore=null
 }
 function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
@@ -6636,7 +6644,7 @@ function openQuick(scope=lastSearchScope){
   if(scope!=='commands')lastSearchScope=scope
   const previous=quickHistory.read(scope)
   quickActiveScope=scope;quickSelected=previous.selected
-  quickOffset=previous.offset;quickScope.value=scope;quickInput.value=previous.term
+  quickOffset=previous.offset;quickScrollRestore=previous.scrollTop;quickScope.value=scope;quickInput.value=previous.term
   quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
 }
 function quickButtons(){
@@ -6657,7 +6665,7 @@ function appendQuickCommands(){
         searchQuick();setStatus(quickOpen.querySelector('[role=status]'),'対象が変わりました。操作を選び直してください。');return
       }
       if(paneCommands.describe(command.id,now).status!=='enabled'){searchQuick();return}
-      quickOpen.close()
+      closeQuick()
       await paneCommands.run(command.id,now)
     }
     quickResults.append(button)
@@ -6675,19 +6683,19 @@ function searchQuick(){
   quickTotal=0;quickButtons()
   clearTimeout(quickTimer)
   if(scope==='commands'){
-    setStatus(quickOpen.querySelector('[role=status]'),commands+' 件の操作');return
+    setStatus(quickOpen.querySelector('[role=status]'),commands+' 件の操作');restoreQuickScroll();return
   }
   quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term,scope,offset:quickOffset}),80)
 }
-quickInput.oninput=()=>{quickOffset=0;rememberQuick();searchQuick()}
+quickInput.oninput=()=>{quickOffset=0;quickScrollRestore=null;quickResults.scrollTop=0;rememberQuick();searchQuick()}
 quickScope.onchange=()=>{
   rememberQuick(quickSelected);quickActiveScope=quickScope.value
   if(quickActiveScope!=='commands')lastSearchScope=quickActiveScope
   const previous=quickHistory.read(quickScope.value)
-  quickSelected=previous.selected;quickInput.value=previous.term;quickOffset=previous.offset;searchQuick()
+  quickSelected=previous.selected;quickInput.value=previous.term;quickOffset=previous.offset;quickScrollRestore=previous.scrollTop;searchQuick()
 }
-quickOpen.querySelector('[data-prev]').onclick=()=>{quickOffset=Math.max(0,quickOffset-100);rememberQuick();searchQuick()}
-quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTotal){quickOffset+=100;rememberQuick();searchQuick()}}
+quickOpen.querySelector('[data-prev]').onclick=()=>{quickOffset=Math.max(0,quickOffset-100);quickScrollRestore=0;quickResults.scrollTop=0;rememberQuick();searchQuick()}
+quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTotal){quickOffset+=100;quickScrollRestore=0;quickResults.scrollTop=0;rememberQuick();searchQuick()}}
 quickInput.onkeydown=e=>{
   if(e.isComposing||e.keyCode===229)return
   if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
@@ -6695,14 +6703,14 @@ quickInput.onkeydown=e=>{
 bindResultListNavigation(quickInput,quickResults,{enabled:()=>quickOpen.open})
 quickOpen.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){
-    event.preventDefault();event.stopPropagation();quickOpen.close()
+    event.preventDefault();event.stopPropagation();closeQuick()
   }
 })
-quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
+quickOpen.querySelector('[data-close]').onclick=()=>closeQuick()
+quickOpen.addEventListener('cancel',()=>rememberQuick(quickSelected))
 quickOpen.addEventListener('close',()=>{
   // A queued close event must not cancel a search from an already reopened dialog.
   if(quickOpen.open)return
-  rememberQuick(quickSelected)
   clearTimeout(quickTimer);quickTicket++
   if(document.activeElement===document.body||quickOpen.contains(document.activeElement)){
     const target=quickOpener?.isConnected&&quickOpener!==document.body?quickOpener:$('jump')
@@ -6722,7 +6730,7 @@ async function openCatalogItem(id,impact=null){
         return false
       }
       if(controller.signal.aborted)return false
-      if(quickOpen.open)quickOpen.close()
+      if(quickOpen.open)closeQuick()
       if(item.kind==='Artifact'){
         ;(item.artifactKind==='spec'?specTabs:artifactTabs).openFile(id);return
       }
@@ -6799,6 +6807,7 @@ worker.addEventListener('message',({data})=>{
     button.onclick=()=>{rememberQuick(id);openCatalogItem(id)}
     quickResults.append(button)
   }
+  restoreQuickScroll()
 })
 function focusRelatedLink(anchorId){
   const button=mountedLinks?.buttons.get(anchorId)

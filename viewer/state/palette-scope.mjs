@@ -46,11 +46,12 @@ export function samePaletteTarget(command,before,after){
 export function createPaletteHistory(){
   const entries=new Map()
   return {
-    save(scope,{term='',offset=0,selected=null}={}){
+    save(scope,{term='',offset=0,selected=null,scrollTop=0}={}){
       if(!PALETTE_SCOPES.some(([id])=>id===scope))return
-      entries.set(scope,{term:String(term),offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,selected})
+      entries.set(scope,{term:String(term),offset:Number.isSafeInteger(offset)&&offset>=0?offset:0,selected,
+        scrollTop:Number.isFinite(scrollTop)&&scrollTop>=0?scrollTop:0})
     },
-    read(scope){return {...(entries.get(scope)||{term:'',offset:0,selected:null})}}
+    read(scope){return {...(entries.get(scope)||{term:'',offset:0,selected:null,scrollTop:0})}}
   }
 }
 
