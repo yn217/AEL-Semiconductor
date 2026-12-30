@@ -41,11 +41,14 @@ def _refutation_summary(refutations):
 def _pairwise_relations(patterns, universe, comparison_scope=None):
     out = []
     for a, b in combinations(sorted(patterns, key=lambda p: p["id"]), 2):
-        rel = classify_stimulus(valid_covers(a), valid_covers(b), legal=set(universe))
+        mapping = classify_stimulus(valid_covers(a), valid_covers(b), legal=set(universe))
+        # Obligation IDs are not stimulus values. Keep the two relations separate.
+        rel = classify_stimulus(a.get('stimulusSet'), b.get('stimulusSet'))
         comparison = dict(comparison_scope or {}, leftRef=a['id'], rightRef=b['id'])
         signature = compare_pattern_signatures(a, b, comparison)
         out.append(dict(left=a["id"], right=b["id"], result=rel["result"],
-                        relationBasis="obligation_mapping_only", patternComparison=signature))
+                        relationBasis="declared_stimulus_set", obligationMappingRelation=mapping,
+                        stimulusRelation=rel, patternComparison=signature))
     return out
 
 

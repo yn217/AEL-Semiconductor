@@ -25,7 +25,10 @@ def _digest(pattern):
 
 def _finite(value):
     if isinstance(value, (set, frozenset, list, tuple)):
-        return frozenset(value)
+        try:
+            return frozenset(value)
+        except TypeError:
+            return None  # Structured stimuli require a typed comparison, not implicit coercion.
     return None
 
 
@@ -219,6 +222,13 @@ def _declared_targets(pattern):
 
 def _checkpoint_conflict(source, survivor, key):
     """Do not replace a known checkpoint with a contradictory or incomplete one."""
+    if 'stimulusSet' in source or 'stimulusSet' in survivor:
+        left, right = _finite(source.get('stimulusSet')), _finite(survivor.get('stimulusSet'))
+        if left is None or right is None or not left or not left <= right:
+            return True
+        if left != right and not (source.get('executionGuaranteed') is True and
+                                  survivor.get('executionGuaranteed') is True):
+            return True
     if 'expectedChecks' not in source and 'expectedChecks' not in survivor:
         return False  # legacy exact mappings do not carry a signature
     if 'expectedChecks' not in source or 'expectedChecks' not in survivor:

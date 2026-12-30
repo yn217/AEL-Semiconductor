@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from pattern_reduction_run import _sha, evaluate, main, rerun_matches, save_run, load_run
+from pattern_reduction import build_merge_proposal
 
 
 def pattern(pid, covers, cost=1):
@@ -50,11 +51,28 @@ class NormalRunTest(unittest.TestCase):
         self.assertTrue(r["approvable"])
         self.assertEqual(r["gate"], dict(approvable=True, reasons=[]))
 
-    def test_pairwise_relation_is_candidate_only(self):
-        rel = {(x["left"], x["right"]): x["result"] for x in evaluate(job())["pairwiseRelations"]}
+    def test_pairwise_obligation_mapping_is_not_stimulus_evidence(self):
+        pairs = evaluate(job())["pairwiseRelations"]
+        self.assertTrue(all(x["result"] == "unknown" for x in pairs))
+        rel = {(x["left"], x["right"]): x["obligationMappingRelation"]["result"] for x in pairs}
         self.assertEqual(rel[("A", "B")], "right_included_in_left_candidate")
         self.assertEqual(rel[("A", "C")], "right_included_in_left_candidate")
         self.assertEqual(rel[("B", "C")], "disjoint")
+
+    def test_pairwise_uses_stimulus_values_independently_of_obligations(self):
+        a, b = pattern("A", ["o1"]), pattern("B", ["o1"])
+        a["stimulusSet"], b["stimulusSet"] = [0, 1], [1, 2]
+        pair = evaluate(job(patterns=[a, b]))["pairwiseRelations"][0]
+        self.assertEqual(pair["result"], "partial_overlap")
+        self.assertEqual(pair["stimulusRelation"]["leftOnly"], [0])
+        self.assertEqual(pair["obligationMappingRelation"]["result"], "equivalent_candidate")
+
+    def test_merge_rejects_survivor_with_missing_stimulus(self):
+        source, survivor = pattern("A", ["o1"]), pattern("B", ["o1"])
+        source["stimulusSet"], survivor["stimulusSet"] = [0, 1], [0]
+        proposal = build_merge_proposal("merge", ["A"], ["B"], [source, survivor], "scope-1")
+        self.assertFalse(proposal["approvable"])
+        self.assertEqual(proposal["unmatchedTargets"], ["o1"])
 
     def test_record_declares_scope_versions_and_limitations(self):
         r = evaluate(job())
