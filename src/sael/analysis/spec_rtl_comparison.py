@@ -58,6 +58,10 @@ def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None,
     outcome = parse_expected(acceptance['expected'])
     if outcome['kind'] != 'observed_equality':
         return result('not_applicable', 'expected outcome is not a single observed equality')
+    timing = acceptance.get('timing')
+    sample = re.fullmatch(r'sample\[([A-Za-z_][A-Za-z0-9_]*)\]', timing) if isinstance(timing, str) else None
+    if not sample:
+        return result('unknown', 'only an explicit sampled clock is supported')
     if (not isinstance(scope, dict) or not all(isinstance(scope.get(k), str) and scope[k]
             for k in ('specDigest', 'rtlDigest', 'module', 'profile'))
             or not re.fullmatch('[a-f0-9]{64}', scope['specDigest'])
@@ -135,6 +139,11 @@ def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None,
                               r'([A-Za-z_][A-Za-z0-9_]*)\s*(?=[,;)=])', code))
     if not names <= declared:
         return result('unknown', 'RTL scalar declarations could not be established')
+    clock = sample[1]
+    if clock not in declared or not re.search(
+            r'@\s*\(\s*(?:posedge|negedge)\s+' + re.escape(clock) + r'\b', code):
+        return result('unknown', 'sampling clock is not established in the RTL')
+    base['sampling'] = dict(clock=clock, phase='sample', edge='not_compared')
     two = check_assignment(condition, expected, drivers[0], signal_widths=signal_widths)
     four = check_four_state(condition, expected, drivers[0], signal_widths=signal_widths)
     detail = dict(twoState=two, fourState=four, rtlTarget=target)

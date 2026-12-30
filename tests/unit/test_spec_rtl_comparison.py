@@ -13,6 +13,14 @@ W = dict(rst_n=1, rd_en=1, empty=1, rd_accept=1)
 
 
 class SpecRtlComparisonTest(unittest.TestCase):
+    def test_sampling_clock_must_be_explicit_and_present(self):
+        for timing in (None, 'post[clk]', 'sample[other_clk]'):
+            with self.subTest(timing=timing):
+                result = compare_acceptance(dict(AC, timing=timing), RTL, signal_widths=W)
+                self.assertEqual(result['status'], 'unknown')
+        result = compare_acceptance(AC, RTL, signal_widths=W)
+        self.assertEqual(result['sampling']['clock'], 'clk')
+
     def test_four_statuses_on_fixed_fifo(self):
         self.assertEqual(compare_acceptance(AC, RTL, signal_widths=W)['status'], 'scoped_match')
         bad = dict(AC, expected='rd_accept=1')
