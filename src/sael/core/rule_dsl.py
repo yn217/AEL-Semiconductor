@@ -205,3 +205,38 @@ def check_rule(program):
         except Diagnostic as d:
             diags.append(dict(d.as_dict(), field=field))
     return dict(status='rejected' if diags else 'accepted', diagnostics=diags)
+
+
+def resolve_rule(program, symbols):
+    """Resolve a checked wrapper against an explicit scoped observation catalog.
+
+    Catalog entries declare typeRef, domainRef, profileId, componentRef and
+    phases. No source or RTL values are inferred from symbol names.
+    """
+    result = check_rule(program)
+    if result['status'] != 'accepted':
+        return result
+    diagnostics = []
+    symbols = symbols if isinstance(symbols, dict) else {}
+
+    def canonical_type(value):
+        m = TYPE.fullmatch(value) if isinstance(value, str) else None
+        return ('Bits<%s,%s>' % (m[2], m[3] or 'unsigned')) if m and m[2] else value
+
+    def fail(code, alias, message):
+        diagnostics.append(dict(code=code, alias=alias, message=message, startByte=0, endByte=0))
+
+    for alias, binding in program['bindings'].items():
+        symbol = symbols.get(binding['symbolRef'])
+        if not isinstance(symbol, dict):
+            fail('unresolved_symbol', alias, 'Symbol is absent from the supplied catalog')
+            continue
+        if any(symbol.get(k) != program[k] for k in ('profileId', 'componentRef', 'domainRef')):
+            fail('symbol_scope_mismatch', alias, 'Symbol scope or clock domain differs')
+        declared = binding['typeRef']
+        actual = symbol.get('typeRef')
+        if canonical_type(declared) != canonical_type(actual):
+            fail('symbol_type_mismatch', alias, 'Symbol type differs from the binding')
+        if not isinstance(symbol.get('phases'), (list, tuple)) or binding['phase'] not in symbol['phases']:
+            fail('symbol_phase_unavailable', alias, 'Requested observation phase is unavailable')
+    return dict(status='rejected' if diagnostics else 'resolved', diagnostics=diagnostics)

@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from rule_dsl import check_rule, parse_expression
+from rule_dsl import check_rule, parse_expression, resolve_rule
 
 
 def prog(condition, assertion, **extra):
@@ -23,6 +23,16 @@ def codes(p):
 
 
 class RuleDslTest(unittest.TestCase):
+    def test_symbol_catalog_resolution(self):
+        p = prog('rst', 'true')
+        p['bindings'] = {'rst': dict(symbolRef='RST', typeRef='Bool', phase='sampled', cycleOffset=0)}
+        symbol = dict(typeRef='Bool', profileId='P', componentRef='C', domainRef='D', phases=['sampled'])
+        self.assertEqual(resolve_rule(p, {'RST': symbol})['status'], 'resolved')
+        self.assertEqual(resolve_rule(p, {})['diagnostics'][0]['code'], 'unresolved_symbol')
+        bad = resolve_rule(p, {'RST': dict(symbol, typeRef='UInt', domainRef='other', phases=[])})
+        self.assertEqual({d['code'] for d in bad['diagnostics']},
+                         {'symbol_scope_mismatch', 'symbol_type_mismatch', 'symbol_phase_unavailable'})
+
     def test_fifo_candidates_accepted(self):
         for c, a in [('rst && full && wr_req', '!wr_accept'),
                      ('true', 'post_occ >= 0 && post_occ <= depth'),
