@@ -150,7 +150,9 @@ export function matrixQuery(records,profile){
       const a=rows.filter(row=>row.applicable).length
       const linked=rows.filter(r=>r.applicable&&r.cps.length&&!r.flags.has('パターン未リンク') && !r.flags.has('パターン候補のみ')).length
       const rtl=rows.filter(r=>r.applicable&&r.counts.has('rtl')).length
-      summary={requirements:data.requirements.length,n,a,linked,rtl,missing:rows.length-n}
+      const na=rows.filter(row=>row.ob?.naApproved===true).length
+      const undecided=n-a-na
+      summary={requirements:data.requirements.length,n,a,na,undecided,linked,rtl,missing:rows.length-n}
       records=null
     }
     const selected=[...new Set([...(flag?[flag]:[]),...(flags?flags.split('|'):[])])].sort()

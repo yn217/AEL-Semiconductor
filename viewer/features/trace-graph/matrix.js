@@ -294,9 +294,10 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const coverage = add(dialog, 'div', undefined, 'mx-metrics mx-coverage')
   coverage.setAttribute('role', 'status')
   const metrics = add(dialog, 'div', undefined, 'mx-metrics')
-  function displayMetrics({requirements,n,a,missing,linked,rtl}){
+  function displayMetrics({requirements,n,a,na,undecided,missing,linked,rtl}){
     subtitle.textContent=scope+'　/　末端要求 '+requirements+' 件'
     add(metrics,'span','登録義務 '+n)
+    add(metrics,'span','適用 '+a+' · 対象外（承認済み） '+na+' · 未決 '+undecided)
     add(metrics,'span','義務未登録の受入条件 '+missing)
     for (const [name, value] of [['パターン関連承認', linked], ['RTL 関連承認', rtl]]) {
       add(metrics, 'span', name + ' ' + value + '/' + a + (a ? ' (' + (100 * value / a).toFixed(1) + '%)' : ' (N/A)'))
