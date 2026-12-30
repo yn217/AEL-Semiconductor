@@ -131,7 +131,9 @@ class View:
         rid = t["id"]
         if rid in self.reviewed and (rid not in self.model.reviews or rid not in self.model.valid_traces):
             return "stale"
-        return self.model.reviews.get(rid, {}).get("decision", "proposed")
+        review = self.model.reviews.get(rid, {})
+        state = review.get("decision", "proposed")
+        return "reproposed" if state == "proposed" and review.get("reproposalOf") else state
 
     def _row(self, r):
         cells = []
