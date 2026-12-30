@@ -58,6 +58,8 @@ class CheckpointReader:
                 self.fill()
                 continue
             if end < len(self.buffer) and self.buffer[end] not in " \t\r\n,]}:":
+                if len(self.buffer) - self.pos > 16 * 1024 * 1024:
+                    raise ValueError("oversized RTL checkpoint value")
                 if self.fill():
                     continue
                 raise ValueError("invalid RTL checkpoint JSON token")

@@ -17,6 +17,16 @@ from task_router import _ConcatenatedSlices, prioritize_rtl_slices
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_checkpoint_reader_handles_split_utf8_and_tokens(self):
+        from sael.server.checkpoint_stream import CheckpointReader
+        data = '{"task":{"slices":[]},"plan":{"assignments":[],"unprocessedIndices":[12]},"note":"日本語"}'
+        raw = data.encode()
+        result = CheckpointReader((raw[i:i+1] for i in range(len(raw))), list).document()
+        self.assertEqual(result["note"], "日本語")
+        self.assertEqual(list(result["plan"]["unprocessedIndices"]), [12])
+        with self.assertRaises(ValueError):
+            CheckpointReader([b'{"note": 1X}'], list).document()
+
     def test_large_sequential_checkpoint_restores_compact_ranges_and_indices(self):
         refs = tuple(ContextSlice("ART", f"RTL-{i:08d}", i, i + 1, "a" * 64, 1, 1, 1)
                      for i in range(4100))
