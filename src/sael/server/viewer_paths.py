@@ -162,6 +162,7 @@ MOVED = {
     "render-metrics.mjs": "rendering/render-metrics.mjs",
     "requirement-search.mjs": "services/requirement-search.mjs",
     "review-comments.mjs": "features/gap-review/review-comments.mjs",
+    "review-notifications.mjs": "state/review-notifications.mjs",
     "review-export.js": "services/review-export.js",
     "review-ranges.mjs": "features/gap-review/review-ranges.mjs",
     "trace-candidate-diff.mjs": "features/gap-review/trace-candidate-diff.mjs",

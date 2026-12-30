@@ -1,3 +1,4 @@
+import {reviewNotifications} from '../../state/review-notifications.mjs'
 // Review comment thread model and safe drawer rendering (docs/76 §6.1-6.3).
 // Pure functions only: no network, no storage, no approval side effects.
 export const THREAD_STATUSES=Object.freeze(['open','resolved','stale','reopened'])
@@ -152,10 +153,42 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   let searchTerm='',locatedThread=null,loadRequest=null
   const scopeTerms=new Map()
   let finding={kind:'',evidence:'',reason:''}
-  const savedDrafts=new Map()
+  const threadDrafts=new Map()
+  const draftKey=()=>selected?'thread:'+selected.id:'new:'+selectionKey(selection)
+  function saveDraft(){
+    threadDrafts.set(draftKey(),{draft,finding:{...finding},replyTo})
+  }
+  function restoreDraft(){
+    const saved=threadDrafts.get(draftKey())
+    draft=saved?.draft??'';finding={kind:'',evidence:'',reason:'',...saved?.finding}
+    replyTo=saved?.replyTo??null
+  }
+  function switchThread(next){
+    if((selected?.id??null)!==(next?.id??null)){
+      saveDraft();selected=next;restoreDraft()
+    }else selected=next
+  }
   const editDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
   const body=el('div'), controls=el('div')
+  const notice=el('aside');notice.hidden=true;notice.setAttribute('role','status')
+  let changeRevision=0,otherSnapshot=false
+  const noticeText=el('span')
+  const reloadNotice=action('指摘を再取得',async()=>{
+    const revision=changeRevision
+    if(await load()&&revision===changeRevision){
+      notice.hidden=true;button.textContent='レビューコメント'
+    }
+  })
+  notice.append(noticeText,reloadNotice)
+  const notifications=reviewNotifications(snapshot,message=>{
+    changeRevision++
+    otherSnapshot=otherSnapshot||message.snapshotId!==snapshot.snapshotId
+    noticeText.textContent=otherSnapshot?'別の版で指摘が更新されました。現在の入力は保持されています。':
+      '別のタブで指摘が更新されました。入力を保持したまま再取得できます。'
+    reloadNotice.disabled=otherSnapshot
+    notice.hidden=false;button.textContent='レビューコメント · 更新あり'
+  })
   const scopeControl=el('select');scopeControl.setAttribute('aria-label','レビュー指摘の範囲')
   for(const [value,label] of [['selection','選択中の原文'],['project','プロジェクト全体']]){
     const option=el('option',label);option.value=value;scopeControl.append(option)
@@ -166,20 +199,20 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   searchInput.setAttribute('aria-label','レビュー指摘を検索')
   const searchSubmit=el('button','検索');searchSubmit.type='submit'
   const clearSearch=action('検索を解除',()=>{
-    searchTerm='';locatedThread=null;searchInput.value='';selected=null;pageOffset=0;void load(0)
+    searchTerm='';locatedThread=null;searchInput.value='';switchThread(null);pageOffset=0;void load(0)
   })
   searchForm.append(searchInput,searchSubmit,clearSearch)
   searchForm.onsubmit=event=>{
     event.preventDefault();searchTerm=searchInput.value.trim();locatedThread=null
-    scopeTerms.set(scope,searchTerm);selected=null;pageOffset=0;void load(0)
+    scopeTerms.set(scope,searchTerm);switchThread(null);pageOffset=0;void load(0)
   }
   scopeControl.onchange=()=>{
     scopeTerms.set(scope,searchTerm)
     scope=scopeControl.value==='project'?'project':'selection'
     searchTerm=scopeTerms.get(scope)||'';searchInput.value=searchTerm;locatedThread=null
-    selected=null;pageOffset=0;void load(0)
+    switchThread(null);pageOffset=0;void load(0)
   }
-  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,status,body,controls)
+  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,notice,status,body,controls)
   function toggle(open){
     drawer.hidden=!open;button.setAttribute('aria-expanded',String(open))
     if(open)load();else {sequence++;loadRequest?.abort()}
@@ -190,10 +223,9 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const controller=loadRequest=new AbortController()
     const ticket=++sequence, nextSelection=getSelection?.()||null
     if(selectionKey(selection)!==selectionKey(nextSelection)){
-      savedDrafts.set(selectionKey(selection),{draft,finding,replyTo})
-      const saved=savedDrafts.get(selectionKey(nextSelection))
-      draft=saved?.draft??'';finding=saved?.finding??{kind:'',evidence:'',reason:''};replyTo=saved?.replyTo??null
-      selected=null;threads=[];offset=0;pageOffset=0;body.replaceChildren();controls.replaceChildren()
+      saveDraft()
+      selected=null;selection=nextSelection;restoreDraft()
+      threads=[];offset=0;pageOffset=0;body.replaceChildren();controls.replaceChildren()
     }
     selection=nextSelection
     if(scope==='selection'&&!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
@@ -222,17 +254,17 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       threads=data.threads;pageOffset=data.total===0?0:offset
       pageInfo={total:data.total??threads.length,offset:data.offset??offset,nextOffset:data.nextOffset??null,counts:data.counts??null}
       const next=threads.find(t=>t.id===selected?.id)||threads[0]||null
-      if(next?.id!==selected?.id)replyTo=null
-      selected=next
+      switchThread(next)
       status.textContent=locatedThread?'指定指摘 · '+locatedThread:'';render()
-    }catch(e){if(ticket===sequence)status.textContent=e.message}
+      return true
+    }catch(e){if(ticket===sequence&&!controller.signal.aborted)status.textContent=e.message}
   }
   function render(){
     body.replaceChildren();controls.replaceChildren()
     const filter=el('select');filter.setAttribute('aria-label','レビュー指摘状態')
     const stateOf=t=>threadView(t,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}).status
     const visible=queueFilter==='all'?threads:threads.filter(t=>stateOf(t)===queueFilter)
-    if(selected&&!visible.some(t=>t.id===selected.id))selected=visible[0]||null
+    if(selected&&!visible.some(t=>t.id===selected.id))switchThread(visible[0]||null)
     for(const key of ['all',...THREAD_STATUSES]){
       const count=key==='all'?(pageInfo.counts?Object.values(pageInfo.counts).reduce((a,b)=>a+b,0):threads.length)
         :(pageInfo.counts?.[key]??threads.filter(t=>stateOf(t)===key).length)
@@ -242,15 +274,14 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     filter.value=queueFilter
     filter.onchange=()=>{
       queueFilter=filter.value
-      selected=null;pageOffset=0
+      switchThread(null);pageOffset=0
       void load(0)
     }
     body.append(filter)
     const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
     for(const [index,t] of visible.entries()){
       const item=action(t.id+' · '+t.status,()=>{
-        if(selected?.id!==t.id)replyTo=null
-        selected=t;render();body.querySelectorAll('nav button')[index]?.focus()
+        switchThread(t);render();body.querySelectorAll('nav button')[index]?.focus()
       })
       item.setAttribute('aria-pressed',String(selected?.id===t.id))
       item.onkeydown=event=>{
@@ -426,16 +457,16 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
         ...(operation==='create'?{anchorRefs:selection.anchorRefs,targetRefs:selection.targetRefs}:
           {threadId:selected.id,expectedRevision:selected.revision}),...extra}
       const r=await request('/api/v1/review-threads',{method:'POST',headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},body:JSON.stringify(payload)})
-      if(ticket!==sequence)return
-      if(r.status===409){await load();status.textContent='競合しました。未送信文を保持しています。';return}
+      if(r.status===409){if(ticket===sequence){await load();status.textContent='競合しました。未送信文を保持しています。'}return}
       if(!r.ok)throw Error('投稿できません。入力を保持しています。')
       const data=await r.json()
+      notifications.publish(data.thread)
       if(ticket!==sequence||selectionKey(selection)!==selectionKey(getSelection?.()))return
-      selected=data.thread
       if(operation==='create'){pageOffset=0;queueFilter='all'}
       if(isFinding)finding={kind:'',evidence:'',reason:''}
-      else if(operation==='edit')editDrafts.delete(selected.id+' / '+extra.commentId)
+      else if(operation==='edit')editDrafts.delete(data.thread.id+' / '+extra.commentId)
       else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
+      switchThread(data.thread)
       await load()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
@@ -444,7 +475,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     close:()=>toggle(false),
     openThread(id){
       scope='project';scopeControl.value=scope;searchTerm='';searchInput.value=''
-      locatedThread=id;queueFilter='all';selected=null;pageOffset=0
+      locatedThread=id;queueFilter='all';switchThread(null);pageOffset=0
       drawer.hidden=false;button.setAttribute('aria-expanded','true');void load(0)
     }
   }
