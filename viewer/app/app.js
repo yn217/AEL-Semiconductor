@@ -964,9 +964,9 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
     setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
       openSource:(artifact,span)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true}})),
-      openWave:async id=>{
+      openWave:async (id,context)=>{
         const viewer=await ensureWaveform()
-        if(!viewer?.openFile(id))throw Error('登録されたVCDを開けません。')
+        if(!viewer?.openFailure(id,{...context,profileId:snapshot.profileId}))throw Error('登録されたVCDを開けません。')
       }})
   },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{

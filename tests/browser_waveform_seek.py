@@ -50,7 +50,7 @@ def main():
                 else:
                     route.fulfill(json=dict(state='ready', meta=meta, signals=[dict(**signal, type='wire'),
                                             dict(id=2, name='top.data', width=1, type='wire')],
-                                            nextOffset=None, runs=[]))
+                                            nextOffset=None, runs=[dict(runId='RUN-1', profileId='P')]))
             page.route('**/api/v1/waveform/**', route_wave)
             page.evaluate("""async () => {
               const {setupWaveform}=await import('/features/waveform/waveform.js');
@@ -131,6 +131,7 @@ def main():
               window.addEventListener('sael:source-jump',e=>window.lastSourceJump=e.detail,{once:true})
               const view=setupWaveform([{id:'VCD',path:'run.vcd'},{id:'RTL',path:'fifo.sv',hash:'rtl-hash'}],
                 {snapshotId:'a'.repeat(64)},{requirement:()=>'',searchRtl:()=>{}},button)
+              window.failureView=view
               view.openSignal({artifactId:'VCD',signalId:1,name:'top.clk',
                 sourceCandidate:{artifact:'RTL',hash:'rtl-hash',word:'clk',
                   span:{startLine:4,startColumn:2,endLine:4,endColumn:5}}})
@@ -145,6 +146,26 @@ def main():
             active.locator('[data-source-candidate-open]').click()
             assert page.evaluate('window.lastSourceJump.artifact') == 'RTL'
             assert page.evaluate('window.lastSourceJump.span.startLine') == 4
+            page.unroute('**/api/v1/waveform/**')
+            page.route('**/api/v1/waveform/**', route_wave)
+            page.evaluate("""() => window.failureView.openFailure('VCD',{
+              runId:'RUN-2',profileId:'P',tick:50,returnToFailure:()=>true})""")
+            active = page.locator('.wave-panel[open]')
+            expect(active.locator('[data-status]')).to_contain_text('対応を確認できません')
+            page.evaluate("""() => window.failureView.openFailure('VCD',{
+              runId:'RUN-1',profileId:'P',tick:50,range:{runId:'RUN-1',start:45,end:55},
+              returnToFailure:()=>{window.returnedToFailure=true;return true}})""")
+            expect(active.locator('[data-status]')).to_contain_text('timebase')
+            active.locator('[data-confirm-failure-tick]').click()
+            active.locator('[data-signals] input').first.check()
+            expect(active.locator('[data-tick]')).to_have_value('50')
+            expect(active.locator('[data-start]')).to_have_value('45')
+            if output:
+                for theme in ('dark', 'light'):
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
+                    page.screenshot(path=str(directory / ('failure-wave-' + theme + '.png')))
+            active.get_by_role('button', name='元の FAIL へ戻る').click()
+            assert page.evaluate('window.returnedToFailure')
         finally:
             browser.close()
             server.shutdown()

@@ -1,7 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createWaveCursorReader,signalEventPreview,signalEventWindow,evaluateWaveEdge,withUnobservedCutoff,
   omittedAtCursor,cursorPoint,adjacentChange} from './waveform-values.mjs'
-import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
+import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport,failureWaveWindow} from './wave-window.mjs'
 import {formatWaveValue,waveValuePreview} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
@@ -68,9 +68,16 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap()
   const cursorTick=document.createElement('span'), cursorValues=document.createElement('span')
   let cursorSummary=null, cursorWave=null, summarySignal=null, activeSignal=null, signalOptionsKey=''
+  const confirmFailureTick=document.createElement('button')
+  confirmFailureTick.type='button'
+  confirmFailureTick.dataset.confirmFailureTick=''
+  confirmFailureTick.textContent='FAIL 時刻を VCD tick として確認して移動'
+  confirmFailureTick.hidden=true
+  $('return-diagram').after(confirmFailureTick)
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
+  let failureContext=null, failureTick=null
   let projectionController=null
   let point=null,pointTimer=null,eventFrame=null,eventTable=null
   const pointCache=new Map()
@@ -196,6 +203,27 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       if(kind==='signals'){
         $('restore-view').disabled=!savedViews.has(select.value)
         if(!$('end').dataset.edited)$('end').value=current.end
+        if(failureContext){
+          const context=failureContext
+          failureContext=null
+          const candidate=failureWaveWindow(context,data.runs,BigInt(current.end))
+          if(candidate.status==='run-unconfirmed'){
+            $('status').textContent='この VCD と FAIL の Run / profile の対応を確認できません。時刻への自動移動を停止しました。'
+            updateWindowControls();return
+          }
+          if(candidate.status==='time-unconfirmed'){
+            $('status').textContent='FAIL の時刻をこの VCD の tick として確認できません。'
+            updateWindowControls();return
+          }
+          confirmFailureTick.hidden=false
+          confirmFailureTick.onclick=()=>{
+            $('start').value=String(candidate.start);$('end').value=String(candidate.end)
+            $('end').dataset.edited='yes';failureTick=candidate.tick
+            confirmFailureTick.hidden=true;confirmFailureTick.onclick=null
+            $('status').textContent='FAIL tick '+candidate.tick+' を確認しました。信号を選択してください。'
+            if(chosen.size)loadWave(true)
+          }
+        }
         updateWindowControls()
         const box=$('signals');box.replaceChildren()
         let selectedPending=false
@@ -223,7 +251,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         const runs=data.runs?.map(r=>r.runId+' · '+r.profileId+' · '+(freshnessLabels[r.freshness]||r.freshness)).join(', ')
         $('status').textContent='時刻単位 '+current.scale+' · 最大 tick '+current.end+
           (runs?' · 関連実行 '+runs+' · 全 '+(data.runCount??data.runs.length)+' 件（実行結果の合否は別途確認）':' · 実行証跡の関連なし')+
-          (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
+          (Number(current.skipped)?' · 非対応値 '+current.skipped:'')+
+          ( !confirmFailureTick.hidden?' · FAIL 時刻の timebase を確認してください。':'')
         if(selectedPending)loadWave()
         else if(pendingSignalId!==null){
           if(data.nextAfter!=null){offset=data.nextAfter;request({search,after:offset},'signals')}
@@ -328,7 +357,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   function loadWave(preserveCursor=false){
     projectionController?.abort();projectionController=null
     clearPoint(true)
-    const restore=preserveCursor?(cursor??pendingCursor):null
+    const restore=preserveCursor?(failureTick??cursor??pendingCursor):null
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
     activeSeek?.abort();activeSeek=null;seekGeneration++
     wave=null;rawWave=null;cursor=null;pendingCursor=restore
@@ -341,6 +370,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     for(const [id,s] of chosen){const opt=node('option',s.name);opt.value=String(id);expectedSelect.append(opt)}
     renderChosen()
     if(!chosen.size){pendingCursor=null;draw();$('links').replaceChildren();return}
+    failureTick=null
     const start=$('start').value,end=$('end').value
     if(!/^\d{1,19}$/.test(start)||!/^\d{1,19}$/.test(end)||BigInt(start)>BigInt(end)){
       $('status').textContent='有効な tick 区間を指定してください。';return
@@ -363,14 +393,19 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   function reset(initial=null){
     projectionController?.abort();projectionController=null
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search='';activeSignal=null
+    failureContext=initial?.failureContext??null;failureTick=null
+    confirmFailureTick.hidden=true;confirmFailureTick.onclick=null
+    $('signals').replaceChildren();$('more').hidden=true
     updateValueInspector()
     showMarkers();showExpected();$('expected-signal').replaceChildren()
     $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
     const returnButton=$('return-diagram')
-    returnButton.hidden=typeof initial?.returnToDiagram!=='function'
+    const returnAction=initial?.returnToFailure??initial?.returnToDiagram
+    returnButton.textContent=initial?.returnToFailure?'元の FAIL へ戻る':'元の回路図へ戻る'
+    returnButton.hidden=typeof returnAction!=='function'
     returnButton.onclick=returnButton.hidden?null:()=>{
-      if(initial.returnToDiagram()){panel.close();return}
+      if(returnAction()){panel.close();return}
       $('status').textContent='元の回路図の選択が変わりました。回路図から選び直してください。'
     }
     const candidate=initial?.sourceCandidate
@@ -906,7 +941,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('retry').onclick=()=>request({retry:'1'},'signals')
   new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
   window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
-  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name,sourceCandidate,returnToDiagram})=>{
+  return {openFile:fileId=>open(fileId),openFailure:(fileId,context)=>open(fileId,{failureContext:context,returnToFailure:context.returnToFailure}),
+    openSignal:({artifactId,signalId,name,sourceCandidate,returnToDiagram})=>{
     if(!Number.isSafeInteger(signalId)||signalId<1||typeof name!=='string'||!name||name.length>1024)return false
     return open(artifactId,{signalId,name,sourceCandidate,returnToDiagram})
   }}

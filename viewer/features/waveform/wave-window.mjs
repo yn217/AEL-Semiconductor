@@ -1,4 +1,17 @@
 // All coordinates are integer VCD ticks. Preserve precision beyond Number.MAX_SAFE_INTEGER.
+export function failureWaveWindow(context,runs,last){
+  if(!context||!runs?.some(r=>r.runId===context.runId&&r.profileId===context.profileId))
+    return {status:'run-unconfirmed'}
+  if(!Number.isSafeInteger(context.tick)||context.tick<0||BigInt(context.tick)>last)
+    return {status:'time-unconfirmed'}
+  const tick=BigInt(context.tick),range=context.range
+  const valid=range&&range.runId===context.runId&&Number.isSafeInteger(range.start)&&Number.isSafeInteger(range.end)&&
+    range.start>=0&&range.start<=context.tick&&range.end>=context.tick
+  const start=valid?BigInt(range.start):tick>10n?tick-10n:0n
+  const end=valid?BigInt(range.end):tick+10n
+  return {status:'ok',tick,start,end:end>last?last:end}
+}
+
 export function waveTickAt(x,label,width,start,end){
   if(end<start||width<=label+12)return start
   const fraction=Math.max(0,Math.min(1000000,Math.round((x-label)/(width-label-12)*1000000)))

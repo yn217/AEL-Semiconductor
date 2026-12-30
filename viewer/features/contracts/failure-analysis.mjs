@@ -156,7 +156,11 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         const link=document.createElement('button');link.textContent='登録VCDを開く · '+ref
         link.onclick=async()=>{
           dialog.close()
-          try{await openWave(ref)}catch(error){dialog.showModal();status.textContent=error.message}
+          try{
+            await openWave(ref,{runId:resolved.runId,tick:resolved.time,
+              range:resolved.suggestedWindows?.[0]??null,
+              returnToFailure:()=>{dialog.showModal();return true}})
+          }catch(error){dialog.showModal();status.textContent=error.message}
         }
         links.append(link)
       }
