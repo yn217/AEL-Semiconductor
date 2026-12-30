@@ -50,7 +50,7 @@ def _compare_pair(binding, endpoints):
 CHECKS = ("direction", "width", "domain", "reset", "dependency")
 
 
-def review_integration(binding, endpoints):
+def review_integration(binding, endpoints, dependencies=()):
     base = _compare_pair(binding, endpoints)
     if not base["findings"]:
         return dict(base, scope="direct_integration_candidate", approved=False, integrationVerified=False,
@@ -60,6 +60,23 @@ def review_integration(binding, endpoints):
     checks = interface_contract.evaluate_binding(binding, pair)["findings"]
     findings = [f for f in checks if f["check"] in CHECKS]
     complete = all(sum(f["check"] == check for f in findings) == 1 for check in CHECKS)
+    # A resolvedRefs declaration alone cannot establish the referenced contract.
+    for endpoint in pair:
+        refs = endpoint.get("dependencyRefs")
+        if not isinstance(refs, list) or not all(isinstance(r, str) and r for r in refs):
+            continue
+        unresolved = []
+        for ref in refs:
+            matches = [d for d in dependencies if isinstance(d, dict) and d.get("id") == ref]
+            if (len(matches) != 1 or not matches[0].get("sourceAnchors")
+                    or not matches[0].get("revision")
+                    or any(matches[0].get(k) != binding.get(k) for k in ("snapshot", "profile"))):
+                unresolved.append(ref)
+        if unresolved:
+            findings = [f for f in findings if f["check"] != "dependency"]
+            findings.append(dict(check="dependency", status="unknown", reason="dependency_contract_unconfirmed",
+                                 unresolved=sorted(set(unresolved)), endpointRef=endpoint["id"]))
+            break
     # Contradictory reset metadata cannot establish a reset match even if both endpoints repeat it.
     for endpoint in pair:
         polarity = {"active_low": True, "active_high": False}.get(endpoint.get("resetPolarity"))

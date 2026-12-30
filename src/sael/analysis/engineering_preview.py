@@ -35,7 +35,7 @@ def evaluate_preview(kind, data, snapshot, profile):
         binding = p["binding"]
         if binding.get("snapshot") != snapshot or binding.get("profile") != profile:
             raise ValueError("binding scope differs")
-        result = review_integration(binding, p["endpoints"])
+        result = review_integration(binding, p["endpoints"], p.get("dependencies", ()))
     elif kind == "checker":
         from sael.analysis.checker_observation_preview import assess_observations
         if any(p["specification"].get(k) != v for k, v in (("snapshotId", snapshot), ("profileId", profile))):

@@ -63,6 +63,17 @@ class IntegrationCandidateTest(unittest.TestCase):
         self.assertFalse(result["approved"])
         self.assertFalse(result["integrationVerified"])
 
+    def test_declared_resolution_requires_scoped_dependency_contract(self):
+        pair = self.pair()
+        pair[0].update(dependencyRefs=["DEP"], resolvedRefs=["DEP"])
+        binding = FIX["binding"]
+        self.assertEqual(review_integration(binding, pair)["status"], "unknown")
+        dep = dict(id="DEP", snapshot=binding["snapshot"], profile=binding["profile"],
+                   revision="1", sourceAnchors=["spec#dep"])
+        self.assertEqual(review_integration(binding, pair, [dep])["status"], "ok")
+        self.assertEqual(review_integration(binding, pair, [dict(dep, revision=None)])["status"], "unknown")
+        self.assertEqual(review_integration(binding, pair, [dep, dep])["status"], "unknown")
+
     def test_domain_and_dependency_are_checked_with_reset(self):
         pair = deepcopy(FIX["endpoints"])
         for endpoint in pair:
