@@ -1050,6 +1050,27 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 .spec-review-queue [data-queue]{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .spec-review-queue [data-queue] button{text-align:left;white-space:normal;overflow-wrap:anywhere;flex:none}
 .spec-review-queue [aria-current=true]{border-color:var(--a);color:var(--a);background:color-mix(in srgb,var(--a) 10%,var(--panel))}
+.ai-spec-review[open]{width:min(1640px,96vw);height:min(970px,92vh)}
+.ai-spec-review .spec-review-workspace{grid-template-columns:clamp(210px,20vw,300px) minmax(0,1fr)}
+.ai-spec-review [data-plans]{max-width:min(38vw,440px);text-overflow:ellipsis}
+.ai-spec-review [data-queue] small{display:block;color:var(--dim);margin-top:3px}
+.ai-spec-review .spec-review-main[data-detail]{max-height:none;overflow:auto}
+.ai-spec-review nav{margin:0;padding:4px 0;background:none;border:none}
+.ai-spec-review .spec-review-main>nav{justify-content:flex-start}
+.ai-spec-review .spec-review-main>nav>small{margin-left:auto;color:var(--dim);overflow-wrap:anywhere}
+.ai-spec-review .spec-review-main>nav,.ai-spec-review .spec-review-main>details{flex:none}
+.ai-spec-review .ai-spec-panes{flex:1;min-height:250px}
+.ai-spec-panes>section{display:block;min-height:0;padding:10px;overflow-wrap:anywhere}
+.ai-spec-panes :is(h3,h4,p){margin:5px 0 9px}
+.ai-spec-panes nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ai-spec-panes pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:none;max-width:100%;margin:6px 0;line-height:1.55}
+.ai-spec-panes [data-anchor-ref]{max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.ai-spec-panes [data-anchor-ref][aria-pressed=true]{border-color:var(--a);color:var(--a)}
+.ai-spec-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:7px;margin-bottom:12px}
+.ai-spec-pair>div{min-width:0;border:1px solid var(--line);padding:8px;border-radius:5px}
+.ai-spec-pair article{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.ai-spec-resume{position:fixed;right:18px;bottom:38px;z-index:90;background:var(--panel);border:1px solid var(--a)}
+@media(max-width:750px){.ai-spec-review .spec-review-workspace{grid-template-columns:1fr}}
 .spec-review-dialog .spec-review-main [data-detail]{flex:1;min-height:0;max-height:none;overflow:auto;padding:8px;overflow-wrap:anywhere}
 .spec-review-main [data-detail] pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .spec-review-main [data-form]{flex:none;max-height:45%;overflow:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border-top:1px solid var(--line);padding-top:8px}

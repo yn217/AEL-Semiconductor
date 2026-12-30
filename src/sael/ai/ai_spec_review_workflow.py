@@ -58,6 +58,28 @@ def _input(plan, key, units, materials, rules):
                                   artifactRef=units[u].get("artifactRef")) for u in plan["sourceUnitRefs"]])
 
 
+def _input_digests(plan, keys, units, materials, rules):
+    """Hash the unchanged input prefix once per rule, preserving canonical payload bytes."""
+    prefixes, digests = {}, {}
+    for key in keys:
+        rule, target = key["ruleId"], key["keyId"]
+        if rule not in prefixes:
+            payload = _input(plan, key, units, materials, rules)
+            payload.pop("targetKey")
+            # targetKey is the last top-level key in canonical order. Fall back
+            # to whole payloads if the input format acquires later-sorting keys.
+            if max(payload) >= "targetKey":
+                return {k["keyId"]: review.digest(_input(plan, k, units, materials, rules)) for k in keys}
+            digest = hashlib.sha256(review.canonical(payload)[:-1])
+            digest.update(b',"targetKey":')
+            prefixes[rule] = digest
+        digest = prefixes[rule].copy()
+        digest.update(review.canonical(target))
+        digest.update(b"}")
+        digests[target] = digest.hexdigest()
+    return digests
+
+
 def _validate_units(plan, units):
     if set(units) != set(plan["sourceUnitRefs"]):
         raise review.ReviewError("source inventory differs from plan")
@@ -156,7 +178,7 @@ class ReviewWorkflow:
                    "endLine", "endColumn", "contentDigest") if k in unit} for uid, unit in units.items()}
         binding = dict(plan=plan, keys=keys, materials={k: v["digest"] for k, v in materials.items()},
                        versions=versions, anchors=anchors, rules=rules,
-                       inputs={k["keyId"]: review.digest(_input(plan, k, units, materials, rules)) for k in keys})
+                       inputs=_input_digests(plan, keys, units, materials, rules))
         encoded = review.canonical(binding).decode("utf8")
         with closing(self._db()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -174,13 +196,25 @@ class ReviewWorkflow:
         if type(budget) is not int or budget < 0 or set(workers) - {"A", "B"}:
             raise review.ReviewError("invalid execution budget or roles")
         binding = self.bind(plan, keys, units, materials, versions, rules)
+        if not budget or not workers:
+            return self.page(plan["id"])
         count = 0
-        for key in binding["keys"]:
-            payload = _input(plan, key, units, materials, rules)
+        for index, key in enumerate(binding["keys"]):
+            # A resumed run may have a long completed prefix. Skip it in
+            # bounded reads and still check eligibility inside the write lock.
+            if index % 256 == 0:
+                targets = [k["keyId"] for k in binding["keys"][index:index+256]]
+                slots = ",".join("?" for _ in targets)
+                with closing(self._db()) as db:
+                    ready = set(tuple(row) for row in db.execute(
+                        f"""SELECT target,role FROM jobs WHERE plan=? AND target IN ({slots})
+                          AND (state='pending' OR (state='failed' AND ?) OR (state='running' AND lease<?))""",
+                        (plan["id"], *targets, bool(retry_failed), time.time())))
+            payload = None
             for role in ("A", "B"):
                 if count >= budget:
                     return self.page(plan["id"])
-                if role not in workers:
+                if role not in workers or (key["keyId"], role) not in ready:
                     continue
                 version = versions[role]
                 token = uuid.uuid4().hex
@@ -210,7 +244,9 @@ class ReviewWorkflow:
                         metadata["diagnostics"] = ["source units unavailable"]
                     else:
                         # Fresh copies prevent A from mutating B's input.
-                        raw = workers[role](json.loads(review.canonical(payload)))
+                        if payload is None:
+                            payload = review.canonical(_input(plan, key, units, materials, rules))
+                        raw = workers[role](json.loads(payload))
                         output = _check_findings(raw, key, units, plan, rules)
                         state = "done"
                         metadata["diagnostics"] = []
@@ -229,18 +265,16 @@ class ReviewWorkflow:
                                    (json.dumps(metadata), plan["id"], key["keyId"], role, attempt))
         return self.page(plan["id"])
 
-    def page(self, plan_id, offset=0, size=50):
+    def page(self, plan_id, offset=0, size=50, *, _binding=None):
         if type(offset) is not int or offset < 0 or type(size) is not int or not 1 <= size <= 100:
             raise review.ReviewError("invalid queue page")
         with closing(self._db()) as db:
-            plan = db.execute("SELECT binding FROM plans WHERE id=?", (plan_id,)).fetchone()
-            if not plan:
-                raise review.ReviewError("unknown review plan")
-            binding = json.loads(plan["binding"])
+            binding = _binding if _binding is not None else self._binding(db, plan_id)
             counts = dict(db.execute("SELECT state,COUNT(*) FROM jobs WHERE plan=? GROUP BY state", (plan_id,)).fetchall())
             rows = db.execute("SELECT * FROM jobs WHERE plan=? ORDER BY target,role LIMIT ? OFFSET ?",
                               (plan_id, size, offset)).fetchall()
-        keys = {k["keyId"]: k for k in binding["keys"]}
+        needed = {r["target"] for r in rows}
+        keys = {k["keyId"]: k for k in binding["keys"] if k["keyId"] in needed}
         items = [dict(targetKey=r["target"], key=keys[r["target"]], role=r["role"], state=r["state"], attempt=r["attempt"],
                       findings=json.loads(r["output"] or "[]")) for r in rows]
         total = sum(counts.values())
@@ -251,25 +285,47 @@ class ReviewWorkflow:
 
     def plans(self, snapshot_id, profile_id):
         """List plans, including stale ones, without exposing source text."""
+        return self._catalog(snapshot_id, profile_id, None)[0]
+
+    @staticmethod
+    def _binding(db, plan_id):
+        row = db.execute("SELECT binding FROM plans WHERE id=?", (plan_id,)).fetchone()
+        if not row:
+            raise review.ReviewError("unknown review plan")
+        return json.loads(row["binding"])
+
+    def _catalog(self, snapshot_id, profile_id, selected_id):
+        """Stream summaries and retain only the selected binding for this request."""
         current_rules = review.rule_set_version()
         with closing(self._db()) as db:
-            rows = db.execute("SELECT id,binding FROM plans ORDER BY id").fetchall()
-            result = []
+            db.execute("BEGIN")
+            counts = {}
+            for plan_id, state, n in db.execute("SELECT plan,state,COUNT(*) FROM jobs GROUP BY plan,state"):
+                counts.setdefault(plan_id, {})[state] = n
+            result, selected = [], None
+            try:
+                rows = db.execute("""SELECT id, CASE WHEN id=? THEN binding
+                                     ELSE json_extract(binding,'$.plan') END AS metadata
+                                     FROM plans ORDER BY id""", (selected_id,))
+                projected = True
+            except sqlite3.OperationalError as error:
+                if "no such function: json_extract" not in str(error):
+                    raise
+                rows = db.execute("SELECT id,binding AS metadata FROM plans ORDER BY id")
+                projected = False
             for row in rows:
-                plan = json.loads(row["binding"])["plan"]
-                counts = dict(db.execute("SELECT state,COUNT(*) FROM jobs WHERE plan=? GROUP BY state",
-                                         (row["id"],)).fetchall())
-                result.append(dict(plan=plan, counts=counts, stale=(
+                data = json.loads(row["metadata"])
+                if row["id"] == selected_id:
+                    selected = data
+                plan = data if projected and row["id"] != selected_id else data["plan"]
+                result.append(dict(plan=plan, counts=counts.get(row["id"], {}), stale=(
                     plan["snapshotId"] != snapshot_id or plan["profileId"] != profile_id
                     or plan["ruleSetVersion"] != current_rules)))
-        return result
+        return result, selected
 
-    def detail(self, plan_id, target_id):
+    def detail(self, plan_id, target_id, *, _binding=None):
         with closing(self._db()) as db:
-            row = db.execute("SELECT binding FROM plans WHERE id=?", (plan_id,)).fetchone()
-            if not row:
-                raise review.ReviewError("unknown review plan")
-            binding = json.loads(row["binding"])
+            binding = _binding if _binding is not None else self._binding(db, plan_id)
             key = next((k for k in binding["keys"] if k["keyId"] == target_id), None)
             if not key:
                 raise review.ReviewError("unknown review target")
@@ -297,7 +353,7 @@ def review_view(model, path, *, plan_id=None, target_id=None, offset=0):
     if not Path(path).is_file():
         return dict(plans=[], state="empty")
     workflow = ReviewWorkflow(path, read_only=True)
-    plans = workflow.plans(model.snapshot_id, model.profile)
+    plans, binding = workflow._catalog(model.snapshot_id, model.profile, plan_id)
     if not plan_id:
         return dict(plans=plans)
     selected = next((p for p in plans if p["plan"]["id"] == plan_id), None)
@@ -306,8 +362,8 @@ def review_view(model, path, *, plan_id=None, target_id=None, offset=0):
     if selected["stale"]:
         return dict(plans=plans, selected=selected, state="stale")
     if not target_id:
-        return dict(plans=plans, selected=selected, queue=workflow.page(plan_id, offset))
-    detail = workflow.detail(plan_id, target_id)
+        return dict(plans=plans, selected=selected, queue=workflow.page(plan_id, offset, _binding=binding))
+    detail = workflow.detail(plan_id, target_id, _binding=binding)
     for uid, anchor in detail["anchors"].items():
         aid = anchor.get("artifactRef")
         source = model.sources.get(aid)
