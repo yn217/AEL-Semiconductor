@@ -8,6 +8,7 @@ import {overlappingAnchors,gutterCandidates} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 import {sourceJumpMatchesArtifact} from './source-window.mjs'
 import {createFilePickerSearch} from './file-picker-search.mjs'
+import {buildDecorationWindow} from './decoration-window.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -176,6 +177,33 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const q=s=>dialog.querySelector(s)
   const select=q('[data-cv-file]'),toolbar=q('[data-cv-toolbar]'),status=q('[data-cv-status]'),location=q('[data-cv-location]')
   const body=q('[data-cv-body]'),popupHost=q('[data-cv-popup]'),focusBox=q('[data-cv-focus]')
+  const decorationStatus=document.createElement('small')
+  decorationStatus.setAttribute('role','status');body.before(decorationStatus)
+  const decorationWindows=new WeakMap()
+  let decorationJob=null
+  function decorationWindow(data){
+    if(decorationJob&&decorationJob.data!==data){decorationJob.controller.abort();decorationJob=null}
+    if((data.decorations?.length||0)<2048){decorationStatus.textContent='';return null}
+    const ready=decorationWindows.get(data)
+    if(ready){decorationStatus.textContent='';return ready}
+    if(!decorationJob){
+      const controller=new AbortController(),job=decorationJob={data,controller}
+      decorationStatus.textContent='紐付け表示を索引中…'
+      buildDecorationWindow(data,controller.signal).then(index=>{
+        if(controller.signal.aborted)return
+        decorationWindows.set(data,index)
+        if(decorationJob===job)decorationJob=null
+        if(st.data===data)paint()
+      }).catch(error=>{
+        if(decorationJob===job)decorationJob=null
+        if(!controller.signal.aborted)decorationStatus.textContent='紐付け表示を取得できません。再表示してください。'
+      })
+    }
+    return null
+  }
+  dialog.addEventListener('close',()=>{
+    decorationJob?.controller.abort();decorationJob=null
+  })
   // Keep the DOM bounded even for projects with thousands of source files.
   const pickerSize=100, largePicker=list.length>pickerSize
   const fileQuery=q('[data-cv-file-query]'), pickerSearch=largePicker?createFilePickerSearch(list):null
@@ -506,13 +534,16 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     const intervals=foldEnabled?[...closed].sort((a,b)=>a[0]-b[0]):[]
     let foldIndex=0,hiddenThrough=0
     const fileCoverage=data.kind==='RTL'?currentCoverageGutter(currentSnapshot(),profileId??snapshot.profileId)[data.artifact]:null
-    const suppliedByLine=indexDecorations(currentDecorations(data),data.window.first,data.window.last)
+    const indexed=decorationWindow(data)
+    const supplied=indexed?.ranges||((data.decorations?.length||0)<2048?currentDecorations(data):[])
+    const suppliedByLine=indexDecorations(indexed?indexed.query(data.window.first,data.window.last):supplied,
+      data.window.first,data.window.last)
     // Count distinct loaded ranges inside a folded block without expanding it.
     // Anchor pages may be incomplete, so keep that uncertainty visible.
     const foldRanges=new Map()
     if(foldEnabled){
       for(const a of anchors())if(a.span)foldRanges.set(a.id,a.span)
-      for(const r of currentDecorations(data))if(r.span)foldRanges.set(r.id,r.span)
+      for(const r of supplied)if(r.span)foldRanges.set(r.id,r.span)
     }
     const hiddenRanges=fold=>{
       let count=0,selected=false
