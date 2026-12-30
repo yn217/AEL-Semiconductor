@@ -139,6 +139,15 @@ def _task_slice_position_lookup(task):
     """Reuse the task's compact dense index for checkpoint serialization."""
     groups = task._dense_slice_index
     if groups is None:
+        ordered = task.__dict__.get("_sorted_slice_index")
+        if ordered is not None:
+            def position_of(ref):
+                group = ordered.get(ref.artifact_id)
+                index = group.position(ref.range_id) if group is not None else None
+                if index is None or task.slices[index] != ref:
+                    raise KeyError(ref)
+                return index
+            return position_of
         positions = {item: index for index, item in enumerate(task.slices)}
         return positions.__getitem__
 
@@ -189,13 +198,17 @@ def _iter_task_plan_json(task, plan):
         yield ',"heavyArtifacts":' + dump(sorted(task.heavy_artifacts))
     yield '},"plan":'
     yield dump({"task_id": plan.task_id, "snapshot_id": plan.snapshot_id, "status": plan.status})[:-1] + ',"assignments":'
-    def assignments():
-        for item in plan.assignments:
-            yield {"provider_id": item.provider_id, "model_id": item.model_id,
-                   "sliceIndices": [position_of(ref) for ref in item.slices],
-                   "context_bytes": item.context_bytes, "input_digest": item.input_digest,
-                   "preamble_digest": item.preamble_digest, "is_local": item.is_local}
-    yield from array(assignments())
+    yield "["
+    for index, item in enumerate(plan.assignments):
+        if index:
+            yield ","
+        header = {"provider_id": item.provider_id, "model_id": item.model_id}
+        yield dump(header)[:-1] + ',"sliceIndices":'
+        yield from array(position_of(ref) for ref in item.slices)
+        tail = {"context_bytes": item.context_bytes, "input_digest": item.input_digest,
+                "preamble_digest": item.preamble_digest, "is_local": item.is_local}
+        yield "," + dump(tail)[1:]
+    yield "]"
     yield ',"unprocessedIndices":'
     yield from array(position_of(item) for item in plan.unprocessed)
     yield ',"diagnostics":' + dump(list(plan.diagnostics)) + ',"task_digest":' + dump(plan.task_digest) + '}}'
