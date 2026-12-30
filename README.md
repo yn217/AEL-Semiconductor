@@ -1,4 +1,6 @@
-# AEL--Semiconductor
+# AEL-Semiconductor
+
+日本語 | [English](README.en.md)
 
 半導体チップ設計向けの設計意図・仕様・RTL・検証パタン・検証結果を結び付ける、ローカルファーストのトレーサビリティ基盤。
 
