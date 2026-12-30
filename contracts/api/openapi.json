@@ -6877,6 +6877,20 @@
             }
           },
           {
+            "name": "anchor",
+            "in": "query",
+            "required": false,
+            "description": "Registered source anchor for scoped syntax evidence.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "siteOffset",
+            "in": "query",
+            "required": false,
+            "description": "Per-method expression offset; requires anchor.",
+            "schema": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,

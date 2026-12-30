@@ -403,7 +403,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       inspectSva.disabled=!['sva','checker','coverage'].includes(ctx.artifactKind)||!ctx.anchors.length
       inspectSyntax.onclick=()=>inspectStatic('uvm')
       inspectSva.onclick=()=>inspectStatic('sva')
-      async function inspectStatic(kind,start=0){
+      async function inspectStatic(kind,start=0,siteOffset=0){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
         syntaxController?.abort()
         const controller=syntaxController=new AbortController()
@@ -412,7 +412,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         try{
           const result=await pollAnalysis(async requestSignal=>{
             const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
-              '?anchor='+encodeURIComponent(anchor.id)+'&offset='+start,{signal:requestSignal,
+              '?anchor='+encodeURIComponent(anchor.id)+'&offset='+start+
+              (kind==='uvm'?'&siteOffset='+siteOffset:''),{signal:requestSignal,
                 headers:{'X-SAEL-Session':snapshot.session||''}})
             if(!response.ok)throw Error('静的構文を取得できません。')
             return response.json()
@@ -474,6 +475,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
             prev.onclick=()=>inspectStatic(kind,result.previousOffset)
             next.onclick=()=>inspectStatic(kind,result.nextOffset)
             syntax.append(prev,node('span',(start+1)+'–'+(start+result.items.length)+' / '+result.total),next)
+          }
+          if(kind==='uvm'&&result.items.some(row=>row.reviewSiteCount>24||row.reviewLimited)){
+            const previous=node('button','前の式候補'),next=node('button','次の式候補')
+            previous.disabled=siteOffset===0
+            next.disabled=!result.items.some(row=>row.reviewSiteCount>siteOffset+24)
+            previous.onclick=()=>inspectStatic(kind,start,Math.max(0,siteOffset-24))
+            next.onclick=()=>inspectStatic(kind,start,siteOffset+24)
+            syntax.append(previous,node('span','各構文の式候補 '+(siteOffset+1)+'–'+(siteOffset+24)),next)
           }
           if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
         }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}

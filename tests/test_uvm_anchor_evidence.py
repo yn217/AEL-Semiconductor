@@ -9,6 +9,20 @@ def span(a, b):
 
 
 class AnchorEvidenceTest(unittest.TestCase):
+    def test_expression_pages_are_independent_of_syntax_pages(self):
+        from sael.core.uvm_adapter import SyntaxResult
+        row = dict(kind="task", span=span(1, 100))
+        result = SyntaxResult(dict(items=[row], conditional=False, parseDiagnostics=0))
+        result.review_sites = {id(row): SyntaxResult(dict(items=[
+            dict(kind="comparison", span=span(i, i + 1)) for i in range(2, 70)]))}
+        first = anchor_evidence(result, span(1, 100))
+        second = anchor_evidence(result, span(1, 100), site_offset=24)
+        self.assertEqual(first["items"][0]["reviewSiteCount"], 68)
+        self.assertEqual(second["items"][0]["reviewSites"][0]["span"], span(26, 27))
+        self.assertEqual(second["total"], 1)
+        with self.assertRaises(ValueError):
+            anchor_evidence(result, span(1, 100), site_offset=-1)
+
     def test_repeated_pages_reuse_bounded_job_local_ranges(self):
         import json
         from sael.core.uvm_adapter import SyntaxResult

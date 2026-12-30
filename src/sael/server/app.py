@@ -4260,10 +4260,12 @@ class Handler(BaseHTTPRequestHandler):
             with self.open_source(source) as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search", "anchor"}
-                        or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))):
+                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search", "anchor", "siteOffset"}
+                        or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))
+                        or not re.fullmatch(r"[0-9]{1,4}", params.get("siteOffset", "0"))
+                        or ("siteOffset" in params and not params.get("anchor"))):
                     raise ValueError()
                 offset = int(params.get("offset", "0"))
                 kind, search = params.get("kind") or None, params.get("search", "")
@@ -4279,7 +4281,8 @@ class Handler(BaseHTTPRequestHandler):
                                      202 if entry["state"] in ("running", "busy") else 200)
                 if anchor:
                     return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
-                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor], offset=offset))))
+                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor], offset=offset,
+                                                      site_offset=int(params.get("siteOffset", "0"))))))
                 return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
                     **uvm_adapter.page(entry["result"], offset, kind, search))))
             except ValueError:

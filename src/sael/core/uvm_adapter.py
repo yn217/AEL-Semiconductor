@@ -409,10 +409,12 @@ def syntax_range(result, span, offset, cap):
     return matches[offset:offset+cap], len(matches)
 
 
-def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
+def anchor_evidence(result, anchor_span, limit=40, *, offset=0, site_offset=0):
     """Select syntax intersecting a registered anchor; enclosing classes supply static context."""
     if type(offset) is not int or not 0 <= offset <= MAX_NODES:
         raise ValueError("Invalid anchor offset")
+    if type(site_offset) is not int or not 0 <= site_offset <= _MAX_REVIEW_SITES:
+        raise ValueError("Invalid review site offset")
     cap = max(1, min(100, limit))
     rows, total = syntax_range(result, anchor_span, offset, cap)
     indexes = getattr(result, "review_sites", {})
@@ -421,9 +423,8 @@ def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
             index = indexes.get(id(row))
             if index is None:
                 continue
-            sites, count = syntax_range(index, anchor_span, 0, 24)
-            if sites:
-                rows[i] = dict(row, reviewSites=sites, reviewSiteCount=count)
+            sites, count = syntax_range(index, anchor_span, site_offset, 24)
+            rows[i] = dict(row, reviewSites=sites, reviewSiteCount=count, reviewSiteOffset=site_offset)
     return dict(items=rows, total=total, truncated=total > offset+cap,
                 offset=offset, nextOffset=offset+cap if total > offset+cap else None,
                 previousOffset=max(0, offset-cap) if offset else None,
