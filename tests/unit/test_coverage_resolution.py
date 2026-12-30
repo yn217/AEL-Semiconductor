@@ -38,6 +38,16 @@ class CoverageResolutionTest(unittest.TestCase):
         db.close()
 
     @patch("coverage_dashboard.selected")
+    def test_selection_resolves_only_eligible_members(self, selected):
+        selected.return_value = (dict(axis="PROCESSED", state="PROVISIONAL", status="PUBLISHED"), True)
+        result = resolution.selection_page(self.root, self.scope, "metric", view="all", group="doc")
+        self.assertEqual((result["ids"], result["total"], result["nextOffset"]), (["B"], 1, None))
+        self.assertEqual(result["execution"], "NOT_STARTED")
+        selected.return_value = (selected.return_value[0], False)
+        with self.assertRaisesRegex(ValueError, "Refresh"):
+            resolution.selection_page(self.root, self.scope, "metric")
+
+    @patch("coverage_dashboard.selected")
     def test_residual_and_preview(self, selected):
         selected.return_value = (dict(axis="PROCESSED", family="COV-004", state="PROVISIONAL", status="PUBLISHED", blockers=[]), True)
         result = resolution.residual_page(self.root, self.scope, "metric", limit=1)

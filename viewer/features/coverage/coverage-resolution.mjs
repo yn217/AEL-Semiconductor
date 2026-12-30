@@ -10,8 +10,10 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
   let residualReady=false,residualIndex=-1
+  let batchKey='',batchOffset=0,batchDone=false
   function clearSelection(){
     selected.clear()
+    batchKey='';batchOffset=0;batchDone=false
     controller?.abort()
     detail.replaceChildren();context.replaceChildren()
   }
@@ -36,6 +38,25 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   const prev=button('前へ',()=>{offset=Math.max(0,offset-50);load()})
   const following=button('次へ',()=>{if(next!=null){offset=next;load()}})
   const previewButton=button('選択対象の再処理をプレビュー',()=>preview())
+  const batch=button('条件から最大200件を選択（選択を置換）',async()=>{
+    if(mode!=='residual'||!residualReady)return
+    const key=JSON.stringify([metricId,view,group])
+    if(key!==batchKey){batchKey=key;batchOffset=0;batchDone=false}
+    if(batchDone)return
+    const signal=begin();batch.disabled=true;detail.replaceChildren()
+    try{
+      const data=await api('selection',{snapshotId:metricId,view,...(group?{group}:{}),offset:batchOffset},signal)
+      if(signal.aborted||dead)return
+      if(data.snapshotId!==metricId)throw Error('指標の版が変更されました。')
+      selected=new Set(data.ids);batchOffset=data.nextOffset??0;batchDone=data.nextOffset==null
+      batch.textContent=batchDone?'条件の末尾まで選択済み':'条件の次の最大200件を選択（選択を置換）'
+      for(const check of body.querySelectorAll('[data-member-id]'))check.checked=selected.has(check.dataset.memberId)
+      status.textContent='条件一致 '+data.total+' 件 · '+data.ids.length+' 件を選択 · '+
+        (data.nextOffset==null?'末尾まで取得':'次の開始位置 '+data.nextOffset)+' · 実行は未開始'
+      updateActions()
+    }catch(error){if(!signal.aborted)status.textContent=error.message}
+    finally{batch.disabled=!residualReady||mode!=='residual'||batchDone}
+  })
   const nextResidual=button('次の残件',async()=>{
     const targets=[...body.querySelectorAll('[data-residual-target]')]
     if(residualIndex+1>=targets.length&&next!=null){
@@ -66,9 +87,11 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     finally{if(!signal.aborted)csv.disabled=false}
   })
   csv.hidden=!downloadCsv
-  actions.append(prev,following,nextResidual,previewButton,clear,csv)
+  actions.append(prev,following,nextResidual,batch,previewButton,clear,csv)
   function updateActions(){
     previewButton.disabled=mode!=='residual'||!residualReady||!selected.size
+    batch.disabled=mode!=='residual'||!residualReady||(batchDone&&batchKey===JSON.stringify([metricId,view,group]))
+    if(batchKey!==JSON.stringify([metricId,view,group]))batch.textContent='条件から最大200件を選択（選択を置換）'
     previewButton.textContent='再処理プレビュー ('+selected.size+'/200)'
     clear.disabled=!selected.size
     csv.hidden=!downloadCsv||mode!=='residual'
@@ -122,6 +145,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
           ' · 承認 '+data.union.approved+' · 除外 '+data.union.excluded+' · グループ間の重複を除外'
         const b=table(['選択','グループ','対象','指標達成','承認','除外','詳細'])
         for(const x of data.items){const r=el('tr'),check=el('input');check.type='checkbox'
+          check.dataset.memberId=x.id
           check.checked=selectedGroups.has(x.groupId);check.setAttribute('aria-label',x.groupId+' を集計対象にする')
           check.onchange=()=>{if(check.checked&&selectedGroups.size>=200){check.checked=false;return}
             if(check.checked)selectedGroups.add(x.groupId);else selectedGroups.delete(x.groupId)

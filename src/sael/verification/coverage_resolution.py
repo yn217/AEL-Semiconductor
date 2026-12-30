@@ -89,6 +89,31 @@ def residual_page(root, scope, sid, *, view="remaining", offset=0, limit=50, gro
         db.close()
 
 
+def selection_page(root, scope, sid, *, view="remaining", group=None, offset=0):
+    """Resolve a bounded batch of eligible IDs without starting work."""
+    if type(offset) is not int or not 0 <= offset <= 10**9:
+        raise ValueError("Invalid selection offset")
+    if group is not None and (not isinstance(group, str) or not 1 <= len(group) <= 1024):
+        raise ValueError("Invalid selection group")
+    snap, fresh = coverage_dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED" or snap["state"] in {"UNKNOWN", "SUPERSEDED"}:
+        raise ValueError("Refresh the coverage snapshot before selection")
+    where, args = _filter(scope_binding(scope), sid, view, group, axis=snap["axis"])
+    where += " AND m.approved=0 AND m.excluded=0"
+    db = coverage_dashboard.readonly(root, "metrics.sqlite3")
+    if db is None:
+        raise ValueError("Coverage index unavailable")
+    try:
+        total = db.execute("SELECT COUNT(*) FROM members m WHERE " + where, args).fetchone()[0]
+        ids = [r[0] for r in db.execute("SELECT m.id FROM members m WHERE " + where +
+               " ORDER BY m.ordinal,m.id LIMIT 200 OFFSET ?", [*args, offset])]
+        return dict(snapshotId=sid, ids=ids, total=total, offset=offset,
+                    nextOffset=offset+len(ids) if offset+len(ids) < total else None,
+                    execution="NOT_STARTED", approval="NOT_APPLIED")
+    finally:
+        db.close()
+
+
 def preview(root, scope, sid, ids):
     """Preview selected residual members; never dispatch, approve or write.
 

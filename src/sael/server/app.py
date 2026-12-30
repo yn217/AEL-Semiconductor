@@ -7372,6 +7372,9 @@ class Handler(BaseHTTPRequestHandler):
                         data = resolution.groups(root, scope, p["snapshotId"], group_ids=p.get("groupIds"), offset=p.get("offset", 0))
                     elif op == "preview" and set(p) == {"snapshotId", "ids"}:
                         data = resolution.preview(root, scope, p["snapshotId"], p["ids"])
+                    elif op == "selection" and set(p) <= {"snapshotId", "view", "group", "offset"}:
+                        data = resolution.selection_page(root, scope, p["snapshotId"], view=p.get("view", "remaining"),
+                            group=p.get("group"), offset=p.get("offset", 0))
                     elif op == "compare" and set(p) <= {"oldBinding", "oldId", "newBinding", "newId", "offset"}:
                         data = resolution.compare(root, scope, p["oldBinding"], p["oldId"], p["newBinding"], p["newId"],
                             offset=p.get("offset", 0))
