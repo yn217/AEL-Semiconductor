@@ -115,7 +115,8 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 if not info["approval"] or info["completed"] >= info["total"]:
                     raise ValueError("Approved pending obligation required")
                 index = info["completed"]
-                return dict(index=index, obligation=spec["obligations"][index], assumptions=spec.get("assumptions", []),
+                return dict(index=index, obligation=spec["obligations"][index],
+                            assumptions=workbench.obligation_assumptions(spec, spec["obligations"][index]),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "assumption-audit-preview":
@@ -190,12 +191,12 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 if result is None:
                     raise ValueError("Recorded formal result required")
                 refs = set(obligation["evidenceRefs"])
-                for assumption in spec.get("assumptions", []):
+                for assumption in workbench.obligation_assumptions(spec, obligation):
                     refs.update(assumption["evidenceRefs"])
                 bundle = dict(schema="sael.formal-evidence.v1", snapshotId=snapshot, profileId=profile,
                               scopeId=scope_id, modelDigest=args["modelDigest"], modelApproval=info["approval"],
                               approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
-                              obligation=obligation, assumptions=spec.get("assumptions", []), types=spec["types"],
+                              obligation=obligation, assumptions=workbench.obligation_assumptions(spec, obligation), types=spec["types"],
                               evidence={k: spec["evidence"][k] for k in sorted(refs)}, result=json.loads(result[0]),
                               resultApproval="NOT_REVIEWED", rtlProof="NOT_ESTABLISHED")
                 return dict(bundle=bundle, bundleDigest=digest(bundle))
@@ -206,9 +207,12 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 row = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? ORDER BY rowid DESC LIMIT 1",
                                  (scope_binding(scope), args["modelDigest"])).fetchone()
                 audit = json.loads(row[0]) if row else None
+            scoped_assumptions = workbench.obligation_assumptions(spec, obligation)
+            if audit and set(audit.get("assumptionIds", [])) != {a["id"] for a in scoped_assumptions}:
+                audit = None  # A global audit does not establish this subset's consistency.
             return dict(model=info, index=index, obligation=obligation, types=spec["types"],
                         approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
-                        assumptions=spec.get("assumptions", []), evidence=spec["evidence"],
+                        assumptions=scoped_assumptions, evidence=spec["evidence"],
                         result=json.loads(result[0]) if result else None,
                         diagnostics=json.loads(diagnostic[0]) if diagnostic else None, assumptionAudit=audit)
     if operation not in OPERATIONS:

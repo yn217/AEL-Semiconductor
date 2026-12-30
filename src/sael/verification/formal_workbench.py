@@ -20,6 +20,15 @@ def solver_version():
         return "unavailable"
 
 
+def obligation_assumptions(spec, obligation):
+    """An explicit empty list means no assumptions; omission uses legacy global scope."""
+    assumptions = spec.get("assumptions", [])
+    if "assumptionIds" not in obligation:
+        return assumptions
+    wanted = set(obligation["assumptionIds"])
+    return [a for a in assumptions if a["id"] in wanted]
+
+
 def audit_plan(spec, binding, model_digest):
     return dict(modelDigest=model_digest, assumptions=spec.get("assumptions", []),
                 timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
@@ -44,7 +53,7 @@ def sensitivity_plan(spec, binding, model_digest, index, assumption_id):
     obligation = spec["obligations"][index]
     if obligation.get("mode") == "BMC" or obligation["kind"] == "REPLAY":
         raise ValueError("assumption sensitivity supports static queries only")
-    assumption = next((a for a in spec.get("assumptions", []) if a["id"] == assumption_id), None)
+    assumption = next((a for a in obligation_assumptions(spec, obligation) if a["id"] == assumption_id), None)
     if assumption is None:
         raise ValueError("unknown assumption")
     return dict(index=index, assumption=assumption, obligation=obligation,
@@ -86,6 +95,12 @@ def prepare(root, scope, spec):
         if not o.get("id") or o["id"] in ids or o.get("kind") not in KINDS:
             raise ValueError("invalid obligation")
         ids.add(o["id"])
+        if "assumptionIds" in o:
+            refs_list = o["assumptionIds"]
+            if (not isinstance(refs_list, list) or any(not isinstance(x, str) for x in refs_list)
+                    or len(set(refs_list)) != len(refs_list)
+                    or not set(refs_list) <= {a["id"] for a in assumptions}):
+                raise ValueError("invalid obligation assumption scope")
         if o.get("origin") not in ("EXPLICIT", "DERIVED", "ASSUMPTION"):
             raise ValueError("explicit origin required")
         if o.get("mode", "STATIC") not in ("STATIC", "BMC"):
@@ -114,7 +129,7 @@ def prepare(root, scope, spec):
 
 
 def execute(spec, obligation):
-    assumptions = [a["expression"] for a in spec.get("assumptions", [])]
+    assumptions = [a["expression"] for a in obligation_assumptions(spec, obligation)]
     base = dict(types=spec["types"], assumptions=assumptions, timeoutMs=spec.get("timeoutMs", 1000))
     # Inconsistent assumptions invalidate derived conclusions.
     consistent = solve(dict(base, kind="static", query=conjunction([])))
@@ -207,6 +222,10 @@ def bounded_interpretation(kind, status):
 
 def execute_static_batch(spec, obligations):
     """Share background constraints and check preconditions before interpreting results."""
+    if any("assumptionIds" in o for o in obligations):
+        # Scoped obligations must never share a solver background accidentally.
+        return [dict(execute(spec, o), assumptionIds=[a["id"] for a in obligation_assumptions(spec, o)])
+                for o in obligations]
     base = dict(types=spec["types"], assumptions=[a["expression"] for a in spec.get("assumptions", [])],
                 timeoutMs=spec.get("timeoutMs", 1000), kind="batch")
     queries = [conjunction([])]
@@ -230,7 +249,7 @@ def execute_static_batch(spec, obligations):
     out = []
     for o, pos in zip(obligations, positions):
         if pos is None:
-            out.append(execute(spec, o))
+            out.append(dict(execute(spec, o), assumptionIds=[a["id"] for a in obligation_assumptions(spec, o)]))
             continue
         pre, idx = pos
         if results[0]["result"] != "SAT":
@@ -243,7 +262,8 @@ def execute_static_batch(spec, obligations):
         if r["result"] == "SAT":
             r["replay"] = replay(conjunction(base["assumptions"] + [queries[idx]]), spec["types"], r["witness"])
         r.update(interpretation=interpretation(o["kind"], r["result"]), approximation=spec["approximation"],
-                 modelReview="APPROVED_MAPPING", certificate="NOT_AVAILABLE")
+                 modelReview="APPROVED_MAPPING", certificate="NOT_AVAILABLE",
+                 assumptionIds=[a["id"] for a in obligation_assumptions(spec, o)])
         reconcile_replay(r)
         r["applicability"] = result_applicability(spec, r, translation)
         out.append(r)
@@ -377,7 +397,10 @@ def action(root, scope, operation, actor, reason, payload):
                 report = json.loads(cached[0])
                 return dict(report, without=mark_what_if(report["without"]), reused=True)
             draft = dict(spec, assumptions=[a for a in spec.get("assumptions", []) if a["id"] != aid])
-            result = execute_static_batch(draft, [spec["obligations"][i]])[0]
+            obligation = dict(spec["obligations"][i])
+            if "assumptionIds" in obligation:
+                obligation["assumptionIds"] = [x for x in obligation["assumptionIds"] if x != aid]
+            result = execute_static_batch(draft, [obligation])[0]
             result = mark_what_if(result)
             report = dict(original=json.loads(original[0]), without=result, removedAssumption=aid,
                           modelDigest=dg, index=i, actor=actor, reason=reason, reused=False)
@@ -460,9 +483,9 @@ def action(root, scope, operation, actor, reason, payload):
             if not db.execute("SELECT 1 FROM results WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone():
                 raise ValueError("run the obligation first")
             result = solve(dict(kind="diagnose", types=spec["types"],
-                assumptions=[a["expression"] for a in spec.get("assumptions", [])],
+                assumptions=[a["expression"] for a in obligation_assumptions(spec, o)],
                 query=query(o["kind"], o["terms"]), timeoutMs=spec.get("timeoutMs", 1000)))
-            result["assumptionIds"] = [a["id"] for a in spec.get("assumptions", [])]
+            result["assumptionIds"] = [a["id"] for a in obligation_assumptions(spec, o)]
             db.execute("INSERT OR REPLACE INTO diagnostics VALUES (?,?,?,?)", (binding, dg, i, json.dumps(result)))
         elif operation != "formal-page":
             raise ValueError("unknown formal operation")
