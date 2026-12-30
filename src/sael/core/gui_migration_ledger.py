@@ -248,6 +248,50 @@ def evaluate_flag_contract(flag, now):
     return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons)
 
 
+def evaluate_flag_rollout(flags, now, no_flags_reason=None):
+    """Validate staged switches and their dependency order without enabling them."""
+    if not isinstance(flags, list) or len(flags) > 256:
+        return dict(status='BLOCKED', reasons=['feature flag inventory required'], order=[])
+    if not flags:
+        return dict(status='REQUIRES_EVIDENCE_REVIEW' if isinstance(no_flags_reason, str) and no_flags_reason.strip()
+                    else 'BLOCKED', reasons=[] if isinstance(no_flags_reason, str) and no_flags_reason.strip()
+                    else ['no-flags justification required'], order=[])
+    indexed, reasons = {}, []
+    for flag in flags:
+        work = flag.get('workId') if isinstance(flag, dict) else None
+        if not isinstance(work, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', work) or work in indexed:
+            reasons.append('invalid or duplicate workId')
+            continue
+        indexed[work] = flag
+        reasons.extend(work + ': ' + reason for reason in evaluate_flag_contract(flag, now)['reasons'])
+    deps = {}
+    for work, flag in indexed.items():
+        values = flag.get('dependencyIds')
+        if (not isinstance(values, list) or any(not isinstance(v, str) or v not in indexed for v in values)
+                or len(values) != len(set(values))):
+            reasons.append(work + ': unknown or duplicate dependency')
+            deps[work] = set()
+            continue
+        deps[work] = set(values)
+        for dependency in values:
+            if indexed[dependency].get('schemaCompatibility') != flag.get('schemaCompatibility'):
+                reasons.append(work + ': incompatible dependency schema ' + dependency)
+            if indexed[dependency].get('audience') != flag.get('audience'):
+                reasons.append(work + ': dependency audience mismatch ' + dependency)
+    order = []
+    while deps:
+        ready = sorted(work for work, values in deps.items() if not values)
+        if not ready:
+            reasons.append('dependency cycle: ' + ', '.join(sorted(deps)))
+            break
+        order.extend(ready)
+        for work in ready:
+            del deps[work]
+        for values in deps.values():
+            values.difference_update(ready)
+    return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons, order=order)
+
+
 def evaluate_data_preview(before, after):
     """Validate a migration preview's preserved records before any commit.
 

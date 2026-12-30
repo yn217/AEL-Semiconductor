@@ -129,6 +129,10 @@ def evaluate(root, context, name):
         migration_summary['evidence'] = migration.evaluate_migration_evidence(
             data.get('dataPreview'), data.get('rollbackPlans'))
         migration_summary['complete'] &= migration_summary['evidence']['status'] == 'REQUIRES_EVIDENCE_REVIEW'
+        from datetime import datetime, timezone
+        migration_summary['flags'] = migration.evaluate_flag_rollout(
+            data.get('featureFlags'), datetime.now(timezone.utc), data.get('flagsNotRequiredReason'))
+        migration_summary['complete'] &= migration_summary['flags']['status'] == 'REQUIRES_EVIDENCE_REVIEW'
         if migration_summary['evidence']['status'] == 'REQUIRES_EVIDENCE_REVIEW':
             backups = verify_migration_backups(root, context, data['rollbackPlans'])
             migration_summary['evidence']['backups'] = backups

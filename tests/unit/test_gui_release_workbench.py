@@ -41,6 +41,7 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
         manifest = dict(**context, commitSha='a'*40, obligations=[], runs=[],
                         guiGatePolicy={'G0': {}}, guiGateBaseline={'commitSha': 'a'*40},
                         migration={}, mappingGroups=[], behaviorInventories={'before': [], 'after': []},
+                        featureFlags=[], flagsNotRequiredReason='No staged switches in this fixture',
                         dataPreview={'before': [dict(id='R', sourceDigest='a'*64, references=[],
                             approvalHistory=[], evidence=[], expectedSet=[])], 'after': []},
                         rollbackPlans=[dict(layers=['ui-flag', 'frontend', 'api', 'schema-data'],

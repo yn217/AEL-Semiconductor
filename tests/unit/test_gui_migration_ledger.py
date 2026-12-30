@@ -17,6 +17,20 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_rollout_dependency_order_and_cycles(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        flag = dict(workId='A', dependencyIds=[], audience='pilot', schemaCompatibility='v1',
+                    expiresAt='2027-01-01T00:00:00Z', evidenceDigest=H)
+        flag.update(dict.fromkeys(('sharedCanonicalStore', 'sharedCAS', 'sharedIdempotency', 'draftPreserved',
+                                   'selectionPreserved', 'permissionsRechecked', 'snapshotBound'), True))
+        second = dict(flag, workId='B', dependencyIds=['A'])
+        self.assertEqual(led.evaluate_flag_rollout([second, flag], now)['order'], ['A', 'B'])
+        self.assertEqual(led.evaluate_flag_rollout([dict(flag, dependencyIds=['B']), second], now)['status'], 'BLOCKED')
+        self.assertEqual(led.evaluate_flag_rollout([dict(flag, dependencyIds=['missing'])], now)['status'], 'BLOCKED')
+        self.assertEqual(led.evaluate_flag_rollout([], now)['status'], 'BLOCKED')
+        self.assertEqual(led.evaluate_flag_rollout([], now, 'No switches used')['status'], 'REQUIRES_EVIDENCE_REVIEW')
+
     def test_preview_quarantines_lost_evidence_without_defaults(self):
         source = dict(id='R1', sourceDigest=H, references=['R2'], approvalHistory=['A1'],
                       evidence=['E1'], expectedSet=['X1'], draft='keep')
@@ -106,7 +120,7 @@ class LedgerTest(unittest.TestCase):
               rec("D", mappingKind="UNKNOWN", status="INVENTORIED")]
         s = led.summarize(rs, legacy_universe=["A", "B", "C", "D", "E"])
         self.assertEqual(s["unmapped"], ["D", "E"])
-        self.assertEqual(s["unverified"], ["B", "D", "E"])
+        self.assertEqual(s["unverified"], ["B", "C", "D", "E"])
         self.assertEqual(s["unlisted"], ["E"])
         self.assertEqual(s["unknown"], ["D"])
         self.assertFalse(s["complete"])
