@@ -25,6 +25,8 @@ class DashboardTest(unittest.TestCase):
                 db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            (binding, "metric", str(i), i, processed, 0, approved, 0, 0, excluded, "[]", "{}", 0, 0))
                 db.execute("INSERT INTO groups VALUES (?,?,?,?)", (binding, "metric", "doc", str(i)))
+                if i < 2:
+                    db.execute("INSERT INTO groups VALUES (?,?,?,?)", (binding, "metric", "subset", str(i)))
                 db.execute("UPDATE members SET states=? WHERE binding=? AND snapshot=? AND id=?",
                            (json.dumps({"execution": ["PASS", "FAIL", "NOT_RUN", "NOT_RUN"][i],
                                         "semantic": "UNKNOWN" if i == 3 else "DEFINED"}),
@@ -34,6 +36,9 @@ class DashboardTest(unittest.TestCase):
                 remaining = dashboard.page(root, scope, "metric", "remaining", document="doc")
                 self.assertEqual([r["id"] for r in remaining["items"]], ["1", "3"])
                 self.assertEqual((remaining["denominator"], remaining["remaining"], remaining["filteredCount"]), (4, 2, 2))
+                self.assertEqual(remaining["wholeDenominator"], 4)
+                subset = dashboard.page(root, scope, "metric", "remaining", group="subset")
+                self.assertEqual((subset["wholeDenominator"], subset["denominator"], subset["filteredCount"]), (4, 2, 1))
                 self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unmet")["items"]], ["2", "3"])
                 self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unprocessed")["items"]], ["2", "3"])
                 self.assertEqual(dashboard.page(root, scope, "metric", "denominator")["filteredCount"], 4)

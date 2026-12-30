@@ -303,7 +303,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('p','原文ハッシュ一致・DEV/TUNE のみ · '+data.freshness+(data.truncated?' · 最新50件まで':'')))
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
-        content.append(el('p','分母状態 '+data.state+' · 元の分母 '+(data.denominator??'不明')+
+        content.append(el('p','分母状態 '+data.state+' · 全体分母 '+(data.wholeDenominator??'不明')+
+          ' · 選択範囲の元の分母 '+(data.denominator??'不明')+
           ' · 完了残件 '+(data.remaining??'不明')+' · 表示対象 '+(data.filteredCount??'—')+
           (state.document?' · 文書 '+state.document:'')+(state.group?' · グループ '+state.group:'')))
         if(data.stateCounts){

@@ -1,11 +1,66 @@
 """Read-only SEC-032 projections over SEC-025 snapshots and SEC-026 reports."""
 import json
 import sqlite3
+from functools import lru_cache
 
 import coverage_workbench as coverage
 from coverage_sources import FAMILIES, describe
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
+
+
+@lru_cache(maxsize=128)
+def published_state_counts(root, binding, sid, group, document):
+    """Published snapshots are immutable. Reuse their scoped dimension counts."""
+    db = readonly(root, "metrics.sqlite3")
+    if db is None:
+        raise ValueError("coverage index unavailable")
+    try:
+        status = db.execute("SELECT status FROM snapshots WHERE binding=? AND id=?", (binding, sid)).fetchone()
+        if status != ("PUBLISHED",):
+            raise ValueError("published snapshot required")
+        base, args = "m.binding=? AND m.snapshot=?", [binding, sid]
+        for value in (group, document):
+            if value:
+                base += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
+                args.append(value)
+        den = db.execute(f"SELECT COUNT(*) FROM members m WHERE {base}", args).fetchone()[0]
+        counts = {}
+        for dimension, value, n in db.execute(f"""SELECT j.key,j.value,COUNT(*)
+          FROM members m JOIN json_each(m.states) j WHERE {base}
+            AND j.key IN ('processing','semantic','review','reachability','execution') AND j.type='text'
+          GROUP BY j.key,j.value ORDER BY j.key,j.value""", args):
+            counts.setdefault(dimension, {})[value] = n
+        for dimension in ("processing", "semantic", "review", "reachability", "execution"):
+            values = counts.setdefault(dimension, {})
+            values["unrecorded"] = den - sum(values.values())
+        return counts
+    finally:
+        db.close()
+
+
+@lru_cache(maxsize=256)
+def published_totals(root, binding, sid, group, document, field, clause, clause_args):
+    """Cache exact counts by immutable snapshot and validated filter."""
+    if field not in coverage.FIELDS.values():
+        raise ValueError("invalid coverage field")
+    db = readonly(root, "metrics.sqlite3")
+    if db is None:
+        raise ValueError("coverage index unavailable")
+    try:
+        if db.execute("SELECT status FROM snapshots WHERE binding=? AND id=?", (binding, sid)).fetchone() != ("PUBLISHED",):
+            raise ValueError("published snapshot required")
+        base, args = "m.binding=? AND m.snapshot=?", [binding, sid]
+        for value in (group, document):
+            if value:
+                base += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
+                args.append(value)
+        return db.execute(f"""SELECT COUNT(*),COALESCE(SUM(m.processed),0),COALESCE(SUM(m.approved),0),
+          COALESCE(SUM(m.excluded),0),COALESCE(SUM(m.approved*m.excluded),0),
+          COALESCE(SUM(m.{field}),0),COALESCE(SUM(CASE WHEN {clause} THEN 1 ELSE 0 END),0)
+          FROM members m WHERE {base}""", [*clause_args, *args]).fetchone()
+    finally:
+        db.close()
 
 
 def readonly(root, name):
@@ -116,28 +171,13 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
         if document:
             clause += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
             args.append(document)
-        base = "m.binding=? AND m.snapshot=?"
-        base_args = [scope_binding(scope), sid]
-        for value in (group, document):
-            if value:
-                base += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
-                base_args.append(value)
-        den, processed, approved, excluded, overlap, numerator, count = db.execute(f"""
-          SELECT COUNT(*),COALESCE(SUM(m.processed),0),COALESCE(SUM(m.approved),0),
-          COALESCE(SUM(m.excluded),0),COALESCE(SUM(m.approved*m.excluded),0),
-          COALESCE(SUM(m.{field}),0),COALESCE(SUM(CASE WHEN {view_clause} THEN 1 ELSE 0 END),0)
-          FROM members m WHERE {base}""", [*clause_args, *base_args]).fetchone()
+        den, processed, approved, excluded, overlap, numerator, count = published_totals(
+            str(root), scope_binding(scope), sid, group, document, field, view_clause, tuple(clause_args))
         # Dimensions overlap. Report each independently against the original
         # member set instead of adding their counts into a single denominator.
-        state_counts = {}
-        for dimension, value, n in db.execute(f"""SELECT j.key,j.value,COUNT(*)
-          FROM members m JOIN json_each(m.states) j WHERE {base}
-            AND j.key IN ('processing','semantic','review','reachability','execution') AND j.type='text'
-          GROUP BY j.key,j.value ORDER BY j.key,j.value""", base_args):
-            state_counts.setdefault(dimension, {})[value] = n
-        for dimension in ("processing", "semantic", "review", "reachability", "execution"):
-            counts = state_counts.setdefault(dimension, {})
-            counts["unrecorded"] = den - sum(counts.values())
+        state_counts = published_state_counts(str(root), scope_binding(scope), sid, group, document)
+        whole_counts = published_state_counts(str(root), scope_binding(scope), sid, None, None)
+        whole_den = sum(whole_counts["processing"].values())
         rows = db.execute(f"""SELECT m.id,m.states,m.refs,m.processed,m.defined,m.approved,m.passed,m.excluded
           FROM members m WHERE m.binding=? AND m.snapshot=? AND {clause} ORDER BY m.ordinal LIMIT ? OFFSET ?""",
           [*args, limit+1, offset]).fetchall()
@@ -147,7 +187,7 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
                     nextOffset=offset+limit if len(rows)>limit else None, fresh=fresh, state=snap["state"], axis=snap["axis"],
                     denominator=den if known else None, knownMembers=den, numerator=numerator if known else None,
                     processed=processed, approved=approved, excluded=excluded,
-                    stateCounts=state_counts,
+                    stateCounts=state_counts, wholeDenominator=whole_den if known else None,
                     remaining=den-approved-excluded+overlap if known else None, filteredCount=count)
     finally:
         db.close()
