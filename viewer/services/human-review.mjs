@@ -382,7 +382,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const buttons=[...$('[data-list]').querySelectorAll('button')]
     if(itemIndex<0)return
     const target=buttons[itemIndex+delta]
-    if(target){target.click();target.focus();return}
+    if(target){target.click();if(target.getAttribute('aria-current')==='true')target.focus();return}
     if(delta>0&&next!=null){offset=next;await load('first')}
     else if(delta<0&&offset>0){offset=Math.max(0,offset-50);await load('last')}
   }
@@ -433,10 +433,10 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
         b.style.display='block';b.onclick=()=>selectRow(row,b)
         b.onkeydown=e=>{
-          if(!['ArrowUp','ArrowDown'].includes(e.key)||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return
+          if(!['ArrowUp','ArrowDown'].includes(e.key)||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey)return
           const buttons=[...$('[data-list]').querySelectorAll('button')],i=buttons.indexOf(b)
           const adjacent=buttons[i+(e.key==='ArrowDown'?1:-1)]
-          if(adjacent){e.preventDefault();adjacent.focus();adjacent.click()}
+          if(adjacent){e.preventDefault();adjacent.click();if(adjacent.getAttribute('aria-current')==='true')adjacent.focus()}
           else if((e.key==='ArrowDown'&&next!=null)||(e.key==='ArrowUp'&&offset>0)){
             e.preventDefault();moveItem(e.key==='ArrowDown'?1:-1)
           }
@@ -458,7 +458,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(selectEdge){
         const buttons=[...$('[data-list]').querySelectorAll('button')]
         const b=selectEdge==='first'?buttons[0]:buttons.at(-1)
-        if(b){b.click();if(focusEpoch===initialFocusEpoch)b.focus()}
+        if(b){b.click();if(focusEpoch===initialFocusEpoch&&b.getAttribute('aria-current')==='true')b.focus()}
       }else if(previous){
         const index=refreshedReviewIndex(data.items,previous)
         const b=[...list.querySelectorAll('button')][index]
@@ -527,7 +527,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         if(destination.page!==page){offset=next;await load('first',destination.page)}
         else{
           const b=[...$('[data-list]').querySelectorAll('button')][destination.index]
-          b?.click();b?.focus()
+          b?.click();if(b?.getAttribute('aria-current')==='true')b.focus()
         }
       }
       status.textContent='記録しました · '+target+(needsRefresh?' · 一覧を再取得してください':destination?' · 次の対象を表示':'')
