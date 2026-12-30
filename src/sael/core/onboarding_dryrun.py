@@ -66,6 +66,8 @@ def registered(root):
                     raise ValueError("too large")
                 obj = json.loads(f.read_text(encoding="utf8"))
                 rel = obj["path"]
+                if not isinstance(rel, str) or not rel:
+                    raise ValueError("invalid artifact path")
                 if rel in paths:
                     paths[rel] = None
                     problems.append(f"Duplicate artifact path: {rel}")
@@ -90,6 +92,8 @@ def dry_run(root):
             entries.append(dict(path=rel, disposition="denied", reason="link or non-regular file"))
         elif kind is None:
             entries.append(dict(path=rel, disposition="unsupported", reason="format not supported"))
+        elif rel not in before:
+            entries.append(dict(path=rel, kind=kind, disposition="blocked", reason="file appeared after initial snapshot"))
         elif rel in regs:
             state = ("conflicting_registration" if regs[rel] is None else
                      "unchanged" if regs[rel].get("contentHash") == before.get(rel) else "digest_differs")
@@ -97,6 +101,14 @@ def dry_run(root):
         else:
             aid = f"ART-{kind.upper()}-" + hashlib.sha256(rel.encode()).hexdigest()[:20].upper()
             sidecar = f".sael/artifacts/{aid}.json"
+            if "Linked sidecar directory denied" in problems:
+                entries.append(dict(path=rel, kind=kind, disposition="blocked", rawDigest=before[rel],
+                                    reason="linked sidecar directory denied"))
+                continue
+            if os.path.lexists(root / sidecar):
+                entries.append(dict(path=rel, kind=kind, disposition="blocked", rawDigest=before[rel],
+                                    reason="planned sidecar already exists"))
+                continue
             entries.append(dict(path=rel, kind=kind, disposition="unregistered", rawDigest=before[rel],
                                 plannedSidecar=sidecar))
             planned.append(sidecar)

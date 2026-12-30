@@ -71,6 +71,18 @@ class OnboardingDryRunTest(unittest.TestCase):
         self.assertNotIn('plannedSidecar', entry)
         self.assertTrue(any('Duplicate artifact path' in p for p in result['problems']))
 
+    def test_existing_planned_sidecar_is_never_overwritten(self):
+        first = od.dry_run(self.root)
+        target = next(e['plannedSidecar'] for e in first['entries'] if e['path'] == 'specs/a.md')
+        sidecar = self.root / target
+        sidecar.parent.mkdir(parents=True)
+        sidecar.write_text('{broken', encoding='utf8')
+        result = od.dry_run(self.root)
+        entry = next(e for e in result['entries'] if e['path'] == 'specs/a.md')
+        self.assertEqual(entry['disposition'], 'blocked')
+        self.assertNotIn(target, result['plannedSidecars'])
+        self.assertEqual(sidecar.read_text(encoding='utf8'), '{broken')
+
 
 if __name__ == "__main__":
     unittest.main()
