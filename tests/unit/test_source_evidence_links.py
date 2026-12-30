@@ -124,6 +124,15 @@ class LinkTest(unittest.TestCase):
         mis = inspect_link(dict(l, quote='Write許可。X'), man, REQS)
         self.assertEqual(mis['quoteStatus'], 'PARTIAL')
 
+    def test_repeated_quote_candidates_are_bounded(self):
+        man = {'documents': {'REV-A': {'sourceId': 'SRC-1', 'digest': 'd1',
+                                       'text': 'x' + 'z' * 10000, 'occurrences': ['OCC-1']}}}
+        item = link('D', 'R1', '/effect', 0, 1, quote='z')
+        item['locator'] = dict(kind='TEXT_SPAN', start=0, end=1, offsetUnit='UNICODE_CODE_POINT')
+        result = inspect_link(item, man, REQS)
+        self.assertEqual(len(result['quoteCandidates']), 64)
+        self.assertTrue(result['quoteCandidatesTruncated'])
+
     def test_non_text_locators_are_unresolved_not_verified(self):
         l = link('F', 'R1', '/effect', 0, 1, locator=dict(kind='FIGURE_REGION', bbox=[0, 0, 1, 1]))
         res = inspect_link(l, MANIFEST, REQS)

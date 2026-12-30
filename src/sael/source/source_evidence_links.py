@@ -25,9 +25,9 @@ def normalize(text):
     return _WS.sub(' ', text).strip()
 
 
-def find_occurrences(text, quote):
+def find_occurrences(text, quote, limit=None):
     out, i = [], text.find(quote) if quote else -1
-    while i >= 0:
+    while i >= 0 and (limit is None or len(out) < limit):
         out.append((i, i + len(quote)))
         i = text.find(quote, i + 1)
     return out
@@ -156,6 +156,7 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
     """Return diagnostics and computed statuses for one link; input statuses are not trusted."""
     diags, loc, quote = [], 'PENDING', 'UNKNOWN'
     ambiguous, locator_refs, recognition = [], None, 'NOT_APPLICABLE'
+    candidates_truncated = False
     req = requirements.get(link.get('requirementDraftId'))
     if req is None:
         diags.append('L1_REQUIREMENT_MISSING')
@@ -223,7 +224,11 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
             quote = _quote_status(text[s:e], link.get('quote', ''))
             if quote == 'MISMATCH':
                 diags.append('L4_QUOTE_MISMATCH')
-                ambiguous = find_occurrences(text, link.get('quote', ''))
+                # Repetitive generated RTL can contain millions of matches.
+                # Return a bounded preview and explicitly report truncation.
+                ambiguous = find_occurrences(text, link.get('quote', ''), limit=65)
+                candidates_truncated = len(ambiguous) > 64
+                ambiguous = ambiguous[:64]
             elif (quote_ambiguity[link['quote']] if quote_ambiguity is not None and link.get('quote') in quote_ambiguity
                   else _has_second_occurrence(text, link.get('quote', ''))):
                 diags.append('L4_QUOTE_AMBIGUOUS_OCCURRENCES')
@@ -246,7 +251,7 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
         semantic = 'PENDING'
     return dict(linkId=link.get('linkId'), locationStatus=loc, quoteStatus=quote,
                 semanticStatus=semantic, reviewStatus=review,
-                diagnostics=diags, quoteCandidates=ambiguous, locatorRefs=locator_refs,
+                diagnostics=diags, quoteCandidates=ambiguous, quoteCandidatesTruncated=candidates_truncated, locatorRefs=locator_refs,
                 recognitionStatus=recognition)
 
 
