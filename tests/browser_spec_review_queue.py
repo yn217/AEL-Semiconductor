@@ -57,6 +57,14 @@ def main():
                     page.screenshot(path=str(directory / ("review-transition-" + theme + ".png")))
             dialog.locator("[data-leave-cancel]").click()
             assert dialog.locator("[data-reason]").input_value() == "retained across selection"
+            dialog.locator("[data-next-unprocessed]").click()
+            dialog.locator("[data-leave-discard]").click()
+            page.wait_for_function("""first =>
+              document.querySelector('dialog[open] [data-obligation][aria-current=true]')?.dataset.obligation !== first
+            """, arg=first, timeout=15000)
+            dialog.locator('[data-obligation="' + first + '"]').click()
+            assert dialog.locator("[data-reason]").input_value() != "retained across selection"
+            dialog.locator("[data-reason]").fill("retained across selection")
             if screenshot_dir:
                 for theme in ("dark", "light"):
                     page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
