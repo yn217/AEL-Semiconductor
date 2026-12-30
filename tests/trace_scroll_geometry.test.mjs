@@ -25,4 +25,16 @@ assert.equal(reads,4,'pane resize must invalidate cached geometry')
 geometry.invalidate()
 geometry.begin(pane,rect)(row,measure)
 assert.equal(reads,5)
+const bounded=createTraceScrollGeometry({maxFragments:2}).begin(pane,rect)
+const a={},b={},c={}
+let fragmentReads=0
+const fragments=()=>{fragmentReads++;return [{left:10,top:20,right:30,bottom:40}]}
+bounded.fragments(a,0,1,fragments)
+bounded.fragments(b,0,1,fragments)
+bounded.fragments(a,0,1,fragments)
+bounded.fragments(c,0,1,fragments)
+bounded.fragments(a,0,1,fragments)
+assert.equal(fragmentReads,3,'recent fragments survive cache pressure')
+bounded.fragments(b,0,1,fragments)
+assert.equal(fragmentReads,4,'oldest fragments are measured again')
 console.log('Trace scroll geometry: PASS')

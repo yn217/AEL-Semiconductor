@@ -2,12 +2,14 @@
 // translates its rows without changing their layout. Other layout changes and
 // nested scroll containers must invalidate the cache.
 export function createTraceScrollGeometry({maxFragments=2048}={}){
+  if(!Number.isSafeInteger(maxFragments)||maxFragments<1)throw RangeError('Invalid fragment budget')
   let panes=new WeakMap()
   return {
     begin(pane,paneRect){
       let entry=panes.get(pane)
       if(!entry||entry.width!==paneRect.width||entry.height!==paneRect.height){
-        entry={width:paneRect.width,height:paneRect.height,cache:new WeakMap(),slices:new WeakMap(),count:0}
+        entry={width:paneRect.width,height:paneRect.height,cache:new WeakMap(),slices:new WeakMap(),
+          fragments:new Map(),count:0}
         panes.set(pane,entry)
       }
       const {cache}=entry
@@ -27,19 +29,24 @@ export function createTraceScrollGeometry({maxFragments=2048}={}){
       get.fragments=(node,from,to,measure)=>{
         let ranges=entry.slices.get(node)
         const key=from+'/'+to
-        let local=ranges?.get(key)
-        if(!local){
+        let record=ranges?.get(key)
+        if(!record){
           const rects=measure(node,from,to)
           if(!rects.length||rects.length>maxFragments)return rects
-          if(entry.count+rects.length>maxFragments){
-            entry.slices=new WeakMap();entry.count=0;ranges=null
+          while(entry.count+rects.length>maxFragments){
+            const oldest=entry.fragments.keys().next().value
+            entry.fragments.delete(oldest)
+            oldest.ranges.delete(oldest.key)
+            entry.count-=oldest.rects.length
           }
           if(!ranges){ranges=new Map();entry.slices.set(node,ranges)}
-          local=Array.from(rects,r=>({left:r.left-x,right:r.right-x,top:r.top-y,bottom:r.bottom-y}))
-          ranges.set(key,local);entry.count+=local.length
+          const local=Array.from(rects,r=>({left:r.left-x,right:r.right-x,top:r.top-y,bottom:r.bottom-y}))
+          record={rects:local,ranges,key}
+          ranges.set(key,record);entry.fragments.set(record,true);entry.count+=local.length
           return rects
         }
-        return local.map(r=>({left:r.left+x,right:r.right+x,top:r.top+y,bottom:r.bottom+y}))
+        entry.fragments.delete(record);entry.fragments.set(record,true)
+        return record.rects.map(r=>({left:r.left+x,right:r.right+x,top:r.top+y,bottom:r.bottom+y}))
       }
       return get
     },
