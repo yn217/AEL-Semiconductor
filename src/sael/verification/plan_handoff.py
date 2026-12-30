@@ -1,6 +1,6 @@
 """Read-only, current-snapshot handoff for an approved verification plan."""
 from model_loader import profiles
-from sael.verification.plan_coverage import expectation_defined, planned_obligation_refs, preconditions_defined
+from sael.verification.plan_coverage import expectation_defined, preconditions_defined
 from sael.verification.verification_pattern_detail import is_tbd
 
 
@@ -34,13 +34,21 @@ def handoff(model, pattern_id):
         issues.append("チェックポイント ID が重複しています")
     if not steps or not pattern.get("expected"):
         issues.append("刺激またはチェックポイントが未登録")
+    valid_steps = set()
     for step in steps.values():
         if (not known(step.get("event")) or not known(step.get("action"))
                 or type(step.get("repeat")) is not int or step["repeat"] <= 0):
             issues.append(step["id"] + ": 刺激未確定")
+        else:
+            valid_steps.add(step["id"])
+    requirements = set(pattern.get("requirements", ()))
+    viewpoints = set(pattern.get("viewpoints", ()))
+    conditions_valid = preconditions_defined(pattern)
     for cp in checkpoints:
         key = cp["id"]
-        linked = planned_obligation_refs(dict(pattern, expected=[cp]), obligations)
+        linked = (conditions_valid and cp.get("stimulusRef") in valid_steps and known(cp.get("expected"))
+                  and known(cp.get("timing")) and bool(cp.get("observables"))
+                  and all(known(v) for v in cp["observables"]))
         if (cp.get("stimulusRef") not in steps or not known(cp.get("expected"))
                 or not known(cp.get("timing"))
                 or not cp.get("observables") or not all(known(v) for v in cp["observables"])
@@ -52,7 +60,8 @@ def handoff(model, pattern_id):
             acceptance = {a["id"] for a in req.get("acceptance", ())}
             if (req.get("kind") != "Requirement" or model.profile not in profiles(req)
                     or req.get("lifecycle") == "deprecated" or ob.get("lifecycle") == "deprecated"
-                    or oid not in linked or ob.get("profileId") != model.profile
+                    or not linked or ob.get("requirementId") not in requirements
+                    or ob.get("viewpoint") not in viewpoints or ob.get("profileId") != model.profile
                     or ob.get("applicability") != "applicable" or not approved(oid)
                     or ob.get("acceptanceId") not in acceptance
                     or ob.get("reviewId") not in (None, model.reviews.get(oid, {}).get("id"))):
