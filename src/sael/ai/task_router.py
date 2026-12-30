@@ -923,7 +923,7 @@ class ProviderSpec:
 class Assignment:
     provider_id: str
     model_id: str
-    slices: tuple[ContextSlice, ...]
+    slices: Sequence[ContextSlice]
     context_bytes: int
     input_digest: str
     preamble_digest: str
@@ -1052,15 +1052,18 @@ class TaskRouter:
     @staticmethod
     def _assignment(provider, slices, preamble, preamble_digest, cancel_event=None):
         digest = sha256(b'{"preambleDigest":"' + preamble_digest.encode("ascii") + b'","ranges":[')
+        source_bytes = 0
         for index, s in enumerate(slices):
             if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("task planning canceled")
             if index:
                 digest.update(b",")
             digest.update(_slice_identity_bytes(s))
+            source_bytes += s.size_bytes
         digest.update(b"]}")
-        return Assignment(provider.provider_id, provider.model_id, tuple(slices),
-                          len(preamble) + sum(s.size_bytes for s in slices),
+        retained = slices if isinstance(slices, _SliceView) else tuple(slices)
+        return Assignment(provider.provider_id, provider.model_id, retained,
+                          len(preamble) + source_bytes,
                           digest.hexdigest(), preamble_digest, provider.is_local)
 
     def plan(self, task: TaskRequest, providers: Iterable[ProviderSpec], *, external_send_enabled=False, cancel_event=None):
@@ -1139,9 +1142,12 @@ class TaskRouter:
         large_unprocessed = False
         rtl_pending, rtl_batches = {}, []
         rtl_planned_bytes = {}
+        compact_rtl = task.kind == "propose_rtl_links" and len(task.slices) >= 4096
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
+            if compact_rtl:
+                items = _OrderedSliceView(task.slices, items)
             rtl_batches.append((first, self._assignment(provider, items, task.preamble, task.preamble_digest, cancel_event)))
 
         def close_batch():
@@ -1185,8 +1191,9 @@ class TaskRouter:
                     close_rtl_batch(provider)
                     batch = None
                 if batch is None:
-                    batch = rtl_pending[provider] = [[], 0, position]
-                batch[0].append(item)
+                    positions = array('I' if len(task.slices) < 2**32 else 'Q') if compact_rtl else []
+                    batch = rtl_pending[provider] = [positions, 0, position]
+                batch[0].append(position if compact_rtl else item)
                 batch[1] += item_bytes
                 rtl_planned_bytes[provider] = rtl_planned_bytes.get(provider, 0) + item_bytes
                 continue
