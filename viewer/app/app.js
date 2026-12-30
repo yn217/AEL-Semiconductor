@@ -6164,8 +6164,9 @@ function openDefinitionPicker(target){
   const pane=$('rtl'), view=mounted.get('rtl')
   if(!view||view.archiveFile||view.file.artifactKind!=='rtl')return false
   const rows=[...pane.querySelectorAll('.row')]
-  const row=target.closest('.row')||rows.find(element=>
-    element.getBoundingClientRect().bottom>pane.getBoundingClientRect().top+1)
+  const top=pane.getBoundingClientRect().top+1
+  const row=target.closest('.row')||rows[firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)]
+  const rowsByLine=new Map(rows.map(item=>[item.dataset.sourceLine,item]))
   if(!row||!pane.contains(row))return false
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label','RTL 定義へ移動')
@@ -6184,7 +6185,7 @@ function openDefinitionPicker(target){
   const go=document.createElement('button'), cancel=document.createElement('button')
   function fill(){
     select.replaceChildren()
-    const item=rows.find(item=>item.dataset.sourceLine===lines.value)
+    const item=rowsByLine.get(lines.value)
     if(!item)return
     const range=document.createRange()
     range.setStartAfter(item.querySelector('.num'))
@@ -6192,10 +6193,12 @@ function openDefinitionPicker(target){
     if(more)range.setEndBefore(more)
     else range.setEndAfter(item.lastChild)
     const text=range.toString()
-    let count=0
+    let count=0,offset=0,column=1
     for(const match of text.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
+      column+=sourceColumnLength(text.slice(offset,match.index))
+      offset=match.index
       const option=document.createElement('option')
-      option.value=String(sourceColumnLength(text.slice(0,match.index))+1)
+      option.value=String(column)
       option.textContent=match[0]+' · 列 '+option.value
       select.append(option)
       if(++count===200)break
