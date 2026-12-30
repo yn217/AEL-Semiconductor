@@ -40,7 +40,7 @@ def _scope_size(value):
             stack.extend(item.values())
         elif isinstance(item, (list, tuple, set, frozenset)):
             stack.extend(item)
-        elif isinstance(item, ledger.ReviewPageIndex):
+        elif isinstance(item, (ledger.ReviewPageIndex, ledger.DocumentPageIndex)):
             stack.append(vars(item))
     return size
 
@@ -177,8 +177,8 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, 
         if source_id is not None and not any(d['sourceId'] == source_id for d in scope.get('documents', [])):
             raise KeyError('source outside coverage scope')
         pending = review_index.page(offset, limit, source_id)
-        documents = ledger.document_summaries(scope, view=view, offset=document_offset, limit=limit)
-        selected_document = (ledger.document_summaries(scope, view=view, source_id=source_id, limit=1)['items'][0]
+        documents = review_index.documents.page(offset=document_offset, limit=limit)
+        selected_document = (review_index.documents.page(source_id=source_id, limit=1)['items'][0]
                              if source_id is not None else None)
         page = dict(available=True, scopeId=scope_id, generation=scope['generation'],
                     version=scope['storeVersion'], summary=summary, items=pending['page'],

@@ -337,43 +337,53 @@ def axis_counts(scope):
         denominator=scope.get('denominatorState', 'PROVISIONAL'))
 
 
+class DocumentPageIndex:
+    """Compute document-local denominators once per immutable scope view."""
+
+    def __init__(self, scope, view):
+        units = {}
+        for u in scope.get('units', []):
+            units.setdefault(u['sourceId'], []).append(u)
+        rows = {}
+        observed = Counter()
+        for r in view['rows']:
+            counts = rows.setdefault(r['sourceId'], Counter())
+            counts['total'] += 1
+            counts['complete'] += r['state'] == 'COMPLETE'
+            counts['approved'] += r['state'] == 'COMPLETE' and r['review'] == 'APPROVED'
+            observed[r['unitRef']] += 1
+        self.items = []
+        self.by_id = {}
+        for d in sorted(scope.get('documents', []), key=lambda d: d['sourceId']):
+            us, counts = units.get(d['sourceId'], []), rows.get(d['sourceId'], Counter())
+            local_fixed = (scope.get('denominatorState') == 'FIXED' and not scope.get('denominatorIssues')
+                           and d['registration'] == 'REGISTERED' and not d.get('unresolvedReferences')
+                           and (bool(us) or d.get('expectedUnitCount') == 0)
+                           and (d.get('expectedUnitCount') is None or d['expectedUnitCount'] == len(us))
+                           and all(u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
+                                   and u['elementCount'] == observed[u['unitRef']] for u in us))
+            total, complete, approved = (counts[k] for k in ('total', 'complete', 'approved'))
+            item = dict(sourceId=d['sourceId'], registration=d['registration'],
+                        denominatorState='FIXED' if local_fixed else 'PROVISIONAL',
+                        observed=total, denominator=total if local_fixed else None,
+                        processed=complete, approved=approved, unprocessed=total-complete,
+                        unresolvedReferences=bool(d.get('unresolvedReferences')),
+                        incompleteUnits=sum(u['decomposition'] != 'COMPLETE' or type(u.get('elementCount')) is not int
+                                            or u['elementCount'] != observed[u['unitRef']] for u in us))
+            self.items.append(item)
+            self.by_id[d['sourceId']] = item
+
+    def page(self, *, offset=0, limit=100, source_id=None):
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError('invalid document page')
+        items = self.items if source_id is None else ([self.by_id[source_id]] if source_id in self.by_id else [])
+        return dict(items=[dict(item) for item in items[offset:offset + limit]], total=len(items),
+                    nextOffset=offset+limit if offset+limit < len(items) else None)
+
+
 def document_summaries(scope, *, view=None, offset=0, limit=100, source_id=None):
-    """Per-document source processing/review counts, with local denominator evidence."""
     view = current_view(scope) if view is None else view
-    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
-        raise ValueError('invalid document page')
-    units = {}
-    for u in scope.get('units', []):
-        units.setdefault(u['sourceId'], []).append(u)
-    rows = {}
-    observed = Counter()
-    for r in view['rows']:
-        counts = rows.setdefault(r['sourceId'], Counter())
-        counts['total'] += 1
-        counts['complete'] += r['state'] == 'COMPLETE'
-        counts['approved'] += r['state'] == 'COMPLETE' and r['review'] == 'APPROVED'
-        observed[r['unitRef']] += 1
-    documents = sorted(scope.get('documents', []), key=lambda d: d['sourceId'])
-    if source_id is not None:
-        documents = [d for d in documents if d['sourceId'] == source_id]
-    items = []
-    for d in documents[offset:offset + limit]:
-        us, counts = units.get(d['sourceId'], []), rows.get(d['sourceId'], Counter())
-        local_fixed = (scope.get('denominatorState') == 'FIXED' and not scope.get('denominatorIssues')
-                       and d['registration'] == 'REGISTERED' and not d.get('unresolvedReferences')
-                       and (bool(us) or d.get('expectedUnitCount') == 0)
-                       and (d.get('expectedUnitCount') is None or d['expectedUnitCount'] == len(us))
-                       and all(u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
-                               and u['elementCount'] == observed[u['unitRef']] for u in us))
-        total, complete, approved = (counts[k] for k in ('total', 'complete', 'approved'))
-        items.append(dict(sourceId=d['sourceId'], registration=d['registration'],
-                          denominatorState='FIXED' if local_fixed else 'PROVISIONAL',
-                          observed=total, denominator=total if local_fixed else None,
-                          processed=complete, approved=approved, unprocessed=total-complete,
-                          unresolvedReferences=bool(d.get('unresolvedReferences')),
-                          incompleteUnits=sum(u['decomposition'] != 'COMPLETE' or type(u.get('elementCount')) is not int
-                                              or u['elementCount'] != observed[u['unitRef']] for u in us)))
-    return dict(items=items, total=len(documents), nextOffset=offset+limit if offset+limit < len(documents) else None)
+    return DocumentPageIndex(scope, view).page(offset=offset, limit=limit, source_id=source_id)
 
 
 def reference_sources(scope, wanted=None):
@@ -421,6 +431,7 @@ class ReviewPageIndex:
     """Snapshot-local ordered review items for repeated Workbench page reads."""
 
     def __init__(self, scope, view):
+        self.documents = DocumentPageIndex(scope, view)
         self.items = sorted(iter_unprocessed(scope, view, include_review=True),
                             key=lambda item: (item['category'], item['ref']))
         self.sources = reference_sources(scope, {item['ref'] for item in self.items})
