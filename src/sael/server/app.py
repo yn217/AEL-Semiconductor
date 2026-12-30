@@ -551,7 +551,25 @@ def _deserialize_task_plan(value):
                     artifact_ids[artifact] = artifact
             return context_slice(artifact, *item[1:])
         return context_slice(**item)
-    slices = tuple(decode_slice(item) for item in task_value["slices"])
+    raw_slices = task_value["slices"]
+    packed = False
+    if version == 3 and isinstance(raw_slices, list) and len(raw_slices) > 4096:
+        first = raw_slices[0]
+        if isinstance(first, list) and len(first) == 8 and isinstance(first[1], str):
+            prefix, sep, suffix = first[1].rpartition("-")
+            if sep and suffix == "00000000":
+                packed = all(isinstance(row, list) and len(row) == 8 and row[0] == first[0]
+                             and row[1] == f"{prefix}-{i:08d}"
+                             and all(type(n) is int and 0 <= n < 2**64 for n in
+                                     (row[2], row[3], row[5], row[6], row[7]))
+                             for i, row in enumerate(raw_slices))
+    if packed:
+        builder = task_router._ContextSliceBuilder(first[0], prefix)
+        for item in raw_slices:
+            builder.append(decode_slice(item))
+        slices = builder.finish()
+    else:
+        slices = tuple(decode_slice(item) for item in raw_slices)
     heavy = task_value.get("heavyIndices")
     if heavy is not None:
         if not isinstance(heavy, list):
@@ -582,6 +600,9 @@ def _deserialize_task_plan(value):
         if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
                                                 for i in indices):
             raise ValueError("invalid checkpoint slice index")
+        if len(indices) >= 4096:
+            positions = array("I" if len(task.slices) < 2**32 else "Q", indices)
+            return task_router._OrderedSliceView(task.slices, positions)
         return tuple(task.slices[i] for i in indices)
     def assignment_slices(item):
         return (indexed_slices(item["sliceIndices"]) if version >= 2 else

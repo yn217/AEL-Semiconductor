@@ -16,6 +16,19 @@ from task_router import _ConcatenatedSlices, prioritize_rtl_slices
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_large_sequential_checkpoint_restores_compact_ranges_and_indices(self):
+        refs = tuple(ContextSlice("ART", f"RTL-{i:08d}", i, i + 1, "a" * 64, 1, 1, 1)
+                     for i in range(4100))
+        task = replace(self.task, slices=refs)
+        provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 1000000,
+                                frozenset({"internal"}), is_local=True)
+        plan = TaskRouter(envelope_reserve=0).plan(task, [provider])
+        restored, restored_plan = serve._deserialize_task_plan(serve._serialize_task_plan(task, plan))
+        self.assertIsInstance(restored.slices, __import__("task_router")._PackedContextSlices)
+        self.assertIsInstance(restored_plan.assignments[0].slices, __import__("task_router")._OrderedSliceView)
+        self.assertEqual(restored.digest, task.digest)
+        self.assertEqual(restored_plan, plan)
+
     def test_ordered_multi_file_view_roundtrips_checkpoint(self):
         parts = tuple(tuple(ContextSlice(artifact, f"RTL-{i:08d}", i * 10, (i + 1) * 10, "a" * 64)
                             for i in range(2500)) for artifact in ("ART-A", "ART-B"))
