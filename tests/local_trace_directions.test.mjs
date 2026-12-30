@@ -30,4 +30,9 @@ test('direction counts respect state, artifact, owner, exclusive ends and neares
   assert.equal(states.proposed.below,1)
   assert.equal(states.stale.below,1)
   assert.equal(states.stale.belowTarget.span.startLine,9)
+  const selected=localTraceDirectionStates(impact,req,id=>anchors.get(id),
+    {...options,selectedTraces:new Set(['T1','T3'])}).states.selected
+  assert.deepEqual([selected.above,selected.below],[1,1])
+  assert.equal(selected.belowTarget.span.startLine,9)
+  assert.deepEqual([selected.source.above,selected.source.below],[1,1])
 })

@@ -1953,7 +1953,7 @@ class BrowseIndex:
         elif edge_index is None:
             edge_index = future.result()
         offscreen = None
-        if grouped and source_artifact and source_first is not None and not selected_traces:
+        if grouped and source_artifact and source_first is not None:
             # Count destination ranges outside the viewport without returning or
             # scanning all edges on every scroll. Only count owners with a valid
             # source in the displayed specification artifact.
@@ -2021,7 +2021,7 @@ class BrowseIndex:
             def directions(rows, end_rows, first, last, artifact):
                 above = bisect_right(end_rows, (first, 1), key=itemgetter(1))
                 below_start = bisect_left(rows, (last + 1, 1), key=itemgetter(0))
-                return dict(above=above, below=len(rows) - below_start, state=state, artifact=artifact,
+                return dict(above=above, below=len(rows) - below_start, state="selected" if selected_traces else state, artifact=artifact,
                             aboveTarget=jump_target(end_rows[above - 1]) if above else None,
                             belowTarget=jump_target(rows[below_start]) if below_start < len(rows) else None)
             offscreen = directions(rows, end_rows, first, last, artifact)
@@ -2029,7 +2029,7 @@ class BrowseIndex:
                                              source_first, source_last, source_artifact)
         if _direction_only:
             return offscreen
-        if offscreen is not None:
+        if offscreen is not None and not selected_traces:
             states = {state: dict(offscreen)}
             for other_state in ("approved", "proposed", "stale"):
                 if other_state != state:

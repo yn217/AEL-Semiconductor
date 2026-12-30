@@ -100,7 +100,7 @@ export function setupLinkOverlay(){
   directionControls.append(directionPanel)
   let directionSummary=null, directionKey=''
   const directions=[['rtl','above'],['rtl','below'],['source','above'],['source','below']]
-  const stateNames={approved:'承認済み',proposed:'候補',stale:'失効'}
+  const stateNames={approved:'承認済み',proposed:'候補',stale:'失効',selected:'選択中'}
   const stateRows=new Map()
   function directionButton(pane,direction,state,parent){
     const b=document.createElement('button')

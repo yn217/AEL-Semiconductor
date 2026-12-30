@@ -722,6 +722,11 @@ class BrowseHTTPTest(unittest.TestCase):
         mixed = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
             grouped=True, direct_only=True, selected_traces=("TRACE-A", "TRACE-B"))
         self.assertEqual({group["trace"] for group in mixed["groups"]}, {"TRACE-A", "TRACE-B"})
+        offscreen = index.trace_edge_window("REQ", "RTL", 2, 2, "approved", "SPEC", 2, 2,
+            grouped=True, direct_only=True, selected_traces=("TRACE-A", "TRACE-B"))["offscreen"]
+        self.assertEqual((offscreen["state"], offscreen["above"]), ("selected", 2))
+        self.assertEqual((offscreen["source"]["state"], offscreen["source"]["above"]), ("selected", 1))
+        self.assertEqual(offscreen["aboveTarget"]["span"]["startLine"], 1)
 
     @unittest.expectedFailure
     def test_trace_edge_window_beyond_first_candidate_page(self):

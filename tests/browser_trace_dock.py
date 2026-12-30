@@ -93,6 +93,13 @@ def main():
                 page.locator("#theme").click()
                 page.screenshot(path=str(out / "selected-trace-lines-light.png"))
                 page.locator("#theme").evaluate("e => e.click()")
+            page.locator("#rtl").evaluate("el => el.scrollTop = 0")
+            directions = page.locator(".trace-direction-controls")
+            expect(directions).to_be_visible()
+            directions.locator("summary").click()
+            selected_row = directions.locator(".trace-direction-row").filter(has_text="選択中")
+            expect(selected_row).to_be_visible()
+            selected_row.get_by_role("button", name="選択中 · RTLの下の最寄り範囲へ移動", exact=False).click()
             assert not server_errors, server_errors
             assert not page_errors, page_errors
             if os.environ.get("SAEL_UI_EVIDENCE"):
