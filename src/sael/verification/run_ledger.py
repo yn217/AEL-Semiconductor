@@ -75,6 +75,13 @@ CREATE TABLE IF NOT EXISTS artifacts(task_id TEXT NOT NULL, key TEXT NOT NULL, a
   digest TEXT NOT NULL, PRIMARY KEY(task_id,key));
 CREATE TABLE IF NOT EXISTS commit_receipts(attempt_id TEXT PRIMARY KEY, generation INTEGER NOT NULL,
   staged_digests TEXT NOT NULL, summary TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS tasks_state_id ON tasks(state,task_id);
+CREATE INDEX IF NOT EXISTS tasks_plan_state ON tasks(plan_id,state,task_id);
+CREATE INDEX IF NOT EXISTS tasks_expiry ON tasks(state,expires);
+CREATE INDEX IF NOT EXISTS attempts_task_generation ON attempts(task_id,generation);
+CREATE INDEX IF NOT EXISTS deps_parent ON task_deps(depends_on,task_id);
+CREATE INDEX IF NOT EXISTS events_task_sequence ON events(task_id,seq);
+CREATE INDEX IF NOT EXISTS errors_task ON errors(task_id,id);
 """
 
 REQUIRED_TABLES = ("plans", "tasks", "obligations", "attempts", "staging", "results", "conflicts", "checkpoints",
