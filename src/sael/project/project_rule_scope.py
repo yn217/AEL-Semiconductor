@@ -118,6 +118,8 @@ def resolve_pack_graph(packs, roots, project, profile):
 
     index, errors = {}, []
     for pack in packs:
+        if not isinstance(pack, dict) or pack.get('project') != project:
+            continue
         key = pin(pack)
         if key is None:
             continue
@@ -187,6 +189,10 @@ def resolve_targets(selector, inventory, *, project, profile, snapshot):
     targets, seen, unknown = [], set(), inventory.get('complete') is not True
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get('path'), str) or not row['path'] or row['path'] in seen:
+            unknown = True
+            continue
+        if any(key in row and row[key] != value
+               for key, value in (('project', project), ('profile', profile), ('snapshot', snapshot))):
             unknown = True
             continue
         seen.add(row['path'])

@@ -44,6 +44,18 @@ class Vectors(unittest.TestCase):
 
 
 class Resolve(unittest.TestCase):
+    def test_foreign_project_records_do_not_bind_or_conflict(self):
+        pin = dict(packId='shared', revision=1, digest='d')
+        local = dict(pin, project='P', profiles=['A'], state='approved', parents=[])
+        foreign = dict(local, project='Q')
+        result = prs.resolve_pack_graph([foreign, local], [pin], 'P', 'A')
+        self.assertEqual(result['status'], 'resolved')
+        self.assertEqual(prs.resolve_pack_graph([foreign], [pin], 'P', 'A')['status'], 'blocked')
+        inv = dict(project='P', profile='A', snapshot='S', complete=True,
+                   instances=[dict(path='top.f', moduleRef='fifo', project='Q')])
+        result = prs.resolve_targets(dict(moduleRefs=['fifo']), inv, project='P', profile='A', snapshot='S')
+        self.assertEqual(result, dict(status='unknown_scope', targets=[]))
+
     def test_pinned_inventory_selector_does_not_widen_unknown_scope(self):
         inv = dict(project='P1', profile='A', snapshot='s1', complete=True, instances=[
             dict(path='top.f0', moduleRef='fifo', role='rx'), dict(path='top.f1', moduleRef='fifo', role='tx')])
