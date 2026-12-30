@@ -1023,8 +1023,18 @@ head.querySelector('em').hidden=!snapshot.demo
 document.title='SAEL · '+(snapshot.projectTitle||snapshot.projectId||'比較ビュー')
 document.title='SAEL · '+head.querySelector('strong').textContent
 const known=new Map()
+const patternsByRequirement=new Map(),indexedPatternIds=new Set()
+// Collect immutable snapshot kind lists while the catalog is hydrated.
+// Repeated records.filter passes multiply startup work on large snapshots.
+const snapshotKinds=new Map()
+const snapshotKindLists=new Set(['Requirement','Anchor','Waiver'])
 const db = await RecordStore.create(records,{signal:hydrationController.signal,onRecord:record=>{
+  if(snapshotKindLists.has(record.kind)){
+    if(!snapshotKinds.has(record.kind))snapshotKinds.set(record.kind,[])
+    snapshotKinds.get(record.kind).push(record)
+  }
   if(record.kind==='Requirement')known.set(record.id,record)
+  indexPattern(record)
 },onProgress:(done,total)=>{
   $('status').textContent='表示索引を準備中… '+done.toLocaleString()+' / '+total.toLocaleString()
 }})
@@ -1298,15 +1308,12 @@ let largeApprovedChecks=null
 // Reverse index the direct requirement references once. Rendering a new
 // requirement then reads only its own patterns instead of scanning every
 // loaded record on each pane change.
-const patternsByRequirement=new Map()
-const indexedPatternIds=new Set()
 function indexPattern(item){
   if(item?.kind!=='VerificationPattern'||indexedPatternIds.has(item.id))return false
   indexedPatternIds.add(item.id)
   for(const requirement of item.requirements||[])append(patternsByRequirement,requirement,item)
   return true
 }
-for(const item of records)indexPattern(item)
 let rightKind='rtl'
 let navigation=0, pendingWindow=null, hitRequest=0, hitController=null, restoreAccessController=null, relationMapSelection=null
 const quickIntents=createNavigationIntents()
@@ -1613,10 +1620,8 @@ function chooseLinkedRequirement(target){
 }
 // The published snapshot array is immutable. Reuse each kind's lookup across
 // pane updates instead of rescanning the entire catalog on every selection.
-const snapshotKinds=new Map()
 const byKind = k => {
-  if(!snapshotKinds.has(k))snapshotKinds.set(k,records.filter(r=>r.kind===k))
-  return snapshotKinds.get(k).slice()
+  return (snapshotKinds.get(k)||[]).slice()
 }
 const reqs = byKind('Requirement')
 if(!snapshot.windowed)reqs.sort((a,b)=>a.id.localeCompare(b.id))
@@ -2718,7 +2723,7 @@ function moveHistory(index){
   else restore(index)
 }
 const order=new Map(reqs.map((r,i)=>[r.id,i]))
-const catalogOrder=new Map(records.filter(r=>r.kind==='Requirement').map((r,i)=>[r.id,i]))
+const catalogOrder=new Map((snapshotKinds.get('Requirement')||[]).map((r,i)=>[r.id,i]))
 const windowSize=48
 let start=-1
 function displayList(r){
