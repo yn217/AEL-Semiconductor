@@ -178,6 +178,25 @@ def gate_blockers(obligations, cov):
 GUI_GATES = tuple("G%d" % n for n in range(9))
 
 
+def valid_test_inventory(inventory):
+    """Require fingerprints produced by the test inventory, not placeholder rows."""
+    if not isinstance(inventory, dict):
+        return False
+    digest_fields = {"assertionDigest", "expectedDigest", "fixtureDigest", "sourceDigest", "helperDigest"}
+    for side in ("before", "after"):
+        rows = inventory.get(side)
+        if not isinstance(rows, dict) or not rows:
+            return False
+        for name, row in rows.items():
+            if (not isinstance(name, str) or not name or not isinstance(row, dict) or
+                    any(type(row.get(flag)) is not bool for flag in ("skip", "expectedFailure"))):
+                return False
+            present = digest_fields.intersection(row)
+            if not present or any(not isinstance(row[k], str) or not DIGEST.fullmatch(row[k]) for k in present):
+                return False
+    return True
+
+
 def obligation_set_digest(obligations):
     """Bind a denominator review to the exact obligation definitions."""
     ordered = sorted(obligations, key=lambda o: o['obligationId'])
@@ -320,9 +339,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     for oid in ambiguous_runs:
         if oid in cov["results"]:
             cov["results"][oid] = "UNKNOWN"
-    inventory_valid = (isinstance(test_inventory, dict) and
-                       all(isinstance(test_inventory.get(k), dict) and test_inventory[k]
-                           for k in ("before", "after")))
+    inventory_valid = valid_test_inventory(test_inventory)
     test_changes = detect_test_relaxation(test_inventory["before"], test_inventory["after"]) if inventory_valid else []
     results = {}
     for gid in order:

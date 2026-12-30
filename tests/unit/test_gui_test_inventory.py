@@ -3,10 +3,20 @@ from pathlib import Path
 import unittest
 
 from tools.gui_test_inventory import inventory
-from sael.core.gui_acceptance_gate import detect_test_relaxation
+from sael.core.gui_acceptance_gate import detect_test_relaxation, valid_test_inventory
 
 
 class TestInventoryTest(unittest.TestCase):
+    def test_gate_rejects_placeholder_inventory(self):
+        self.assertFalse(valid_test_inventory({"before": {"T": {}}, "after": {"T": {}}}))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "test_example.py"
+            path.write_text("def test_value(): assert x == 3\n", encoding="utf-8")
+            captured = inventory([path.name], directory)
+            self.assertTrue(valid_test_inventory({"before": captured, "after": captured}))
+            next(iter(captured.values()))["assertionDigest"] = "invalid"
+            self.assertFalse(valid_test_inventory({"before": captured, "after": captured}))
+
     def test_assertion_and_skip_changes_are_visible(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "test_example.py"

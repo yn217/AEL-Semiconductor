@@ -74,7 +74,8 @@ class GateTest(unittest.TestCase):
                 review['reviewEvidence'] = dict(path='review.txt', digest=hashlib.sha256(review_file.read_bytes()).hexdigest())
             self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                 provisional=False, evidence_root=directory,
-                test_inventory={"before": {"T1": {}}, "after": {"T1": {}}})["status"], "PASS")
+                test_inventory={"before": {"T1": dict(skip=False, expectedFailure=False, sourceDigest="a"*64)},
+                                "after": {"T1": dict(skip=False, expectedFailure=False, sourceDigest="a"*64)}})["status"], "PASS")
             review_file.write_text('Changed review', encoding='utf8')
             self.assertIn('INDEPENDENT_REVIEW_REQUIRED', gate.evaluate_gui_gates(
                 [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False,
