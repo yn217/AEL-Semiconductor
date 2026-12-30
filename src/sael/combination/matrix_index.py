@@ -192,11 +192,19 @@ class MatrixIndex:
             flag("対象外・承認済み" if approved_na else "対象外の申請")
         cps = checkpoints[obligation["id"]] if obligation else []
         observations = []
+        # A requirement can link thousands of checkpoints. Index candidate
+        # links once instead of scanning every direct trace for each checkpoint.
+        candidate_targets = set()
+        for trace in direct:
+            if trace["relation"] == "verified_by" and trace.get("reviewState") != "approved":
+                candidate_targets.add((trace["to"]["id"], trace["to"].get("fieldId")))
         for item in cps:
             pattern, cp = item["pattern"], item["cp"]
             linked = ((pattern["id"], None) in verified or (pattern["id"], cp["id"]) in verified)
             if not approved_na and not linked:
-                flag("パターン候補のみ" if candidate_pattern_link(direct, pattern["id"], cp["id"]) else "パターン未リンク")
+                candidate = ((pattern["id"], None) in candidate_targets or
+                             (pattern["id"], cp["id"]) in candidate_targets)
+                flag("パターン候補のみ" if candidate else "パターン未リンク")
             key = pattern["id"] + "/" + cp["id"]
             support = scoped_links(links, pattern["id"], cp["id"])
             checks = [t for t in support if t["relation"] == "observed_by"
@@ -231,6 +239,7 @@ class MatrixIndex:
         counts = {}
         implementation = []
         related = {trace["id"]: trace for trace in direct}
+        direct_ids = set(related)
         for item in cps:
             pattern, cp = item["pattern"], item["cp"]
             support = scoped_links(links, pattern["id"], cp["id"])
@@ -240,7 +249,7 @@ class MatrixIndex:
             if not kind:
                 continue
             current = resolved_link(trace, entities)
-            if kind == "rtl" and trace["relation"] == "implemented_by" and trace in direct:
+            if kind == "rtl" and trace["relation"] == "implemented_by" and trace["id"] in direct_ids:
                 implementation.append({"traceId": trace["id"], "artifactId": trace["to"]["id"],
                                        "reviewState": trace.get("reviewState", "proposed"),
                                        "state": "confirmed" if current and approved_link(trace, entities)
