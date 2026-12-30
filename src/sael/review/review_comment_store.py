@@ -22,7 +22,40 @@ def _connect(project):
     db.execute('''CREATE TABLE IF NOT EXISTS thread_receipts (
         profile TEXT NOT NULL, request_id TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL,
         PRIMARY KEY(profile, request_id))''')
+    db.executescript("""
+      CREATE TABLE IF NOT EXISTS thread_meta (
+        id TEXT PRIMARY KEY, profile TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS thread_meta_profile ON thread_meta(profile, status, snapshot);
+      CREATE TABLE IF NOT EXISTS thread_refs (
+        thread_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, PRIMARY KEY(thread_id, kind, ref));
+      CREATE INDEX IF NOT EXISTS thread_refs_lookup ON thread_refs(kind, ref, thread_id);
+    """)
+    if db.execute('PRAGMA user_version').fetchone()[0] < 1:
+        try:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('PRAGMA user_version').fetchone()[0] < 1:
+                for raw, profile in db.execute('SELECT body, profile FROM threads'):
+                    _project_thread(db, json.loads(raw), profile)
+                db.execute('PRAGMA user_version=1')
+            db.commit()
+        except Exception:
+            db.rollback()
+            db.close()
+            raise
     return db
+
+
+def _project_thread(db, thread, profile):
+    """Maintain query projections in the same transaction as the thread."""
+    key = thread['id']
+    db.execute('INSERT OR REPLACE INTO thread_meta VALUES (?,?,?,?)',
+               (key, profile, thread['baseSnapshotId'], thread['status']))
+    db.execute('DELETE FROM thread_refs WHERE thread_id=?', (key,))
+    db.executemany('INSERT OR IGNORE INTO thread_refs VALUES (?,?,?)',
+                   ((key, kind, ref) for kind, field in (('anchor', 'anchorRefs'), ('target', 'targetRefs'))
+                    for ref in thread.get(field, [])))
+    db.execute('INSERT OR REPLACE INTO thread_search VALUES (?,?)',
+               (key, chr(10).join(_search_fields(thread))))
 
 
 def _request_id(value):
@@ -77,36 +110,44 @@ def thread_page(project, model, anchor=None, target=None, offset=0, limit=50, st
     if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 1000
             or status not in (None, 'open', 'resolved', 'stale', 'reopened')
             or not isinstance(query, str) or len(query) > 128 or "\0" in query
+            or any(ref is not None and (not isinstance(ref, str) or len(ref) > 128)
+                   for ref in (anchor, target))
             or (thread_id is not None and (not isinstance(thread_id, str) or len(thread_id) > 128))):
         raise ValueError('Invalid thread page')
     query = _search_key(query.strip())
     counts = dict.fromkeys(('open', 'resolved', 'stale', 'reopened'), 0)
-    total, result = 0, []
+    conditions, args = ['m.profile=?'], [model.profile]
+    if thread_id is not None:
+        conditions.append('m.id=?')
+        args.append(thread_id)
+    if anchor is not None or target is not None:
+        refs = []
+        for kind, ref in (('anchor', anchor), ('target', target)):
+            if ref is not None:
+                refs.append('(r.kind=? AND r.ref=?)')
+                args.extend((kind, ref))
+        conditions.append('EXISTS (SELECT 1 FROM thread_refs r WHERE r.thread_id=m.id AND (' + ' OR '.join(refs) + '))')
     with closing(_connect(project)) as db:
-        if thread_id is not None:
-            rows = db.execute('SELECT body FROM threads WHERE profile=? AND id=?', (model.profile, thread_id))
-        elif query:
-            # Older databases may lack a projection. Verify individual fields below.
-            rows = db.execute("""SELECT t.body FROM threads t LEFT JOIN thread_search s ON s.id=t.id
-                WHERE t.profile=? AND (s.text IS NULL OR instr(s.text,?)>0) ORDER BY t.rowid DESC""",
-                (model.profile, query))
-        else:
-            rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC', (model.profile,))
-        for row in rows:
-            thread = json.loads(row[0])
-            if ((anchor is None and target is None) or (anchor is not None and anchor in thread['anchorRefs'])
-                    or (target is not None and target in thread['targetRefs'])):
-                if query:
-                    if not any(query in field for field in _search_fields(thread)):
-                        continue
-                state = 'stale' if thread['baseSnapshotId'] != model.snapshot_id else thread['status']
-                if state in counts:
-                    counts[state] += 1
-                if status is not None and state != status:
-                    continue
-                if offset <= total < offset + limit:
-                    result.append(_public(thread))
-                total += 1
+        if query:
+            # Verify each field separately so a match cannot cross field boundaries.
+            db.create_function('matches_thread', 1,
+                               lambda raw: any(query in field for field in _search_fields(json.loads(raw))),
+                               deterministic=True)
+            conditions.append('m.id IN (SELECT id FROM thread_search WHERE instr(text,?)>0)')
+            args.append(query)
+            conditions.append('matches_thread(t.body)')
+        source = ' FROM thread_meta m JOIN threads t ON t.id=m.id WHERE ' + ' AND '.join(conditions)
+        state = "CASE WHEN m.snapshot<>? THEN 'stale' ELSE m.status END"
+        for label, count in db.execute('SELECT ' + state + ', count(*)' + source + ' GROUP BY 1',
+                                       [model.snapshot_id, *args]):
+            if label in counts:
+                counts[label] = count
+        if status is not None:
+            source += ' AND ' + state + '=?'
+            args.extend((model.snapshot_id, status))
+        total = db.execute('SELECT count(*)' + source, args).fetchone()[0]
+        rows = db.execute('SELECT t.body' + source + ' ORDER BY t.rowid DESC LIMIT ? OFFSET ?', [*args, limit, offset])
+        result = [_public(json.loads(row[0])) for row in rows]
     return dict(threads=result, total=total, offset=offset, counts=counts,
                 nextOffset=offset + len(result) if offset + len(result) < total else None)
 
@@ -226,8 +267,7 @@ def update(project, model, request):
                     raise ValueError('Unknown comment operation')
             db.execute('INSERT OR REPLACE INTO threads VALUES (?,?,?,?)',
                        (thread['id'], model.profile, thread['revision'], json.dumps(thread, ensure_ascii=False)))
-            db.execute('INSERT OR REPLACE INTO thread_search VALUES (?,?)',
-                       (thread['id'], '\n'.join(_search_fields(thread))))
+            _project_thread(db, thread, model.profile)
             if request_id:
                 db.execute('INSERT INTO thread_receipts VALUES (?,?,?,?)',
                            (model.profile, request_id, digest, json.dumps(_public(thread), ensure_ascii=False)))
