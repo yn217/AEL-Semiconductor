@@ -18,9 +18,15 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   }
   const selection=createAiReviewSelection(snapshot,openEvidence)
   const decisions=createAiDecisionSession(), humanFirst=createHumanFirstSession()
+  const humanStorageKey=['sael:human-first',snapshot.projectId,snapshot.snapshotId,snapshot.profileId].join(':')
+  const scopePrefix=[snapshot.snapshotId,snapshot.profileId,''].join('/')
+  try{humanFirst.restoreState(JSON.parse(sessionStorage.getItem(humanStorageKey)||'[]'),s=>s.startsWith(scopePrefix))}catch{}
+  function saveHuman(){try{sessionStorage.setItem(humanStorageKey,JSON.stringify(humanFirst.exportState()))}catch{}}
   let revoked=false
   window.addEventListener('sael:permission-revoked',()=>{
-    revoked=true;selection.revoke();decisions.clear();humanFirst.clear();results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
+    revoked=true;selection.revoke();decisions.clear();humanFirst.clear()
+    try{sessionStorage.removeItem(humanStorageKey)}catch{}
+    results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
   },{once:true})
   let splitterEl=null
@@ -104,9 +110,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
         const label=node('label','人間の初期判断（任意）')
         const draft=node('textarea','');draft.value=human.draft;draft.maxLength=4000
         draft.dataset.focusKey='human-initial'
-        const record=button('初期判断を記録',()=>{humanFirst.recordInitial(scope);render()})
+        const record=button('初期判断を記録',()=>{humanFirst.recordInitial(scope);saveHuman();render()})
         record.disabled=!draft.value.trim()
-        draft.oninput=()=>{humanFirst.edit(scope,draft.value);record.disabled=!draft.value.trim()}
+        draft.oninput=()=>{humanFirst.edit(scope,draft.value);saveHuman();record.disabled=!draft.value.trim()}
         label.append(draft);content.append(label,record)
       }
       content.append(button('AI判断を表示',()=>{revealed.add(scope);render()}))
@@ -121,10 +127,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
           draft.value=humanFirst.followupDraft(scope,answerId)
           draft.dataset.focusKey='human-followup:'+answerId
           const record=button('開示後の判断を記録',()=>{
-            humanFirst.recordFollowup(scope,answerId,draft.value);render()
+            humanFirst.recordFollowup(scope,answerId,draft.value);saveHuman();render()
           },'human-record:'+answerId)
           record.disabled=!draft.value.trim()
-          draft.oninput=()=>{humanFirst.editFollowup(scope,answerId,draft.value);record.disabled=!draft.value.trim()}
+          draft.oninput=()=>{humanFirst.editFollowup(scope,answerId,draft.value);saveHuman();record.disabled=!draft.value.trim()}
           label.append(draft);content.append(label,record)
         }
       }
