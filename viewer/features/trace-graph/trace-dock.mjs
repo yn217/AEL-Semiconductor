@@ -79,7 +79,30 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   }
   let owner=null, offset=0, total=0, controller=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null
   let resumeOffset=0,sourceRequest=null,resumeSources=null,sourceTicket=0
-  const sourceCache=new Map()
+  const sourceCache=new Map(),pageCache=new Map()
+  let pageCacheWeight=0,pageCacheRevision=0
+  function clearPageCache(){pageCache.clear();pageCacheWeight=0;pageCacheRevision++}
+  // A review can change the visible state. Discard cached pages before opening it.
+  document.addEventListener('sael:review-trace',clearPageCache)
+  function cachedPage(key){
+    const entry=pageCache.get(key)
+    if(!entry)return null
+    pageCache.delete(key);pageCache.set(key,entry)
+    return entry.value
+  }
+  function rememberPage(key,value){
+    // Count text as well as rows so unusually long reasons cannot fill the cache.
+    const weight=256+value.items.reduce((n,item)=>n+256+
+      (item.trace?.rationale?.length||0)*2+(item.artifact?.path?.length||0)*2,0)
+    if(weight>2*1024*1024)return
+    const previous=pageCache.get(key)
+    if(previous){pageCacheWeight-=previous.weight;pageCache.delete(key)}
+    pageCache.set(key,{value,weight});pageCacheWeight+=weight
+    while(pageCache.size>16||pageCacheWeight>2*1024*1024){
+      const oldest=pageCache.keys().next().value
+      pageCacheWeight-=pageCache.get(oldest).weight;pageCache.delete(oldest)
+    }
+  }
   function cancelSources(){
     sourceTicket++
     sourceRequest?.controller.abort()
@@ -270,7 +293,14 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
-      const result=await loadPage(owner.id,start,filter.value,signal,query,role)
+      const cacheKey=JSON.stringify([owner.id,start,filter.value,query,role])
+      let result=cachedPage(cacheKey)
+      if(!result){
+        const revision=pageCacheRevision
+        result=await loadPage(owner.id,start,filter.value,signal,query,role)
+        if(signal.aborted)return
+        if(revision===pageCacheRevision)rememberPage(cacheKey,result)
+      }
       if(signal.aborted)return
       offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=countKey;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
