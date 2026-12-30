@@ -403,6 +403,8 @@ REQUIRED_FAILURE = ("runId", "checkpointRef", "expected", "actual")
 
 def _failure_row(event):
     return dict(eventId=event.get("id"), runId=event["runId"], checkpointRef=event["checkpointRef"], instanceRef=event.get("instanceRef"),
+                checkerId=event.get("checkerId"), condition=event.get("condition"),
+                dependencyCandidates=event.get("dependencyCandidates"),
                 eventTime=event.get("eventTime"), samplePhase=event.get("samplePhase"),
                 transactionId=event.get("transactionId"), comparisonMask=event.get("comparisonMask"),
                 expected=event["expected"], actual=event["actual"],
@@ -414,9 +416,15 @@ def failure_clusters(rows):
     """Group repeated observed signatures within a run as hypotheses, retaining every row."""
     groups = {}
     for index, row in enumerate(rows):
-        fields = [row.get(k) for k in ("runId", "checkpointRef", "instanceRef", "expected", "actual", "classification")]
-        # Classification can be unknown while the observed signature is still complete.
-        if any(v is None or v == "" or v == "unknown" for v in fields[:-1]):
+        fields = [row.get(k) for k in ("runId", "checkpointRef", "instanceRef", "expected", "actual", "classification",
+                                      "checkerId", "condition", "samplePhase", "transactionId", "comparisonMask",
+                                      "dependencyCandidates")]
+        # Typed unavailable values cannot establish a repeated observation.
+        def missing(value):
+            return (value is None or value == "" or value == "unknown" or
+                    isinstance(value, dict) and "state" in value and
+                    (value["state"] != "known" or value.get("value") is None))
+        if any(missing(v) for v in fields[:5]):
             continue
         signature = hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True,
                                                separators=(",", ":")).encode("utf-8")).hexdigest()

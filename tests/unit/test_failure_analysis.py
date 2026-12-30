@@ -199,6 +199,14 @@ def fail(run="RUN-2", time=100, **kw):
 
 
 class FailureViewTest(unittest.TestCase):
+    def test_cluster_keeps_sampling_context_and_unknown_values_separate(self):
+        base = dict(fail(), instanceRef="top.a", checkerId="CHK", condition="write", samplePhase="post")
+        events = [dict(base, id="F1"), dict(base, id="F2", samplePhase="pre"),
+                  dict(base, id="F3", checkerId="OTHER"), dict(base, id="F4", transactionId="T2"),
+                  dict(base, id="F5", actual={"state": "unavailable"}),
+                  dict(base, id="F6", actual={"state": "unavailable"})]
+        self.assertEqual(build_view(S, events, [], [])["failureClusters"], [])
+
     def test_repeated_signatures_are_candidates_and_keep_each_failure(self):
         events = [dict(fail(time=10), id="F1", instanceRef="top.a", classification="RTL"),
                   dict(fail(time=20), id="F2", instanceRef="top.a", classification="RTL"),
