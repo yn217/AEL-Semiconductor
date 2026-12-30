@@ -1,4 +1,4 @@
-import {compareEvidenceRuns,displayEvidenceValue,renderEvidenceAudit} from '../verification-plan/result-evidence-audit.mjs'
+import {compareEvidenceRuns,assessRetestConditions,displayEvidenceValue,renderEvidenceAudit} from '../verification-plan/result-evidence-audit.mjs'
 
 // Local planning draft only. No execution, approval, or server writes.
 export function retestItemKey(item){
@@ -180,9 +180,12 @@ export function retestEvidenceComparison(before,after,profileId){
   if(!before||!after)return {warnings,rows:[]}
   if(before.runId===after.runId)warnings.push('同じ Run ID です。変更後の再実行は確認できません。')
   const rows=compareEvidenceRuns(before,after)
+  const conditions=assessRetestConditions(before,after)
+  if(conditions.differences.length)warnings.push('再現条件の相違: '+conditions.differences.join(', '))
+  if(conditions.missing.length)warnings.push('再現条件の未記録: '+conditions.missing.join(', '))
   const seed=rows.find(r=>r.key==='seed')
   if(seed?.state!=='same')warnings.push(seed?.state==='changed'?'Seed が異なります。':'Seed を照合できません。')
-  return {warnings,rows}
+  return {warnings,rows,conditions}
 }
 
 function checkpointHistory(host,target,draft,profileId,request,session,signal,add){
@@ -202,9 +205,10 @@ function checkpointHistory(host,target,draft,profileId,request,session,signal,ad
       add('p','変更前と変更後から1件ずつ選ぶと、実行条件と入力版を照合できます。',comparison)
       return
     }
-    const {warnings,rows}=retestEvidenceComparison(a,b,profileId)
+    const {warnings,rows,conditions}=retestEvidenceComparison(a,b,profileId)
     add('strong','実行条件の照合 · 対象 profile '+profileId,comparison)
     add('p','変更後の PASS だけでは義務の充足や全影響の解消は判断できません。',comparison)
+    add('p','再現条件: '+({matched:'記録上は一致',different:'相違あり',unknown:'照合不足'}[conditions.state]),comparison)
     if(warnings.length){
       const list=add('ul','',comparison)
       for(const text of warnings)add('li',text,list)

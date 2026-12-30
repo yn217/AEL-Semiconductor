@@ -57,6 +57,30 @@ export function compareEvidenceRuns(a, b) {
   })
 }
 
+// Compare the recorded reproduction conditions for the same checkpoint. RTL is
+// allowed to change during a retest, and is reported separately in the diff.
+export function assessRetestConditions(before, after) {
+  if (!before || !after) return {state:'unknown', differences:[], missing:['run']}
+  const fields = [
+    ['patternId', before.patternId, after.patternId],
+    ['checkpointId', before.checkpointId, after.checkpointId],
+    ['profileId', before.profileId, after.profileId],
+    ['seed', before.manifest?.seed, after.manifest?.seed],
+    ['tool.name', before.manifest?.tool?.name, after.manifest?.tool?.name],
+    ['tool.version', before.manifest?.tool?.version, after.manifest?.tool?.version],
+    ...['specDigest','testDigest','traceDigest','profileDigest','commandDigest'].map(key =>
+      ['inputs.'+key, before.manifest?.inputs?.[key], after.manifest?.inputs?.[key]])
+  ]
+  const missing = [], differences = []
+  for (const [key, left, right] of fields) {
+    if (left == null || right == null || left === '' || right === '') missing.push(key)
+    else if (JSON.stringify(stable(left)) !== JSON.stringify(stable(right))) differences.push(key)
+  }
+  if (!before.runId || !after.runId) missing.push('runId')
+  else if (before.runId === after.runId) differences.push('runId（同一 Run）')
+  return {state:differences.length?'different':missing.length?'unknown':'matched', differences, missing}
+}
+
 export function renderEvidenceAudit(run) {
   const list = document.createElement('ul')
   list.setAttribute('aria-label','証跡確認事項')

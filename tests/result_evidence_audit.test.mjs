@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {auditEvidence, compareEvidenceRuns, displayEvidenceValue} from '../viewer/features/verification-plan/result-evidence-audit.mjs'
+import {auditEvidence, compareEvidenceRuns, assessRetestConditions, displayEvidenceValue} from '../viewer/features/verification-plan/result-evidence-audit.mjs'
 
 test('synthetic and stale PASS are never current evidence', () => {
   const demo = auditEvidence({status:'pass', freshness:'current', provenance:'synthetic', commandCheck:'matched'})
@@ -35,4 +35,19 @@ test('compare recorded revisions and artifact references independent of ordering
   assert.equal(rows.find(row=>row.key==='artifacts').state, 'same')
   assert.equal(compareEvidenceRuns({manifest:{}}, {manifest:{artifacts:[]}})
     .find(row=>row.key==='artifacts').state, 'unknown')
+})
+
+test('retest distinguishes changed RTL from changed reproduction conditions', () => {
+  const before={runId:'R1',patternId:'P',checkpointId:'C',profileId:'F',manifest:{seed:0,
+    tool:{name:'sim',version:'1'},inputs:{specDigest:'s',rtlDigest:'old',testDigest:'t',
+      traceDigest:'x',profileDigest:'p',commandDigest:'c'}}}
+  const after=structuredClone(before)
+  after.runId='R2';after.manifest.inputs.rtlDigest='new'
+  assert.equal(assessRetestConditions(before,after).state,'matched')
+  after.manifest.seed=1
+  assert.deepEqual(assessRetestConditions(before,after).differences,['seed'])
+  delete after.manifest.tool.version
+  assert.deepEqual(assessRetestConditions(before,after).missing,['tool.version'])
+  after.runId='R1'
+  assert.ok(assessRetestConditions(before,after).differences.some(x=>x.includes('同一 Run')))
 })
