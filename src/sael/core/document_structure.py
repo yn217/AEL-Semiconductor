@@ -51,13 +51,15 @@ def _check_cancel(cancel_event):
 
 
 class Builder:
-    def __init__(self):
+    def __init__(self, cancel_event=None):
+        self.cancel_event = cancel_event
         self.elements = []
         self.diagnostics = []
         self.expected = None  # PDF page numbers or DOCX body paths that must each own a result
         self.blank = []  # expected units that legitimately yield no element (empty paragraphs)
 
     def add(self, kind, parent, locator, text=None, quality="EXACT_TEXT", **extra):
+        _check_cancel(self.cancel_event)
         if len(self.elements) >= MAX_ELEMENTS:
             raise ValueError("Element limit exceeded")
         element = dict(localId=f"E-{len(self.elements) + 1:06d}", kind=kind, parentLocalId=parent,
@@ -424,11 +426,12 @@ def _read_xml(archive, name, diagnostics):
     return ET.fromstring(data)
 
 
-def _archive_hash(archive, info):
+def _archive_hash(archive, info, cancel_event=None):
     """Hash embedded media without materializing its decompressed bytes."""
     digest, size = hashlib.sha256(), 0
     with archive.open(info) as member:
         while chunk := member.read(1024 * 1024):
+            _check_cancel(cancel_event)
             size += len(chunk)
             if size > MAX_IMAGE_BYTES:
                 return None
@@ -454,9 +457,10 @@ def _docx(b, data, diagnostics, view="FINAL"):
         comments_xml = _read_xml(archive, "word/comments.xml", diagnostics)
         media = {}
         for n in names:
+            _check_cancel(b.cancel_event)
             if n.startswith("word/media/"):
                 info = archive.getinfo(n)
-                media[n] = None if info.file_size > MAX_IMAGE_BYTES else _archive_hash(archive, info)
+                media[n] = None if info.file_size > MAX_IMAGE_BYTES else _archive_hash(archive, info, b.cancel_event)
         rels_xml = _read_xml(archive, "word/_rels/document.xml.rels", diagnostics)
         hf = {n: _read_xml(archive, n, diagnostics) for n in names
               if re.fullmatch(r"word/(header|footer)\d*\.xml", n)}
@@ -581,6 +585,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
         t["rowCount"] = len(rows)
         header_ids = []
         for r_no, tr in enumerate(rows):
+            _check_cancel(b.cancel_event)
             if budget["exceeded"]:
                 break
             is_header = tr.find(f"{W}trPr/{W}tblHeader") is not None
@@ -632,6 +637,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
     counters = {}
     b.expected = []
     for node in (body if body is not None else []):
+        _check_cancel(b.cancel_event)
         tag = _local(node.tag)
         counters[tag] = counters.get(tag, 0) + 1
         path = f"body/{tag}[{counters[tag]}]"
@@ -666,6 +672,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
         if xml_root is None:
             continue
         for note in xml_root.findall(W + tag):
+            _check_cancel(b.cancel_event)
             if note.get(W + "type") in ("separator", "continuationSeparator", "continuationNotice"):
                 continue
             nid = note.get(W + "id")
@@ -675,6 +682,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
             notes[(label, nid)] = e
     if comments_xml is not None:
         for comment in comments_xml.findall(W + "comment"):
+            _check_cancel(b.cancel_event)
             cid = comment.get(W + "id")
             text = "\n".join(_docx_text_view(p) for p in comment.findall(W + "p"))
             notes[("comment", cid)] = b.add("NOTE", doc["localId"], loc(f"comments/comment[id={cid}]",
@@ -692,6 +700,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
             diagnostics_.append(dict(code="UNRESOLVED_NOTE_REFERENCE", element=ref["localId"], label=ref["target"]))
     for name, xml_root in sorted(hf.items()):
         for k, p in enumerate(xml_root.findall(W + "p")):
+            _check_cancel(b.cancel_event)
             text = _docx_text_view(p)
             if text.strip():
                 b.add("HEADER_FOOTER", doc["localId"], loc(f"p[{k + 1}]", name), text, partName=name)
@@ -1111,7 +1120,7 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
     _check_cancel(cancel_event)
     fmt = path.suffix.lower().lstrip(".")
     fmt = "markdown" if fmt in ("md", "markdown") else fmt
-    b = Builder()
+    b = Builder(cancel_event)
     status = "DECOMPOSED"
     source_text = None
     store = None

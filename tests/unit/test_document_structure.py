@@ -209,6 +209,15 @@ class MarkdownTests(unittest.TestCase):
 
 
 class DocxTests(unittest.TestCase):
+    def test_builder_stops_when_cancelled(self):
+        cancel = Event()
+        builder = ds.Builder(cancel)
+        builder.add('PARAGRAPH', None, {}, 'before')
+        cancel.set()
+        with self.assertRaises(ds.DecompositionCancelled):
+            builder.add('PARAGRAPH', None, {}, 'after')
+        self.assertEqual(len(builder.elements), 1)
+
     def test_embedded_media_hash_stream_and_limit(self):
         import hashlib
         import io
