@@ -827,16 +827,23 @@ class TaskRequest:
                 digest.update(encode(fields[key]))
                 continue
             digest.update(b"[")
-            for position, s in enumerate(self.slices):
+            packed = isinstance(self.slices, _PackedContextSlices)
+            rows = self.slices.identity_rows() if packed else self.slices
+            for position, row in enumerate(rows):
                 if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
                     raise source_index.IndexCancelled("task digest canceled")
                 if position:
                     digest.update(b",")
-                digest.update(_slice_identity_bytes(s))
-                size = s.size_bytes
+                if packed:
+                    identity, size = row
+                    artifact = self.slices._artifact
+                else:
+                    s = row
+                    identity, size, artifact = _slice_identity_bytes(s), s.size_bytes, s.artifact_id
+                digest.update(identity)
                 source_bytes += size
                 if artifact_bytes is not None:
-                    artifact_bytes[s.artifact_id] = artifact_bytes.get(s.artifact_id, 0) + size
+                    artifact_bytes[artifact] = artifact_bytes.get(artifact, 0) + size
             digest.update(b"]")
         digest.update(b"}")
         # Publish only after the complete digest pass. Planning can reuse these
@@ -1522,6 +1529,8 @@ _RTL_IDENTIFIER = re.compile(rb"[A-Za-z_$][A-Za-z0-9_$]*")
 
 def _source_ordered_slices(slices):
     """Reuse source-ordered task references without copying their objects."""
+    if isinstance(slices, _PackedContextSlices) and slices._ordered:
+        return slices
     previous = -1
     for item in slices:
         if item.start_byte < previous:
@@ -1533,8 +1542,13 @@ def _source_ordered_slices(slices):
 def _range_coordinate_digest(slices):
     import struct
     digest = sha256()
-    for item in _source_ordered_slices(slices):
-        digest.update(struct.pack(">QQ", item.start_byte, item.end_byte))
+    ordered = _source_ordered_slices(slices)
+    if isinstance(ordered, _PackedContextSlices):
+        for start, end in zip(ordered._fields[0], ordered._fields[1]):
+            digest.update(struct.pack(">QQ", start, end))
+    else:
+        for item in ordered:
+            digest.update(struct.pack(">QQ", item.start_byte, item.end_byte))
     return digest.digest()
 
 
@@ -1959,12 +1973,23 @@ class _SliceView(Sequence):
 class _PackedContextSlices(_SliceView):
     """Read-only range sequence backed by integer columns and binary digests."""
 
-    __slots__ = ("_artifact", "_prefix", "_fields", "_digests")
+    __slots__ = ("_artifact", "_prefix", "_fields", "_digests", "_ordered")
 
     def __init__(self, artifact, prefix, fields, digests):
         self._artifact, self._prefix = artifact, prefix
         self._fields = tuple(memoryview(field.tobytes()).cast("Q") for field in fields)
         self._digests = bytes(digests)
+        from itertools import pairwise
+        self._ordered = all(a <= b for a, b in pairwise(self._fields[0]))
+
+    def identity_rows(self):
+        artifact, prefix, digests = self._artifact, self._prefix, self._digests
+        for i, (start, end, first, last) in enumerate(zip(*self._fields[:4])):
+            digest = digests[i * 32:(i + 1) * 32].hex()
+            identity = (f'{{"artifactId":"{artifact}","digest":"{digest}",'
+                        f'"endByte":{end},"endLine":{last},"rangeId":"{prefix}-{i:08d}",'
+                        f'"startByte":{start},"startLine":{first}}}').encode("ascii")
+            yield identity, end - start
 
     def __len__(self):
         return len(self._digests) // 32
