@@ -1423,11 +1423,12 @@ class State:
                 raise source_index.IndexCancelled("project indexing canceled")
             # Job persistence can fail. Keep the previous snapshot published
             # until the dependent models have been attached successfully.
-            self._attach_task_models(model)
-            # Attachment may perform durable writes. Reject a candidate if its
-            # inputs changed while those writes were in progress.
-            if self.signature(model, cancel_event=cancel_event) != stamp:
-                raise Changed("project changed during snapshot attachment")
+            with self._attachment_transaction():
+                self._attach_task_models(model)
+                # Roll back task checkpoints as well as in-memory state when
+                # inputs change during attachment.
+                if self.signature(model, cancel_event=cancel_event) != stamp:
+                    raise Changed("project changed during snapshot attachment")
             with INIT:
                 self.stamp = stamp
                 self.suppressed_signature = None
@@ -1458,7 +1459,8 @@ class State:
             inputs = {"version": 1, "plan": _serialize_task_plan(state["task"], state["plan"]),
                       "context": {key: base64.b64encode(value).decode("ascii")
                                   for key, value in state["context"].items()}}
-        store.save(job["jobId"], summary, progress, inputs)
+        store.save(job["jobId"], summary, progress, inputs,
+                   connection=getattr(self, "_attachment_db", None))
         job["_patternPersisted"] = True
 
     def _restore_pattern_job(self, job_id):
@@ -1525,7 +1527,9 @@ class State:
         encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"))
         if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
             raise ValueError("RTL task checkpoint exceeds the 16 MiB persistence limit")
-        with closing(connect_cache(self.task_cache)) as db, db:
+        connection = getattr(self, "_attachment_db", None)
+        with (nullcontext(connection) if connection is not None else closing(connect_cache(self.task_cache))) as db, \
+                (nullcontext() if connection is not None else db):
             if not job.get("_planPersisted"):
                 plan_text = _store_chunked_plan(db, job["jobId"], job["_task"], job["_plan"])
                 db.execute("INSERT OR REPLACE INTO rtl_job_plans(job_id,payload) VALUES(?,?)",
@@ -1624,6 +1628,30 @@ class State:
             return job
         except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
             return None
+
+    @contextmanager
+    def _attachment_transaction(self):
+        """Keep task state and its SQLite checkpoints consistent if publication fails."""
+        with self.task_lock:
+            saved = [(job, dict(job), dict(job["_pat"]) if "_pat" in job else None)
+                     for job in self.task_jobs.values()]
+            previous = self._attached_task_model
+            try:
+                with (closing(connect_cache(self.task_cache)) if saved else nullcontext(None)) as db:
+                    self._attachment_db = db
+                    with (db if db is not None else nullcontext()):
+                        yield
+            except BaseException:
+                for job, original, pattern in saved:
+                    if pattern is not None:
+                        original["_pat"].clear()
+                        original["_pat"].update(pattern)
+                    job.clear()
+                    job.update(original)
+                self._attached_task_model = previous
+                raise
+            finally:
+                self._attachment_db = None
 
     def _attach_task_models(self, model):
         with self.task_lock:

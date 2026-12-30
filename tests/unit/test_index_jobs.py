@@ -10,6 +10,8 @@ from http.server import ThreadingHTTPServer
 from urllib.request import Request, urlopen
 import json
 import shutil
+import sqlite3
+from contextlib import closing
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -176,6 +178,30 @@ class IndexJobTests(unittest.TestCase):
                     state.refresh()
             self.assertIs(state.versions[0], initial)
             self.assertEqual(state.stamp, stamp)
+
+    def test_attachment_failure_rolls_back_jobs_and_checkpoint_writes(self):
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'jobs.sqlite'
+            state = serve.State(SimpleNamespace(project=Path(temporary), task_cache=path))
+            job = dict(snapshotId='old', state='completed', _task={})
+            state.task_jobs['job'] = job
+            previous = SimpleNamespace(snapshot_id='old')
+            state._attached_task_model = previous
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute('CREATE TABLE attachment_probe (value TEXT)')
+            with self.assertRaises(source_index.Changed):
+                with state._attachment_transaction():
+                    state._attachment_db.execute('INSERT INTO attachment_probe VALUES (?)', ('new',))
+                    state.pattern_checkpoints.save('probe', {'state': 'stale'}, {}, {'version': 1},
+                                                   connection=state._attachment_db)
+                    job.update(state='stale')
+                    state._attached_task_model = SimpleNamespace(snapshot_id='new')
+                    raise source_index.Changed('input changed')
+            self.assertEqual(job['state'], 'completed')
+            self.assertIs(state._attached_task_model, previous)
+            self.assertEqual(state.pattern_checkpoints.summaries(), [])
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute('SELECT * FROM attachment_probe').fetchall(), [])
 
     def test_new_snapshot_is_published_only_after_success(self):
         with TemporaryDirectory() as temporary:

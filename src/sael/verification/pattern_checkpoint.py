@@ -1,5 +1,5 @@
 """Local, bounded checkpoints for verification-pattern generation jobs."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 import hashlib
 import json
 import sqlite3
@@ -35,13 +35,14 @@ class PatternCheckpoints:
                 job_id TEXT PRIMARY KEY, updated REAL NOT NULL,
                 summary TEXT NOT NULL, inputs BLOB NOT NULL, progress BLOB NOT NULL)""")
 
-    def save(self, job_id, summary, progress, inputs=None):
+    def save(self, job_id, summary, progress, inputs=None, *, connection=None):
         summary = dict(summary, _resumable=(summary.get("state") == "canceled" or
                        (summary.get("state") == "completed" and bool(progress.get("failed")))))
         summary = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
         progress = _pack(progress)
         inputs = _pack(inputs) if inputs is not None else None
-        with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
+        with (nullcontext(connection) if connection is not None else
+              closing(sqlite3.connect(self.path, timeout=15))) as db, (nullcontext() if connection is not None else db):
             if inputs is not None:
                 db.execute("INSERT OR REPLACE INTO pattern_jobs VALUES(?,?,?,?,?)",
                            (job_id, time.time(), summary, inputs, progress))
