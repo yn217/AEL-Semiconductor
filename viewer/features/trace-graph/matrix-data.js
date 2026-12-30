@@ -97,10 +97,13 @@ function inspect(records, profile) {
           details.push(key + '　' + cp.expected + '　' + (check.length ? check.map(t => t.id).join(', ') : '観測未リンク'))
         }
         if (!approvedNA && !cps.length) flags.add('期待未登録')
-        if (!approvedNA && (!cps.length || !cps.every(({pattern, cp}) => runs.get(pattern.id + '/' + cp.id)?.some(
-          e => e.run.provenance !== 'synthetic' && e.run.freshness === 'current' && e.result.status !== 'not_run' &&
-            e.result.artifactId && entities.has(e.result.artifactId)
-        )))) flags.add('証跡不足')
+        if (!approvedNA && (!cps.length || !cps.every(({pattern, cp}) => {
+          const current = (runs.get(pattern.id + '/' + cp.id) || []).filter(
+            e => e.run.provenance !== 'synthetic' && e.run.freshness === 'current')
+          if (current.length !== 1) return false
+          const result = current[0].result
+          return ['pass', 'fail'].includes(result.status) && entities.get(result.artifactId)?.kind === 'Artifact'
+        }))) flags.add('証跡不足')
         const counts = new Map()
         for (const trace of related) {
           const kind = entities.get(trace.to.id)?.artifactKind

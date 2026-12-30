@@ -67,6 +67,45 @@ class StateParity(unittest.TestCase):
         self.assertEqual(server, browser)
         self.assertEqual(server_page["summary"], browser_page["summary"])
 
+    def test_checkpoint_evidence_requires_one_resolved_result(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        profile = "default"
+        records = [dict(kind="Artifact", id="LOG", artifactKind="log"),
+                   dict(kind="Component", id="NOT-LOG")]
+        cases = {
+            "PASS": [("pass", "LOG", "current")],
+            "FAIL": [("fail", "LOG", "current")],
+            "UNKNOWN": [("inconclusive", "LOG", "current")],
+            "DUP": [("pass", "LOG", "current"), ("pass", "LOG", "current")],
+            "WRONG": [("pass", "NOT-LOG", "current")],
+            "STALE": [("pass", "LOG", "stale")],
+        }
+        for name, results in cases.items():
+            req, ob, pattern = "R-" + name, "O-" + name, "P-" + name
+            records.extend([
+                dict(kind="Requirement", id=req, title=req, statement=req, verificationScope="leaf",
+                     applicability=dict(profiles=[profile]), acceptance=[dict(id="AC", expected="value")],
+                     requiredRelations=[]),
+                dict(kind="VerificationObligation", id=ob, profileId=profile, requirementId=req,
+                     acceptanceId="AC", applicability="applicable"),
+                dict(kind="VerificationPattern", id=pattern, profiles=[profile],
+                     expected=[dict(id="CP", obligationRefs=[ob], expected="value")]),
+            ])
+            for i, (status, artifact, freshness) in enumerate(results):
+                rid = "RUN-" + name + "-" + str(i)
+                records.append(dict(kind="EvidenceRun", id=rid, runId=rid, profileId=profile,
+                    provenance="tool", freshness=freshness, results=[dict(patternId=pattern,
+                    checkpointId="CP", status=status, artifactId=artifact, reason="recorded")]))
+        server = {(r["req"]["id"], r["ob"] and r["ob"]["id"]): set(r["flags"])
+                  for r in MatrixIndex(records, profile).page(size=100)["items"]}
+        _, browser = browser_flags(node, self.temp.name, records, profile)
+        self.assertEqual(server, browser)
+        for name in cases:
+            flags = server[("R-" + name, "O-" + name)]
+            self.assertEqual("証跡不足" in flags, name not in ("PASS", "FAIL"), name)
+
     def test_not_run_beside_stale_pass_and_demo_is_unexecuted_on_both_sides(self):
         node = shutil.which("node")
         if not node:

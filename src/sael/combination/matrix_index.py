@@ -144,14 +144,17 @@ class MatrixIndex:
                 entries = runs.get(key, ())
                 payload, labels = [], []
                 current = evidence = demo = failed = False
+                live_count, live_result = 0, None
                 for i, entry in enumerate(entries):
                     check_cancel(cancel, i)
                     run, result = entry["run"], entry["result"]
                     synthetic = run["provenance"] == "synthetic"
                     live = run.get("freshness") == "current" and not synthetic
                     executed = live and result["status"] != "not_run"
+                    if live:
+                        live_count += 1
+                        live_result = result
                     current |= executed
-                    evidence |= bool(executed and result.get("artifactId") in entities)
                     demo |= synthetic
                     failed |= live and result["status"] == "fail"
                     labels.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
@@ -159,6 +162,12 @@ class MatrixIndex:
                     payload.append(dict(runId=run["runId"], profileId=run["profileId"],
                         freshness=run.get("freshness", "unknown"), provenance=run.get("provenance"),
                         status=result["status"], artifactId=result.get("artifactId")))
+                # Competing or duplicate results and unresolved statuses cannot
+                # establish a single current checkpoint outcome.
+                if live_count == 1:
+                    result = live_result
+                    artifact = entities.get(result.get("artifactId"), {})
+                    evidence = result.get("status") in ("pass", "fail") and artifact.get("kind") == "Artifact"
                 run_summaries[key] = dict(payload=payload, labels=labels, current=current,
                                           evidence=evidence, demo=demo, failed=failed)
             return run_summaries[key]
