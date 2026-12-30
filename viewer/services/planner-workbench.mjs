@@ -357,6 +357,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
   let runDigest=null
+  let graphRevision=0
+  const graphReads=new Map()
+  function invalidateGraphReads(){
+    graphRevision++
+    for(const controller of graphReads.values())controller.abort()
+    graphReads.clear()
+    rtBinding=null
+    $('[data-rt-bind-next]').disabled=true
+  }
   let evidenceRequest=null
   let negativeRequest=null
   let passDigest=null
@@ -366,11 +375,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   async function graphRequest(operation,payload){
     const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
     if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
-    const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+    const read=operation.endsWith('-preview')||operation.endsWith('-page')||operation.endsWith('-detail')||operation.endsWith('-catalog')
+    const revision=graphRevision, selected=task
+    let controller
+    if(read){
+      graphReads.get(operation)?.abort()
+      controller=new AbortController();graphReads.set(operation,controller)
+    }
+    try{
+    const res=await request('/api/v1/run-action',{method:'POST',signal:controller?.signal,headers:{'Content-Type':'application/json',
       'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,
       task,operation,actor,reason,shardDigest:runDigest,payload})})
-    const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
+    const body=await res.json()
+    if(read&&(controller.signal.aborted||revision!==graphRevision||selected!==task))throw new DOMException('旧取得','AbortError')
+    if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
+    }finally{if(controller&&graphReads.get(operation)===controller)graphReads.delete(operation)}
   }
   mountChangeImpactPanel(dialog.querySelector('[data-ch-op]').closest('details'),graphRequest)
   const cgVal=k=>$('[data-cg-'+k+']').value.trim()
@@ -441,7 +461,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         (p.problems.length?' · 要確認 '+p.problems.join(', '):'')+' · 再開時に版と依存を再検査します。'
       :r.recovery===null?'実行台帳はまだありません。':''
   }
-  const rtRun=(k,fn)=>{$('[data-rt-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-rt-status]').textContent=e.message}}}
+  const rtRun=(k,fn)=>{$('[data-rt-'+k+']').onclick=async()=>{try{await fn()}catch(e){if(e.name!=='AbortError')$('[data-rt-status]').textContent=e.message}}}
   const rtClear=()=>{rtToken=null;rtNext=null;rtReviewed=null;$('[data-rt-save]').disabled=true
     $('[data-rt-next]').disabled=true;$('[data-rt-recovery]').textContent=''}
   for(const k of ['json','op','id','pid'])$('[data-rt-'+k+']').oninput=rtClear
@@ -455,10 +475,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     if(next&&(!rtBinding||rtBinding.planId!==planId||rtBinding.nextOffset===null))throw Error('先に対応を試算してください。')
     const r=await graphRequest('retry-change-bind-preview',{planId,...(next?{
       offset:rtBinding.nextOffset,manifestDigest:rtBinding.manifestDigest}:{})})
+    if(rtVal('change-id')!==planId)return
     rtBinding=r;rtShow(r);$('[data-rt-bind-next]').disabled=r.nextOffset===null
     $('[data-rt-recovery]').textContent='対応候補の確認です。旧PASSは継承されません。'
   }
-  $('[data-rt-change-id]').oninput=()=>{rtBinding=null;$('[data-rt-bind-next]').disabled=true}
+  $('[data-rt-change-id]').oninput=()=>{
+    graphReads.get('retry-change-bind-preview')?.abort()
+    rtBinding=null;$('[data-rt-bind-next]').disabled=true
+  }
   rtRun('bind',async()=>rtBind())
   rtRun('bind-next',async()=>rtBind(true))
   rtRun('next',async()=>{
@@ -1796,6 +1820,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     finally{runApplying=false;apply.disabled=!runDigest}
   }
   async function load(){
+    invalidateGraphReads()
     $('[data-run-feedback]').textContent=''
     for(const n of ['source','compare','result'])$('[data-gap-'+n+']').textContent=''
     runDigest=null;runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();$('[data-run-apply]').disabled=true
@@ -1962,6 +1987,6 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){summary.textContent=e.message;$('[data-budget-diff]').textContent=''}
   }
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{active?.abort();queueRequest?.abort();detailRequest?.abort();clearInterval(queueTimer)}
+  dialog.onclose=()=>{invalidateGraphReads();active?.abort();queueRequest?.abort();detailRequest?.abort();clearInterval(queueTimer)}
   button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();queueFollow();load()}
 }
