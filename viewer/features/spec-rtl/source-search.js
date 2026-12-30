@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {nextBatchedGlobalSourcePage,rememberSourcePage} from './global-source-search.mjs'
+import {nextBatchedGlobalSourcePage,nextGlobalSourcePage,rememberSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
 import {rightSearchPane,usesRtlFilePicker,sourceSearchShortcut} from './source-search-target.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
@@ -12,7 +12,11 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     '<form><fieldset data-rtl-files hidden><legend>検索対象 RTL</legend><label>パスで絞り込み <input data-file-filter type="search" maxlength="128"></label>'+
     '<label>ファイル <select data-file-select></select></label><button type="button" data-file-prev disabled>前の一覧</button>'+
     '<span data-file-count aria-live="polite"></span><button type="button" data-file-next disabled>次の一覧</button></fieldset>'+
+    '<label data-global-scope hidden>検索範囲 <select><option value="project">プロジェクト全体</option>'+
+    '<option value="visible">比較中の原文</option></select></label>'+
     '<label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
+    '<div data-scan-tools hidden><small data-scan-scope></small><button data-pause hidden>一時停止</button>'+
+    '<button data-resume hidden>続きから検索</button><button data-skip-file hidden>次のファイルへ</button></div>'+
     '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
     '<label>信号 <input name="symbol" required maxlength="256"></label>'+
     '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
@@ -24,6 +28,12 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button><button data-retry hidden>検索を再試行</button></nav>'
   document.body.append(dialog)
   const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
+  const scopeLabel=dialog.querySelector('[data-global-scope]'),scopeSelect=scopeLabel.querySelector('select')
+  const tools=dialog.querySelector('[data-scan-tools]'),scopeText=dialog.querySelector('[data-scan-scope]')
+  const pause=dialog.querySelector('[data-pause]'),resume=dialog.querySelector('[data-resume]')
+  const skipFile=dialog.querySelector('[data-skip-file]')
+  let visibleFiles=[],resumeAt=null,skipTo=null
+  const pausedScans=new Map()
   const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
   const fileSelect=dialog.querySelector('[data-file-select]')
   const rightKind=()=>document.getElementById('right-kind')?.value||''
@@ -213,7 +223,55 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   for(const type of ['pointerdown','keydown','wheel','focusin'])
     dialog.addEventListener(type,()=>interaction++,{passive:true})
   function scopeKey(global=false){
-    return JSON.stringify([dialog.dataset.snapshot,global?'global':pane,global?'':file?.id,global?'':file?.hash])
+    const scope=global&&scopeSelect.value==='visible'?visibleFiles.map(f=>[f.id,f.hash]):null
+    return JSON.stringify([dialog.dataset.snapshot,global?'global':pane,global?'':file?.id,global?'':file?.hash,scope])
+  }
+  function scanTools(){
+    tools.hidden=!globalMode
+    pause.hidden=resume.hidden=skipFile.hidden=true
+    resumeAt=skipTo=null
+    if(!globalMode)return
+    const visible=scopeSelect.value==='visible'
+    const files=visibleFiles.map(f=>f.path).join(' · ')
+    scopeText.textContent=(visible?'比較中の原文 '+visibleFiles.length+' 件 · '+(files||'対象なし'):
+      '仕様書・RTL・検証コード · ログを除く')+' · 版 '+(dialog.dataset.snapshot||'').slice(0,12)
+    scopeText.title=scopeText.textContent
+    const saved=pausedScans.get(searchScope)
+    if(saved){
+      input.value=saved.term
+      resume.hidden=false
+      status.textContent='前回の検索は未完了です。'+cursorLabel(saved.position)+' から再開できます。'
+    }
+  }
+  const cursorLabel=pos=>'ファイル '+(pos.index+1)+' · L'+pos.position.line+':'+pos.position.column
+  function pauseGlobal(){
+    if(!globalMode||!resumeAt||controller?.signal.aborted)return
+    const saved={position:resumeAt,term,history}
+    controller.abort()
+    pausedScans.delete(searchScope);pausedScans.set(searchScope,saved)
+    if(pausedScans.size>6)pausedScans.delete(pausedScans.keys().next().value)
+    pause.hidden=true;resume.hidden=false
+    status.textContent='検索未完了 · '+cursorLabel(saved.position)+' から再開できます。'
+  }
+  pause.onclick=()=>{pauseGlobal();resume.focus()}
+  resume.onclick=()=>{
+    const saved=pausedScans.get(searchScope)
+    if(!saved||saved.term!==input.value)return
+    term=saved.term;history=saved.history
+    scanGlobal(saved.position)
+  }
+  skipFile.onclick=()=>{
+    if(!skipTo||!searchReady||input.value!==term)return
+    history=rememberSourcePage(history,pageStart)
+    scanGlobal(skipTo)
+  }
+  scopeSelect.onchange=()=>{
+    if(!globalMode)return
+    pauseGlobal();controller?.abort();controller=null
+    cursor=null;history=null;next.disabled=prev.disabled=true;results.replaceChildren()
+    offerRestore(true)
+    status.textContent='検索範囲を変更しました。'
+    scanTools()
   }
   function rememberSearch(){
     if(!searchReady||!searchScope||!term)return
@@ -278,6 +336,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   function open(target,forceRtl=false){
     rtlFiles.hidden=true
     globalMode=null
+    scopeLabel.hidden=true;scanTools()
     dialog.querySelector('header strong').textContent='原文を検索'
     dialog.setAttribute('aria-label','原文を検索')
     pane=target||'spec'
@@ -299,11 +358,20 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   function openGlobal(){
     rtlFiles.hidden=true
     controller?.abort();globalMode=true;file=null;cursor=null;history=null
+    scopeLabel.hidden=false
+    const seen=new Set()
+    visibleFiles=[]
+    for(const id of ['spec','rtl','verification']){
+      const f=getFile(id)
+      if(!f?.id||!f.hash||seen.has(f.id)||!['spec','rtl','test','uvm','checker','sva','coverage'].includes(f.artifactKind))continue
+      seen.add(f.id);visibleFiles.push(f)
+    }
     offerRestore(true)
     dialog.querySelector('header strong').textContent='全体原文検索'
     dialog.setAttribute('aria-label','全体原文検索')
     results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent='全体原文を検索できます。'
+    scanTools()
     dialog.querySelector('form').hidden=false
     structure.hidden=true
     trace.hidden=true
@@ -315,13 +383,19 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     controller?.abort()
     const current=controller=new AbortController()
     pageStart=start;cursor=null;results.replaceChildren();next.disabled=prev.disabled=true
-    status.textContent='全体を検索中…'
+    const visible=scopeSelect.value==='visible'
+    const files=visibleFiles
+    skipTo=null;skipFile.hidden=true;resume.hidden=true;pausedScans.delete(searchScope)
+    if(visible&&!files.length){
+      status.textContent='比較中に検索できる原文がありません。仕様書やコードの原文を開いてください。'
+      return
+    }
+    resumeAt=start;pause.hidden=false
+    status.textContent='検索中… '+cursorLabel(start)
     try{
-      const page=await nextBatchedGlobalSourcePage(start,async(cursor,signal)=>{
-        const params=new URLSearchParams({snapshot:dialog.dataset.snapshot,term,index:String(cursor.index),
-          line:String(cursor.position.line),column:String(cursor.position.column)})
+      const read=async(params,signal,endpoint)=>{
         for(let attempt=0;attempt<5;attempt++){
-          const response=await requestPage(params,signal,'/api/v1/global-source-search')
+          const response=await requestPage(params,signal,endpoint)
           if(response.ok)return response.data
           if(response.status!==429)throw Error('全体原文を検索できません。版を確認してください。')
           await new Promise((resolve,reject)=>{
@@ -331,10 +405,25 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
           })
         }
         throw Error('検索枠が混み合っています。')
-      },current.signal,(index,total)=>{status.textContent=`全体を検索中… ${index} / ${total} files`})
+      }
+      const progress=(index,total,position,from)=>{
+        resumeAt=position||from;pageStart=from
+        status.textContent='検索中 · '+Math.min(index+1,total)+' / '+total+' ファイル · L'+resumeAt.position.line
+      }
+      const page=visible?await nextGlobalSourcePage(files,start,(f,pos,signal)=>
+        read(new URLSearchParams({artifact:f.id,hash:f.hash,term,...pos}),signal,'/api/v1/source-search'),current.signal,progress):
+        await nextBatchedGlobalSourcePage(start,(pos,signal)=>
+          read(new URLSearchParams({snapshot:dialog.dataset.snapshot,term,index:String(pos.index),...pos.position}),
+            signal,'/api/v1/global-source-search'),current.signal,progress)
       if(current.signal.aborted)return
+      resumeAt=null;pause.hidden=true
       cursor=page.next
       const source=page.file
+      const total=visible?files.length:page.total
+      if(source&&cursor?.index===page.index&&page.index+1<total){
+        skipTo={index:page.index+1,position:{line:1,column:1}}
+        skipFile.hidden=false
+      }
       for(const item of page.items){
         const button=document.createElement('button');button.type='button'
         button.textContent=page.file.path+' · L'+item.line+':'+item.column+'  '+item.preview
@@ -347,11 +436,16 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
         results.append(button)
         if(source?.artifactKind==='rtl')appendTraceButton(source,item)
       }
-      status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
+      const prefix=source?(source.artifactKind+' · '+source.path+' · '+(page.index+1)+' / '+total+' ファイル · '):''
+      status.textContent=prefix+(source?page.items.length+' 件':history?'残りの範囲に一致なし':'検索範囲に一致なし')+
+        (cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor;prev.disabled=!history
       searchReady=true;rememberSearch()
     }catch(error){if(!current.signal.aborted){
-      status.textContent=error.message;retryAction=()=>scanGlobal(start);retry.hidden=false
+      const retryAt=resumeAt||start
+      pause.hidden=true;resumeAt=null
+      status.textContent=error.message+' · 検索未完了 · '+cursorLabel(retryAt)
+      retryAction=()=>scanGlobal(retryAt);retry.hidden=false
     }}
   }
   async function scan(start={line:1,column:1}){
@@ -649,12 +743,13 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       }
     }catch(error){if(!current.signal.aborted)status.textContent=error.message}
   }
-  dialog.onclose=()=>controller?.abort()
+  dialog.onclose=()=>{if(!dialog.open){pauseGlobal();controller?.abort()}}
   input.addEventListener('input',()=>{
     searchReady=false
     retry.hidden=true;retryAction=null
     controller?.abort()
     controller=null;cursor=null;history=null
+    resumeAt=skipTo=null;pause.hidden=resume.hidden=skipFile.hidden=true
     results.replaceChildren()
     next.disabled=prev.disabled=true
     status.textContent=globalMode?'全体検索':file?.path||'検索できる原文がありません。'

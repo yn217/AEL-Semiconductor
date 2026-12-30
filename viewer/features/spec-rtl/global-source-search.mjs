@@ -22,7 +22,7 @@ export async function nextBatchedGlobalSourcePage(cursor,readPage,signal,progres
     const page=await readPage(position,signal)
     signal.throwIfAborted()
     requireProgress(position,page.next)
-    progress(page.index,page.total)
+    progress(page.index,page.total,page.next,position)
     if(page.items.length||!page.next)return page
     position=page.next
   }
@@ -46,7 +46,7 @@ export async function nextGlobalSourcePage(files, cursor, readPage, signal, prog
   try{
     while(index<files.length){
       controller.signal.throwIfAborted()
-      progress(index,files.length)
+      progress(index,files.length,{index,position},{index,position})
       let result
       if(position.line===1&&position.column===1){
         warm(index)

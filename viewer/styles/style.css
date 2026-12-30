@@ -449,6 +449,11 @@ dialog[aria-label="原文の列表示"]{width:min(900px,92vw);max-height:85vh;co
 dialog[aria-label="原文の列表示"] pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
 dialog[aria-label="原文の列表示"] input{width:140px}
 #source-search{width:min(720px,92vw);max-height:80vh;color:var(--text);background:var(--panel);border:1px solid var(--line)}
+#source-search [data-global-scope]:not([hidden]){display:inline-flex;gap:6px;align-items:center;margin:0 10px 6px 0}
+#source-search [data-global-scope] select{width:auto}
+#source-search [data-scan-tools]:not([hidden]){display:flex;align-items:center;gap:6px;margin-top:6px}
+#source-search [data-scan-scope]{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+#source-search [data-scan-tools] button{flex:none}
 #source-search [data-results]{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
 #source-search [data-results] > *{flex-shrink:0;min-width:0}
 #source-search [data-results] section{overflow-wrap:anywhere}
