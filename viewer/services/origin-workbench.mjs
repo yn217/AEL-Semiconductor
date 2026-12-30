@@ -1,3 +1,4 @@
+import {coalesceFrame} from '../rendering/coalesce-frame.mjs'
 export function setupOriginWorkbench(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -49,7 +50,8 @@ export function setupOriginWorkbench(button,{request,snapshot}){
       path.setAttribute('stroke-width','1.6');svg.append(path)
     }
   }
-  new ResizeObserver(()=>requestAnimationFrame(drawLinks)).observe($('[data-canvas]'))
+  const scheduleLinks=coalesceFrame(drawLinks)
+  new ResizeObserver(scheduleLinks).observe($('[data-canvas]'))
   async function load(){
     active?.abort();const controller=active=new AbortController()
     detail=null
@@ -131,7 +133,7 @@ export function setupOriginWorkbench(button,{request,snapshot}){
         row.textContent=label+' · '+(typeof value==='string'?value:JSON.stringify(value))
         context.append(row)
       }
-      requestAnimationFrame(drawLinks)
+      scheduleLinks()
       for(const b of dialog.querySelectorAll('[data-review]'))
         b.disabled=!detail?.current||!detail.item.origin
       const select=$('[data-transition]');select.replaceChildren()

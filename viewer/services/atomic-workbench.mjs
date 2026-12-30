@@ -1,3 +1,4 @@
+import {coalesceFrame} from '../rendering/coalesce-frame.mjs'
 export function setupAtomicWorkbench(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -38,7 +39,8 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
       path.setAttribute('stroke-width','1.6');path.setAttribute('opacity','.8');svg.append(path)
     }
   }
-  new ResizeObserver(()=>requestAnimationFrame(drawLinks)).observe($('[data-canvas]'))
+  const scheduleLinks=coalesceFrame(drawLinks)
+  new ResizeObserver(scheduleLinks).observe($('[data-canvas]'))
   function render(){
     if(!review)return
     const draft=review.drafts.find(d=>d.draftId===selected)
@@ -78,7 +80,7 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     for(const b of dialog.querySelectorAll('[data-decision]'))
       b.disabled=!selected||!review.current||(b.dataset.decision==='APPROVED'&&review.findings.length>0)
     $('[data-preview]').disabled=!review.current
-    requestAnimationFrame(drawLinks)
+    scheduleLinks()
   }
   async function load(run){
     active?.abort();const controller=active=new AbortController()
