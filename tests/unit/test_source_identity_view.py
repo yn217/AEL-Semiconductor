@@ -14,6 +14,36 @@ from unit.test_source_identity import doc
 
 
 class SourceIdentityViewTest(unittest.TestCase):
+    def test_occurrence_evidence_pages_are_revision_bound(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / view.LEDGER
+            path.parent.mkdir(parents=True)
+            ledger = SourceLedger(path)
+            try:
+                a = doc([('P', 'PARAGRAPH', 'Reset holds one cycle', None)])
+                b = doc([('P', 'PARAGRAPH', 'Reset holds two cycles', None)])
+                ra, rb = ('A', manifest_digest(a)), ('B', manifest_digest(b))
+                ledger.commit(ledger.preview('DOC', ra, a, 'a'), a, 'a')
+                ledger.commit(ledger.preview('DOC', rb, b, 'b', ra), b, 'b')
+                item = view.page(root, 'DOC', ra, rb)['items'][0]
+                occurrence = item['occurrence_id']
+                self.assertTrue(item['edges'])
+                for _ in range(3):
+                    ledger.db.execute('INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,'
+                        'algorithm_version,evidence,decided_by,decided_at) SELECT document_id,from_occurrence,to_occurrence,'
+                        'relation,decision,algorithm_version,evidence,decided_by,decided_at FROM lineage WHERE lineage_id=?',
+                        (item['edges'][0]['lineage_id'],))
+                ledger.db.commit()
+                first = view.edge_page(root, 'DOC', ra, rb, 'new', occurrence, limit=2)
+                second = view.edge_page(root, 'DOC', ra, rb, 'new', occurrence, after=first['next'], limit=2)
+                self.assertEqual(len(first['items']) + len(second['items']), 4)
+                self.assertIsNone(second['next'])
+                with self.assertRaises(KeyError):
+                    view.edge_page(root, 'DOC', rb, ra, 'new', occurrence)
+            finally:
+                ledger.close()
+
     def test_document_catalog_and_revision_pages_are_scoped(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -139,6 +139,53 @@ def page(root, document=None, old=None, new=None, side='new', after=0, limit=50,
                     next=rows[limit - 1]['position'] if len(rows) > limit else None)
 
 
+def edge_page(root, document, old, new, side, occurrence, after=0, limit=50):
+    """Page comparison evidence for one occurrence, independently of other rows."""
+    if (side not in ('old', 'new') or not isinstance(occurrence, str) or not 1 <= len(occurrence) <= 200
+            or type(after) is not int or after < 0 or type(limit) is not int or not 1 <= limit <= 100
+            or not old or not new or len(old) != 2 or len(new) != 2):
+        raise ValueError('Invalid evidence window')
+    with closing(connect(root)) as db:
+        db.row_factory = sqlite3.Row
+        for rev in (old, new):
+            if not db.execute('SELECT 1 FROM revisions WHERE document_id=? AND revision_id=? AND manifest_digest=?',
+                              (document, *rev)).fetchone():
+                raise KeyError('Revision unavailable')
+        selected = old if side == 'old' else new
+        if not db.execute('SELECT 1 FROM occurrences WHERE occurrence_id=? AND document_id=? '
+                          'AND revision_id=? AND manifest_digest=?', (occurrence, document, *selected)).fetchone():
+            raise KeyError('Occurrence unavailable')
+        targets = bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_targets'").fetchone())
+        join = 'LEFT JOIN lineage_targets lt ON lt.lineage_id=l.lineage_id ' if targets else ''
+        field = 'from_occurrence' if side == 'old' else 'to_occurrence'
+        other = 't' if side == 'old' else 'f'
+        expected = new if side == 'old' else old
+        condition = f' AND ({other}.revision_id IS NULL OR ({other}.revision_id=? AND {other}.manifest_digest=?))'
+        args = [document, occurrence, after, *expected]
+        if targets:
+            condition += ' AND (lt.revision_id IS NULL OR (lt.revision_id=? AND lt.manifest_digest=?))'
+            args.extend(new)
+        if side == 'old':
+            condition += ' AND (t.revision_id IS NOT NULL' + (' OR lt.revision_id IS NOT NULL)' if targets else ')')
+        rows = db.execute('SELECT l.*,f.source_id AS from_source,f.locator AS from_locator,'
+                          'substr(f.text,1,4001) AS from_text,t.locator AS to_locator,substr(t.text,1,4001) AS to_text '
+                          'FROM lineage l LEFT JOIN occurrences f ON f.occurrence_id=l.from_occurrence '
+                          'LEFT JOIN occurrences t ON t.occurrence_id=l.to_occurrence ' + join +
+                          f'WHERE l.document_id=? AND l.{field}=? AND l.lineage_id>? AND NOT EXISTS '
+                          '(SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id)' + condition +
+                          ' ORDER BY l.lineage_id LIMIT ?', (*args, limit + 1)).fetchall()
+        items = []
+        for edge in rows[:limit]:
+            prefix = 'to' if side == 'old' else 'from'
+            text = edge[prefix + '_text'] or ''
+            item = {k: edge[k] for k in ('lineage_id', 'relation', 'decision', 'decided_by', 'decided_at')}
+            item.update(evidence=json.loads(edge['evidence']), otherOccurrence=edge[prefix + '_occurrence'],
+                        fromSourceId=edge['from_source'], otherText=text[:4000], otherTextTruncated=len(text) > 4000,
+                        otherLocator=json.loads(edge[prefix + '_locator']) if edge[prefix + '_locator'] else None)
+            items.append(item)
+        return dict(items=items, next=rows[limit - 1]['lineage_id'] if len(rows) > limit else None)
+
+
 def group_page(root, document, revision, occurrence):
     from source_identity import group_plan
     with closing(connect(root)) as db:

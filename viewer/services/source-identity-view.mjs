@@ -20,6 +20,7 @@ export function setupSourceIdentity(button,{request,snapshot}){
     const o=document.createElement('option');o.value=relation;o.textContent=relation;$('[data-relation]').append(o)
   }
   let revisions=[],revisionNext=null,active=null,history=[],cursor=0,next=null,edgesTruncated=false
+  let edgeRequest=null
   let documentNext=null,documentHistory=[],documentAfter='',documentQuery=''
   const revKey=r=>JSON.stringify([r.revision_id,r.manifest_digest])
   const selected=s=>revisions.find(r=>revKey(r)===$(s).value)
@@ -40,7 +41,7 @@ export function setupSourceIdentity(button,{request,snapshot}){
     if(!response.ok||body.snapshotId!==snapshot.snapshotId)throw Error(body.message||'版を取得できません')
     return body.data
   }
-  function begin(){active?.abort();active=new AbortController();return active.signal}
+  function begin(){active?.abort();edgeRequest?.abort();active=new AbortController();return active.signal}
   async function loadRevisions(append=false){
     const signal=begin();$('[data-status]').textContent='版一覧を取得中…'
     try{
@@ -69,6 +70,7 @@ export function setupSourceIdentity(button,{request,snapshot}){
     }catch(error){if(!signal.aborted)$('[data-status]').textContent=error.message}
   }
   function detail(item){
+    edgeRequest?.abort();edgeRequest=null
     const box=$('[data-detail]');box.replaceChildren()
     const heading=document.createElement('strong');heading.textContent=item.kind+' · '+(item.source_id||'未確定');box.append(heading)
     const comparison=document.createElement('div');comparison.className='identity-comparison';box.append(comparison)
@@ -83,7 +85,25 @@ export function setupSourceIdentity(button,{request,snapshot}){
       if(edge.otherOccurrence)pane(side==='new'?'旧版原文':'新版原文',edge.otherText+(edge.otherTextTruncated?' …':''))
     }
     if(side==='new')pane('新版原文',item.text+(item.textTruncated?' …':''))
-    if($('[data-side]').value!=='new'||item.source_id||edgesTruncated)return
+    if(!item.edgesComplete){
+      const more=document.createElement('button');more.textContent='この要素の対応根拠を全件取得';box.append(more)
+      more.onclick=async()=>{
+        const old=selected('[data-old]'),fresh=selected('[data-new]')
+        if(!old||!fresh)return
+        const controller=edgeRequest=new AbortController();more.disabled=true
+        try{
+          const data=await get({document:old.document_id,oldRevision:old.revision_id,oldManifest:old.manifest_digest,
+            newRevision:fresh.revision_id,newManifest:fresh.manifest_digest,side,edgeOccurrence:item.occurrence_id,
+            edgeAfter:String(item.edgeAfter||0),limit:'50'},controller.signal)
+          if(controller.signal.aborted)return
+          item.edges=item.edgeAfter?item.edges.concat(data.items):data.items
+          item.edgeAfter=data.next;item.edgesComplete=data.next==null
+          detail(item)
+        }catch(error){if(!controller.signal.aborted){more.textContent=error.message+' · 再試行';more.disabled=false}}
+      }
+      return
+    }
+    if($('[data-side]').value!=='new'||item.source_id)return
     const pending=(item.edges||[]).filter(e=>e.decision==='PROPOSED')
     if(pending.some(e=>['SPLIT','MERGED'].includes(e.relation))){
       const load=document.createElement('button');load.textContent='分割・統合の組を確認';box.append(load)
@@ -149,6 +169,7 @@ export function setupSourceIdentity(button,{request,snapshot}){
       if(signal.aborted)return
       cursor=start;next=data.next;edgesTruncated=data.edgesTruncated;$('tbody').replaceChildren();$('[data-detail]').replaceChildren()
       for(const item of data.items){
+        item.edgesComplete=!data.edgesTruncated
         const tr=document.createElement('tr')
         const first=document.createElement('td'),b=document.createElement('button')
         b.textContent=(item.source_id||'未確定')+' · '+item.kind;b.onclick=()=>detail(item);first.append(b)

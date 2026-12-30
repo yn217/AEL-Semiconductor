@@ -3802,9 +3802,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Source group unavailable; re-preview")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-identity":
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=10)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=12)
             params = dict(pairs)
-            allowed = {"snapshot", "document", "oldRevision", "oldManifest", "newRevision", "newManifest", "side", "after", "limit", "relation", "catalog", "query", "docAfter", "listDocument"}
+            allowed = {"snapshot", "document", "oldRevision", "oldManifest", "newRevision", "newManifest", "side", "after", "limit", "relation", "catalog", "query", "docAfter", "listDocument", "edgeOccurrence", "edgeAfter"}
             if len(params) != len(pairs) or set(params) - allowed:
                 return self.error(400, "Invalid source identity query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
@@ -3816,7 +3816,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid manifest digest")
             import sael.source.source_identity_view as source_identity_view
             try:
-                if params.get("catalog") == "1":
+                if "edgeOccurrence" in params:
+                    if "document" not in params:
+                        return self.error(400, "Source revisions required")
+                    data = source_identity_view.edge_page(self.state.project, params["document"],
+                        (params["oldRevision"], params["oldManifest"]), (params["newRevision"], params["newManifest"]),
+                        params.get("side", "new"), params["edgeOccurrence"], int(params.get("edgeAfter", "0")),
+                        int(params.get("limit", "50")))
+                elif params.get("catalog") == "1":
                     data = source_identity_view.document_page(self.state.project, params.get("query", ""),
                         params.get("docAfter", ""), int(params.get("limit", "50")))
                 else:
