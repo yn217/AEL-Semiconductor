@@ -483,9 +483,9 @@ class RunLedger:
                 self.db.execute("DELETE FROM staging WHERE attempt_id=? AND key IN (SELECT key FROM results WHERE task_id=?)",
                                 (attempt_id, tid))
                 self._set_attempt(attempt_id, "COMMITTED")
-                remaining = self.remaining(tid)
+                has_remaining = self._has_remaining(tid)
                 pause = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0] == "PAUSE_REQUESTED"
-                new = "COMPLETE" if not remaining else ("PAUSED" if pause else "PARTIAL")
+                new = "COMPLETE" if not has_remaining else ("PAUSED" if pause else "PARTIAL")
                 self._set_task(tid, new, "RESULT_COMMITTED", now, expires=None, worker=None)
                 self._checkpoint(tid, attempt_id, new, "RESULT_COMMITTED")
                 self._event(tid, "COMMIT", {k: len(v) for k, v in summary.items()}, now)
@@ -538,6 +538,16 @@ class RunLedger:
             "SELECT key FROM obligations WHERE task_id=? AND key NOT IN (SELECT key FROM results WHERE task_id=?)",
             (task_id, task_id)))
 
+    def _remaining_query(self):
+        return (" FROM obligations o WHERE o.task_id=? AND NOT EXISTS "
+                "(SELECT 1 FROM results r WHERE r.task_id=o.task_id AND r.key=o.key)")
+
+    def _has_remaining(self, task_id):
+        return self.db.execute("SELECT 1" + self._remaining_query() + " LIMIT 1", (task_id,)).fetchone() is not None
+
+    def _remaining_count(self, task_id):
+        return self.db.execute("SELECT COUNT(*)" + self._remaining_query(), (task_id,)).fetchone()[0]
+
     def _checkpoint(self, task_id, attempt_id, state, reason):
         t0 = time.perf_counter()
         seq = (self.db.execute("SELECT MAX(sequence) FROM checkpoints WHERE task_id=?", (task_id,)).fetchone()[0] or 0) + 1
@@ -550,7 +560,7 @@ class RunLedger:
         self.db.execute("""INSERT INTO checkpoints(checkpoint_id,task_id,attempt_id,lease_gen,sequence,state,reason,
             committed_count,remaining_count,scope_digest,input_digest,result_artifact_refs) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (f"CP-{task_id}-{seq}", task_id, attempt_id, t["lease_gen"], seq, state, reason,
-                         done, len(self.remaining(task_id)), t["scope_digest"], inp[0] if inp else "", json.dumps(refs)))
+                         done, self._remaining_count(task_id), t["scope_digest"], inp[0] if inp else "", json.dumps(refs)))
         self.timings["checkpoint"].append(time.perf_counter() - t0)
 
     # ---- control ----

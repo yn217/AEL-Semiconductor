@@ -76,6 +76,17 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_commit_checkpoint_counts_without_materializing_remaining_keys(self):
+        self.plan(n=1000)
+        tid, att, gen = self.run_attempt()
+        key = min(self.expected[tid])
+        self.led.stage_result(att, {key: 'value'})
+        with patch.object(self.led, 'remaining', side_effect=AssertionError('unbounded key list')):
+            self.led.commit_result(att, gen, 1)
+        cp = self.led.db.execute('SELECT remaining_count FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1',
+                                 (tid,)).fetchone()
+        self.assertEqual(cp[0], 999)
+
     def test_recovery_preview_is_readonly(self):
         self.plan(n=2)
         tid, att, gen = self.run_attempt()
