@@ -88,3 +88,18 @@ assert.equal(signalCalls[1].url,url+'/replacement')
 signalCalls[1].resolve(new Response('replacement'))
 assert.equal(await (await replacement).text(),'replacement')
 console.log('Snapshot read coalescing OK')
+
+// Identical requests within one navigation scope share a transport, while
+// another scope remains independently cancellable.
+const scopedCalls=[]
+const scoped=createReadCoalescer((url,options)=>new Promise(resolve=>scopedCalls.push({url,options,resolve})))
+const scopeA=new AbortController(),scopeB=new AbortController()
+const sa=scoped.read(url,{signal:scopeA.signal}),sa2=scoped.read(url,{signal:scopeA.signal})
+const sb=scoped.read(url,{signal:scopeB.signal})
+await Promise.resolve()
+assert.equal(scopedCalls.length,2)
+const cancelledScope=Promise.all([assert.rejects(sa,{name:'AbortError'}),assert.rejects(sa2,{name:'AbortError'})])
+scopeA.abort();await cancelledScope
+assert.equal(scopedCalls[1].options.signal.aborted,false)
+scopedCalls[0].resolve(new Response('obsolete'));scopedCalls[1].resolve(new Response('current'))
+assert.equal(await (await sb).text(),'current')
