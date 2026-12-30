@@ -10,6 +10,10 @@ import {threeWayChanges} from '../viewer/features/spec-rtl/three-way-diff.mjs'
   const changes=threeWayChanges(base.join(''),current.join(''),draft.join(''))
   assert.deepEqual(changes.map(c=>[c.startLine,c.state,c.coarse]),
     [[1201,'current',false],[8701,'draft',false]])
+  current[9200]='second current\n';draft[4500]='second draft\n'
+  const separated=threeWayChanges(base.join(''),current.join(''),draft.join(''))
+  assert.deepEqual(separated.map(c=>[c.startLine,c.state,c.coarse]),
+    [[1201,'current',false],[4501,'draft',false],[8701,'draft',false],[9201,'current',false]])
 }
 
 test('three-way changes distinguish independent, identical and conflicting edits',()=>{

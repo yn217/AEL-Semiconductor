@@ -1,7 +1,31 @@
 // Compare lines against the common base. Large inputs retain a single exact
 // comparison block instead of allocating an unbounded LCS table.
 const lines=text=>text.match(/[^\n]*\n|[^\n]+$/g)||[]
-function edits(base,other){
+// Find an ordered chain of lines unique on both sides. These anchors split
+// large documents into small exact comparisons without a quadratic table.
+function uniqueAnchors(base,other){
+  const positions=lines=>{
+    const map=new Map()
+    lines.forEach((line,i)=>map.set(line,map.has(line)?-1:i))
+    return map
+  }
+  const left=positions(base),right=positions(other),pairs=[]
+  for(let i=0;i<base.length;i++){
+    const line=base[i],j=right.get(line)
+    if(left.get(line)===i&&j!==undefined&&j>=0)pairs.push([i,j])
+  }
+  const tails=[],previous=new Int32Array(pairs.length).fill(-1)
+  for(let i=0;i<pairs.length;i++){
+    let lo=0,hi=tails.length
+    while(lo<hi){const mid=(lo+hi)>>>1;if(pairs[tails[mid]][1]<pairs[i][1])lo=mid+1;else hi=mid}
+    if(lo)previous[i]=tails[lo-1]
+    tails[lo]=i
+  }
+  const result=[]
+  for(let i=tails.at(-1)??-1;i>=0;i=previous[i])result.push(pairs[i])
+  return result.reverse()
+}
+function edits(base,other,allowAnchors=true){
   // Trim unchanged boundaries before sizing the comparison table. A small
   // edit in a large specification should still produce precise conflict hunks.
   let prefix=0,suffix=0
@@ -13,7 +37,18 @@ function edits(base,other){
   base=base.slice(prefix,base.length-suffix)
   other=other.slice(prefix,other.length-suffix)
   const n=base.length,m=other.length
-  if((n+1)*(m+1)>250000)return [{start:prefix,end:original.length-suffix,lines:other,coarse:true}]
+  if((n+1)*(m+1)>250000){
+    const anchors=allowAnchors?uniqueAnchors(base,other):[]
+    if(!anchors.length)return [{start:prefix,end:original.length-suffix,lines:other,coarse:true}]
+    const result=[]
+    let a=0,b=0
+    for(const [i,j] of [...anchors,[n,m]]){
+      for(const edit of edits(base.slice(a,i),other.slice(b,j),false))
+        result.push({...edit,start:edit.start+prefix+a,end:edit.end+prefix+a})
+      a=i+1;b=j+1
+    }
+    return result
+  }
   const stride=m+1,table=new Uint32Array((n+1)*stride)
   for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){
     const p=i*stride+j
