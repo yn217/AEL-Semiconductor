@@ -628,6 +628,17 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
     return record["id"]
 
 
+class GroupEquivalenceError(ValueError):
+    def __init__(self, differences):
+        super().__init__("Group equivalence is unproven")
+        self.differences = differences
+
+
+def _group_content(target):
+    identity = {"id", "revision", "lifecycle", "owner"}
+    return {key: value for key, value in target.items() if key not in identity}
+
+
 def _group_equivalence_basis(model, target):
     """Conservative equality of review content, including references and evidence.
 
@@ -636,8 +647,7 @@ def _group_equivalence_basis(model, target):
     """
     if target.get("kind") not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
         raise ValueError("Equivalence is unproven for this target kind; review individually")
-    identity = {"id", "revision", "lifecycle", "owner"}
-    return loader.digest({key: value for key, value in target.items() if key not in identity})
+    return loader.digest(_group_content(target))
 
 
 def _prepare_review_group(project, model, body):
@@ -669,6 +679,8 @@ def _prepare_review_group(project, model, body):
             raise ValueError("Only sampled targets may be approved")
     records = []
     signature = None
+    differences = []
+    baseline = None
     for m in members:
         if set(m) != {"targetId", "targetDigest", "decision", "reason"} or m["decision"] != "approved" or not isinstance(m["reason"], str) or not m["reason"].strip():
             raise ValueError("Invalid group approval")
@@ -676,8 +688,12 @@ def _prepare_review_group(project, model, body):
         current = _group_equivalence_basis(model, target) if len(members) > 1 else m["targetId"]
         if signature is None:
             signature = current
+            baseline = _group_content(target)
         elif current != signature:
-            raise ValueError("Group equivalence is unproven; review differing targets individually")
+            content = _group_content(target)
+            fields = sorted(k for k in baseline.keys() | content.keys()
+                            if baseline.get(k) != content.get(k) or (k in baseline) != (k in content))
+            differences.append(dict(id=m["targetId"], fields=fields))
         try:
             record = _review(model, m)
         except Conflict as exc:
@@ -688,14 +704,20 @@ def _prepare_review_group(project, model, body):
             record.setdefault("extensions", {})["sampleAudit"] = audit
         _check_sidecar_write(model, dict(body, **m), record, [])
         records.append(record)
+    if differences:
+        raise GroupEquivalenceError(differences)
     digest = loader.digest({k: body[k] for k in ("expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit") if k in body})
     return records, digest
 
 
 def preview_review_group(project, model, body):
     """Return the exact target and version set bound to the proposed decisions."""
-    records, digest = _prepare_review_group(project, model, body)
-    return dict(previewDigest=digest, snapshotId=model.snapshot_id, profileId=model.profile,
+    try:
+        records, digest = _prepare_review_group(project, model, body)
+    except GroupEquivalenceError as exc:
+        return dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                    eligible=False, differences=exc.differences)
+    return dict(eligible=True, previewDigest=digest, snapshotId=model.snapshot_id, profileId=model.profile,
                 targets=[dict(id=r['targetId'], digest=r['targetDigest'], previousReviewId=r['previousReviewId'],
                               reason=r['reason']) for r in records])
 

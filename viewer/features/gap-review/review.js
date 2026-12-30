@@ -236,6 +236,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const result=await res.json()
       if(version!==previewVersion||body!==JSON.stringify(groupRequest()))return
       if(!res.ok)throw Error(result.message||'対象を確認できません。最新版を確認してください。')
+      if(result.data?.eligible===false){
+        const panel=el('group-preview-result')
+        add(panel,'p','同等性を確認できないため承認できません。先頭対象との差分を確認し、個別にレビューしてください。')
+        for(const d of result.data.differences||[])add(panel,'p',d.id+' · '+d.fields.join(', '))
+        return
+      }
       if(!matchesGroupPreview(JSON.parse(body),result))throw Error('確認対象または版が一致しません。再確認してください。')
       groupPreview={digest:result.data.previewDigest,body}
       const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件'+
