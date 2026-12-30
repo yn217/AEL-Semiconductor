@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createWorkflowDraftStore} from '../viewer/components/workflow-navigator.mjs'
+import {createWorkflowDraftStore,workflowDraftComparison} from '../viewer/components/workflow-navigator.mjs'
+
+test('three-way comparison preserves independent changes and flags competing edits',()=>{
+  const base={state:'IN_PROGRESS',note:'old',refs:[]}
+  const local={state:'BLOCKED',note:'mine',refs:[]}
+  const current={state:'IN_PROGRESS',note:'theirs',refs:['REQ-1']}
+  const diff=workflowDraftComparison(base,local,current)
+  assert.deepEqual([diff.state.kind,diff.note.kind,diff.refs.kind],['draft','conflict','current'])
+  assert.equal(workflowDraftComparison(null,local,current).state.kind,'conflict')
+})
 import {createSelectionContext,createSelectionHistory} from '../viewer/state/selection-context.mjs'
 
 test('workflow drafts survive reload only in the same snapshot and profile',()=>{

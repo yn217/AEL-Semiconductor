@@ -33,14 +33,27 @@ function traceDetails(id){
 }
 
 // Tab-local drafts are bound to the exact project, profile and snapshot.
+export function workflowDraftComparison(base,local,current){
+  const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+  return Object.fromEntries(['state','note','refs'].map(key=>{
+    const mine=local[key],theirs=current[key],original=base?.[key]
+    const kind=equal(mine,theirs)?'same':!base?'conflict':
+      equal(mine,original)?'current':equal(theirs,original)?'draft':'conflict'
+    return [key,{kind,mine,theirs,original}]
+  }))
+}
+
 export function createWorkflowDraftStore(storage,context){
   const key=['sael.workflow-drafts.v1',context.project,context.profile,context.snapshot]
     .concat(context.target?[context.target]:[]).map(encodeURIComponent).join(':')
   const data=new Map(), states=new Set(['IN_PROGRESS','BLOCKED','COMPLETE'])
+  function fields(d){
+    return d&&states.has(d.state)&&typeof d.note==='string'&&d.note.length<=4096&&Array.isArray(d.refs)&&
+      d.refs.length<=100&&d.refs.every(r=>typeof r==='string'&&r.length<=256)
+  }
   function valid(id,d){
     return typeof id==='string'&&/^SC-[0-9]{2}$/.test(id)&&d&&Number.isSafeInteger(d.version)&&d.version>=0&&
-      states.has(d.state)&&typeof d.note==='string'&&d.note.length<=4096&&Array.isArray(d.refs)&&
-      d.refs.length<=100&&d.refs.every(r=>typeof r==='string'&&r.length<=256)
+      fields(d)&&(d.base==null||fields(d.base))
   }
   try{
     const raw=storage?.getItem(key)
@@ -322,7 +335,7 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
     '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
     '<button data-save disabled>記録</button> <button data-save-next disabled>記録して次へ</button> <button data-reload>入力を破棄して再取得</button>'+
     '<button type="button" data-compare>最新記録と比較</button>'+
-    '<section data-conflict hidden><pre data-latest></pre><button type="button" data-rebase>最新の版に入力を引き継ぐ</button></section>'
+    '<section data-conflict hidden><pre data-latest></pre><div data-merge-fields></div><button type="button" data-rebase>比較結果を下書きに反映</button></section>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
   const saveNext=q('[data-save-next]'), order=workflow?.scenarios||scenarios.map(s=>s.number)
   const nextNumber=order[order.indexOf(number)+1]
@@ -335,25 +348,53 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
     updateButtons()
   }
   host._updateTargetGuard(true)
-  let version=null, latest=null
+  let version=null, latest=null, base=null
   let request=0
-  function fill(r){version=r.version;recordReady=true;q('[data-state]').value=r.state;q('[data-note]').value=r.note
+  const values=r=>({state:r.state,note:r.note,refs:[...r.refs]})
+  function fill(r){version=r.version;base=r.base===undefined?values(r):r.base
+    recordReady=true;q('[data-state]').value=r.state;q('[data-note]').value=r.note
     q('[data-refs]').value=r.refs.join('\n');conflicted=false;updateButtons()}
-  function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
+  function draft(){return {version,base,state:q('[data-state]').value,note:q('[data-note]').value,
     refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
+  function showMerge(r){
+    const area=q('[data-merge-fields]');area.replaceChildren()
+    const choices={}
+    for(const [key,diff] of Object.entries(workflowDraftComparison(base,draft(),r))){
+      const row=document.createElement('p')
+      row.textContent=key+' · '+({same:'一致',current:'最新版のみ',draft:'下書きのみ',conflict:'要選択'}[diff.kind])+
+        ' · 旧版 '+JSON.stringify(diff.original??null)+' / 最新 '+JSON.stringify(diff.theirs)+' / 下書き '+JSON.stringify(diff.mine)
+      if(diff.kind==='conflict'){
+        const select=document.createElement('select')
+        for(const [value,label] of [['','選択してください'],['draft','下書き'],['current','最新版']]){
+          const option=document.createElement('option');option.value=value;option.textContent=label;select.append(option)
+        }
+        choices[key]=select;row.append(select)
+      }
+      area.append(row)
+    }
+    return choices
+  }
+  let mergeChoices={}
   function conflict(r){
     latest=r;conflicted=true;updateButtons()
+    mergeChoices=showMerge(r)
     q('[data-conflict]').hidden=false
     q('[data-latest]').textContent='最新版 '+r.version+' · '+r.state+'\n'+r.note+'\n'+r.refs.join('\n')
     status.textContent='保存競合。最新版と入力を比較してください。'
   }
-  panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
+  panel.oninput=event=>{
+    if(version!==null&&event.target.matches('[data-state],[data-note],[data-refs]')){
+      drafts.set(scenario.id,draft())
+      if(latest&&conflicted)mergeChoices=showMerge(latest)
+    }
+  }
   async function saveRecord(advance=false){
     if(!targetCurrent||!recordReady||busy||conflicted)return
     const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;busy=true;updateButtons()
     const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]')]
     fields.forEach(el=>el.disabled=true)
-    try{const r=await targetProgress('write',scenario.id,data);drafts.delete(scenario.id,savedDraft)
+    try{const {base:ignored,...record}=data
+      const r=await targetProgress('write',scenario.id,record);drafts.delete(scenario.id,savedDraft)
       if(ticket!==request)return
       if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'
         if(advance&&nextNumber&&targetCurrent)goTo(nextNumber)}
@@ -364,33 +405,46 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
   save.onclick=()=>saveRecord()
   saveNext.onclick=()=>saveRecord(true)
   q('[data-reload]').onclick=async()=>{
+    if(busy)return
     if(drafts.get(scenario.id)&&!window.confirm('未保存の入力を破棄して再取得しますか？'))return
     const ticket=++request;busy=true;updateButtons();status.textContent='再取得中…'
+    const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]'),q('[data-compare]')]
+    fields.forEach(el=>el.disabled=true)
     try{const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       drafts.delete(scenario.id);latest=null;q('[data-conflict]').hidden=true;fill(r);status.textContent='再取得しました'
     }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
-    finally{busy=false;updateButtons()}
+    finally{busy=false;fields.forEach(el=>el.disabled=false);updateButtons()}
   }
   q('[data-compare]').onclick=async()=>{
-    const ticket=++request;status.textContent='最新版を取得中…'
+    if(busy)return
+    const ticket=++request;busy=true;updateButtons();status.textContent='最新版を取得中…'
     try{
       const r=await targetProgress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
       if(r.version!==version)conflict(r)
       else {q('[data-conflict]').hidden=true;latest=null;conflicted=false;updateButtons();status.textContent='同じ版です'}
     }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
+    finally{busy=false;updateButtons()}
   }
   q('[data-rebase]').onclick=()=>{
-    if(!latest)return
-    version=latest.version;drafts.set(scenario.id,draft());latest=null
+    if(!latest||busy)return
+    if(Object.values(mergeChoices).some(select=>!select.value)){
+      status.textContent='競合する項目の採用内容を選択してください。';return
+    }
+    const comparison=workflowDraftComparison(base,draft(),latest),merged={}
+    for(const [key,diff] of Object.entries(comparison))
+      merged[key]=(diff.kind==='current'||mergeChoices[key]?.value==='current')?diff.theirs:diff.mine
+    const current=latest
+    fill({...merged,version:current.version,base:values(current)})
+    drafts.set(scenario.id,draft());latest=null
     q('[data-conflict]').hidden=true;conflicted=false;updateButtons();status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
   host.append(title,switcher,close,selection,targetNotice,reopen,controls,next,panel,detail)
   status.textContent='取得中…'
   targetProgress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
-    const pending=drafts.get(scenario.id);fill(pending||r)
+    const pending=drafts.get(scenario.id);fill(pending?{...pending,base:pending.base??null}:r)
     if(pending&&pending.version!==r.version)conflict(r)
     else status.textContent=pending?'このタブの未保存入力を復元しました。':'手動記録'
   }).catch(e=>{if(host.contains(panel))status.textContent=e.message})
