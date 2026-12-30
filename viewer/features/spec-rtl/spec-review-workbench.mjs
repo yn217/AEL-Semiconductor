@@ -52,6 +52,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         <button type="button" data-leave-discard>破棄して移動</button>
         <button type="button" data-leave-cancel>移動を取消</button>
       </section>
+      <section data-conflict hidden aria-label="判断の版競合">
+        <strong>判断の版が競合しました</strong><pre data-conflict-detail></pre>
+        <button type="button" data-rebase disabled>最新判断を確認して Draft を継続</button>
+      </section>
       <button data-save disabled aria-describedby="spec-review-save-reason" aria-keyshortcuts="Control+Enter Meta+Enter">判断を記録</button>
       <button type="button" data-save-next disabled aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">記録して次へ</button>
       <button type="button" data-next-unprocessed>次の未処理へ</button>
@@ -193,7 +197,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       throw Error('仕様レビューへのアクセス権限を確認できません。')
     }
     const data = await response.json()
-    if (!response.ok) throw Error(data.message || '仕様レビューを取得できません')
+    if (!response.ok) throw Object.assign(Error(data.message || '仕様レビューを取得できません'),{status:response.status})
     return data
   }
   function update() {
@@ -229,6 +233,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
   }
   function choose(item) {
     if(pendingPageNavigation&&!busy)clearPagePrompt()
+    el('conflict').hidden=true;el('rebase').disabled=true
     measurement.select(item.obligation.id)
     if(measurement.active)showMeasurement()
     previewController?.abort()
@@ -640,6 +645,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       if (accessLost) return false
       el('status').textContent = error.message + ' · 入力を保持しています。'
       el('confirm').checked = false
+      if(error.status===409)await showDecisionConflict(ob)
       return false
     } finally {
       busy = false; dialog.inert = false; update()
@@ -647,6 +653,35 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       restoreDecisionFocus(origin, el('status'), document, destination)
     }
     return true
+  }
+  async function showDecisionConflict(ob){
+    const panel=el('conflict'), detail=el('conflict-detail'), rebase=el('rebase')
+    panel.hidden=false;rebase.disabled=true
+    detail.textContent='最新判断を取得中…'
+    try{
+      const result=await post({operation:'history',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+        targetId:ob.targetId,kind:ob.reviewKind,targetDigest:ob.targetDigest,before:null})
+      if(selected?.obligation.id!==ob.id||accessLost)return
+      const latest=result.items[0]
+      if(!latest||latest.id!==ob.id||latest.targetDigest!==ob.targetDigest||latest.version<=ob.version){
+        detail.textContent='同じ対象版の最新判断を確認できません。対象一覧を更新してください。';return
+      }
+      detail.textContent='表示時 v'+ob.version+' → 最新 v'+latest.version+' · '+latest.action+
+        '\n最新理由: '+(latest.reason||'')+'\n入力中: '+el('action').value+' · '+el('reason').value
+      rebase.disabled=false
+      rebase.onclick=()=>{
+        if(selected?.obligation.id!==ob.id||busy)return
+        selected.obligation=latest
+        const draft=drafts.get(ob.id)
+        if(draft)drafts.set(ob.id,{...draft,correctionOf:latest.version,key:crypto.randomUUID()})
+        panel.hidden=true
+        choose(selected)
+        el('status').textContent='最新判断を基準に Draft を保持しました。内容を確認してから記録してください。'
+        update()
+      }
+    }catch{
+      if(!accessLost)detail.textContent='最新判断を取得できません。版または権限を確認し、対象一覧を更新してください。'
+    }
   }
   button.onclick = () => { dialog.showModal(); resetFilters() }
   dialog.showModal()
