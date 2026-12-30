@@ -130,19 +130,34 @@ def _run_finished(run):
 def coverage(obligations, runs, approvals=(), provisional=False):
     """Expected E, executed V, current PASS P, approved A and approved not-applicable X, kept separate."""
     expected = {o["obligationId"] for o in obligations}
-    latest = {}
+    candidates = {}
     for run in runs:
-        valid = not validate_manifest(run)
         for oid in run.get("obligationIds") or []:
             if oid in expected:
-                latest[oid] = (run, valid)
+                candidates.setdefault(oid, []).append(run)
+    latest = {}
+    for oid, entries in candidates.items():
+        if len(entries) == 1:
+            latest[oid] = entries[0]
+            continue
+        times = [_run_finished(run) for run in entries]
+        if any(t is None for t in times):
+            latest[oid] = None
+            continue
+        newest = max(times)
+        winners = [run for run, finished in zip(entries, times) if finished == newest]
+        latest[oid] = winners[0] if len(winners) == 1 else None
     results = {}
     for o in obligations:
         oid = o["obligationId"]
         if oid not in latest:
             results[oid] = "NOT_RUN"
             continue
-        run, valid = latest[oid]
+        run = latest[oid]
+        if run is None:
+            results[oid] = "UNKNOWN"
+            continue
+        valid = not validate_manifest(run)
         status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
         if status == "PASS" and run.get("flaky") is True:
             status = "FLAKY"
