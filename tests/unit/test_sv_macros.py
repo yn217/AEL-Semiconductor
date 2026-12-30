@@ -56,6 +56,20 @@ class MacroNavigationTest(unittest.TestCase):
             with self.assertRaises(source_index.Changed):
                 sv_macros.definition(model, "ART-1", 1, 2)
 
+    def test_incomplete_compiler_provenance_never_claims_a_unique_origin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`define W 1\n', '`W\n'])
+            call = dict(artifactId='ART-1', startLine=1, startColumn=1)
+            origin = dict(artifactId='ART-0', startLine=1, startColumn=9, endLine=1, endColumn=10)
+            tokens = [dict(name='W', invocation=call, origin=origin)]
+            model.elaboration_result = dict(macroProvenance=dict(tokens=tokens, truncated=True))
+            _, result = sv_macros.definition(model, 'ART-1', 1, 2)
+            self.assertEqual(result['reason'], 'incomplete-compiler-provenance')
+            model.elaboration_result = dict(macroProvenance=dict(
+                tokens=tokens + [dict(name='W', invocation=call, origin=None)], truncated=False))
+            _, result = sv_macros.definition(model, 'ART-1', 1, 2)
+            self.assertEqual(result['reason'], 'unmapped-compiler-token')
+
     def test_conditional_duplicate_undefined_and_later_definitions_are_not_resolved(self):
         for texts, line in [
             (['`ifdef X\n`define W 1\n`endif\n`W\n'], 4),

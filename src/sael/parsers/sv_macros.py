@@ -136,12 +136,15 @@ def definition(model, artifact, line, column):
         # Lexical candidates below remain available before a profile run.
         result = getattr(model, 'elaboration_result', None) or {}
         provenance = result.get('macroProvenance')
+        if provenance is not None and provenance.get('truncated'):
+            # A partial frontend traversal cannot establish a unique origin.
+            return unresolved('incomplete-compiler-provenance')
         cached = getattr(model, '_macro_provenance_index', None)
         if provenance is not None and (cached is None or cached[0] is not provenance):
             index = {}
             for token in provenance.get('tokens', ()):
                 call, origin = token.get('invocation'), token.get('origin')
-                if call and origin:
+                if call:
                     key = (token['name'], call['artifactId'], call['startLine'], call['startColumn'])
                     index.setdefault(key, []).append(origin)
             cached = (provenance, index)
@@ -150,6 +153,8 @@ def definition(model, artifact, line, column):
                        if provenance is not None and cached else ())
         origins, seen = [], set()
         for origin in raw_origins:
+            if origin is None:
+                return unresolved('unmapped-compiler-token')
             aid = origin["artifactId"]
             if aid not in model.sources:
                 return unresolved("unregistered-origin")
