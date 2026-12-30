@@ -29,7 +29,11 @@ export function setupAiSpecReview(button, {request, snapshot}) {
       <span data-position></span><button data-after>次の対象</button></div>
     <p data-status role="status"></p>
     <div class="spec-review-workspace"><aside class="spec-review-queue">
-      <strong>対象と観点</strong><section data-queue aria-label="レビュー対象"></section>
+      <strong>対象と観点</strong><label>いずれかの判定状態
+      <select data-queue-state><option value="all">すべて</option><option value="pending">待機</option>
+      <option value="running">処理中</option><option value="blocked">根拠不足</option>
+      <option value="failed">失敗</option><option value="done">完了</option></select></label>
+      <section data-queue aria-label="レビュー対象"></section>
       <nav><button data-prev>前へ</button><button data-next>次へ</button></nav></aside>
       <section class="spec-review-main" data-detail></section></div>`
   document.body.append(dialog)
@@ -83,14 +87,14 @@ export function setupAiSpecReview(button, {request, snapshot}) {
     if (!plan) {reading=false;return}
     el('status').textContent='レビュー対象を取得中…'
     try {
-      const data = await get({plan, offset})
+      const data = await get({plan, offset, state:el('queue-state').value})
       if (ticket !== generation) return
       if (data.state === 'stale') {
         el('status').textContent = '版または観点が変わったため、この計画は失効しています。'
         return
       }
       const queue = data.queue
-      queueStatus = statusOf(queue.state) + ' · A/B 合計 '+queue.total+' 件 · ' +
+      queueStatus = statusOf(queue.state) + ' · A/B 合計 '+queue.total+' 件 · 表示対象 '+(queue.filtered??queue.total)+' 件 · ' +
         Object.entries(queue.counts).map(([s, n]) => statusOf(s) + ' ' + n).join(' · ')
       el('status').textContent=queueStatus
       const page = new Map()
@@ -268,6 +272,7 @@ export function setupAiSpecReview(button, {request, snapshot}) {
     loadPage(restore?.target??0,true)
   }
   el('plans').onchange = () => { plan = el('plans').value; offset = 0; loadPage() }
+  el('queue-state').onchange = () => { offset=0; loadPage() }
   el('prev').onclick = () => { offset = Math.max(0, offset - 50); loadPage() }
   el('next').onclick = () => { if (next !== null) { offset = next; loadPage() } }
   button.onclick = async () => {

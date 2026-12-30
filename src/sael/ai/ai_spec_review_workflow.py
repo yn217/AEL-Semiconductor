@@ -265,21 +265,29 @@ class ReviewWorkflow:
                                    (json.dumps(metadata), plan["id"], key["keyId"], role, attempt))
         return self.page(plan["id"])
 
-    def page(self, plan_id, offset=0, size=50, *, _binding=None):
-        if type(offset) is not int or offset < 0 or type(size) is not int or not 1 <= size <= 100:
+    def page(self, plan_id, offset=0, size=50, *, state="all", _binding=None):
+        if (type(offset) is not int or offset < 0 or type(size) is not int or not 1 <= size <= 100
+                or state not in ("all", "pending", "running", "done", "failed", "blocked")):
             raise review.ReviewError("invalid queue page")
         with closing(self._db()) as db:
             binding = _binding if _binding is not None else self._binding(db, plan_id)
             counts = dict(db.execute("SELECT state,COUNT(*) FROM jobs WHERE plan=? GROUP BY state", (plan_id,)).fetchall())
-            rows = db.execute("SELECT * FROM jobs WHERE plan=? ORDER BY target,role LIMIT ? OFFSET ?",
-                              (plan_id, size, offset)).fetchall()
+            # Keep both independent passes together when either pass matches.
+            where = "j.plan=?"
+            args = [plan_id]
+            if state != "all":
+                where += " AND EXISTS (SELECT 1 FROM jobs m WHERE m.plan=j.plan AND m.target=j.target AND m.state=?)"
+                args.append(state)
+            filtered = db.execute("SELECT COUNT(*) FROM jobs j WHERE " + where, args).fetchone()[0]
+            rows = db.execute("SELECT j.* FROM jobs j WHERE " + where + " ORDER BY j.target,j.role LIMIT ? OFFSET ?",
+                              (*args, size, offset)).fetchall()
         needed = {r["target"] for r in rows}
         keys = {k["keyId"]: k for k in binding["keys"] if k["keyId"] in needed}
         items = [dict(targetKey=r["target"], key=keys[r["target"]], role=r["role"], state=r["state"], attempt=r["attempt"],
                       findings=json.loads(r["output"] or "[]")) for r in rows]
         total = sum(counts.values())
-        return dict(plan=binding["plan"], counts=counts, items=items, total=total,
-                    next=offset + size if offset + size < total else None,
+        return dict(plan=binding["plan"], counts=counts, items=items, total=total, filtered=filtered,
+                    next=offset + size if offset + size < filtered else None,
                     state="awaiting_human_review" if counts.get("done", 0) == total else "partial",
                     autoApproved=False)
 
@@ -348,7 +356,7 @@ class ReviewWorkflow:
                     else "partial", autoApproved=False)
 
 
-def review_view(model, path, *, plan_id=None, target_id=None, offset=0):
+def review_view(model, path, *, plan_id=None, target_id=None, offset=0, queue_state="all"):
     """Read-only UI projection. Never opens a missing database or reads stale source."""
     if not Path(path).is_file():
         return dict(plans=[], state="empty")
@@ -362,7 +370,7 @@ def review_view(model, path, *, plan_id=None, target_id=None, offset=0):
     if selected["stale"]:
         return dict(plans=plans, selected=selected, state="stale")
     if not target_id:
-        return dict(plans=plans, selected=selected, queue=workflow.page(plan_id, offset, _binding=binding))
+        return dict(plans=plans, selected=selected, queue=workflow.page(plan_id, offset, state=queue_state, _binding=binding))
     detail = workflow.detail(plan_id, target_id, _binding=binding)
     for uid, anchor in detail["anchors"].items():
         aid = anchor.get("artifactRef")
