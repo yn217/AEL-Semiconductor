@@ -480,24 +480,34 @@ def review_summary(root, scope, sid):
     try:
         # Read both sets consistently while decisions are being recorded.
         db.execute("BEGIN")
-        for (target,) in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=?",
-                                     (binding, sid)):
-            expected += 1
-            oid = digest([binding, sid, target, pd])
-            row = db.execute("""SELECT body FROM decisions WHERE binding=? AND metric=? AND member=?
-                                ORDER BY version DESC LIMIT 1""", (binding, sid, oid)).fetchone()
-            if not row:
-                states["PENDING"] = states.get("PENDING", 0) + 1
-                continue
-            body = json.loads(row[0])
-            state = body["state"]
-            if state == "APPROVED" and dependencies(scope, sid, target, pol, pd, src, db)["blocked"]:
-                state = "BLOCKED"
-            states[state] = states.get(state, 0) + 1
-            if body["record"]["decision"] != "REOPEN" and state != "BLOCKED":
-                valid += 1
-            if state == "APPROVED":
-                approved += 1
+        members = src.execute("SELECT id FROM members WHERE binding=? AND snapshot=?", (binding, sid))
+        dependency_states = {}
+        while batch := members.fetchmany(400):
+            targets = [(target, digest([binding, sid, target, pd])) for (target,) in batch]
+            marks = ",".join("?" for _ in targets)
+            # Fetch only the latest decision per member in one indexed batch.
+            # Keep memory bounded independently of the published population.
+            latest = dict(db.execute("""SELECT d.member,d.body FROM decisions d
+                JOIN (SELECT member,MAX(version) AS version FROM decisions
+                      WHERE binding=? AND metric=? AND member IN (""" + marks + """) GROUP BY member) m
+                  ON d.member=m.member AND d.version=m.version
+                WHERE d.binding=? AND d.metric=?""",
+                (binding, sid, *(oid for _, oid in targets), binding, sid)))
+            expected += len(targets)
+            for target, oid in targets:
+                raw = latest.get(oid)
+                if raw is None:
+                    states["PENDING"] = states.get("PENDING", 0) + 1
+                    continue
+                body = json.loads(raw)
+                state = body["state"]
+                if state == "APPROVED" and dependencies(scope, sid, target, pol, pd, src, db, dependency_states)["blocked"]:
+                    state = "BLOCKED"
+                states[state] = states.get(state, 0) + 1
+                if body["record"]["decision"] != "REOPEN" and state != "BLOCKED":
+                    valid += 1
+                if state == "APPROVED":
+                    approved += 1
         if policy(root)[1] != pd:
             raise ValueError("review policy changed")
         # This workflow does not grant exclusions. Proposals are not approved exclusions.

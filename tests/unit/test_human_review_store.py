@@ -11,6 +11,29 @@ from reference_workbench import scope_binding
 
 
 class HumanReviewStoreTest(unittest.TestCase):
+    def test_summary_batches_latest_decisions_across_boundary(self):
+        scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1,
+                     documents=[dict(sourceId="doc")])
+        binding = scope_binding(scope)
+        src, db = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
+        src.execute("CREATE TABLE members(binding,snapshot,id)")
+        src.executemany("INSERT INTO members VALUES (?,?,?)", [(binding, "m", str(i)) for i in range(405)])
+        db.execute("CREATE TABLE decisions(binding,metric,member,version,body)")
+        def add(target, version, state, decision):
+            oid = reviews.digest([binding, "m", target, "policy"])
+            db.execute("INSERT INTO decisions VALUES (?,?,?,?,?)", (binding, "m", oid, version,
+                       json.dumps(dict(state=state, record=dict(decision=decision)))))
+        add("0", 1, "APPROVED", "APPROVE")
+        add("0", 2, "REOPENED", "REOPEN")
+        add("404", 1, "APPROVED", "APPROVE")
+        db.commit()
+        with patch.object(reviews, "policy", return_value=({}, "policy")), \
+             patch.object(reviews.dashboard, "selected", return_value=({"status": "PUBLISHED", "state": "FIXED"}, True)), \
+             patch.object(reviews.dashboard, "readonly", return_value=src), patch.object(reviews, "store", return_value=db):
+            result = reviews.review_summary("unused", scope, "m")
+        self.assertEqual((result["expected"], result["valid"], result["approved"]), (405, 1, 1))
+        self.assertEqual(result["states"], {"PENDING": 403, "REOPENED": 1, "APPROVED": 1})
+
     def test_sparse_ranked_pages_match_full_sort_on_readonly_database(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "metrics.sqlite"
