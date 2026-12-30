@@ -135,6 +135,27 @@ export function withUnobservedCutoff(wave){
   })}
 }
 
+// A bounded overview can stop partway through a tick. Replace only those
+// lanes for cursor inspection, never splice point samples into the drawing.
+export function omittedAtCursor(wave,tick){
+  if(!wave.truncated||tick>BigInt(wave.recordEnd??wave.meta.end))return []
+  return wave.signals.filter(s=>s.validBefore!=null&&tick>=BigInt(s.validBefore)&&
+    (s.unobservedFrom==null||tick<BigInt(s.unobservedFrom)))
+}
+
+export function cursorPoint(wave,tick,requested,result){
+  if(result.state!=='ready'||String(result.start)!==String(tick)||String(result.end)!==String(tick)||
+     String(result.recordEnd)!==String(wave.recordEnd)||!Array.isArray(result.signals)||
+     result.signals.length!==requested.length)throw Error('カーソルの対象時刻または記録範囲が一致しません。')
+  const rows=new Map(result.signals.map(s=>[s.id,s]))
+  for(const ref of requested){
+    const row=rows.get(ref.id)
+    if(!row||row.name!==ref.name||row.width!==ref.width||!Array.isArray(row.changes)||
+       row.changes.some(([t])=>String(t)!==String(tick)))throw Error('信号または変化時刻が一致しません。')
+  }
+  return withUnobservedCutoff({...wave,signals:wave.signals.map(s=>rows.get(s.id)??s)})
+}
+
 export function evaluateWaveEdge(signals,clockId,tick,start,end){
   tick=BigInt(tick);start=BigInt(start);end=BigInt(end)
   const clock=signals.find(s=>s.id===clockId)

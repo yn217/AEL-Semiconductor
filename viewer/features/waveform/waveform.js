@@ -1,5 +1,6 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge,withUnobservedCutoff} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEventPreview,signalEventWindow,evaluateWaveEdge,withUnobservedCutoff,
+  omittedAtCursor,cursorPoint,adjacentChange} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
 import {formatWaveValue,waveValuePreview} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
@@ -34,6 +35,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<form data-cursor-form><label>カーソル対象 <select data-cursor-signal><option value="">全選択信号</option></select></label><button type="button" data-prev-change>元信号の前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>元信号の次の変化</button></form>' +
+    '<div class="wave-controls"><output data-point-state aria-live="polite"></output><button data-point-retry hidden>この時刻を再取得</button></div>'+
+    '<details data-tick-events><summary>同一 tick の変化と入力した期待値</summary>'+
+      '<p>記録値の照合です。信号間の実行順序・SV 領域は未確定です。期待値は元信号の全ビットと照合します。</p>'+
+      '<div data-event-rows></div></details>'+
     '<div class="wave-controls"><label>マーカー名 <input data-marker-name maxlength="80" placeholder="CP-01"></label>'+ 
     '<button data-add-marker disabled>カーソルにマーカー追加</button></div><div data-markers></div>'+
     '<div class="wave-controls"><label>期待信号 <select data-expected-signal></select></label>'+
@@ -50,7 +55,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     if(!wave||cursor===null||activeSignal===null){
       out.textContent='クロック信号と tick を選択してください。';return
     }
-    const result=evaluateWaveEdge(wave.signals,activeSignal,cursor,wave.start,wave.end)
+    if(point?.loading){out.textContent='対象時刻の取得後に再評価してください。';return}
+    const result=evaluateWaveEdge(cursorView().signals,activeSignal,cursor,wave.start,wave.end)
     out.textContent=result.status==='known'
       ? result.edge+' · pre/post · SV region 未確定 · '+result.values.map(v=>v.name+' '+(v.pre??'unknown')+' → '+(v.post??'unknown')).join(' · ')
       : '未判定 · '+result.reason
@@ -65,6 +71,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
+  let point=null,pointTimer=null,eventFrame=null,eventTable=null
+  const pointCache=new Map()
   const slices=new Map()
   const savedViews=new Map()
   const markers=new Map()
@@ -122,6 +130,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   for(const file of artifacts){const option=node('option',file.path);option.value=file.id;select.append(option)}
   function stopPolling(){
     generation++;seekGeneration++
+    clearPoint(true)
     for(const timer of timers.values())clearTimeout(timer)
     timers.clear()
     for(const controller of activeRequests.values())controller.abort()
@@ -185,7 +194,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       }else{
         rawWave=orderWaveSignals(withUnobservedCutoff(data),chosen.keys());wave=projectWaveSlices(rawWave,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
-        $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
+        $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 表示上限を超えた区間は未描画です。カーソル位置の値は個別に取得します。':'')
       }
     }catch(error){if(!controller.signal.aborted&&ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
     finally{if(activeRequests.get(kind)===controller)activeRequests.delete(kind)}
@@ -261,6 +270,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
   }
   function loadWave(preserveCursor=false){
+    clearPoint(true)
     const restore=preserveCursor?(cursor??pendingCursor):null
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
     activeSeek?.abort();activeSeek=null;seekGeneration++
@@ -538,6 +548,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     select.disabled=!chosen.size
   }
   function setCursorSignal(id){
+    $('edge-result').textContent=''
     activeSeek?.abort();activeSeek=null;seekGeneration++
     activeSignal=id!==null&&chosen.has(id)?id:null
     $('cursor-signal').value=activeSignal===null?'':String(activeSignal)
@@ -547,9 +558,16 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   async function moveToChange(direction){
     if(!wave)return
     const ticket=++seekGeneration
-    activeSeek?.abort()
-    const controller=activeSeek=new AbortController()
+    activeSeek?.abort();activeSeek=null
     const base=cursor??(direction>0?BigInt(wave.start)-1n:BigInt(wave.end)+1n)
+    // Seek in the original, unsliced lanes when the full interval is present.
+    // A missing neighbour or a truncated window still needs the Core index.
+    if(rawWave&&!rawWave.truncated){
+      const lanes=activeSignal===null?rawWave.signals:rawWave.signals.filter(s=>s.id===activeSignal)
+      const tick=adjacentChange(lanes,base,direction,BigInt(rawWave.start),BigInt(rawWave.end))
+      if(tick!==null){setCursor(tick);return}
+    }
+    const controller=activeSeek=new AbortController()
     try{
       const signals=activeSignal===null?[...chosen.keys()]:[activeSignal]
       const response=await fetch(url({signals:signals.join(','),seekTick:String(base),
@@ -576,11 +594,109 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
     return index
   }
+  function cursorView(){return point?.view??wave}
   function cursorSignals(){
-    if(activeSignal===null)return wave.signals
+    if(activeSignal===null)return cursorView().signals
     const position=cursorSignalIndex().get(activeSignal)
-    return position===undefined?[]:[wave.signals[position]]
+    return position===undefined?[]:[cursorView().signals[position]]
   }
+  function clearPoint(reset=false){
+    clearTimeout(pointTimer)
+    point?.controller?.abort();point=null
+    $('point-state').textContent='';$('point-retry').hidden=true
+    $('edge-result').textContent=''
+    if(reset){
+      if(eventFrame!==null)cancelAnimationFrame(eventFrame)
+      eventFrame=null;eventTable=null;pointCache.clear();$('event-rows').replaceChildren()
+    }
+  }
+  function resolvePoint(tick){
+    if(point?.wave===wave&&point.tick===tick)return
+    if(point)clearPoint()
+    if(!wave.truncated)return
+    const omitted=omittedAtCursor(rawWave,tick)
+    if(!omitted.length)return
+    const entry=point={wave,tick,loading:true}
+    const key=String(tick)
+    function apply(data){
+      const raw=cursorPoint(rawWave,tick,omitted,data)
+      entry.raw=raw
+      const patch=projectWaveSlices(withUnobservedCutoff(data),slices)
+      const mapped=new Map(patch.signals.map(s=>[s.id,s]))
+      entry.view={...wave,signals:wave.signals.map(s=>mapped.get(s.id)??s)}
+      entry.loading=false
+      $('point-state').textContent='tick '+tick+' · '+omitted.length+' 信号を個別取得'+
+        (data.truncated?' · この時刻にも上限あり。省略された値は不明です。':'')
+    }
+    if(pointCache.has(key)){apply(pointCache.get(key));return}
+    $('point-state').textContent='tick '+tick+' · 未描画の値を取得中…'
+    pointTimer=setTimeout(async()=>{
+      if(point!==entry||!panel.open)return
+      const controller=entry.controller=new AbortController()
+      try{
+        const response=await fetch(url({signals:omitted.map(s=>s.id).join(','),start:key,end:key}),
+          {headers,signal:controller.signal})
+        if(!response.ok)throw Error('対象時刻を取得できません。')
+        const data=await response.json()
+        if(point!==entry||wave!==entry.wave||!panel.open)return
+        apply(data)
+        pointCache.set(key,data)
+        if(pointCache.size>3)pointCache.delete(pointCache.keys().next().value)
+        updateCursorValues()
+      }catch(error){
+        if(point!==entry||controller.signal.aborted)return
+        entry.loading=false
+        $('point-state').textContent=error.message+' 省略範囲の値は不明です。'
+        $('point-retry').hidden=false
+      }
+    },90)
+  }
+  $('point-retry').onclick=()=>{if(wave&&cursor!==null){clearPoint();setCursor(cursor)}}
+  function buildEventTable(){
+    const table=node('table'),head=node('tr'),title=node('strong')
+    for(const label of ['信号','変化数','直前','時刻末','期待値（全幅）','照合'])head.append(node('th',label))
+    table.append(head)
+    const rows=wave.signals.map(s=>{
+      const row=node('tr'),label=node('button',s.name),cell=node('td')
+      label.onclick=()=>setCursorSignal(s.id)
+      const cells=Array.from({length:5},()=>node('td'))
+      cell.append(label);row.append(cell,...cells);table.append(row)
+      return {row,label,cells}
+    })
+    $('event-rows').replaceChildren(title,table)
+    return {wave,title,rows}
+  }
+  function eventRows(){
+    if(eventFrame!==null||!$('tick-events').open)return
+    eventFrame=requestAnimationFrame(()=>{
+      eventFrame=null
+      if(!wave||cursor===null||!$('tick-events').open)return
+      const view=cursorView(),raw=point?.raw??rawWave
+      const expectedAt=new Map(expectedRows().filter(e=>e.tick===cursor).map(e=>[e.id,e.value]))
+      if(eventTable?.wave!==wave)eventTable=buildEventTable()
+      const radix=$('radix').value
+      eventTable.title.textContent='tick '+cursor+' · '+view.signals.length+' 信号'
+      for(const [i,s] of view.signals.entries()){
+        const events=signalEventWindow(s,cursor,cursor),value=cursorValue(s,cursor)
+        const omitted=s.validBefore!=null&&cursor>=BigInt(s.validBefore)
+        const display=v=>waveValuePreview(formatWaveValue(v,s.width,radix),60).text
+        const expected=expectedAt.get(s.id)
+        const {row,label,cells}=eventTable.rows[i]
+        const selected=String(activeSignal===s.id)
+        if(label.getAttribute('aria-pressed')!==selected)label.setAttribute('aria-pressed',selected)
+        let verdict='—'
+        if(expected!==undefined){
+          const actual=formatWaveValue(cursorValue(raw.signals[i],cursor),raw.signals[i].width,'binary')
+          verdict=/^[01]+$/.test(actual)&&/^[01]+$/.test(expected)?(actual===expected?'一致':'差異あり'):'判定保留'
+        }
+        const values=[omitted?'不明':String(events.count),display(events.initial),display(value),
+          expected===undefined?'—':waveValuePreview(expected,60).text,verdict]
+        for(let j=0;j<values.length;j++)if(cells[j].textContent!==values[j])cells[j].textContent=values[j]
+        row.classList.toggle('wave-disagreement',verdict==='差異あり')
+      }
+    })
+  }
+  $('tick-events').ontoggle=eventRows
   function updateValueInspector(){
     if(!$('value-inspector').open)return
     const signal=wave&&cursor!==null?cursorSignals()[0]:null
@@ -597,13 +713,22 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('value-inspector').ontoggle=updateValueInspector
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
+    if(cursor!==tick){
+      activeSeek?.abort();activeSeek=null;seekGeneration++
+      $('edge-result').textContent=''
+    }
     cursor=tick
+    resolvePoint(tick)
+    updateCursorValues()
+  }
+  function updateCursorValues(){
+    const tick=cursor
     $('add-marker').disabled=false
     $('add-expected').disabled=!chosen.size
     $('tick').value=String(tick)
     const status=$('cursor'), radix=$('radix').value
-    let changed=cursorWave!==wave||summarySignal!==activeSignal
-    cursorWave=wave;summarySignal=activeSignal
+    let changed=cursorWave!==cursorView()||summarySignal!==activeSignal
+    cursorWave=cursorView();summarySignal=activeSignal
     const signals=cursorSignals()
     for(const signal of signals){
       const value=cursorValue(signal,tick)
@@ -625,6 +750,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
     updateCursorControls()
     updateValueInspector()
+    eventRows()
     paintCursor()
   }
   function paintCursor(){

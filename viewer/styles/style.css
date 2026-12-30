@@ -715,6 +715,17 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .wave-layout aside label { display: flex; gap: 6px; overflow-wrap: anywhere; }
 .wave-layout main { min-width: 0; display:block; padding:0; }
 .wave-layout input[inputmode="numeric"] { width: 12em; }
+.wave-panel [data-point-state]:not(:empty){color:var(--a);padding:4px 0}
+.wave-panel [data-tick-events]{margin:6px 0;border:1px solid var(--line);border-radius:5px;padding:6px}
+.wave-panel [data-tick-events] summary{cursor:pointer}
+.wave-panel [data-tick-events] p{font-size:12px;margin:4px 0;color:var(--dim)}
+.wave-panel [data-event-rows]{overflow:auto;max-height:28vh}
+.wave-panel [data-event-rows] table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.wave-panel [data-event-rows] th{position:sticky;top:0;background:var(--bar)}
+.wave-panel [data-event-rows] :is(th,td){padding:3px 8px;border-bottom:1px solid var(--line)}
+.wave-panel [data-event-rows] td{font-family:var(--mono,monospace)}
+.wave-panel [data-event-rows] button[aria-pressed=true]{border-color:var(--a);color:var(--a)}
+.wave-panel .wave-disagreement{background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .wave-canvas { max-height: 36vh; overflow: auto; background: #111b25; }
 .wave-surface { position: relative; width: max-content; }
 .wave-canvas canvas { display: block; cursor: crosshair; touch-action: none; }
