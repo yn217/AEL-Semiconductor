@@ -303,17 +303,31 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
             ambiguous(os_, ns_, ["duplicate_content", "parent_changed"])
 
     # 4. structural slots for changed content
+    # Matches are fixed while slots are constructed. Cache the nearest matched
+    # neighbor along each chain so long runs of edits do not cause quadratic walks.
+    anchor_cache = {}
+
+    def nearest(element, step, side, elements, matched):
+        cur = element[step]
+        walked = []
+        while cur is not None and cur not in matched:
+            key = (side, step, cur)
+            if key in anchor_cache:
+                value = anchor_cache[key]
+                break
+            walked.append(key)
+            cur = elements[cur][step]
+        else:
+            value = (END if step == "next" else START) if cur is None else (matched[cur] if side == "old" else cur)
+        for key in walked:
+            anchor_cache[key] = value
+        return value
+
     def old_anchor(o, step):
-        cur = o[step]
-        while cur is not None and cur not in fwd:
-            cur = old_by[cur][step]
-        return END if cur is None and step == "next" else START if cur is None else fwd[cur]
+        return nearest(o, step, "old", old_by, fwd)
 
     def new_anchor(n, step):
-        cur = n[step]
-        while cur is not None and cur not in back:
-            cur = new_by[cur][step]
-        return END if cur is None and step == "next" else START if cur is None else cur
+        return nearest(n, step, "new", new_by, back)
 
     def old_slot(o):
         p = o["parent"]
