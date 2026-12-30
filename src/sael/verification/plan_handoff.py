@@ -66,9 +66,19 @@ def handoff(model, pattern_id):
                     or ob.get("acceptanceId") not in acceptance
                     or ob.get("reviewId") not in (None, model.reviews.get(oid, {}).get("id"))):
                 issues.append(key + ": 義務の現行承認または対応が未確認: " + oid)
+    # Preserve the checked obligation-to-requirement basis for the
+    # implementation workbench, including distinct checkpoint associations.
+    obligation_basis = {}
+    for oid, ob in sorted(obligations.items()):
+        req = model.records.get(ob.get("requirementId"), {})
+        obligation_basis[oid] = dict(requirementId=ob.get("requirementId"),
+            acceptanceId=ob.get("acceptanceId"), viewpoint=ob.get("viewpoint"),
+            revision=ob.get("revision"), reviewId=model.reviews.get(oid, {}).get("id"),
+            requirementRevision=req.get("revision"), sourceAnchors=list(req.get("sourceAnchors", ())))
     package = None if issues else dict(kind="VerificationPlanHandoff", patternId=pattern_id,
         revision=pattern["revision"], snapshotId=model.snapshot_id, profileId=model.profile,
         requirements=pattern.get("requirements", []), preconditions=pattern.get("preconditions", []),
         stimulus=pattern["stimulus"], expected=pattern["expected"],
+        obligationBasis=obligation_basis, patternReviewId=model.reviews.get(pattern_id, {}).get("id"),
         implementation="unverified", execution="not_run")
     return dict(ready=not issues, issues=issues, package=package)

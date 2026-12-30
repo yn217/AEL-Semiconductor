@@ -35,3 +35,14 @@ class PlanHandoffTests(unittest.TestCase):
         result = handoff(model, 'VP')
         self.assertFalse(result['ready'])
         self.assertGreaterEqual(len(result['issues']), 2)
+
+    def test_handoff_retains_checked_obligation_and_requirement_basis(self):
+        model = self.model()
+        model.records['O']['revision'] = 'o2'
+        model.records['REQ'].update(revision='r3', sourceAnchors=['ANC-1'])
+        model.reviews['O']['id'] = 'REVIEW-O'
+        package = handoff(model, 'VP')['package']
+        self.assertEqual(package['obligationBasis']['O'], dict(requirementId='REQ', acceptanceId='AC',
+            viewpoint='FUNC', revision='o2', reviewId='REVIEW-O', requirementRevision='r3',
+            sourceAnchors=['ANC-1']))
+        self.assertEqual(package['expected'][0]['obligationRefs'], ['O'])
