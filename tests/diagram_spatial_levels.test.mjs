@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createDiagramSpatialIndex} from '../viewer/rendering/diagram-paint.mjs'
+import {createDiagramSpatialIndex,transformedDiagramBounds} from '../viewer/rendering/diagram-paint.mjs'
 
 test('coarse and fine diagram grids match viewport intersections',()=>{
   const index=createDiagramSpatialIndex([0,0,1000,1000])
@@ -16,4 +16,11 @@ test('coarse and fine diagram grids match viewport intersections',()=>{
     assert.equal(result.more,false)
     assert.deepEqual(result.items.map(a=>a.id).sort((a,b)=>a-b),expected.sort((a,b)=>a-b))
   }
+})
+
+test('affine diagram bounds include rotated and reflected corners',()=>{
+  assert.deepEqual(transformedDiagramBounds({x:1,y:2,width:3,height:4},
+    {a:0,b:1,c:-1,d:0,e:10,f:20}),[4,21,8,24])
+  assert.deepEqual(transformedDiagramBounds({x:1,y:2,width:3,height:4},
+    {a:-2,b:0,c:0,d:1,e:0,f:0}),[-8,2,-2,6])
 })

@@ -1,4 +1,4 @@
-import {createDiagramPaint,revealDiagramBounds,createDiagramBoundsCache,createDiagramSpatialIndex} from '../../rendering/diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds,createDiagramBoundsCache,createDiagramSpatialIndex,transformedDiagramBounds} from '../../rendering/diagram-paint.mjs'
 import {request} from '../../services/connection.mjs'
 import {mountDiagramWaveCandidates} from '../waveform/diagram-wave-candidates.mjs'
 
@@ -62,11 +62,13 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
     function slice(){
       if(spatialOwner!==owner||!panel.open||svg!==owner)return
       const deadline=performance.now()+5
+      const root=owner.getCTM()?.inverse()
+      if(!root){viewportStatus.textContent='回路図の座標を取得できません。';return}
       let done=false
       while(performance.now()<deadline){
         const step=iterator.next()
         if(step.done){done=true;break}
-        const b=measureBounds(step.value)
+        const b=measureBounds(step.value,root)
         if(b)index.add(step.value,b)
       }
       if(viewportPanel.open)viewportStatus.textContent='回路要素を索引中… '+index.size
@@ -75,18 +77,14 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
     }
     requestAnimationFrame(slice)
   }
-  function measureBounds(id){
+  function measureBounds(id,root=svg?.getCTM()?.inverse()){
     if(!svg)return null
-    const el=byId.get(id),root=svg.getCTM()?.inverse()
+    const el=byId.get(id)
     if(!el?.getBBox||!root)return null
     try{return boundsCache.get(id,()=>{
       const matrix=el.getCTM()
       if(!matrix)return null
-      const b=el.getBBox(),transform=root.multiply(matrix)
-      const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
-        [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
-      return [Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
-        Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
+      return transformedDiagramBounds(el.getBBox(),root.multiply(matrix))
     })}catch{return null}
   }
   const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+

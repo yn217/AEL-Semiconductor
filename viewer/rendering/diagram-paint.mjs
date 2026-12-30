@@ -77,6 +77,14 @@ export function revealDiagramBounds(box,bounds){
   return [offset(x,w,left,right),offset(y,h,top,bottom),w,h]
 }
 
+// Axis-aligned bounds of a rectangle transformed by a 2D affine matrix.
+export function transformedDiagramBounds(b,m){
+  const x=m.a*b.x+m.c*b.y+m.e,y=m.b*b.x+m.d*b.y+m.f
+  const dx=m.a*b.width,dy=m.b*b.width,ex=m.c*b.height,ey=m.d*b.height
+  return [x+Math.min(0,dx)+Math.min(0,ex),y+Math.min(0,dy)+Math.min(0,ey),
+    x+Math.max(0,dx)+Math.max(0,ex),y+Math.max(0,dy)+Math.max(0,ey)]
+}
+
 // Use progressively coarser grids for large elements so viewport queries do
 // not scan every wide wire or module on each pan.
 export function createDiagramSpatialIndex(bounds, divisions=64){
