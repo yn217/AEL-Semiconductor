@@ -44,3 +44,17 @@ assert.notEqual(a.eventId,b.eventId)
 assert.notEqual(a.eventId,again.eventId)
 assert.ok(again.contextRevision>b.contextRevision)
 assert.equal(again.interactionKind,'restore')
+
+// Unordered related targets use scoped, revisioned identity; navigation lists
+// still retain their supplied order through setRelated.
+const targets=[{kind:'Artifact',id:'rtl/a.sv',scope,revisionId:'r1'},
+  {kind:'Artifact',id:'rtl/b.sv',scope,revisionId:'r1'}]
+const set=context.setRelatedSet(targets)
+assert.equal(context.setRelatedSet([...targets].reverse()).revision,set.revision)
+assert.equal(context.setRelatedSet([targets[0],targets[0]]).revision,set.revision)
+assert.equal(context.setRelatedSet([{...targets[0],scope:{...scope,projectId:'other'}}]).revision,set.revision)
+assert.ok(context.setRelatedSet([targets[0],{...targets[0],revisionId:'r2'}]).revision>set.revision)
+const savedSet=context.checkpoint()
+context.setRelatedSet([])
+assert.equal(context.restore(savedSet),true)
+assert.deepEqual(context.value().related.map(x=>x.revisionId),['r1','r2'])

@@ -138,6 +138,14 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     }
     return Object.freeze(result)
   }
+  // A set is unordered. Pane navigation lists remain ordered through setRelated.
+  // Origin is presentation metadata and never participates in target identity.
+  function selectionSet(items){
+    const records=relatedRecords(items)
+    if(!records)return null
+    const key=r=>JSON.stringify([r.kind,r.id,r.scope??null,r.revisionId??null])
+    return Object.freeze([...records].sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0))
+  }
   function temporalRecord(input){
     if(!input||typeof input!=='object')return null
     const ids=['snapshotId','profileId','eventId','instanceId','domainId']
@@ -288,6 +296,17 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       if(accessRevoked)return value()
       const next=relatedRecords(items)
       if(!next||JSON.stringify(next)===JSON.stringify(related))return value()
+      related=next;revision++;reset()
+      return value()
+    },
+    setRelatedSet(items){
+      if(accessRevoked)return value()
+      const next=selectionSet(items)
+      if(!next)return value()
+      // Preserve origin metadata from the first selection when the set is unchanged.
+      const current=selectionSet(related)
+      const identities=records=>JSON.stringify(records.map(r=>[r.kind,r.id,r.scope??null,r.revisionId??null]))
+      if(current&&identities(current)===identities(next))return value()
       related=next;revision++;reset()
       return value()
     },
