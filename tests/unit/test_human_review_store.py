@@ -98,6 +98,11 @@ class HumanReviewStoreTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
                                          p["previewDigest"], True, ["T"], True)
+                for targets, confirmation in [(["T", "U"], "false"), (["T", "U", "U"], True),
+                                               ("TU", True), (["T", {}], True)]:
+                    with self.assertRaises(ValueError):
+                        reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
+                                             p["previewDigest"], True, targets, confirmation)
                 result = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])

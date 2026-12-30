@@ -575,7 +575,13 @@ def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, co
         raise ValueError("bulk targets are not equivalent")
     token = digest([binding, sid, pd, members, actor, reason, key, attrs[0],
                     [classifications[t]["evidenceRefs"] for t in ids]])
-    if commit and (preview != token or not common_confirmed or set(confirmed_targets) != set(ids)):
+    # Confirmation is a typed, exact acknowledgement of the preview members.
+    # Truthy strings and duplicate or malformed target lists must never approve.
+    if commit and (preview != token or common_confirmed is not True
+                   or not isinstance(confirmed_targets, (list, tuple))
+                   or len(confirmed_targets) != len(ids)
+                   or any(not isinstance(t, str) for t in confirmed_targets)
+                   or set(confirmed_targets) != set(ids)):
         raise ValueError("bulk preview and explicit confirmation required")
     db = store(root)
     try:
