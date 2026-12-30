@@ -322,6 +322,7 @@ export function setupLocalFormal({request,snapshot}){
     '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
     '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<button data-run-execute>この義務を実行</button> <button data-run-cancel>取り消し</button></section>'+
+    '<button data-running-cancel hidden>実行中の検査を取消</button>'+
     '<button data-retry disabled>未決着を再実行確認</button> '+
     '<button data-attempts disabled>過去の試行を表示</button> <button data-attempts-next disabled>次の試行</button>'+
     '<pre data-attempt-history style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
@@ -528,8 +529,20 @@ export function setupLocalFormal({request,snapshot}){
   action('run-cancel',async()=>{clearRunPreview();$('run').focus()})
   action('run-execute',async()=>{if(!runPreview||runPreview.digest!==model?.modelDigest)throw Error('実行範囲を再確認してください。')
     const p=runPreview;clearRunPreview()
-    await scoped('formal-run',{modelDigest:p.digest,previewDigest:p.token},true)
-    await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
+    const scopeId=$('scope').value
+    $('running-cancel').hidden=false
+    $('running-cancel').onclick=async()=>{
+      try{
+        const r=await api('formal-cancel',{scopeId,modelDigest:p.digest},true)
+        $('status').textContent=r.cancelRequested?'取消を要求しました。':'実行は既に終了しています。'
+      }catch(e){$('status').textContent=e.message}
+    }
+    try{
+      const r=await api('formal-run',{scopeId,modelDigest:p.digest,previewDigest:p.token},true)
+      if(r.result==='CANCELED'){$('status').textContent='検査を取消しました。結果は保存されていません。';return}
+      await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'
+    }finally{$('running-cancel').hidden=true;$('running-cancel').onclick=null}
+  })
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
   action('export',async()=>{if(!model||selected===null)return

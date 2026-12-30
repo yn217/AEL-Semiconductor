@@ -8,6 +8,7 @@ from combination_workbench import bound_evidence
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
 from formal_solver import solve, type_key, digest
+from sael.analysis.formal_control import check_formal_cancel
 from formal_obligations import KINDS, query, conjunction, replay, replay_trace, precondition
 
 VERSION = "SEC023-z3-2"
@@ -458,11 +459,13 @@ def action(root, scope, operation, actor, reason, payload):
                         fresh.append(o)
                         freshkeys.append(key)
                 computed = dict(zip(freshkeys, execute_static_batch(spec, fresh))) if fresh else {}
+                check_formal_cancel()
                 for j, (key, result) in enumerate(zip(keys, pending)):
                     i = done + j
                     result = result if result is not None else computed[key]
                     db.execute("INSERT INTO results VALUES (?,?,?,?,?)",
                                (binding, dg, i, key, json.dumps(result)))
+                check_formal_cancel()
                 db.commit()
             except BaseException:
                 db.rollback()

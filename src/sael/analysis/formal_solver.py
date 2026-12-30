@@ -4,6 +4,8 @@ import json
 import multiprocessing
 import time
 
+from sael.analysis.formal_control import check_formal_cancel
+
 
 class Unsupported(ValueError):
     pass
@@ -459,12 +461,18 @@ def solve(request):
     child.close()
     try:
         multiplier = len(request.get("queries", [])) + 1 if request.get("kind") == "batch" else 18 if request.get("kind") == "diagnose" else 1
-        if parent.poll(timeout / 1000 * multiplier + 3):
-            try:
-                return parent.recv()
-            except EOFError:
-                return dict(result="ERROR", reason="solver process exited")
-        return dict(result="TIMEOUT", reason="worker deadline")
+        deadline = time.monotonic() + timeout / 1000 * multiplier + 3
+        while True:
+            check_formal_cancel()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return dict(result="TIMEOUT", reason="worker deadline")
+            if parent.poll(min(remaining, 0.05)):
+                check_formal_cancel()
+                try:
+                    return parent.recv()
+                except EOFError:
+                    return dict(result="ERROR", reason="solver process exited")
     finally:
         parent.close()
         if p.is_alive():

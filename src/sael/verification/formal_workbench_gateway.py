@@ -1,6 +1,7 @@
 """Local UI gateway for source-bound formal models. Read paths never create ledgers."""
 from contextlib import closing
 import json
+from pathlib import Path
 import re
 import sqlite3
 
@@ -9,11 +10,12 @@ from formal_solver import digest
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
 from .formal_check_coverage import model_coverage
+from sael.analysis.formal_control import formal_run_scope, request_formal_cancel, FormalCanceled
 
 
 OPERATIONS = {"formal-evidence-preview", "formal-preview", "formal-save", "formal-approve-preview",
               "formal-approve", "formal-run", "formal-page", "formal-detail", "formal-retry", "formal-diagnose",
-              "formal-assumption-audit", "formal-sensitivity"}
+              "formal-assumption-audit", "formal-sensitivity", "formal-cancel"}
 
 
 def _ledger(root):
@@ -118,6 +120,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 return dict(index=index, obligation=spec["obligations"][index],
                             assumptions=workbench.obligation_assumptions(spec, spec["obligations"][index]),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                              resourceLimit=spec.get("resourceLimit"),
                             resourceLimit=spec.get("resourceLimit"),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "assumption-audit-preview":
@@ -215,7 +218,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 audit = None  # A global audit does not establish this subset's consistency.
             return dict(model=info, index=index, obligation=obligation, types=spec["types"],
                         approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
-                        assumptions=scoped_assumptions, evidence=spec["evidence"],
+                        resourceLimit=spec.get("resourceLimit"), assumptions=scoped_assumptions, evidence=spec["evidence"],
                         result=json.loads(result[0]) if result else None,
                         diagnostics=json.loads(diagnostic[0]) if diagnostic else None, assumptionAudit=audit)
     if operation not in OPERATIONS:
@@ -224,7 +227,22 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
         raise ValueError("Actor and reason required")
     if operation in ("formal-assumption-audit", "formal-retry") and not isinstance(args.get("previewDigest"), str):
         raise ValueError("Formal operation preview required")
+    if operation == "formal-cancel":
+        if set(args) != {"modelDigest"}:
+            raise ValueError("Invalid cancellation parameters")
+        dg = args["modelDigest"]
+        if not isinstance(dg, str) or not re.fullmatch(r"[0-9a-f]{64}", dg):
+            raise ValueError("Invalid model digest")
+        return dict(cancelRequested=request_formal_cancel((str(Path(root).resolve()), scope_binding(scope), dg)))
     # Running a single obligation keeps interactive requests bounded. The ledger resumes by ordinal.
     if operation == "formal-run":
-        args = dict(args, size=1)
+        dg = args.get("modelDigest")
+        if not isinstance(dg, str) or not re.fullmatch(r"[0-9a-f]{64}", dg):
+            raise ValueError("Invalid model digest")
+        try:
+            with formal_run_scope((str(Path(root).resolve()), scope_binding(scope), dg)):
+                return workbench.action(root, scope, operation, actor.strip(), reason.strip(), dict(args, size=1))
+        except FormalCanceled:
+            return dict(result="CANCELED")
+
     return workbench.action(root, scope, operation, actor.strip(), reason.strip(), args)
