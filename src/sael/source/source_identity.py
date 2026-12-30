@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS occurrences(
   parent_local TEXT, prev_local TEXT, next_local TEXT, key TEXT, context_hash TEXT, text TEXT,
   UNIQUE(document_id, revision_id, manifest_digest, local_id));
 CREATE INDEX IF NOT EXISTS occ_source ON occurrences(source_id);
+CREATE INDEX IF NOT EXISTS occ_source_revision ON occurrences(source_id,revision_id,manifest_digest);
 CREATE INDEX IF NOT EXISTS occ_revision ON occurrences(document_id,revision_id,manifest_digest);
 CREATE TABLE IF NOT EXISTS occurrence_media(
   occurrence_id TEXT PRIMARY KEY REFERENCES occurrences(occurrence_id), image_hash TEXT NOT NULL);
