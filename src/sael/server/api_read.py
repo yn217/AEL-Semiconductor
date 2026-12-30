@@ -149,6 +149,7 @@ class View:
                 counts["missing"] = 1
             cells.append(dict(relation=rel, applicability="applicable", **counts))
         return dict(requirementId=r["id"], title=r["title"], profileId=self.model.profile,
+                    executionAudit=getattr(self.model, "execution_audit", {}).get(r["id"]),
                     cells=cells, executionState=getattr(self.model, "execution", {}).get(r["id"], "not_run") if cells else "NA")
 
     def _at(self, art, start, end):

@@ -759,6 +759,7 @@ def display_records(model, *, compact_reviews=False):
                 continue
             item = record.copy()
             item["execution"] = getattr(model,"execution",{}).get(key,"not_run")
+            item["executionAudit"] = getattr(model, "execution_audit", {}).get(key)
             if key in excluded:
                 item["outOfProfileRtlLinkCount"] = excluded[key]
         elif kind == "EvidenceRun":

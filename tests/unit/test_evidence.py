@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,16 @@ import sael
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_recorded_pass_does_not_certify_checkpoint_evidence(self):
+        self.run['provenance'] = 'tool'
+        self.result['status'] = 'pass'
+        self.m.by_kind['EvidenceRun'] = [self.run]
+        with patch.object(evidence, 'validate_run', return_value=('current', [])):
+            evidence.evaluate(self.m)
+        audit = self.m.execution_audit['REQ-FIFO-003-A']
+        self.assertGreater(audit['counts'].get('SUSPECT', 0), 0)
+        self.assertNotIn('VERIFIED', audit['counts'])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -147,7 +147,10 @@ def validate_run(m, run, current, command_checks=None):
 
 
 def evaluate(m):
+    from sael.verification.verification_result_gui import audit_checkpoint_record
+
     m.execution = {}
+    m.execution_audit = {}
     m.runs = {}
     m.command_checks = {}
     runs = m.by_kind["EvidenceRun"]
@@ -156,6 +159,7 @@ def evaluate(m):
     current = input_digests(m)
     duplicates = Counter(r["runId"] for r in runs)
     observations = defaultdict(dict)
+    audits = defaultdict(dict)
     stale = set()
     for r in runs:
         rid = r["id"]
@@ -175,6 +179,9 @@ def evaluate(m):
             key = result["patternId"], result["checkpointId"]
             if state == "current":
                 observations[key][rid] = result["status"]
+                audits[key][rid] = audit_checkpoint_record(
+                    result["status"], state, r["provenance"], m.command_checks.get(rid, "unverified"),
+                    result.get("artifactId"), result.get("span"))
             elif state == "stale":
                 stale.add(key)
 
@@ -216,6 +223,15 @@ def evaluate(m):
         else:
             state = "incomplete"
         m.execution[req] = state
+        # Recorded verdicts and the strength of their evidence are independent.
+        # In particular, a v1 PASS does not record comparison counts.
+        audit_counts = Counter()
+        for key in keys:
+            entries = audits[key]
+            label = ("NO_CURRENT" if not entries else "AMBIGUOUS" if len(entries) > 1
+                     else next(iter(entries.values()))["status"])
+            audit_counts[label] += 1
+        m.execution_audit[req] = dict(checkpointCount=len(keys), counts=dict(sorted(audit_counts.items())))
 
 
 def verify_command_artifact(m, run, artifact_id):
