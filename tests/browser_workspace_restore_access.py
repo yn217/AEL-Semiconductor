@@ -68,6 +68,25 @@ def main():
                 assert page.evaluate('(key) => sessionStorage.getItem(key)', saved[0]) == saved[1]
                 page.get_by_role('button', name='現在の位置を保存').click()
                 page.wait_for_function("""([key,value]) => sessionStorage.getItem(key)!==value""", arg=saved)
+                # Invalid JSON must survive layout observers until explicitly replaced.
+                page.evaluate("""key => {
+                  sessionStorage.removeItem('hold-workspace-access')
+                  sessionStorage.setItem('corrupt-workspace-key',key)
+                }""", saved[0])
+                page.add_init_script("""(() => {
+                  const key=sessionStorage.getItem('corrupt-workspace-key')
+                  if(key){sessionStorage.setItem(key,'{broken');sessionStorage.removeItem('corrupt-workspace-key')}
+                })()""")
+                page.reload()
+                expect(page.get_by_role('button', name='現在の位置を保存')).to_be_visible()
+                page.locator('#split-orientation').click()
+                page.wait_for_timeout(600)
+                assert page.evaluate('(key) => sessionStorage.getItem(key)', saved[0]) == '{broken'
+                page.get_by_role('button', name='現在の位置を保存').click()
+                page.wait_for_function("""key => {
+                  try { return JSON.parse(sessionStorage.getItem(key)).formatVersion===1 }
+                  catch { return false }
+                }""", arg=saved[0])
             finally:
                 browser.close()
 

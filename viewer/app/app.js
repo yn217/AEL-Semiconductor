@@ -7692,6 +7692,20 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   for(const id of ['spec-tabs','artifact-tabs'])new MutationObserver(persistWorkspace)
     .observe($(id),{childList:true,subtree:true})
   window.addEventListener('pagehide',()=>{if(workspaceScrollTimer)persistWorkspace();saver.flush()})
+  function offerWorkspaceRecovery(){
+    workspaceAccess=false
+    const panel=document.createElement('aside')
+    panel.setAttribute('role','status')
+    panel.append('保存した作業位置を保持しています。復元を再試行するか、現在の位置で置き換えてください。 ')
+    const retry=document.createElement('button');retry.textContent='復元を再試行'
+    retry.onclick=()=>location.reload()
+    const replace=document.createElement('button');replace.textContent='現在の位置を保存'
+    replace.onclick=()=>{
+      if(accessRevoked)return
+      workspaceAccess=true;panel.remove();persistWorkspace()
+    }
+    panel.append(retry,replace);$('workspace').before(panel)
+  }
   if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.filters?.selectionId)){
     const state=stored.state
     ;(async()=>{
@@ -7799,24 +7813,15 @@ window.addEventListener('pagehide',splitLayout.flushSave)
         // A failed or interrupted restore must not overwrite the saved session
         // through subsequent layout observers or pagehide.
         if(!restoredWorkspace&&!accessRevoked&&workspaceAccess){
-          workspaceAccess=false
-          const panel=document.createElement('aside')
-          panel.setAttribute('role','status')
-          panel.append('保存した作業位置を保持しています。復元を再試行するか、現在の位置で置き換えてください。 ')
-          const retry=document.createElement('button');retry.textContent='復元を再試行'
-          retry.onclick=()=>location.reload()
-          const replace=document.createElement('button');replace.textContent='現在の位置を保存'
-          replace.onclick=()=>{
-            if(accessRevoked)return
-            workspaceAccess=true;panel.remove();persistWorkspace()
-          }
-          panel.append(retry,replace);$('workspace').before(panel)
+          offerWorkspaceRecovery()
         }
       }
     })()
   }else if(stored.status==='invalid'||stored.status==='unavailable'||stored.status==='foreign'){
     restoringWorkspace=false
     $('notice').textContent='保存したワークスペースを復元できません。現行版を表示します。'
+    // Observers must not replace a damaged or foreign manifest implicitly.
+    offerWorkspaceRecovery()
   }else restoringWorkspace=false
 }
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
