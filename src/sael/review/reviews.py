@@ -164,7 +164,8 @@ def _lacks_specification_basis(model, item):
         model, item.get("sourceAnchors", []))["approvable"]
 
 
-_TRACE_REVIEW_FIELDS = ("from", "to", "relation", "role", "rationale", "anchors", "scope")
+_TRACE_REVIEW_FIELDS = ("from", "to", "relation", "role", "rationale", "anchors", "scope",
+                        "title", "revision", "lifecycle", "owner", "origin", "proposalMetadata")
 
 
 def _review_sources(model, target):
@@ -200,7 +201,8 @@ def _trace_review_changes(model, trace, review):
     current = _trace_review_basis(model, trace)
     return {section: {key: dict(previous=old.get(section, {}).get(key), current=current[section].get(key))
                       for key in sorted(set(old.get(section, {})) | set(current[section]))
-                      if old.get(section, {}).get(key) != current[section].get(key)}
+                      if (section != "fields" or key in old[section])
+                      and old.get(section, {}).get(key) != current[section].get(key)}
             for section in ("fields", "dependencies", "sources")}
 
 

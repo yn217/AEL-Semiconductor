@@ -10,6 +10,27 @@ import reviews
 
 
 class TraceReviewSourceVersionTest(unittest.TestCase):
+    def test_trace_metadata_changes_are_visible_in_review_diff(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / 'fifo'
+            shutil.copytree(root / 'examples/sync_fifo', project)
+            model = model_loader.load(project)
+            target = 'TR-RTL-006'
+            reviews.write(project, model, '/api/v1/reviews', dict(
+                expectedSnapshotId=model.snapshot_id, profileId=model.profile, targetId=target,
+                targetDigest=model.target_digest(target), decision='approved', reason='Reviewed'))
+            path = project / '.sael/traces' / (target + '.json')
+            trace = json.loads(path.read_text(encoding='utf8'))
+            old = trace['title']
+            trace['title'] = 'Updated trace title'
+            path.write_text(json.dumps(trace), encoding='utf8')
+            changed = model_loader.load(project)
+            state = reviews.describe(changed, changed.records[target])
+            self.assertEqual(state['reviewState'], 'stale')
+            self.assertEqual(state['reviewChanges']['fields']['title'],
+                             dict(previous=old, current=trace['title']))
+
     def test_requirement_and_legacy_reviews_cannot_survive_source_change(self):
         root = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as temp:
@@ -30,6 +51,10 @@ class TraceReviewSourceVersionTest(unittest.TestCase):
             aid = next(iter(sources.values()))["artifactId"]
             with (project / approved.records[aid]["path"]).open("a", encoding="utf8") as stream:
                 stream.write("\nAdditional specification note.\n")
+            changed = model_loader.load(project)
+            self.assertEqual(reviews.describe(changed, changed.records[target])["reviewState"], "approved")
+            spec = project / approved.records[aid]["path"]
+            spec.write_text(spec.read_text(encoding="utf8").replace("pre[n]でfullの場合", "pre[n]でfullの場合（変更）", 1), encoding="utf8")
             changed = model_loader.load(project)
             self.assertEqual(reviews.describe(changed, changed.records[target])["reviewState"], "stale")
             # Older records without review-time fingerprints fall back to the
@@ -77,6 +102,11 @@ class TraceReviewSourceVersionTest(unittest.TestCase):
                         if approved.records[entry["artifactId"]]["artifactKind"] == "spec")
             with (project / approved.records[spec]["path"]).open("a", encoding="utf8") as stream:
                 stream.write("\nAdditional specification note.\n")
+            changed = model_loader.load(project)
+            state = reviews.describe(changed, changed.records[trace["id"]])
+            self.assertEqual(state["reviewState"], "approved")
+            spec_path = project / approved.records[spec]["path"]
+            spec_path.write_text(spec_path.read_text(encoding="utf8").replace("受理時に対応pointer", "受理時に対応するpointer", 1), encoding="utf8")
             changed = model_loader.load(project)
             state = reviews.describe(changed, changed.records[trace["id"]])
             self.assertEqual(state["reviewState"], "stale")
