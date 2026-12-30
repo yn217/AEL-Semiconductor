@@ -5,7 +5,7 @@ VALUE_STATES = ("known", "unavailable")
 
 FAILURE_EVENT = dict(required=("runId", "checkpointRef", "instanceRef", "expected", "actual",
                                "logAnchorRefs", "waveRefs", "classification"),
-                     optional=("eventTime",),
+                     optional=("eventTime", "samplePhase", "transactionId", "comparisonMask"),
                      lists=("logAnchorRefs", "waveRefs"))
 CAUSAL_CANDIDATE = dict(required=("failureRef", "upstreamRefs", "dependencyPaths", "observedMismatchRefs",
                                   "hypothesis", "counterEvidenceRefs", "missingEvidenceRefs", "reviewState"),
@@ -58,6 +58,11 @@ def check_failure_event(event):
         _text(event, key, errors)
     _value(event, "expected", errors)
     _value(event, "actual", errors)
+    for key in ("samplePhase", "transactionId"):
+        _text(event, key, errors)
+    if "comparisonMask" in event and not (isinstance(event["comparisonMask"], str)
+            and event["comparisonMask"] and all(c in "01" for c in event["comparisonMask"])):
+        errors.append("comparisonMask must be a binary string")
     if "eventTime" in event and (isinstance(event["eventTime"], bool) or not isinstance(event["eventTime"], int)
                                  or event["eventTime"] < 0):
         errors.append("eventTime must be a non-negative integer when present")

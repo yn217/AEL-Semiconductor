@@ -204,7 +204,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const f=cols.failures[index]
       const fields=document.createElement('dl')
       for(const [label,value] of Object.entries({'Run':f.runId,'Checker / 義務':f.checkpointRef,
-        'Instance':f.instanceRef,'時刻':f.eventTime,'期待値':f.expected,'実測値':f.actual,'分類':f.classification})){
+        'Instance':f.instanceRef,'時刻':f.eventTime,'観測phase':f.samplePhase,'Transaction':f.transactionId,
+        '比較マスク':f.comparisonMask,'期待値':f.expected,'実測値':f.actual,'分類':f.classification})){
         const term=document.createElement('dt'),valueNode=document.createElement('dd')
         term.textContent=label;valueNode.textContent=valueText(value);fields.append(term,valueNode)
       }
@@ -272,6 +273,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const button=add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${valueText(f.expected)} actual ${valueText(f.actual)}`,
         {faFailure:f.checkpointRef,faRun:f.runId,faIndex:index},'failure:'+f.checkpointRef,
         ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
+          samplePhase:f.samplePhase??'unknown',transactionId:f.transactionId??'unknown',comparisonMask:f.comparisonMask??null,
           expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
           suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
             r.start<=f.eventTime&&f.eventTime<=r.end)}))

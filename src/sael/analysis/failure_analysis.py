@@ -42,9 +42,13 @@ def _in_run(record, session):
             and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
 
 
-def _evidence_values(source, session, tick=None):
+def _evidence_values(source, session, tick=None, phase=None, transaction=None):
     """Unwrap scoped adapter evidence; reject foreign runs before comparing values."""
     if not isinstance(source, dict):
+        return None
+    if phase is not None and source.get("samplePhase") != phase:
+        return None
+    if transaction is not None and source.get("transactionId") != transaction:
         return None
     if "values" in source and isinstance(source["values"], dict):
         if not all(source.get(k) == session.get(k) for k in ("runId", "snapshotId", "profileId")):
@@ -79,7 +83,8 @@ def _evidence_values(source, session, tick=None):
                 return result
             return {ref: normalized(changes) for ref, changes in values.items() if isinstance(changes, dict)}
         return values
-    return source  # In-process caller supplies the run-local map.
+    # Legacy in-process maps have no phase or transaction provenance.
+    return None if phase is not None or transaction is not None else source
 
 
 def check_freshness(session, run):
@@ -114,6 +119,9 @@ def restore_failure(row, run_id):
                  classification=UNKNOWN)
     if row.get("eventTime") is not None:
         event["eventTime"] = row["eventTime"]
+    for key in ("samplePhase", "transactionId", "comparisonMask"):
+        if row.get(key) is not None:
+            event[key] = row[key]
     return event
 
 
@@ -122,6 +130,7 @@ def restore_from_evidence(item, checkpoint_id, expected=None):
     unless the row records them; expected comes from the checkpoint definition supplied by the caller."""
     row = dict(status=item.get("status"), checkpointRef=checkpoint_id, instanceRef=item.get("instanceRef"),
                expected=expected, actual=item.get("actual"), eventTime=item.get("eventTime"))
+    row.update({key: item[key] for key in ("samplePhase", "transactionId", "comparisonMask") if key in item})
     return restore_failure(row, item["runId"])
 
 
@@ -242,6 +251,32 @@ def _held_value(changes, time):
     return changes[max(held)] if held else None
 
 
+def compare_observed(actual, observed, mask=None):
+    """Compare recorded bits conservatively. Unknown bits never establish a match."""
+    if mask is None:
+        if (isinstance(actual, str) and isinstance(observed, str) and len(actual) == len(observed)
+                and actual and all(c in "01xXzZ" for c in actual + observed)):
+            return compare_observed(actual, observed, "1" * len(actual))
+        if type(actual) is not type(observed):
+            return UNKNOWN
+        return "match" if actual == observed else "differs"
+    if not isinstance(mask, str) or not mask or any(c not in "01" for c in mask) or "1" not in mask:
+        return UNKNOWN
+    def bits(value):
+        if type(value) is int and value >= 0 and value.bit_length() <= len(mask):
+            return format(value, "0%db" % len(mask))
+        if isinstance(value, str) and len(value) == len(mask) and all(c in "01xXzZ" for c in value):
+            return value.lower()
+        return None
+    left, right = bits(actual), bits(observed)
+    if left is None or right is None:
+        return UNKNOWN
+    pairs = [(a, b) for a, b, selected in zip(left, right, mask) if selected == "1"]
+    if any(a in "01" and b in "01" and a != b for a, b in pairs):
+        return "differs"
+    return UNKNOWN if any(a not in "01" or b not in "01" for a, b in pairs) else "match"
+
+
 def verify_values(failure, wave, log):
     """Step 5: compare reported actual with waveform/log at the event time. Missing data -> missingEvidence."""
     missing, checks = [], []
@@ -258,7 +293,7 @@ def verify_values(failure, wave, log):
             else:
                 value = _held_value(source[ref], failure["eventTime"])
                 checks.append(dict(ref=ref, observed=value, result=UNKNOWN if value is None else
-                                   "match" if value == _known(failure["actual"]) else "differs"))
+                                   compare_observed(_known(failure["actual"]), value, failure.get("comparisonMask"))))
     for c in checks:
         if c["result"] == UNKNOWN and c["ref"] not in missing:
             missing.append(c["ref"])
@@ -304,7 +339,10 @@ def build_candidates(failure, mismatches, paths, verification, notes):
 def reproduction_request(failure):
     """A request for the explicit docs/63 rerun operation. Nothing is executed or approved here."""
     return dict(operation="63_explicit_rerun", state="not_executed", approval="required",
-                runId=failure["runId"], checkpointRef=failure["checkpointRef"])
+                runId=failure["runId"], checkpointRef=failure["checkpointRef"],
+                instanceRef=failure.get("instanceRef"), eventTime=failure.get("eventTime"),
+                samplePhase=failure.get("samplePhase"), transactionId=failure.get("transactionId"),
+                comparisonMask=failure.get("comparisonMask"))
 
 
 def record_rerun(history, rerun):
@@ -351,8 +389,8 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
     exploration = upstream_slice(graph, failure["instanceRef"])
     paths = exploration["paths"]
     notes = {} if isinstance(graph, dict) else dependency_notes(graph)
-    verification = verify_values(failure, _evidence_values(wave, session, failure.get("eventTime")),
-                                 _evidence_values(log, session, failure.get("eventTime")))
+    verification = verify_values(failure, _evidence_values(wave, session, failure.get("eventTime"), failure.get("samplePhase"), failure.get("transactionId")),
+                                 _evidence_values(log, session, failure.get("eventTime"), failure.get("samplePhase"), failure.get("transactionId")))
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
                 dependencyExploration={k: v for k, v in exploration.items() if k != "paths"},
                 candidates=build_candidates(failure, mismatches, paths, verification, notes),
@@ -365,7 +403,9 @@ REQUIRED_FAILURE = ("runId", "checkpointRef", "expected", "actual")
 
 def _failure_row(event):
     return dict(eventId=event.get("id"), runId=event["runId"], checkpointRef=event["checkpointRef"], instanceRef=event.get("instanceRef"),
-                eventTime=event.get("eventTime"), expected=event["expected"], actual=event["actual"],
+                eventTime=event.get("eventTime"), samplePhase=event.get("samplePhase"),
+                transactionId=event.get("transactionId"), comparisonMask=event.get("comparisonMask"),
+                expected=event["expected"], actual=event["actual"],
                 logAnchorRefs=list(event.get("logAnchorRefs", [])), waveRefs=list(event.get("waveRefs", [])),
                 classification=event.get("classification") or "unknown")
 
