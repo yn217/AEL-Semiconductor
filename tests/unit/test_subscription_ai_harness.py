@@ -68,6 +68,12 @@ class HarnessTests(unittest.TestCase):
     def test_timeout_cancel_and_output_limit(self):
         worker = Launcher("import time; time.sleep(10)")
         self.assertEqual(self.run_worker(worker, timeout=0.08)["failureReason"], "TIMEOUT")
+
+    def test_revoked_lease_stops_running_worker(self):
+        checks = iter([True, True, False])
+        worker = Launcher("import time; time.sleep(10)")
+        with self.assertRaisesRegex(ValueError, 'stale attempt during execution'):
+            self.run_worker(worker, lease_current=lambda _: next(checks), timeout=5)
         self.assertEqual(self.run_worker(worker, cancelled=lambda: True)["failureReason"], "USER_CANCELLED")
         result = self.run_worker(Launcher("print('x'*10000)"), max_output=32)
         self.assertEqual(result["failureReason"], "OUTPUT_TRUNCATED")

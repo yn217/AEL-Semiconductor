@@ -113,6 +113,8 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
         launch = launcher.prepare(Path(directory))
         if not isinstance(launch, Launch) or not launch.isolation_ref or not launch.argv:
             raise ValueError("verified isolation required")
+        if not lease_current(package):
+            raise ValueError("stale attempt before launch")
         # The caller binds the instruction to the package; never interpolate into a shell.
         data = prompt.encode("utf-8")
         with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -123,14 +125,22 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
             process = subprocess.Popen(list(launch.argv), cwd=directory, env=launch.environment,
                                        stdin=stdin, stdout=stdout, stderr=stderr, shell=False, **options)
             start = time.monotonic()
+            next_lease_check = start + 0.25
             failure = None
             try:
                 while process.poll() is None:
+                    now = time.monotonic()
                     if cancelled():
                         failure = "USER_CANCELLED"
-                    elif time.monotonic() - start >= timeout:
+                    elif now >= next_lease_check:
+                        # A revoked lease must stop the external worker promptly,
+                        # even if it is still producing output or waiting for input.
+                        if not lease_current(package):
+                            raise ValueError("stale attempt during execution")
+                        next_lease_check = now + 0.25
+                    if not failure and now - start >= timeout:
                         failure = "TIMEOUT"
-                    elif os.fstat(stdout.fileno()).st_size > max_output or os.fstat(stderr.fileno()).st_size > max_output:
+                    elif not failure and (os.fstat(stdout.fileno()).st_size > max_output or os.fstat(stderr.fileno()).st_size > max_output):
                         failure = "OUTPUT_TRUNCATED"
                     if failure:
                         _stop(process)
