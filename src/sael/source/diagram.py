@@ -130,6 +130,7 @@ def resolve_targets(model, artifact, targets):
     view = model.records[artifact]["diagramView"]
     known = {item["elementId"] for item in view["elements"]}
     out = dict(resolved=[], missing=[], versionMismatch=[], foreignDiagram=[], stale=artifact in model.stale)
+    svg_ids = None
     for item in targets:
         pin = (item.get("diagramId"), item.get("viewId"))
         if pin != (current["diagramId"], current["viewId"]):
@@ -140,7 +141,12 @@ def resolve_targets(model, artifact, targets):
         elif item.get("elementId") not in known:
             out["missing"].append(item)
         else:
-            out["resolved"].append(dict(target=item, links=links(model, artifact, item["elementId"])))
+            if svg_ids is None:
+                _, svg_ids = read(model.sources[artifact])
+            if item["elementId"] not in svg_ids:
+                out["missing"].append(item)
+            else:
+                out["resolved"].append(dict(target=item, links=links(model, artifact, item["elementId"])))
     return out
 
 

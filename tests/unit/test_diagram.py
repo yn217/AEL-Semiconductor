@@ -46,6 +46,15 @@ class DiagramTests(unittest.TestCase):
         self.assertEqual(out["resolved"][0]["links"][0]["anchors"][0]["artifactId"], "ART-RTL")
         self.assertFalse(out["versionMismatch"] or out["missing"] or out["foreignDiagram"])
 
+    def test_registered_element_absent_from_svg_is_missing(self):
+        model = model_loader.load(ROOT / "examples/sync_fifo")
+        art = "ART-FIFO-DIAGRAM"
+        model.records[art]["diagramView"]["elements"].append(dict(elementId="removed_element"))
+        target = diagram.target(model, art, "removed_element")
+        out = diagram.resolve_targets(model, art, [target])
+        self.assertEqual(out["missing"], [target])
+        self.assertEqual(out["resolved"], [])
+
     def test_versioned_targets_reject_bad_versions(self):
         model = model_loader.load(ROOT / "examples/sync_fifo")
         art = "ART-FIFO-DIAGRAM"
