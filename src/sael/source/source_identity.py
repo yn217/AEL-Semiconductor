@@ -240,14 +240,22 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
             ambiguous(os_, ns_, ["key_conflict", reason])
 
     # 2. exact content, parents first
-    max_depth = max(list(old_depth.values()) + list(new_depth.values()) + [-1])
-    for depth in range(max_depth + 1):
+    # Bucket once: scanning both manifests at every depth becomes expensive
+    # for deeply nested specifications.
+    old_levels, new_levels = {}, {}
+    for e in old:
+        if e["local_id"] not in done_old:
+            old_levels.setdefault(old_depth[e["local_id"]], []).append(e)
+    for e in new:
+        if e["local_id"] not in done_new:
+            new_levels.setdefault(new_depth[e["local_id"]], []).append(e)
+    for depth in sorted(old_levels.keys() | new_levels.keys()):
         groups = {}
-        for e in old:
-            if e["local_id"] not in done_old and old_depth[e["local_id"]] == depth:
+        for e in old_levels.get(depth, ()):
+            if e["local_id"] not in done_old:
                 groups.setdefault((e["kind"], e["norm_hash"]), ([], []))[0].append(e)
-        for e in new:
-            if e["local_id"] not in done_new and new_depth[e["local_id"]] == depth:
+        for e in new_levels.get(depth, ()):
+            if e["local_id"] not in done_new:
                 groups.setdefault((e["kind"], e["norm_hash"]), ([], []))[1].append(e)
         for gkey in sorted(groups):
             os_, ns_ = groups[gkey]
