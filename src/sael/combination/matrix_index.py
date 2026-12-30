@@ -138,6 +138,31 @@ class MatrixIndex:
         self._entities = entities
         self._fields = fields
         self._runs = runs
+        run_summaries = {}
+        def run_summary(key):
+            if key not in run_summaries:
+                entries = runs.get(key, ())
+                payload, labels = [], []
+                current = evidence = demo = failed = False
+                for i, entry in enumerate(entries):
+                    check_cancel(cancel, i)
+                    run, result = entry["run"], entry["result"]
+                    synthetic = run["provenance"] == "synthetic"
+                    live = run.get("freshness") == "current" and not synthetic
+                    executed = live and result["status"] != "not_run"
+                    current |= executed
+                    evidence |= bool(executed and result.get("artifactId") in entities)
+                    demo |= synthetic
+                    failed |= live and result["status"] == "fail"
+                    labels.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
+                                  + result["status"].upper())
+                    payload.append(dict(runId=run["runId"], profileId=run["profileId"],
+                        freshness=run.get("freshness", "unknown"), provenance=run.get("provenance"),
+                        status=result["status"], artifactId=result.get("artifactId")))
+                run_summaries[key] = dict(payload=payload, labels=labels, current=current,
+                                          evidence=evidence, demo=demo, failed=failed)
+            return run_summaries[key]
+
         for i, req in enumerate(sorted(requirements, key=lambda item: item["id"])):
             check_cancel(cancel, i)
             registered = defaultdict(list)
@@ -150,7 +175,7 @@ class MatrixIndex:
                             if t["relation"] == "verified_by" and approved_link(t, entities)}
                 for obligation in targets:
                     row = self._row(req, acceptance, obligation, direct,
-                                    verified, checkpoints, fields, runs, entities)
+                                    verified, checkpoints, fields, run_summary, entities)
                     values = measured[req["id"]]
                     row["measuredCoverage"] = dict(count=len(values), items=values[:5])
                     self.rows.append(row)
@@ -175,7 +200,7 @@ class MatrixIndex:
         self._search_slots = BoundedSemaphore(2)
 
     @staticmethod
-    def _row(req, acceptance, obligation, direct, verified, checkpoints, links, runs, entities):
+    def _row(req, acceptance, obligation, direct, verified, checkpoints, links, run_summary, entities):
         flags = []
 
         def flag(value):
@@ -211,29 +236,18 @@ class MatrixIndex:
                       and t["from"].get("fieldId") == cp["id"] and approved_link(t, entities)]
             if not approved_na and not checks:
                 flag("観測未リンク")
-            evidence = runs[key]
-            if not approved_na and not any(
-                    e["run"].get("freshness") == "current" and e["run"]["provenance"] != "synthetic"
-                    and e["result"]["status"] != "not_run" for e in evidence):
+            evidence = run_summary(key)
+            if not approved_na and not evidence["current"]:
                 flag("未実施")
-            for result in evidence:
-                run, outcome = result["run"], result["result"]
-                synthetic = run["provenance"] == "synthetic"
-                if synthetic:
-                    flag("DEMO")
-                if outcome["status"] == "fail" and not synthetic and run.get("freshness") == "current":
-                    flag("FAIL 記録")
-                observations.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
-                                    + outcome["status"].upper())
+            if evidence["demo"]:
+                flag("DEMO")
+            if evidence["failed"]:
+                flag("FAIL 記録")
+            observations.extend(evidence["labels"])
         if not approved_na and not cps:
             flag("期待未登録")
-        if not approved_na and (not cps or not all(any(e["run"]["provenance"] != "synthetic"
-                                  and e["run"].get("freshness") == "current"
-                                  and e["result"]["status"] != "not_run"
-                                  and e["result"].get("artifactId")
-                                  and e["result"]["artifactId"] in entities
-                                  for e in runs[pattern["id"] + "/" + cp["id"]]) for pattern, cp in
-                              ((item["pattern"], item["cp"]) for item in cps))):
+        if not approved_na and (not cps or not all(
+                run_summary(item["pattern"]["id"] + "/" + item["cp"]["id"])["evidence"] for item in cps)):
             flag("証跡不足")
 
         counts = {}
@@ -275,11 +289,7 @@ class MatrixIndex:
                 "counts": counts, "cps": cps, "observations": observations,
                 "implementation": implementation,
                 "executionEvidence": [{"patternId": item["pattern"]["id"], "checkpointId": item["cp"]["id"],
-                    "runs": [{"runId": e["run"]["runId"], "profileId": e["run"]["profileId"],
-                              "freshness": e["run"].get("freshness", "unknown"),
-                              "provenance": e["run"].get("provenance"), "status": e["result"]["status"],
-                              "artifactId": e["result"].get("artifactId")}
-                             for e in runs[item["pattern"]["id"] + "/" + item["cp"]["id"]]]}
+                    "runs": run_summary(item["pattern"]["id"] + "/" + item["cp"]["id"])["payload"]}
                     for item in cps],
                 "flags": flags, "text": text}
 
