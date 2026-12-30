@@ -27,6 +27,7 @@ export class RecordStore extends Map {
     super()
     this.anchorVersion=0
     this.anchorCatalog=new Map()
+    this.sourceOwnerCatalog=new Map()
     this.patternCatalog=new Map()
     this.destinationCatalog=new Map()
     this.searchIndexes=new Map()
@@ -38,7 +39,8 @@ export class RecordStore extends Map {
       record.kind==='VerificationPattern'?
         [[this.destinationCatalog,'VerificationPattern'],
           ...(record.requirements||[]).map(id=>[this.patternCatalog,id])]:
-        record.kind==='Requirement'?[[this.destinationCatalog,'Requirement']]:
+      record.kind==='Requirement'?[[this.destinationCatalog,'Requirement'],
+        ...[...new Set(record.sourceAnchors||[])].map(id=>[this.sourceOwnerCatalog,id])]:
         record.kind==='Artifact'?[[this.destinationCatalog,record.artifactKind]]:[]
     for(const [catalog,key] of keys){
       if(remove){
@@ -89,11 +91,13 @@ export class RecordStore extends Map {
     for(const kind of kinds)this.destinationVersions.set(kind,(this.destinationVersions.get(kind)||0)+1)
     this.searchIndexes.clear()
     this.anchorCatalog.clear()
+    this.sourceOwnerCatalog.clear()
     this.patternCatalog.clear()
     this.destinationCatalog.clear()
     super.clear()
   }
   anchorsFor(id){return this.anchorCatalog.get(id)?.values()||[]}
+  sourceOwnersFor(id){return this.sourceOwnerCatalog.get(id)?.values()||[]}
   patternsFor(id){return this.patternCatalog.get(id)?.values()||[]}
   *destinationsFor(kinds){
     for(const kind of kinds)yield* this.destinationCatalog.get(kind)?.values()||[]

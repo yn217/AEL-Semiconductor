@@ -1619,8 +1619,6 @@ const byKind = k => {
   return snapshotKinds.get(k).slice()
 }
 const reqs = byKind('Requirement')
-const sourceOwners=new Map()
-for(const req of reqs)for(const id of req.sourceAnchors||[])append(sourceOwners,id,req)
 if(!snapshot.windowed)reqs.sort((a,b)=>a.id.localeCompare(b.id))
 for(const r of reqs)if(r.parent){if(!children.has(r.parent))children.set(r.parent,[]);children.get(r.parent).push(r.id);parents.set(r.id,r.parent)}
 const anchors = byKind('Anchor').filter(a=>a.valid)
@@ -1629,7 +1627,7 @@ if(snapshot.invalidAnchors||anchors.length!==byKind('Anchor').length)
 function reverse(ids){
   const found=new Set()
   for(const id of ids){
-    for(const owner of sourceOwners.get(id)||[])found.add(owner)
+    for(const owner of db.sourceOwnersFor(id))found.add(owner)
     for(const key of incoming.get(id)||[]){
       const item=db.get(key)
       if(item?.kind==='Requirement')found.add(item)

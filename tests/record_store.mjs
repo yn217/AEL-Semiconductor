@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict'
 import {RecordStore} from '../viewer/state/record-store.mjs'
+
+// Reverse source links follow the catalog through replacement and removal.
+{
+  const db=await RecordStore.create([{id:'R',kind:'Requirement',sourceAnchors:['A','A','B']}])
+  assert.deepEqual([...db.sourceOwnersFor('A')].map(r=>r.id),['R'])
+  db.set('R',{id:'R',kind:'Requirement',sourceAnchors:['C']})
+  assert.deepEqual([...db.sourceOwnersFor('A')],[])
+  assert.deepEqual([...db.sourceOwnersFor('C')].map(r=>r.id),['R'])
+  db.delete('R');assert.deepEqual([...db.sourceOwnersFor('C')],[])
+  db.set('R',{id:'R',kind:'Requirement',sourceAnchors:['C']})
+  db.clear();assert.deepEqual([...db.sourceOwnersFor('C')],[])
+}
 const rows=Array.from({length:100000},(_,i)=>({id:'A'+i,kind:'Anchor',artifact:'F'+(i%100)}))
 rows.push({id:'P',kind:'VerificationPattern',requirements:['R']},
   {id:'F1',kind:'Artifact',artifactKind:'rtl'})
