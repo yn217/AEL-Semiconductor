@@ -29,6 +29,8 @@ def context(model, trace_id):
     if pattern.get("kind") != "VerificationPattern" or artifact.get("kind") != "Artifact":
         raise ValueError("Pattern to artifact trace required")
     info = reviews.describe(model, trace)
+    role = str(trace.get("role") or "").upper()
+    role = role if role in ROLE_ASPECTS else None
     anchors = [dict(id=a["anchorId"], span=model.anchor_spans[a["anchorId"]]) for a in trace["anchors"]
                if a["anchorId"] in model.resolved and model.records[a["anchorId"]].get("artifact") == artifact["id"]]
     expected = [c for c in pattern.get("expected", []) if not source.get("fieldId") or c["id"] == source["fieldId"]]
@@ -40,7 +42,9 @@ def context(model, trace_id):
                 artifactId=artifact["id"], path=artifact.get("path"), anchors=anchors,
                 relation=trace["relation"], artifactKind=artifact.get("artifactKind"),
                 sourceHash=getattr(model.sources.get(artifact["id"]), "hash", None),
-                eligible=info["canApprove"] and bool(anchors), aspects=list(ASPECTS), roleAspects=ROLE_ASPECTS)
+                role=role, eligible=info["canApprove"] and bool(anchors) and role is not None,
+                aspects=list(ROLE_ASPECTS[role]) if role else [],
+                roleAspects={role: ROLE_ASPECTS[role]} if role else {})
 
 
 def preview(model, trace_id, digest, role, observed, expected):
@@ -49,6 +53,8 @@ def preview(model, trace_id, digest, role, observed, expected):
         raise ValueError("Trace changed")
     if role not in ROLE_ASPECTS or not isinstance(observed, dict) or not isinstance(expected, dict):
         raise ValueError("Invalid aspect comparison")
+    if ctx.get("role") and ctx["role"] != role:
+        raise ValueError("Role differs from registered trace")
     if (set(observed) | set(expected)) - set(ROLE_ASPECTS[role]):
         raise ValueError("Unexpected role aspect")
     return dict(compare_role_aspects(role, observed, expected), traceId=trace_id,
@@ -116,6 +122,8 @@ def write(model, payload, actor):
     if ctx["reviewState"] != "approved" or not ctx["eligible"]:
         raise ValueError("Approve and resolve the trace separately first")
     aspect, state, reason, version, key = (payload[k] for k in ("aspect", "state", "reason", "version", "key"))
+    if ctx.get("role") and aspect not in ROLE_ASPECTS[ctx["role"]]:
+        raise ValueError("Aspect does not apply to registered role")
     if aspect == "oracle" and state == "MATCH" and not ctx["expectationDefined"]:
         raise ValueError("Expected value is unresolved")
     if (aspect not in ASPECTS or state not in SEMANTIC_STATES or type(version) is not int or version < 0

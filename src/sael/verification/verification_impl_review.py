@@ -99,6 +99,12 @@ def handshake_state(req_seen, accept_seen):
 
 def sva_property_check(prop, spec):
     issues = []
+    for key in ("operator", "clock", "sample_phase"):
+        if not _defined_aspect(prop.get(key)) or not _defined_aspect(spec.get(key)):
+            issues.append(key.upper() + "_UNKNOWN")
+    # A missing value cannot establish a matching clock or operator.
+    if issues:
+        return issues
     if prop.get("operator") != spec.get("operator"):
         issues.append("OPERATOR_MISMATCH")
     if prop.get("clock") != spec.get("clock"):
@@ -116,6 +122,18 @@ def sva_property_check(prop, spec):
     return issues
 
 
+def _defined_aspect(value):
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return value.strip().casefold() not in ("", "tbd", "tbc", "todo", "未定", "未確定", "unknown")
+    if isinstance(value, (list, tuple)):
+        return bool(value) and all(_defined_aspect(v) for v in value)
+    if isinstance(value, dict):
+        return bool(value) and all(_defined_aspect(v) for v in value.values())
+    return True
+
+
 def compare_role_aspects(role, observed, expected):
     """Compare explicit structured values as review leads without approving a trace."""
     if role not in ROLE_ASPECTS:
@@ -125,7 +143,7 @@ def compare_role_aspects(role, observed, expected):
     rows = []
     for aspect in ROLE_ASPECTS[role]:
         a, b = observed.get(aspect), expected.get(aspect)
-        state = ("UNKNOWN" if a is None or b is None else
+        state = ("UNKNOWN" if not _defined_aspect(a) or not _defined_aspect(b) else
                  "MATCH_CANDIDATE" if json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True) else
                  "MISMATCH_CANDIDATE")
         rows.append(dict(aspect=aspect, observed=a, expected=b, state=state))

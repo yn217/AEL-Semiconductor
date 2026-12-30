@@ -7,6 +7,14 @@ import verification_impl_review as v
 
 
 class T(unittest.TestCase):
+    def test_placeholders_cannot_establish_semantic_match(self):
+        result = v.compare_role_aspects('ASSERTION', {'observation': 'TBD', 'latency': [1, None]},
+                                        {'observation': 'TBD', 'latency': [1, None]})
+        states = {row['aspect']: row['state'] for row in result['aspects']}
+        self.assertEqual(states['observation'], 'UNKNOWN')
+        self.assertEqual(states['latency'], 'UNKNOWN')
+        self.assertIn('CLOCK_UNKNOWN', v.sva_property_check({}, {}))
+
     def test_explicit_aspect_comparison_keeps_unknown_and_review_separate(self):
         result = v.compare_role_aspects("ASSERTION", {"observation": "q", "latency": 1},
                                         {"observation": "q", "latency": 2})

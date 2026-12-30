@@ -10,6 +10,18 @@ import verification_semantic_store as store
 
 
 class VerificationSemanticStoreTest(unittest.TestCase):
+    def test_role_restricts_judgments_and_preview(self):
+        ctx = dict(snapshotId='s', profileId='p', traceId='T', traceDigest='d', reviewState='approved',
+                   eligible=True, role='ASSERTION', expectationDefined=True)
+        with patch.object(store, 'context', return_value=ctx):
+            model = SimpleNamespace(snapshot_id='s')
+            with self.assertRaisesRegex(ValueError, 'Role differs'):
+                store.preview(model, 'T', 'd', 'SCOREBOARD', {}, {})
+            payload = dict(snapshotId='s', profileId='p', traceId='T', traceDigest='d', aspect='timeout',
+                           state='MATCH', reason='review', version=0, key='request_1234567890')
+            with self.assertRaisesRegex(ValueError, 'registered role'):
+                store.write(model, payload, 'reviewer')
+
     def test_explicit_role_preview_is_version_bound_and_never_approves(self):
         model = SimpleNamespace(snapshot_id="s1")
         with patch.object(store, "context", return_value={"traceDigest": "d"}):

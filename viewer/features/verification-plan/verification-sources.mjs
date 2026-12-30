@@ -648,6 +648,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         termination:'終了条件',constraint:'制約',handshake:'ハンドシェイク',transaction_id:'取引ID',
         comparison_mask:'比較マスク',unknown_values:'X/Z',timeout:'タイムアウト',
         configuration:'構成',vacuity:'空成功'}
+      if(ctx.role)title.textContent=traceId+' · '+ctx.role+' 意味レビュー'
+      else status.textContent='登録リンクの role が未確定です。role を設定してから判断してください。'
       for(const a of ctx.aspects)aspect.add(new Option(labels[a]||a,a))
       const selectionKey=JSON.stringify([ctx.snapshotId,ctx.profileId,traceId,ctx.traceDigest])
       if(ctx.aspects.includes(selectedAspects.get(selectionKey)))aspect.value=selectedAspects.get(selectionKey)
@@ -686,6 +688,11 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
       function display(){
+        if(!aspect.value){
+          status.textContent='登録リンクの role が未確定です。role を設定してください。'
+          save.disabled=previous.disabled=next.disabled=unresolved.disabled=true
+          return
+        }
         selectedAspects.set(selectionKey,aspect.value)
         state.querySelector('option[value="MATCH"]').disabled=aspect.value==='oracle'&&!ctx.expectationDefined
         const j=data.judgments[aspect.value];jBase=j
@@ -724,7 +731,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
         history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
         histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
-        status.textContent=connectionStale?'接続状態を確認し、現行版を再取得してください。':externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        status.textContent=!ctx.role?'登録リンクの role が未確定です。role を設定してください。':connectionStale?'接続状態を確認し、現行版を再取得してください。':externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
         save.disabled=externallyChanged||connectionStale||!ctx.eligible||ctx.reviewState!=='approved'
       }
       let externallyChanged=false
