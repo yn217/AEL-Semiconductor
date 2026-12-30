@@ -60,7 +60,7 @@ export function createInitialPaneReadiness(){
 }
 
 // Opt-in measurements use the same paint notifications as the comparison view.
-export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
+export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{},startupTimeoutMs=120000}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const longTasks=createLongTaskTracker()
   const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
@@ -77,6 +77,12 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   let selection=null, link=null, highlight=null
   let userEvent=null
   const now=()=>performance.now()
+  let startupFinished=!initialStartup
+  const startupTimer=initialStartup?setTimeout(()=>{
+    if(startupFinished)return
+    startupFinished=true
+    record('initial_display','timeout',now(),false)
+  },Math.max(0,startupTimeoutMs-now())):null
   for(const type of ['click','change','keydown'])document.addEventListener(type,()=>{
     const event={start:now()};userEvent=event
     setTimeout(()=>{if(userEvent===event)userEvent=null},0)
@@ -86,12 +92,13 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     return !!(jump&&!jump.disabled&&jump.options?.length&&nav&&!nav.hidden)
   }
   function markInteractive(){
-    if(lifetime.signal.aborted)return
+    if(lifetime.signal.aborted||startupFinished)return
     if(!interactiveControlsReady()){
-      if(now()<120000)requestAnimationFrame(markInteractive)
-      else record('initial_display','timeout',now(),false)
+      requestAnimationFrame(markInteractive)
       return
     }
+    startupFinished=true
+    clearTimeout(startupTimer)
     interactiveMs=now()
     record('initial_display','completed',interactiveMs,true)
     performance.mark('sael-interactive-ready')
@@ -236,6 +243,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   }
   function stop(){
     if(lifetime.signal.aborted)return
+    clearTimeout(startupTimer)
     window.dispatchEvent(new Event('sael:metrics-stopped'))
     finishHighlight('stopped');finish('selection','stopped');finish('link','stopped')
     lifetime.abort()
