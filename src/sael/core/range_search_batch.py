@@ -55,9 +55,30 @@ def search_single_line(source, anchors, cancel_event=None):
             unknown.setdefault(key, {}).setdefault(digest, []).append(anchor['id'])
         entries[anchor['id']] = (span['startLine'], label)
     hash_bytes = source.lines * sum(min(4 * (right - left), source.stamp[2]) for left, right in unknown)
-    if (total > 262144 or source.lines * len(unknown) > 2_000_000
-            or hash_bytes > 512 * 1024 * 1024):
-        return {}
+    if (total > 262144 or (len(unknown) > 1 and
+            (source.lines * len(unknown) > 2_000_000 or hash_bytes > 512 * 1024 * 1024))):
+        # Separate column geometries instead of abandoning the entire batch.
+        # A single geometry can be streamed with constant working memory.
+        buckets = {}
+        for anchor in anchors:
+            if anchor["id"] not in entries:
+                continue
+            span = anchor["snapshot"]["span"]
+            key = (None if remembered[anchor["locator"]["textHash"]] else
+                   (span["startColumn"], span["endColumn"]))
+            buckets.setdefault(key, []).append(anchor)
+        if len(buckets) == 1:
+            members = next(iter(buckets.values()))
+            if len(members) < 2:
+                return {}
+            middle = len(members) // 2
+            partitions = (members[:middle], members[middle:])
+        else:
+            partitions = buckets.values()
+        results = {}
+        for members in partitions:
+            results.update(search_single_line(source, members, cancel_event))
+        return results
     if not entries:
         return {}
 
