@@ -1,6 +1,8 @@
 """Candidate questions derived from implicit-gap findings. No approval or source writes."""
 
 from copy import deepcopy
+import hashlib
+import json
 
 _QUESTIONS = {
     "missing_candidate": ("missing", "Which approved rule specifies the expected behavior?"),
@@ -54,7 +56,12 @@ def questions_from_findings(findings):
             kind = ("target_unknown", "Which target, case, observable and phase does the text apply to?")
         target = {k: deepcopy(probe.get(k)) for k in
                   ("targetKey", "caseRef", "observableRef", "phase", "viewpoint")}
+        identity = [finding.get("probeRef"), finding.get("searchedVersion"),
+                    finding.get("scopeDigest"), kind[0]]
+        question_id = "GQ-" + hashlib.sha256(
+            json.dumps(identity, ensure_ascii=False, separators=(",", ":")).encode("utf8")).hexdigest()[:20].upper()
         questions.append({
+            "questionId": question_id,
             "probeRef": finding["probeRef"],
             "kind": kind[0],
             "question": kind[1],
@@ -64,7 +71,7 @@ def questions_from_findings(findings):
                 key: deepcopy(finding.get(key))
                 for key in ("sourceAnchorRefs", "missingUnits", "undecidedRules",
                             "alternativeInterpretations", "derivation", "scopeDigest",
-                            "searchedVersion", "interpretationCandidates")
+                            "searchedVersion", "interpretationCandidates", "ruleEvidence")
             },
             "review": "candidate",
             "answer": None,

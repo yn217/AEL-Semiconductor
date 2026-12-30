@@ -41,6 +41,15 @@ class ImplicitGapTest(unittest.TestCase):
         self.assertEqual(f["classification"], "defined_direct")
         self.assertEqual(f["sourceAnchorRefs"], ["A-R6"])
 
+    def test_unresolved_rule_evidence_is_preserved_for_questions(self):
+        f = self.cls([rule("R", applies=None, sourceText="原文")])
+        self.assertEqual(f["classification"], "incomplete_search")
+        self.assertEqual(f["ruleEvidence"][0]["sourceText"], "原文")
+        from sael.analysis.gap_questions_candidate import questions_from_findings
+        q = questions_from_findings([f])[0]
+        self.assertEqual(q["evidence"]["ruleEvidence"][0]["applies"], None)
+        self.assertIsNone(q["expected"])
+
     def test_derived_from_general_rules(self):
         self.assertEqual(self.cls([rule("R3", kind="general"), rule("R5", kind="general")])["classification"],
                          "defined_derived")

@@ -168,9 +168,16 @@ def classify(probe, rules, inspected_refs, searched_version):
                     reading[field] = deepcopy(r[field])
     probe_ref = _digest({k: probe[k] for k in PROBE_KEYS})
     candidate_id = "GFC-" + _digest([probe_ref, searched_version, cls])[:20] if cls in CANDIDATE_CLASSES else None
+    uncertain_ids = set(uncertain_scope)
+    same_ids = {r.get("id", "unknown") for r in same}
     return dict(
         candidateId=candidate_id, probeRef=probe_ref, classification=cls,
         sourceAnchorRefs=sorted({r["sourceAnchorRef"] for r in evidence_rules}),
+        ruleEvidence=[{k: deepcopy(r[k]) for k in
+                       ("id", "sourceRef", "sourceAnchorRef", "origin", "approved", "applies",
+                        "expected", "sourceText", "condition", "derivation") if k in r}
+                      for r in same + [r for r in nearby if r.get("id", "unknown") in uncertain_ids
+                                       and r.get("id", "unknown") not in same_ids]],
         missingUnits=missing, undecidedRules=undecided,
         alternativeInterpretations=expected if cls in ("conflict_candidate", "ambiguous") else [],
         derivation=[r["id"] for r in evidence_rules], scopeDigest=probe["scopeDigest"],
