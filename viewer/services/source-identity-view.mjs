@@ -4,6 +4,8 @@ export function setupSourceIdentity(button,{request,snapshot}){
   dialog.setAttribute('aria-label','原文版間対応')
   dialog.innerHTML='<header><strong>原文版間対応 · Source ID</strong><button data-close>閉じる</button></header>'+
     '<p>保存済み原文台帳の対応と根拠を表示します。Source ID の継承は検証 PASS を継承しません。</p>'+
+    '<form data-doc-search><label>文書ID <input data-doc-query maxlength="200"></label><button>検索</button> '+
+    '<button type="button" data-doc-prev>前の文書</button> <button type="button" data-doc-next>次の文書</button></form>'+
     '<div class="identity-controls"><label>文書 <select data-doc></select></label>'+
     '<label>旧版 <select data-old></select></label><label>新版 <select data-new></select></label>'+
     '<button data-more-revs hidden>版一覧を追加</button><button data-compare>比較</button>'+
@@ -18,6 +20,7 @@ export function setupSourceIdentity(button,{request,snapshot}){
     const o=document.createElement('option');o.value=relation;o.textContent=relation;$('[data-relation]').append(o)
   }
   let revisions=[],revisionNext=null,active=null,history=[],cursor=0,next=null,edgesTruncated=false
+  let documentNext=null,documentHistory=[],documentAfter='',documentQuery=''
   const revKey=r=>JSON.stringify([r.revision_id,r.manifest_digest])
   const selected=s=>revisions.find(r=>revKey(r)===$(s).value)
   function options(select,items,value,label){
@@ -41,14 +44,28 @@ export function setupSourceIdentity(button,{request,snapshot}){
   async function loadRevisions(append=false){
     const signal=begin();$('[data-status]').textContent='版一覧を取得中…'
     try{
-      const data=await get({after:String(append?revisionNext:0),limit:'100'},signal)
+      const document=$('[data-doc]').value
+      if(!document){revisions=[];revisionsForDocument();$('[data-more-revs]').hidden=true
+        $('[data-status]').textContent='登録済みの文書がありません。';return}
+      const data=await get({listDocument:document,after:String(append?revisionNext:0),limit:'100'},signal)
       if(signal.aborted)return
       revisions=append?revisions.concat(data.revisions):data.revisions;revisionNext=data.next
-      const previous=$('[data-doc]').value
-      options($('[data-doc]'),[...new Set(revisions.map(r=>r.document_id))],x=>x,x=>x)
-      if(revisions.some(r=>r.document_id===previous))$('[data-doc]').value=previous
       revisionsForDocument();$('[data-more-revs]').hidden=revisionNext==null
       $('[data-status]').textContent=!data.available?'Source ID 台帳が未登録です。':revisions.length?'比較する版を選択してください。':'登録済みの版がありません。'
+    }catch(error){if(!signal.aborted)$('[data-status]').textContent=error.message}
+  }
+  async function loadDocuments(after='',query=documentQuery){
+    const signal=begin();$('[data-status]').textContent='文書一覧を取得中…'
+    try{
+      const data=await get({catalog:'1',query,docAfter:after,limit:'50'},signal)
+      if(signal.aborted)return
+      if(!data.available){options($('[data-doc]'),[],x=>x,x=>x);revisions=[];revisionsForDocument()
+        $('[data-status]').textContent='Source ID 台帳が未登録です。';return}
+      documentAfter=after;documentQuery=query;documentNext=data.next
+      options($('[data-doc]'),data.documents,x=>x,x=>x)
+      $('[data-doc-prev]').disabled=!documentHistory.length;$('[data-doc-next]').disabled=documentNext==null
+      revisions=[];revisionNext=null;history=[];next=null;$('tbody').replaceChildren();$('[data-detail]').replaceChildren()
+      await loadRevisions()
     }catch(error){if(!signal.aborted)$('[data-status]').textContent=error.message}
   }
   function detail(item){
@@ -143,7 +160,10 @@ export function setupSourceIdentity(button,{request,snapshot}){
       $('[data-page]').textContent='位置 '+cursor;$('[data-prev]').disabled=!history.length;$('[data-next]').disabled=next==null
     }catch(error){if(!signal.aborted)$('[data-status]').textContent=error.message}
   }
-  $('[data-doc]').onchange=revisionsForDocument
+  $('[data-doc]').onchange=()=>{revisions=[];revisionNext=null;history=[];next=null;$('tbody').replaceChildren();$('[data-detail]').replaceChildren();loadRevisions()}
+  $('[data-doc-search]').onsubmit=e=>{e.preventDefault();documentHistory=[];loadDocuments('',$('[data-doc-query]').value.trim())}
+  $('[data-doc-next]').onclick=()=>{if(documentNext!=null){documentHistory.push(documentAfter);loadDocuments(documentNext)}}
+  $('[data-doc-prev]').onclick=()=>{if(documentHistory.length)loadDocuments(documentHistory.pop())}
   $('[data-more-revs]').onclick=()=>loadRevisions(true)
   $('[data-compare]').onclick=()=>{history=[];compare()}
   $('[data-side]').onchange=()=>{history=[];compare()}
@@ -157,5 +177,5 @@ export function setupSourceIdentity(button,{request,snapshot}){
   $('[data-prev]').onclick=()=>{if(history.length)compare(history.pop())}
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>active?.abort()
-  button.onclick=()=>{revisions=[];history=[];dialog.showModal();loadRevisions()}
+  button.onclick=()=>{revisions=[];history=[];documentHistory=[];documentQuery='';$('[data-doc-query]').value='';dialog.showModal();loadDocuments()}
 }

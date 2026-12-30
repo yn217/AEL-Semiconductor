@@ -3804,7 +3804,7 @@ class Handler(BaseHTTPRequestHandler):
         if static_path == "/api/v1/source-identity":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=10)
             params = dict(pairs)
-            allowed = {"snapshot", "document", "oldRevision", "oldManifest", "newRevision", "newManifest", "side", "after", "limit", "relation"}
+            allowed = {"snapshot", "document", "oldRevision", "oldManifest", "newRevision", "newManifest", "side", "after", "limit", "relation", "catalog", "query", "docAfter", "listDocument"}
             if len(params) != len(pairs) or set(params) - allowed:
                 return self.error(400, "Invalid source identity query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
@@ -3816,12 +3816,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid manifest digest")
             import sael.source.source_identity_view as source_identity_view
             try:
-                data = source_identity_view.page(self.state.project, params.get("document"),
+                if params.get("catalog") == "1":
+                    data = source_identity_view.document_page(self.state.project, params.get("query", ""),
+                        params.get("docAfter", ""), int(params.get("limit", "50")))
+                else:
+                    data = source_identity_view.page(self.state.project, params.get("document"),
                     (params["oldRevision"], params["oldManifest"]) if "document" in params else None,
                     (params["newRevision"], params["newManifest"]) if "document" in params else None,
-                    params.get("side", "new"), int(params.get("after", "0")), int(params.get("limit", "50")), params.get("relation"))
+                    params.get("side", "new"), int(params.get("after", "0")), int(params.get("limit", "50")), params.get("relation"),
+                    params.get("listDocument"))
             except FileNotFoundError:
-                data = dict(available=False, revisions=[])
+                data = dict(available=False, documents=[], next=None) if params.get("catalog") == "1" else dict(available=False, revisions=[], next=None)
             except KeyError:
                 return self.error(404, "Source revision unavailable")
             except (ValueError, OverflowError):

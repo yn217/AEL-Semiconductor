@@ -14,6 +14,25 @@ from unit.test_source_identity import doc
 
 
 class SourceIdentityViewTest(unittest.TestCase):
+    def test_document_catalog_and_revision_pages_are_scoped(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / view.LEDGER
+            path.parent.mkdir(parents=True)
+            ledger = SourceLedger(path)
+            try:
+                ledger.db.executemany('INSERT INTO revisions VALUES (?,?,?,?,?,?)',
+                    [(name, rev, 'a' * 64, 'b' * 64, 'c' * 64, 1.0)
+                     for name in ('DOC-A', 'DOC-B', 'DOC-C') for rev in ('1', '2')])
+                ledger.db.commit()
+                first = view.document_page(root, 'DOC-', limit=2)
+                self.assertEqual(first['documents'], ['DOC-A', 'DOC-B'])
+                self.assertEqual(view.document_page(root, 'DOC-', first['next'])['documents'], ['DOC-C'])
+                revisions = view.page(root, list_document='DOC-C')['revisions']
+                self.assertEqual([r['document_id'] for r in revisions], ['DOC-C', 'DOC-C'])
+            finally:
+                ledger.close()
+
     def test_deleted_filter_is_bound_to_target_revision(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

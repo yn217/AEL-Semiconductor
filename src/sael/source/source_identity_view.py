@@ -22,9 +22,23 @@ def connect(root, readonly=True):
     return sqlite3.connect(path.as_uri() + ('?mode=ro' if readonly else '?mode=rw'), uri=True, timeout=10)
 
 
-def page(root, document=None, old=None, new=None, side='new', after=0, limit=50, relation=None):
+def document_page(root, query='', after='', limit=50):
+    if (not isinstance(query, str) or len(query) > 200 or not isinstance(after, str) or len(after) > 200
+            or type(limit) is not int or not 1 <= limit <= 100):
+        raise ValueError('Invalid document catalog window')
+    with closing(connect(root)) as db:
+        rows = db.execute('SELECT DISTINCT document_id FROM revisions WHERE document_id>? '
+                          'AND instr(lower(document_id),lower(?))>0 ORDER BY document_id LIMIT ?',
+                          (after, query, limit + 1)).fetchall()
+    return dict(available=True, documents=[r[0] for r in rows[:limit]],
+                next=rows[limit - 1][0] if len(rows) > limit else None)
+
+
+def page(root, document=None, old=None, new=None, side='new', after=0, limit=50, relation=None, list_document=None):
     if type(after) is not int or after < 0 or type(limit) is not int or not 1 <= limit <= 100 or side not in ('old', 'new'):
         raise ValueError('Invalid comparison window')
+    if list_document is not None and (not isinstance(list_document, str) or not 1 <= len(list_document) <= 200):
+        raise ValueError('Invalid document ID')
     with closing(connect(root)) as db:
         db.row_factory = sqlite3.Row
         from source_identity import RELATIONS
@@ -32,8 +46,10 @@ def page(root, document=None, old=None, new=None, side='new', after=0, limit=50,
             raise ValueError('Invalid relation')
         has_targets = bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_targets'").fetchone())
         if document is None:
-            rows = db.execute('SELECT * FROM revisions ORDER BY document_id,committed_at,revision_id,manifest_digest LIMIT ? OFFSET ?',
-                              (limit + 1, after)).fetchall()
+            where = ' WHERE document_id=?' if list_document is not None else ''
+            args = (list_document,) if list_document is not None else ()
+            rows = db.execute('SELECT * FROM revisions' + where + ' ORDER BY document_id,committed_at,revision_id,manifest_digest LIMIT ? OFFSET ?',
+                              (*args, limit + 1, after)).fetchall()
             return dict(available=True, revisions=[dict(r) for r in rows[:limit]],
                         next=after + limit if len(rows) > limit else None)
         if not old or not new or len(old) != 2 or len(new) != 2:
