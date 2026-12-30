@@ -7329,6 +7329,25 @@ for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','�
 }
 paneCommands.register({id:'search.commands',label:'コマンドパレット',scope:'workbench',ariaLabel:'コマンドパレット',
   defaultBinding:'Ctrl+K',enabledPredicate:()=>!quickOpen.open,execute:()=>openQuick('commands')})
+// Reuse the existing controls so palette navigation follows the same workflow
+// and permission checks as the toolbar. Actions that commit or send are excluded.
+for(const [id,label,control,target] of [
+  ['workflow','作業ナビを開く','workflow-navigator-open',null],
+  ['review','関連付けレビューを開く','review-open',null],
+  ['changes','版を比較・影響を確認','diff-open','project'],
+  ['patterns','検証パタン一覧を開く','pattern-catalog-open',null],
+  ['relations','関連マップを開く','relation-map',null],
+  ['layout','左右・上下分割を切り替える','split-orientation',null],
+  ['swap','仕様と比較対象の位置を交換','swap',null],
+  ['pin','比較対象を固定・解除','pin','right']
+]){
+  const element=$(control)
+  if(!element)continue
+  paneCommands.register({id:'workbench.'+id,label,ariaLabel:label,scope:'workbench',target,palette:true,
+    disabledReason:'現在の表示では利用できません。対応する対象を開いてください。',
+    enabledPredicate:()=>!element.disabled&&!element.hidden&&element.getAttribute('aria-disabled')!=='true',
+    execute:()=>element.click()})
+}
 const searchOpenButton=document.createElement('button')
 searchOpenButton.textContent='検索を開く';searchOpenButton.onclick=()=>openQuick()
 $('ai-open').before(searchOpenButton)
