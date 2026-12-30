@@ -149,8 +149,34 @@ def classify_time(domains, approved_schedule=False):
         raise ValueError("Clock domains are required")
     if len(set(domains)) == 1:
         return dict(status="expandable", relations=["same_edge", "before"], reason=None)
-    if approved_schedule:
-        return dict(status="expandable", relations=["same_tick", "before"], reason="approved_common_schedule")
+    if isinstance(approved_schedule, dict) and approved_schedule.get("state") == "approved" and isinstance(
+            approved_schedule.get("reviewRef"), str) and approved_schedule["reviewRef"].strip():
+        ticks = approved_schedule.get("tickByDomain")
+        counts = {}
+        for domain in sorted(set(domains)):
+            edges = ticks.get(domain) if isinstance(ticks, dict) else None
+            if not isinstance(edges, dict) or not 1 <= len(edges) <= 10000:
+                break
+            normalized = {}
+            for edge, tick in edges.items():
+                if type(edge) is int and edge >= 0:
+                    index = edge
+                elif isinstance(edge, str) and len(edge) <= 18 and edge.isascii() and edge.isdecimal() and str(int(edge)) == edge:
+                    index = int(edge)
+                else:
+                    break
+                if index in normalized or type(tick) is not int or tick < 0:
+                    break
+                normalized[index] = tick
+            else:
+                ordered = [tick for _, tick in sorted(normalized.items())]
+                if all(a < b for a, b in zip(ordered, ordered[1:])):
+                    counts[domain] = len(ordered)
+                    continue
+            break
+        if len(counts) == len(set(domains)):
+            return dict(status="expandable", relations=["same_tick", "before"], reason="approved_common_schedule",
+                        scope="listed_edges_only", edgeCounts=counts, reviewRef=approved_schedule["reviewRef"])
     return dict(status="unknown", relations=[], reason="cross_domain_time_model_undefined")
 
 

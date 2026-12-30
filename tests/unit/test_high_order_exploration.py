@@ -58,7 +58,14 @@ assert raises(h.resource_assignments, {"o1": [1, 1]})
 # clock domains: cross-domain is unknown without an approved schedule
 assert h.classify_time(["clk"])["status"] == "expandable"
 assert h.classify_time(["wclk", "rclk"])["status"] == "unknown"
-assert h.classify_time(["wclk", "rclk"], True)["reason"] == "approved_common_schedule"
+assert h.classify_time(["wclk", "rclk"], True)["status"] == "unknown"
+schedule = dict(state="approved", reviewRef="REV-1", tickByDomain={"wclk": {"0": 0, "1": 4},
+                                                                   "rclk": {"0": 2, "1": 4}})
+assert h.classify_time(["wclk", "rclk"], schedule)["scope"] == "listed_edges_only"
+assert h.classify_time(["wclk", "rclk"], dict(schedule, reviewRef=""))["status"] == "unknown"
+assert h.classify_time(["wclk", "missing"], schedule)["status"] == "unknown"
+assert h.classify_time(["wclk", "rclk"], dict(schedule, tickByDomain={
+    "wclk": {"0": 4, "1": 2}, "rclk": {"0": 2}}))["status"] == "unknown"
 
 # record
 rec = h.build_record("snap", ["b", "a", "c"], "simultaneous_k", 4, 6, {"o1": [0, 1]}, ["wclk", "rclk"])
