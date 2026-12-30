@@ -95,3 +95,50 @@ def w1c_rmw_hazards(fields, old, data, intended):
             hazards.append(_finding("w1c_rmw", "diff_candidate", f["name"], expected="held", observed="cleared",
                                     reason="RMW writes back a set W1C bit that was not the intended target"))
     return hazards
+
+
+def w1c_rmw_conditions(fields, old, data, intended_mask, width_bits, byte_enable,
+                       accepted, hw_set_mask, set_priority=None):
+    """Evaluate declared W1C bus conditions; unknown inputs never imply a clear."""
+    if not _int(width_bits) or not 1 <= width_bits <= 4096:
+        raise ValueError("widthBits must be between 1 and 4096")
+    limit = (1 << width_bits) - 1
+    values = (old, data, intended_mask, hw_set_mask)
+    if any(v is not None and (not _int(v) or v > limit) for v in values):
+        raise ValueError("RMW value outside access width")
+    if byte_enable is not None and (not _int(byte_enable) or byte_enable.bit_length() > (width_bits + 7) // 8):
+        raise ValueError("byte enable outside access width")
+    if accepted is not None and type(accepted) is not bool:
+        raise ValueError("accepted must be boolean or null")
+    findings = []
+    for field in fields:
+        if field.get("access") != "W1C":
+            continue
+        name, lo, hi = field["name"], field.get("lsb"), field.get("msb")
+        if not (_int(lo) and _int(hi) and lo <= hi < width_bits):
+            findings.append(_finding("w1c_rmw", "unknown", name, reason="field range unresolved or outside width"))
+            continue
+        if accepted is False:
+            findings.append(_finding("w1c_rmw", "match_scoped", name, reason="write not accepted"))
+            continue
+        if any(v is None for v in (*values, byte_enable, accepted)):
+            findings.append(_finding("w1c_rmw", "unknown", name, reason="bus or intent conditions unresolved"))
+            continue
+        enabled = sum(0xff << (8 * lane) for lane in range((width_bits + 7) // 8)
+                      if byte_enable & (1 << lane)) & limit
+        field_mask = ((1 << (hi - lo + 1)) - 1) << lo
+        clear = old & data & enabled & field_mask
+        overlap = clear & hw_set_mask
+        if overlap and set_priority not in ("set", "clear"):
+            findings.append(_finding("w1c_rmw", "unknown", name, observed=overlap,
+                                     reason="simultaneous hardware set priority unresolved"))
+            continue
+        effective = clear & ~hw_set_mask if set_priority == "set" else clear
+        unintended = effective & ~intended_mask
+        findings.append(_finding("w1c_rmw", "diff_candidate" if unintended else "match_scoped",
+                                 name, expected=intended_mask & field_mask, observed=unintended,
+                                 reason="unintended clear mask" if unintended else "no unintended clear"))
+    by_name = _by_name(fields, "RMW fields")
+    for finding in findings:
+        _with_refs(finding, by_name[finding["ref"]], None)
+    return findings

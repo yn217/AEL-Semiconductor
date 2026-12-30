@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from analysis_artifact import read_json
-from hwfw_consistency import compare_registers, w1c_rmw_hazards
+from hwfw_consistency import compare_registers, w1c_rmw_hazards, w1c_rmw_conditions
 from sael.core.hwfw_access_conditions import compare_access_conditions
 
 
@@ -24,7 +24,15 @@ def analyze_model(model):
         if not isinstance(fields, list) or any(not isinstance(f, dict) or not isinstance(f.get("name"), str)
                                                 for f in fields):
             raise ValueError("Invalid RMW fields")
-        findings.extend(w1c_rmw_hazards(fields, rmw.get("old"), rmw.get("data"), set(rmw["intended"])))
+        if "conditions" in rmw:
+            conditions = rmw["conditions"]
+            if not isinstance(conditions, dict):
+                raise ValueError("Invalid RMW conditions")
+            findings.extend(w1c_rmw_conditions(fields, rmw.get("old"), rmw.get("data"),
+                conditions.get("intendedMask"), conditions.get("widthBits"), conditions.get("byteEnable"),
+                conditions.get("accepted"), conditions.get("hwSetMask"), conditions.get("setPriority")))
+        else:
+            findings.extend(w1c_rmw_hazards(fields, rmw.get("old"), rmw.get("data"), set(rmw["intended"])))
     return findings
 
 

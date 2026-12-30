@@ -25,6 +25,23 @@ def status(findings, kind):
 
 
 class HwFw(unittest.TestCase):
+    def test_w1c_bus_conditions_and_bit_intent(self):
+        fields = [dict(name="F", lsb=0, msb=15, access="W1C", sourceRefs=["HW-F"])]
+        def check(**changes):
+            args = dict(old=0x103, data=0x103, intended_mask=1, width_bits=16,
+                        byte_enable=1, accepted=True, hw_set_mask=0)
+            args.update(changes)
+            return hf.w1c_rmw_conditions(fields, **args)[0]
+        self.assertEqual(check()["observed"], 2)
+        self.assertEqual(check()["hwRefs"], ["HW-F"])
+        self.assertEqual(check(byte_enable=0)["status"], "match_scoped")
+        self.assertEqual(check(accepted=False)["status"], "match_scoped")
+        self.assertEqual(check(accepted=None)["status"], "unknown")
+        self.assertEqual(check(hw_set_mask=2)["status"], "unknown")
+        self.assertEqual(check(hw_set_mask=2, set_priority="set")["status"], "match_scoped")
+        with self.assertRaises(ValueError):
+            check(byte_enable=4)
+
     def test_matching_declarations(self):
         findings = hf.compare_registers([STATUS], fw())
         self.assertEqual({f["status"] for f in findings}, {"match_scoped"})
