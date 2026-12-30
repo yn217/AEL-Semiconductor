@@ -153,7 +153,7 @@ def compare_inventories(before, after, records):
                 scope="static control inventory only", dynamicBehavior="UNKNOWN")
 
 
-def compare_behavior_contracts(before, after, records):
+def compare_behavior_contracts(before, after, records, legacy_universe=None):
     """Compare explicit behavior inventories. Missing behavior evidence stays unknown.
 
     Inventories identify routes, handlers, shortcuts, deep links and storage
@@ -180,22 +180,32 @@ def compare_behavior_contracts(before, after, records):
     for key, source in old.items():
         target = new.get(key)
         record = ledger.get(key, {})
+        if not isinstance(source.get("behaviorDigest"), str) or not re.fullmatch(r"[a-f0-9]{64}", source["behaviorDigest"]):
+            unknown.append(key)
         if target is None:
             removed.append(key)
             if record.get("status") != "REMOVED":
                 unverified.append(key)
             continue
-        if any("behaviorDigest" not in item or not isinstance(item["behaviorDigest"], str)
-               or not re.fullmatch(r"[a-f0-9]{64}", item["behaviorDigest"]) for item in (source, target)):
-            unknown.append(key)
+        if not isinstance(target.get("behaviorDigest"), str) or not re.fullmatch(r"[a-f0-9]{64}", target["behaviorDigest"]):
+            if key not in unknown:
+                unknown.append(key)
         if any(source.get(field) != target.get(field) for field in fields):
             changed.append(key)
             if record.get("status") != "VERIFIED" or record.get("evidenceDigest") != target.get("behaviorDigest"):
                 unverified.append(key)
     unmapped = sorted(set(old) - set(ledger))
+    if legacy_universe is not None and (not isinstance(legacy_universe, list) or
+            any(not isinstance(i, str) or not i for i in legacy_universe) or
+            len(legacy_universe) != len(set(legacy_universe))):
+        raise ValueError('legacy universe must contain unique IDs')
+    expected = set(legacy_universe) if legacy_universe is not None else set(old)
+    missing_baseline = sorted(expected - set(old))
+    unexpected_baseline = sorted(set(old) - expected)
     return dict(added=sorted(set(new)-set(old)), removed=sorted(removed), changed=sorted(changed),
                 unknown=sorted(unknown), unverified=sorted(unverified), unmapped=unmapped,
-                complete=bool(old) and not (unknown or unverified or unmapped))
+                missingBaseline=missing_baseline, unexpectedBaseline=unexpected_baseline,
+                complete=bool(old) and not (unknown or unverified or unmapped or missing_baseline or unexpected_baseline))
 
 
 def evaluate_rollback(plan):

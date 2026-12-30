@@ -124,7 +124,8 @@ def evaluate(root, context, name):
         else:
             migration.validate_mapping_groups(data['migration'], data['mappingGroups'])
             inv = data['behaviorInventories']
-            migration_summary['behavior'] = migration.compare_behavior_contracts(inv['before'], inv['after'], data['migration'])
+            migration_summary['behavior'] = migration.compare_behavior_contracts(
+                inv['before'], inv['after'], data['migration'], data.get('legacyUniverse'))
             migration_summary['complete'] &= migration_summary['behavior']['complete']
         migration_summary['evidence'] = migration.evaluate_migration_evidence(
             data.get('dataPreview'), data.get('rollbackPlans'))

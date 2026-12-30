@@ -157,6 +157,16 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(collision["unlisted"], ["N"])
         self.assertFalse(collision["complete"])
 
+    def test_behavior_inventory_must_cover_the_baseline_universe(self):
+        inventory = [dict(legacyId="A", behaviorDigest=H)]
+        result = led.compare_behavior_contracts(inventory, inventory, [rec("A")], ["A", "B"])
+        self.assertEqual(result["missingBaseline"], ["B"])
+        self.assertFalse(result["complete"])
+        removed = led.compare_behavior_contracts([dict(legacyId="A")], [], [rec("A")], ["A"])
+        self.assertEqual(removed["unknown"], ["A"])
+        with self.assertRaises(ValueError):
+            led.compare_behavior_contracts(inventory, inventory, [rec("A")], ["A", "A"])
+
 
 if __name__ == "__main__":
     unittest.main()
