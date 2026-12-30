@@ -107,11 +107,6 @@ class MillionCandidatesOnRealEnumeration(unittest.TestCase):
 
 
 class IncrementalVsFullOnRealIndex(unittest.TestCase):
-    @staticmethod
-    def entries(model):
-        return dict(snapshot=model.snapshot_id, resolved=repr(sorted(model.resolved)),
-                    diagnostics=repr(model.diagnostics), traces=repr(sorted(map(repr, model.valid_traces))))
-
     def test_real_incremental_output_gates_performance_evaluation(self):
         with TemporaryDirectory() as tmp:
             project = shutil.copytree(serve.PROJECT, Path(tmp) / 'project')
@@ -120,7 +115,7 @@ class IncrementalVsFullOnRealIndex(unittest.TestCase):
             source.write_bytes(source.read_bytes().replace(b'!full', b' full'))
             incremental = model_loader.load(project, previous=before)
             full = model_loader.load(project, full=True)
-            check = ps.incremental_index_check(self.entries(incremental), self.entries(full))
+            check = ps.compare_index_models(incremental, full)
             self.assertTrue(check['contentMatch'])
             self.assertTrue(check['performanceEvaluable'])
 
@@ -131,7 +126,7 @@ class IncrementalVsFullOnRealIndex(unittest.TestCase):
             source = project / 'rtl/sync_fifo.sv'
             source.write_bytes(source.read_bytes().replace(b'!full', b' full'))
             full = model_loader.load(project, full=True)
-            check = ps.incremental_index_check(self.entries(before), self.entries(full))
+            check = ps.compare_index_models(before, full)
             self.assertFalse(check['performanceEvaluable'])
             self.assertEqual(check['diagnostic'], 'incremental_mismatch')
 

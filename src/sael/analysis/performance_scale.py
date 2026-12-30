@@ -275,6 +275,40 @@ def incremental_index_check(incremental, full):
                 diagnostic=None if same else 'incremental_mismatch')
 
 
+def compare_index_models(incremental, full):
+    """Compare actual index outputs without serializing source text into a report."""
+    def digest_rows(rows):
+        h, count = hashlib.sha256(), 0
+        for row in rows:
+            h.update(json.dumps(row, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
+            h.update(b'\n')
+            count += 1
+        return h.hexdigest(), count
+
+    def section(model, name):
+        if name == 'records':
+            return index_digest(model.records), len(model.records)
+        if name == 'sources':
+            return digest_rows((key, model.sources[key].hash) for key in sorted(model.sources))
+        if name == 'resolved':
+            return digest_rows(sorted(model.resolved))
+        if name == 'validTraces':
+            return digest_rows(sorted(model.valid_traces))
+        if name == 'diagnostics':
+            return digest_rows(sorted(model.diagnostics, key=lambda row: json.dumps(row, sort_keys=True)))
+        return digest_rows([model.snapshot_id])
+
+    results = {}
+    for name in ('records', 'sources', 'resolved', 'validTraces', 'diagnostics', 'snapshot'):
+        a, count_a = section(incremental, name)
+        b, count_b = section(full, name)
+        results[name] = dict(match=a == b, incrementalCount=count_a,
+                             fullCount=count_b, incrementalDigest=a, fullDigest=b)
+    same = all(section['match'] for section in results.values())
+    return dict(contentMatch=same, performanceEvaluable=same, sections=results,
+                diagnostic=None if same else 'incremental_mismatch')
+
+
 def check_measurement_set(measurements):
     """Reject mixing snapshot/profile or cold/warm in one aggregate."""
     if not measurements or any(not isinstance(m, dict) for m in measurements):
