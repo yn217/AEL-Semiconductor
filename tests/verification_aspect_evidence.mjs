@@ -27,3 +27,12 @@ test('bounds displayed facts without implying evidence of execution',()=>{
   assert.deepEqual(verificationAspectEvidence({preconditions:[{id:'A',text:'a'},{id:'B',text:'b'}]},'precondition',1),
     ['A · a','ほか 1 件'])
 })
+
+test('sampling time does not imply latency or comparison policy',()=>{
+  assert.deepEqual(verificationAspectEvidence(ctx,'latency'),[])
+  assert.deepEqual(verificationAspectEvidence(ctx,'comparison_mask'),[])
+  const explicit={expected:[{id:'C',timing:'edge',latency:{min:1,max:3},comparisonMask:'0xff',timeout:10}]}
+  assert.deepEqual(verificationAspectEvidence(explicit,'latency'),['C · {"min":1,"max":3}'])
+  assert.deepEqual(verificationAspectEvidence(explicit,'comparison_mask'),['C · 0xff'])
+  assert.deepEqual(verificationAspectEvidence(explicit,'timeout'),['C · 10'])
+})

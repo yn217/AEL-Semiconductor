@@ -4,7 +4,8 @@ export function verificationAspectEvidence(context, aspect, limit=12) {
   const expected=Array.isArray(context.expected)?context.expected:[]
   const cap=Math.max(1,Math.min(50,Number.isInteger(limit)?limit:12))
   const facts=[];let count=0
-  const add=(label,value)=>{if(value!==undefined&&value!==null&&value!==''){count++;if(facts.length<cap)facts.push(label+' · '+value)}}
+  const add=(label,value)=>{if(value!==undefined&&value!==null&&value!==''){count++;
+    if(facts.length<cap)facts.push(label+' · '+(typeof value==='object'?JSON.stringify(value):value))}}
   switch(aspect) {
     case 'precondition':
       for(const p of pre)add(p.id,p.text)
@@ -16,8 +17,11 @@ export function verificationAspectEvidence(context, aspect, limit=12) {
       for(const c of expected)add(c.id,Array.isArray(c.observables)?c.observables.join(', '):null)
       break
     case 'sample_phase':
+      for(const c of expected)add(c.id,c.samplePhase??c.timing)
+      break
     case 'latency':
-      for(const c of expected)add(c.id,c.timing)
+      // A sampling time alone does not specify an allowed latency.
+      for(const c of expected)add(c.id,c.latency??c.latencyBounds)
       break
     case 'oracle':
       for(const c of expected)add(c.id,c.expected)
@@ -25,6 +29,18 @@ export function verificationAspectEvidence(context, aspect, limit=12) {
     case 'handshake':
       for(const c of expected)if(c.stimulusRef)add(c.id,'stimulusRef='+c.stimulusRef)
       break
+    case 'reset':
+    case 'timeout':
+    case 'termination':
+    case 'comparison_mask':
+    case 'unknown_values':
+    case 'transaction_id': {
+      const field={reset:'reset',timeout:'timeout',termination:'termination',
+        comparison_mask:'comparisonMask',unknown_values:'unknownPolicy',transaction_id:'transactionId'}[aspect]
+      const display=value=>typeof value==='object'?JSON.stringify(value):value
+      for(const c of expected)if(c[field]!=null)add(c.id,display(c[field]))
+      break
+    }
   }
   if(count>cap)facts.push('ほか '+(count-cap)+' 件')
   return facts
