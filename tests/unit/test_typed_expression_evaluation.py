@@ -33,6 +33,18 @@ def run(tree, ctx=None, **options):
 
 
 class TypedEvaluationTests(unittest.TestCase):
+    def test_integer_growth_is_not_bits_overflow_or_unknown(self):
+        a = node('literal', 'a', literal=dict(type='Int', value='255'))
+        b = node('literal', 'b', literal=dict(type='Int', value='1'))
+        self.assertEqual(run(node('binary', 'sum', [a, b], operator='+'))['value'],
+                         dict(type='Int', value='256'))
+        from sael.core.expression_engine import apply, MAX_INTEGER_BITS
+        large = dict(type='Int', value=1 << (MAX_INTEGER_BITS - 1))
+        result = apply('*', large, dict(type='Int', value=2))
+        self.assertEqual((result['status'], result['code']), ('limit', 'INTEGER_LIMIT'))
+        self.assertEqual(apply('+', dict(type='UInt', value=0), dict(type='UInt', value=1))['value'],
+                         dict(type='UInt', value=1))
+
     def test_phase_and_offset_are_part_of_binding_identity(self):
         children = [ref('now'), ref('past', 'pre_sample', 1)]
         result = run(node('binary', 'eq', children, operator='==='))

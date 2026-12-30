@@ -22,6 +22,7 @@ from spec_expression import parse_condition, OPS
 _Stop, MAX_DEPTH, MAX_NODES, MAX_WIDTH = expr_eval._Stop, expr_eval.MAX_DEPTH, expr_eval.MAX_NODES, expr_eval.MAX_WIDTH
 GRAMMAR = 'sael-expr-v1'
 SV_COMPATIBILITY = 'none'
+MAX_INTEGER_BITS = 8192  # Evaluation resource limit, independent of specification integer width.
 _LATER_EXTENSIONS = {'bit_and': 'bitwise', 'bit_or': 'bitwise', 'bit_xor': 'bitwise', 'bit_not': 'bitwise'}
 _LATER_TOKENS = (('[', 'slice'), ('{', 'concat'), ('<<', 'shift'), ('>>', 'shift'),
                  ('?', 'conditional'), (':', 'conditional'))
@@ -328,6 +329,8 @@ def _is_int(v):
 def _int(kind, number):
     if kind == 'UInt' and number < 0:
         raise _err('UINT_NEGATIVE', 'UInt result is negative')
+    if number.bit_length() > MAX_INTEGER_BITS:
+        raise _Stop('limit', 'INTEGER_LIMIT', 'integer exceeds the evaluation resource limit')
     return dict(type=kind, value=number)
 
 
@@ -496,7 +499,10 @@ def _apply(op, args):
                 raise _err('DIV_ZERO', 'division by zero')
             q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
             return _int(a['type'], q if op == '/' else x - q * y)
-        return _int(a['type'], {'+': x + y, '-': x - y, '*': x * y}[op])
+        if op == '*' and x and y and x.bit_length() + y.bit_length() - 1 > MAX_INTEGER_BITS:
+            raise _Stop('limit', 'INTEGER_LIMIT', 'integer product exceeds the evaluation resource limit')
+        result = x + y if op == '+' else x - y if op == '-' else x * y
+        return _int(a['type'], result)
     if op in _CMP:
         a, b = args
         if a is None or b is None:
@@ -552,6 +558,8 @@ def _check_value(v):
     elif kind in ('Int', 'UInt'):
         if type(v.get('value')) is not int or (kind == 'UInt' and v['value'] < 0):
             raise _err('BAD_VALUE', 'integer operand is invalid')
+        if v['value'].bit_length() > MAX_INTEGER_BITS:
+            raise _Stop('limit', 'INTEGER_LIMIT', 'integer exceeds the evaluation resource limit')
     elif kind == 'Enum':
         if not all(isinstance(v.get(k), str) and v[k] for k in ('enum', 'value')):
             raise _err('BAD_VALUE', 'Enum needs a type and member')
