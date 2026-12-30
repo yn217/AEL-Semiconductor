@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {formatWaveValue as format,waveValuePreview} from '../viewer/features/waveform/wave-radix.mjs'
+import {formatWaveValue as format,waveValuePreview,createWaveValueFormatter} from '../viewer/features/waveform/wave-radix.mjs'
 assert.equal(format('101',8),'00000101')
 assert.equal(format('101',8,'hex'),'0x05')
 assert.equal(format('1111',4,'signed'),'-1')
@@ -17,4 +17,10 @@ assert.equal(wide.text.length,32)
 assert.equal(wide.truncated,true)
 assert.ok(wide.text.startsWith('bx')&&wide.text.endsWith('z'))
 assert.throws(()=>waveValuePreview('1',0),RangeError)
+const cached=createWaveValueFormatter()
+assert.equal(cached('101',8,'hex'),'0x05')
+assert.equal(cached('101',8,'hex'),'0x05')
+assert.equal(cached('101',8,'binary'),'00000101')
+assert.equal(cached('101',4,'binary'),'0101')
+assert.equal(cached(null,4,'binary'),'未観測')
 console.log('Wave radix: PASS')

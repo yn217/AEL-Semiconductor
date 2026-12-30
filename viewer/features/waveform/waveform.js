@@ -2,7 +2,7 @@ import {request as fetch} from '../../services/connection.mjs'
 import {createWaveCursorReader,signalEventPreview,signalEventWindow,evaluateWaveEdge,withUnobservedCutoff,
   omittedAtCursor,cursorPoint,adjacentChange} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport,failureWaveWindow} from './wave-window.mjs'
-import {formatWaveValue,waveValuePreview} from './wave-radix.mjs'
+import {formatWaveValue,waveValuePreview,createWaveValueFormatter} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
@@ -796,18 +796,21 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     })
   }
   $('tick-events').ontoggle=eventRows
+  const formatInspectorValue=createWaveValueFormatter()
+  let inspectorText=null
   function updateValueInspector(){
     if(!$('value-inspector').open)return
     const signal=wave&&cursor!==null?cursorSignals()[0]:null
     if(!signal){
       $('value-label').textContent='カーソル信号を選択してください。'
       $('value-full').textContent=''
+      inspectorText=null
       return
     }
     const radix=$('radix').value,value=cursorValue(signal,cursor)
     $('value-label').textContent=signal.name+' · '+signal.width+' bit · '+radix+' · tick '+cursor
-    const text=formatWaveValue(value,signal.width,radix)
-    if($('value-full').textContent!==text)$('value-full').textContent=text
+    const text=formatInspectorValue(value,signal.width,radix)
+    if(inspectorText!==text){$('value-full').textContent=text;inspectorText=text}
   }
   $('value-inspector').ontoggle=updateValueInspector
   function setCursor(tick){

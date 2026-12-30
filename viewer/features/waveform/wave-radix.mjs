@@ -18,6 +18,18 @@ export function formatWaveValue(value,width,radix='binary'){
   return padded
 }
 
+// Cursor movement often stays within the same sparse transition interval.
+// Keep only the last full value so wide buses are not reformatted every frame.
+export function createWaveValueFormatter(){
+  let last=null
+  return (value,width,radix='binary')=>{
+    if(last&&last.value===value&&last.width===width&&last.radix===radix)return last.text
+    const text=formatWaveValue(value,width,radix)
+    last={value,width,radix,text}
+    return text
+  }
+}
+
 // Keep cursor feedback readable for very wide buses. The complete formatted
 // value remains available in the explicit value inspector.
 export function waveValuePreview(formatted,maxLength=128){
