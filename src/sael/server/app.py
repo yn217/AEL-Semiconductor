@@ -6853,7 +6853,8 @@ class Handler(BaseHTTPRequestHandler):
                 if (set(body) not in ({"snapshotId", "profileId", "requestId"},
                                       {"snapshotId", "profileId", "requestId", "action"})
                         or body.get("action") not in (None, "cancel") or not current
-                        or body["snapshotId"] != current.snapshot_id or body["profileId"] != current.profile):
+                        or not isinstance(body["snapshotId"], str) or not 1 <= len(body["snapshotId"]) <= 256
+                        or body["profileId"] != current.profile):
                     return self.error(409, "Reload the snapshot")
                 try:
                     receipt = (review_comment_store.cancel_submission(self.state.project, current, body["requestId"])
@@ -6861,7 +6862,10 @@ class Handler(BaseHTTPRequestHandler):
                                review_comment_store.submission_receipt(self.state.project, current, body["requestId"]))
                 except ValueError:
                     return self.error(400, "Invalid request ID")
-                return self.send(encode(dict(found=receipt is not None, thread=receipt,
+                if receipt is not None and receipt["baseSnapshotId"] != body["snapshotId"]:
+                    return self.error(409, "Receipt belongs to another snapshot")
+                return self.send(encode(dict(snapshotCurrent=body["snapshotId"] == current.snapshot_id,
+                                             found=receipt is not None, thread=receipt,
                                              canceled=body.get("action") == "cancel" and receipt is None)))
             if self.path == "/api/v1/review-thread-search":
                 import sael.review.review_comment_store as review_comment_store

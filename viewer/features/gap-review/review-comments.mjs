@@ -158,7 +158,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const editBases=new Map()
   const storageKey='sael:review-session:v1:'+JSON.stringify([snapshot.projectId,snapshot.profileId,snapshot.snapshotId])
   const receiptKey=storageKey+':receipt'
-  let pendingSubmission=null,receiptAbsent=false,submissionBusy=false
+  let pendingSubmission=null,receiptAbsent=false,receiptCurrent=true,submissionBusy=false
   let persistEnabled=false,restoreThread=null
   try{
     const requestId=sessionStorage.getItem(receiptKey)
@@ -209,7 +209,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       action('保存結果を確認',()=>void checkPending()))
     if(receiptAbsent){
       pendingPanel.append(el('p','登録記録はまだ見つかりません。'))
-      if(pendingSubmission.payload)pendingPanel.append(action('同じ操作を再送',()=>void sendPending()))
+      if(!receiptCurrent)pendingPanel.append(el('p','仕様の版が変わりました。この操作は再送できません。'))
+      if(receiptCurrent&&pendingSubmission.payload)pendingPanel.append(action('同じ操作を再送',()=>void sendPending()))
       pendingPanel.append(action('未登録の操作を取り消す',()=>void checkPending(true)))
     }
     for(const button of pendingPanel.querySelectorAll('button'))button.disabled=submissionBusy
@@ -616,8 +617,16 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
           requestId:p.requestId,...(cancel?{action:'cancel'}:{})})})
       if(!r.ok)throw Error('保存記録を確認できません。')
       const result=await r.json()
-      if(result.found){await finishSubmission(p,result.thread);return}
+      if(result.found){
+        if(!result.snapshotCurrent){
+          notifications.publish(result.thread);clearPending()
+          status.textContent='旧版への保存を確認しました。入力は保持しています。最新版を開いて確認してください。'
+          return
+        }
+        await finishSubmission(p,result.thread);return
+      }
       if(result.canceled){clearPending();status.textContent='未登録の操作を取り消しました。';return}
+      receiptCurrent=result.snapshotCurrent
       receiptAbsent=true
     }catch(error){status.textContent=error.message}
     finally{submissionBusy=false;renderPending()}
