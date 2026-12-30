@@ -171,11 +171,14 @@ class MatrixIndex:
             for acceptance in req["acceptance"]:
                 targets = registered[acceptance["id"]] or [None]
                 direct = scoped_links(fields, req["id"], acceptance["id"])
-                verified = {(t["to"]["id"], t["to"].get("fieldId")) for t in direct
-                            if t["relation"] == "verified_by" and approved_link(t, entities)}
+                verified = set()
+                for j, trace in enumerate(direct):
+                    check_cancel(cancel, j)
+                    if trace["relation"] == "verified_by" and approved_link(trace, entities):
+                        verified.add((trace["to"]["id"], trace["to"].get("fieldId")))
                 for obligation in targets:
                     row = self._row(req, acceptance, obligation, direct,
-                                    verified, checkpoints, fields, run_summary, entities)
+                                    verified, checkpoints, fields, run_summary, entities, cancel)
                     values = measured[req["id"]]
                     row["measuredCoverage"] = dict(count=len(values), items=values[:5])
                     self.rows.append(row)
@@ -200,7 +203,7 @@ class MatrixIndex:
         self._search_slots = BoundedSemaphore(2)
 
     @staticmethod
-    def _row(req, acceptance, obligation, direct, verified, checkpoints, links, run_summary, entities):
+    def _row(req, acceptance, obligation, direct, verified, checkpoints, links, run_summary, entities, cancel=None):
         flags = []
 
         def flag(value):
@@ -217,13 +220,16 @@ class MatrixIndex:
             flag("対象外・承認済み" if approved_na else "対象外の申請")
         cps = checkpoints[obligation["id"]] if obligation else []
         observations = []
+        evidence_complete = bool(cps)
         # A requirement can link thousands of checkpoints. Index candidate
         # links once instead of scanning every direct trace for each checkpoint.
         candidate_targets = set()
-        for trace in direct:
+        for i, trace in enumerate(direct):
+            check_cancel(cancel, i)
             if trace["relation"] == "verified_by" and trace.get("reviewState") != "approved":
                 candidate_targets.add((trace["to"]["id"], trace["to"].get("fieldId")))
-        for item in cps:
+        for i, item in enumerate(cps):
+            check_cancel(cancel, i)
             pattern, cp = item["pattern"], item["cp"]
             linked = ((pattern["id"], None) in verified or (pattern["id"], cp["id"]) in verified)
             if not approved_na and not linked:
@@ -237,6 +243,7 @@ class MatrixIndex:
             if not approved_na and not checks:
                 flag("観測未リンク")
             evidence = run_summary(key)
+            evidence_complete &= evidence["evidence"]
             if not approved_na and not evidence["current"]:
                 flag("未実施")
             if evidence["demo"]:
@@ -246,19 +253,20 @@ class MatrixIndex:
             observations.extend(evidence["labels"])
         if not approved_na and not cps:
             flag("期待未登録")
-        if not approved_na and (not cps or not all(
-                run_summary(item["pattern"]["id"] + "/" + item["cp"]["id"])["evidence"] for item in cps)):
+        if not approved_na and not evidence_complete:
             flag("証跡不足")
 
         counts = {}
         implementation = []
         related = {trace["id"]: trace for trace in direct}
         direct_ids = set(related)
-        for item in cps:
+        for i, item in enumerate(cps):
+            check_cancel(cancel, i)
             pattern, cp = item["pattern"], item["cp"]
             support = scoped_links(links, pattern["id"], cp["id"])
             related.update((t["id"], t) for t in support)
-        for trace in related.values():
+        for i, trace in enumerate(related.values()):
+            check_cancel(cancel, i)
             kind = entities.get(trace["to"]["id"], {}).get("artifactKind")
             if not kind:
                 continue
@@ -285,12 +293,15 @@ class MatrixIndex:
             obligation["id"] if obligation else "", obligation.get("condition", "") if obligation else "",
             obligation.get("viewpoint", "") if obligation else "",
             obligation.get("reason", "") if obligation else "", *flags)).lower()
+        execution = []
+        for i, item in enumerate(cps):
+            check_cancel(cancel, i)
+            execution.append({"patternId": item["pattern"]["id"], "checkpointId": item["cp"]["id"],
+                              "runs": run_summary(item["pattern"]["id"] + "/" + item["cp"]["id"])["payload"]})
         return {"req": req, "ac": acceptance, "ob": obligation, "applicable": applicable,
                 "counts": counts, "cps": cps, "observations": observations,
                 "implementation": implementation,
-                "executionEvidence": [{"patternId": item["pattern"]["id"], "checkpointId": item["cp"]["id"],
-                    "runs": run_summary(item["pattern"]["id"] + "/" + item["cp"]["id"])["payload"]}
-                    for item in cps],
+                "executionEvidence": execution,
                 "flags": flags, "text": text}
 
     def _details(self, row):
