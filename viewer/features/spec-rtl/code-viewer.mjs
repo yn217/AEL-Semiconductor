@@ -7,6 +7,7 @@ import {tokenKinds} from '../../rendering/sv-lex.mjs'
 import {overlappingAnchors,gutterCandidates} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 import {sourceJumpMatchesArtifact} from './source-window.mjs'
+import {createFilePickerSearch} from './file-picker-search.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -177,7 +178,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const body=q('[data-cv-body]'),popupHost=q('[data-cv-popup]'),focusBox=q('[data-cv-focus]')
   // Keep the DOM bounded even for projects with thousands of source files.
   const pickerSize=100, largePicker=list.length>pickerSize
-  const fileQuery=q('[data-cv-file-query]'), normalized=largePicker?list.map(f=>(f.path+' '+f.id).toLocaleLowerCase()):[]
+  const fileQuery=q('[data-cv-file-query]'), pickerSearch=largePicker?createFilePickerSearch(list):null
   let pickerPage=0, pickerMatches=list, pickerTimer=null
   q('[data-cv-picker]').hidden=!largePicker
   function renderPicker(selected=select.value||list[0]?.id){
@@ -194,9 +195,11 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     q('[data-cv-file-count]').textContent=pickerMatches.length?
       `${pickerPage*pickerSize+1}–${Math.min((pickerPage+1)*pickerSize,pickerMatches.length)} / ${pickerMatches.length}`:'0 件'
   }
-  function filterPicker(){
+  async function filterPicker(){
     const needle=fileQuery.value.trim().toLocaleLowerCase()
-    pickerMatches=needle?list.filter((f,i)=>normalized[i].includes(needle)):list
+    const result=await pickerSearch.search(needle)
+    if(!result||fileQuery.value.trim().toLocaleLowerCase()!==needle)return
+    pickerMatches=result
     pickerPage=0;renderPicker()
   }
   function selectFile(id){
@@ -204,13 +207,17 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(!entry)return false
     if(largePicker){
       clearTimeout(pickerTimer)
+      pickerSearch.cancel()
       if(fileQuery.value){fileQuery.value='';pickerMatches=list}
       pickerPage=Math.floor(entry.index/pickerSize);renderPicker(id)
     }else select.value=id
     return true
   }
   renderPicker()
-  fileQuery.oninput=()=>{clearTimeout(pickerTimer);pickerTimer=setTimeout(filterPicker,150)}
+  fileQuery.oninput=()=>{
+    clearTimeout(pickerTimer);pickerSearch?.cancel()
+    pickerTimer=setTimeout(filterPicker,150)
+  }
   q('[data-cv-file-prev]').onclick=()=>{if(pickerPage>0){pickerPage--;renderPicker()}}
   q('[data-cv-file-next]').onclick=()=>{if((pickerPage+1)*pickerSize<pickerMatches.length){pickerPage++;renderPicker()}}
   const log=[]
