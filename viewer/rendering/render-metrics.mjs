@@ -45,14 +45,16 @@ export function createLongTaskTracker(Observer=globalThis.PerformanceObserver,ca
 // A preview alone is insufficient: both panes must have rendered for the
 // same hydrated requirement before reporting interactive startup.
 export function createInitialPaneReadiness(){
-  let owner=null, ready=false
-  const panes=new Set()
-  return ({pane,requirementId,hydrated,windowMove})=>{
-    if(ready||!hydrated||windowMove||!['spec','rtl'].includes(pane))return false
-    if(owner===null)owner=requirementId
-    if(requirementId!==owner)return false
-    panes.add(pane)
-    if(panes.size===2){ready=true;return true}
+  let ready=false
+  const panes=new Map()
+  return ({pane,requirementId,hydrated,windowMove,painted})=>{
+    if(ready||windowMove||!['spec','rtl'].includes(pane))return false
+    if(!hydrated||!requirementId||(pane==='rtl'&&!painted)){
+      panes.delete(pane)
+      return false
+    }
+    panes.set(pane,requirementId)
+    if(panes.has('spec')&&panes.get('spec')===panes.get('rtl')){ready=true;return true}
     return false
   }
 }
