@@ -11,6 +11,26 @@ from sael.review.gap_recheck import evaluate_registered
 
 
 class RegisteredGapRecheck(unittest.TestCase):
+    def test_decision_cell_requires_exact_grounded_selection(self):
+        from types import SimpleNamespace
+        from unit.test_decision_table import fifo_table
+        from sael.combination.decision_table import DecisionTablePreview
+
+        raw = fifo_table()
+        selection = dict(rst="1", occ="empty", wr="0", rd="1")
+        target = dict(kind="decision_cell", tableRef=raw["id"], selections=selection, outputId="rd_accept")
+        gap = dict(gapKind="missing_expected", targets=[target])
+        m = SimpleNamespace(snapshot_id="S", profile="default", resolved={raw["id"]})
+        unreviewed = DecisionTablePreview(raw)
+        reviewed = DecisionTablePreview(raw, verified_rule_ids=[r["id"] for r in raw["rules"]])
+        with patch("sael.review.gap_recheck.table", return_value=(raw, unreviewed, "unreviewed")):
+            self.assertTrue(evaluate_registered(m, gap)[1])
+        with patch("sael.review.gap_recheck.table", return_value=(raw, reviewed, "reviewed")):
+            self.assertFalse(evaluate_registered(m, gap)[1])
+            target["selections"] = dict(selection, rd="invalid")
+            with self.assertRaises(GapConflict):
+                evaluate_registered(m, gap)
+
     def test_recheck_requires_current_evidence_and_resolution_requires_clear_diagnostic(self):
         with TemporaryDirectory() as folder:
             m = model()

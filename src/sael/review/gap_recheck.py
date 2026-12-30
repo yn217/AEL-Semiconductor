@@ -1,13 +1,12 @@
 """Re-evaluate supported canonical gap targets without trusting client evidence."""
 from sael.source.model_loader import digest
-from sael.combination.canonical_combination_read import specification_anchors
+from sael.combination.canonical_combination_read import specification_anchors, table
 from sael.analysis.gap_review import GapConflict
 
 
 def evaluate_registered(model, gap):
     """Return a snapshot-bound digest and whether the targeted diagnostic remains.
 
-    Only interaction expectation diagnostics have a defined evaluator here.
     Missing targets or unsupported kinds cannot establish resolution.
     """
     kind = gap["gapKind"]
@@ -15,7 +14,21 @@ def evaluate_registered(model, gap):
         raise GapConflict("No evaluator for this gap kind")
     cases = {}
     selected = []
+    cells = {}
     for target in gap["targets"]:
+        if target["kind"] == "decision_cell":
+            key = target["tableRef"]
+            if key not in cells:
+                result = table(model, key)
+                if result is None or key not in model.resolved:
+                    raise GapConflict("Current decision table unavailable")
+                cells[key] = result
+            try:
+                cell = cells[key][1].cell_at(target["selections"], target["outputId"])
+            except ValueError:
+                raise GapConflict("Current decision cell unavailable") from None
+            selected.append((None, cell))
+            continue
         if target["kind"] != "interaction_expectation":
             raise GapConflict("No evaluator for this target")
         key = target["caseRef"]
@@ -30,6 +43,12 @@ def evaluate_registered(model, gap):
         selected.append((key, matches[0]))
     present = False
     for key, item in selected:
+        if key is None:
+            # A proposed or ungrounded value cannot clear a specification gap.
+            present |= item["specificationState"] != "defined"
+            if kind in ("conflict", "conflicting_rules"):
+                present |= item["candidateConflict"]
+            continue
         value = item["expectation"]
         if kind == "missing_expected":
             present |= value["kind"] in ("undefined", "unknown")
@@ -43,5 +62,6 @@ def evaluate_registered(model, gap):
                         if other["expectation"]["kind"] == "literal"
                         and (other["stepRef"], other["phase"], digest(other["observable"])) == point}
             present |= value["kind"] != "literal" or len(literals) > 1
-    evidence = digest([model.snapshot_id, model.profile, digest(gap), cases, bool(present)])
+    generations = {key: result[2] for key, result in cells.items()}
+    evidence = digest([model.snapshot_id, model.profile, digest(gap), cases, generations, bool(present)])
     return evidence, bool(present)

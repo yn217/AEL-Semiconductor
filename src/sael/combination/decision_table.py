@@ -489,6 +489,16 @@ class DecisionTablePreview:
         selection = self._selection(ordinal, self.ordered)
         return case_id(self.table["id"], self.table["profileId"], selection)
 
+    def cell_at(self, selections, output):
+        """Evaluate one explicit cell without enumerating the decision space."""
+        if (not isinstance(selections, dict) or set(selections) != set(self.partitions)
+                or any(value not in self.partitions[axis] for axis, value in selections.items())
+                or output not in self.outputs):
+            raise ValueError("Invalid decision cell")
+        key = case_id(self.table["id"], self.table["profileId"], selections)
+        row = self._row(selections, self._matches(selections), key)
+        return next(cell for cell in row["cells"] if cell["outputId"] == output)
+
     def _row(self, selection, rules, key):
         candidates_by_output = {}
         for rule in rules:
