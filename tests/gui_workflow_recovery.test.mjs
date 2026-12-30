@@ -25,6 +25,16 @@ test('workflow drafts survive reload only in the same snapshot and profile',()=>
   assert.equal(createWorkflowDraftStore(storage,context).get('SC-01'),undefined)
 })
 
+test('explicit draft retention reports storage failures while keeping the local draft',()=>{
+  const storage={getItem:()=>null,setItem:()=>{throw Error('quota')}}
+  const store=createWorkflowDraftStore(storage,{project:'P',profile:'F',snapshot:'S'})
+  const draft={version:1,state:'BLOCKED',note:'確認待ち',refs:[]}
+  assert.equal(store.set('SC-01',draft,{requirePersistence:true}),false)
+  assert.deepEqual(store.get('SC-01'),draft)
+  assert.equal(createWorkflowDraftStore(null,{project:'P',profile:'F',snapshot:'S'})
+    .set('SC-01',draft,{requirePersistence:true}),false)
+})
+
 test('selection history restores positions and fences pending requests across contexts',()=>{
   const s=createSelectionContext({project:'P',profile:'F',revisionId:'S'})
   const history=createSelectionHistory(s,3)

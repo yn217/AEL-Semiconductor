@@ -64,15 +64,18 @@ export function createWorkflowDraftStore(storage,context){
     }
   }catch{}
   function persist(){
-    try{storage?.setItem(key,JSON.stringify({schema:1,entries:[...data]}))}catch{}
+    try{
+      if(!storage)return false
+      storage.setItem(key,JSON.stringify({schema:1,entries:[...data]}));return true
+    }catch{return false}
   }
   return {
     get:id=>data.get(id),
-    set(id,d){
+    set(id,d,{requirePersistence=false}={}){
       if(!valid(id,d))return false
       data.delete(id);data.set(id,structuredClone(d))
       if(data.size>20)data.delete(data.keys().next().value)
-      persist();return true
+      const saved=persist();return !requirePersistence||saved
     },
     delete(id,expected){
       if(arguments.length>1&&data.get(id)!==expected)return false
@@ -333,15 +336,20 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
     '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
     '<label>理由 <input data-note maxlength="4096"></label> '+
     '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
-    '<button data-save disabled>記録</button> <button data-save-next disabled>記録して次へ</button> <button data-reload>入力を破棄して再取得</button>'+
+    '<button data-save disabled>記録</button> <button data-save-next disabled>記録して次へ</button> '+
+    '<button data-hold-next disabled>下書きを保持して次へ</button> <button data-reload>入力を破棄して再取得</button>'+
     '<button type="button" data-compare>最新記録と比較</button>'+
     '<section data-conflict hidden><pre data-latest></pre><div data-merge-fields></div><button type="button" data-rebase>比較結果を下書きに反映</button></section>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
   const saveNext=q('[data-save-next]'), order=workflow?.scenarios||scenarios.map(s=>s.number)
   const nextNumber=order[order.indexOf(number)+1]
   saveNext.hidden=!nextNumber
+  const holdNext=q('[data-hold-next]');holdNext.hidden=!nextNumber
   let targetCurrent=true,recordReady=false,busy=false,conflicted=false
-  function updateButtons(){save.disabled=!targetCurrent||!recordReady||busy||conflicted;saveNext.disabled=save.disabled}
+  function updateButtons(){
+    holdNext.disabled=!targetCurrent||!recordReady||busy
+    save.disabled=!targetCurrent||!recordReady||busy||conflicted;saveNext.disabled=save.disabled
+  }
   host._updateTargetGuard=same=>{
     targetCurrent=same;targetNotice.hidden=same;reopen.hidden=same
     targetNotice.textContent=same?'':'対象が変わりました。入力は元の対象の下書きとして保持します。'
@@ -404,6 +412,13 @@ function showTaskContext(number,choose,progress,draftsForTarget,workflow,openWor
   }
   save.onclick=()=>saveRecord()
   saveNext.onclick=()=>saveRecord(true)
+  holdNext.onclick=()=>{
+    if(!targetCurrent||!recordReady||busy||!nextNumber)return
+    if(!drafts.set(scenario.id,draft(),{requirePersistence:true})){
+      status.textContent='下書きをこのタブに保存できません。現在の対象を維持します。';return
+    }
+    goTo(nextNumber)
+  }
   q('[data-reload]').onclick=async()=>{
     if(busy)return
     if(drafts.get(scenario.id)&&!window.confirm('未保存の入力を破棄して再取得しますか？'))return
