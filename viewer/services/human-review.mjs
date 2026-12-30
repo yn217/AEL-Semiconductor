@@ -29,6 +29,19 @@ export function bulkEvidenceDisplayed(refs,displayed){
   return Array.isArray(refs)&&refs.length>0&&refs.every(ref=>typeof ref==='string'&&ref.length&&displayed.has(ref))
 }
 
+// A reference is available for confirmation only after every source line has
+// been displayed, including pages reached with the shared excerpt controls.
+export function excerptRangeCovered(pages,start,end){
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end)return false
+  let next=start
+  for(const [a,b] of [...pages].sort((x,y)=>x[0]-y[0])){
+    if(a>next)return false
+    if(b>=next)next=b+1
+    if(next>end)return true
+  }
+  return false
+}
+
 // A refreshed queue may reorder rows. Restore only the same versioned target.
 export function refreshedReviewIndex(items,previous){
   if(!previous||!Array.isArray(items))return -1
@@ -136,7 +149,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let queuePage=null,queueIdentity=null
   let bulkToken=null,bulkSeq=0,bulkBusy=false
   const bulkChecked=new Set()
-  let currentExcerpt=null
+  let currentExcerpt=null, onBulkExcerpt=null
   function clearExcerpt(){
     excerptController?.abort();currentExcerpt=null
     $('[data-excerpt]').textContent='';$('[data-excerpt-position]').textContent=''
@@ -158,6 +171,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       const data=await response.json()
       if(!signal.aborted){
         currentExcerpt={ref,start,span:s}
+        onBulkExcerpt?.({ref,start,end,span:s})
         preview.textContent=ref+' · L'+start+'\n'+data.text
         $('[data-excerpt-position]').textContent='L'+start+'–'+end+' / L'+s.startLine+'–'+s.endLine
         $('[data-excerpt-prev]').disabled=start===s.startLine;$('[data-excerpt-next]').disabled=end===s.endLine
@@ -266,7 +280,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-audit-create]').onclick=()=>auditOperation(true)
   $('[data-audit-read]').onclick=()=>auditOperation(false)
   function clearAudit(){auditSeq++;$('[data-audit-status]').textContent='';$('[data-audit-results]').replaceChildren();$('[data-audit-id]').value=''}
-  function clearBulk(){bulkSeq++;bulkToken=null;bulkChecked.clear();$('[data-bulk-commit]').disabled=true
+  function clearBulk(){bulkSeq++;bulkToken=null;onBulkExcerpt=null;bulkChecked.clear();$('[data-bulk-commit]').disabled=true
     $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()
     $('[data-bulk-targets]').replaceChildren()}
   function updateBulkConfirmation(){
@@ -543,6 +557,15 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         k+' · '+(typeof v==='string'?v:JSON.stringify(v))).join('\n')
       $('[data-bulk-detail]').textContent='対象 '+r.targets.length+' 件 · 共通分類\n'+(classification||'分類情報なし')+
         '\n共通根拠 '+(r.commonEvidence||[]).join(', ')
+      const visited=new Map(), refreshers=[]
+      onBulkExcerpt=({ref,start,end,span})=>{
+        if(!visited.has(ref))visited.set(ref,{pages:new Map(),start:span.startLine,end:span.endLine})
+        visited.get(ref).pages.set(start,end)
+        const entry=visited.get(ref)
+        if(excerptRangeCovered(entry.pages,entry.start,entry.end))displayedRefs.add(ref)
+        for(const refresh of refreshers)refresh()
+      }
+      const displayedRefs=new Set()
       for(const target of r.targets){
         const section=document.createElement('section'), title=document.createElement('strong')
         title.textContent=target;section.append(title)
@@ -554,26 +577,30 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           section.append(diff)
         }
         const refs=Array.isArray(r.evidence?.[target])?r.evidence[target]:[]
-        const displayed=new Set(), excerpt=document.createElement('pre')
+        const excerpt=document.createElement('pre')
         excerpt.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
         const label=document.createElement('label'), box=document.createElement('input')
         box.type='checkbox';box.disabled=true;box.onchange=()=>{
           if(box.checked)bulkChecked.add(target);else bulkChecked.delete(target)
           updateBulkConfirmation()
         }
+        const refresh=()=>{
+          box.disabled=!bulkEvidenceDisplayed(refs,displayedRefs)
+          if(box.disabled){box.checked=false;bulkChecked.delete(target)}
+          updateBulkConfirmation()
+        }
+        refreshers.push(refresh)
         for(const ref of refs){
           const open=document.createElement('button');open.type='button';open.textContent='根拠 '+ref
           open.onclick=async()=>{
             const shown=await showExcerpt(ref)
             if(ticket!==bulkSeq)return
             if(shown){
-              displayed.add(ref);excerpt.textContent=$('[data-excerpt]').textContent
+              excerpt.textContent='原文の続きは共通の原文欄の前後ボタンで確認してください。'
             }else{
-              displayed.delete(ref);box.checked=false;bulkChecked.delete(target)
               excerpt.textContent='原文を取得できません。'
             }
-            box.disabled=!bulkEvidenceDisplayed(refs,displayed)
-            updateBulkConfirmation()
+            refresh()
           }
           section.append(open)
         }

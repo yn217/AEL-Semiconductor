@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bulkEvidenceDisplayed,confirmedBulkTargets} from '../viewer/services/human-review.mjs'
+import {bulkEvidenceDisplayed,confirmedBulkTargets,excerptRangeCovered} from '../viewer/services/human-review.mjs'
+
+test('source evidence requires complete contiguous page coverage',()=>{
+  assert.equal(excerptRangeCovered([[1,8],[17,20]],1,20),false)
+  assert.equal(excerptRangeCovered(new Map([[9,16],[1,8],[17,20]]),1,20),true)
+  assert.equal(excerptRangeCovered([],1,1),false)
+})
 
 test('each target needs all of its own evidence before confirmation',()=>{
   const displayed=new Set(['A'])
