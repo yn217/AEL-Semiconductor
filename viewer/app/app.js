@@ -2613,6 +2613,24 @@ async function restore(index){
     }
     return
   }finally{if(restoreAccessController===access)restoreAccessController=null}
+  // Resolve the target before applying any saved layout, focus or source positions.
+  // A failed or superseded lookup must leave the current workspace intact.
+  const targetId=view.current?.id
+  const resolveController=restoreAccessController=new AbortController()
+  try{
+    if(!targetId)throw Error('履歴の対象がありません。')
+    if(snapshot.windowed&&!loaded.has(targetId))await fetchWindow(targetId,resolveController.signal)
+    if(intent!==navigation||resolveController.signal.aborted||accessRevoked)return
+    if((db.get(targetId)||known.get(targetId))?.kind!=='Requirement')throw Error('履歴の要求を解決できません。')
+  }catch(error){
+    if(intent===navigation&&!resolveController.signal.aborted&&!accessRevoked){
+      $('notice').textContent='履歴の対象を復元できません。現在の表示を維持します。 '
+      const retry=document.createElement('button');retry.type='button';retry.textContent='復元を再試行'
+      retry.onclick=()=>{if(intent===navigation)restore(index)}
+      $('notice').append(retry);bookmark(false,visits[pos]?.key)
+    }
+    return
+  }finally{if(restoreAccessController===resolveController)restoreAccessController=null}
   storeScroll()
   pos=index
   for(const [id,position] of Object.entries(view.sourcePositions||{}))historySourcePositions.set(id,position)
