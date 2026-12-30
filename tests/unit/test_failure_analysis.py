@@ -62,6 +62,15 @@ class FailureAnalysisTest(unittest.TestCase):
         m = fa.prior_mismatches(fa.restore_failure(ROW, "R1"), [other])
         self.assertEqual([(e["instanceRef"], e["relation"]) for e in m], [("top.other", "before")])
 
+    def test_same_time_different_transaction_or_phase_is_not_the_failure_itself(self):
+        failure = dict(fa.restore_failure(ROW, "R1"), transactionId="TX1", samplePhase="post")
+        event = dict(failure, id="M1")
+        events = [event, dict(event, id="M2", transactionId="TX2"),
+                  dict(event, id="M3", samplePhase="pre")]
+        result = fa.prior_mismatches(failure, events)
+        self.assertEqual([(e["id"], e["relation"]) for e in result],
+                         [("M2", "same_time"), ("M3", "same_time")])
+
     def test_upstream_cycle_safe(self):
         self.assertEqual(fa.upstream_paths(GRAPH, "top.sb"), {"top.ptr": ["top.sb", "top.ptr"]})
         self.assertEqual(fa.upstream_paths({}, "x"), {})

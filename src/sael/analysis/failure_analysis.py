@@ -139,10 +139,12 @@ def prior_mismatches(failure, events):
     Only the failure's own event is dropped; the same checkpoint on another instance or time is kept."""
     out = []
     for event in events:
-        if event.get("runId") != failure["runId"] or (
-                event.get("checkpointRef") == failure["checkpointRef"]
-                and event.get("instanceRef") == failure.get("instanceRef")
-                and event.get("eventTime") == failure.get("eventTime")):
+        same_observation = (event.get("checkpointRef") == failure["checkpointRef"]
+                            and event.get("instanceRef") == failure.get("instanceRef")
+                            and event.get("eventTime") == failure.get("eventTime")
+                            and all(event.get(k) == failure.get(k) for k in
+                                    ("samplePhase", "transactionId", "checkerId", "comparisonMask")))
+        if event.get("runId") != failure["runId"] or same_observation:
             continue
         t, f = _time(event.get("eventTime")), _time(failure.get("eventTime"))
         relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
