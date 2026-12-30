@@ -1,12 +1,46 @@
 """Local, shard-scoped execution bridge for source-bound AI plans (SEC-011)."""
 import json
 import time
+from collections import OrderedDict
 from pathlib import Path
+from threading import Lock
 
 import ai_task_planner as planner
 import planner_workbench as workbench
 from run_ledger import RunLedger, LedgerError, digest_of
 from security_confidentiality import check_relative_path
+
+
+# Shards are immutable by digest. Reuse parsed, verified data across queue
+# refreshes, while checking the stored body on every read. Keep the cache
+# bounded and never use it to bypass snapshot or permission checks.
+_shards = OrderedDict()
+_shard_lock = Lock()
+_shard_chars = 0
+_shard_limit = 32 * 1024 * 1024
+
+
+def verified_shard(digest, body):
+    global _shard_chars
+    with _shard_lock:
+        cached = _shards.get(digest)
+        if cached is not None and cached[0] == body:
+            _shards.move_to_end(digest)
+            return cached[1]
+    shard = json.loads(body)
+    if planner.digest(shard) != digest:
+        raise ValueError('shard digest mismatch')
+    if len(body) <= _shard_limit:
+        with _shard_lock:
+            old = _shards.pop(digest, None)
+            if old:
+                _shard_chars -= len(old[0])
+            _shards[digest] = (body, shard)
+            _shard_chars += len(body)
+            while len(_shards) > 4 or _shard_chars > _shard_limit:
+                _, (previous, _) = _shards.popitem(last=False)
+                _shard_chars -= len(previous)
+    return shard
 
 
 def key(entry):
@@ -24,9 +58,7 @@ def load(root, snapshot, profile, task_id):
     try:
         row = db.execute('SELECT shard FROM tasks WHERE id=?', (task_id,)).fetchone()
         dg, body = db.execute('SELECT digest,body FROM shards WHERE number=?', row).fetchone()
-        shard = json.loads(body)
-        if planner.digest(shard) != dg:
-            raise ValueError('shard digest mismatch')
+        shard = verified_shard(dg, body)
     finally:
         db.close()
     return dg, shard
