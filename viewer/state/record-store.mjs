@@ -96,6 +96,8 @@ export class RecordStore extends Map {
     for(const kind of kinds)yield* this.destinationCatalog.get(kind)?.values()||[]
   }
   async searchDestinations(kinds, query, eligible, isCurrent=()=>true, limit=100) {
+    if(!Number.isSafeInteger(limit)||limit<1)return []
+    kinds=[...new Set(kinds)].sort()
     query=query.trim().toLowerCase()
     if(!query) {
       const result=[]
@@ -110,7 +112,6 @@ export class RecordStore extends Map {
       }
       return result
     }
-    kinds=[...kinds].sort()
     const key=kinds.join('|'), version=this.destinationVersion(kinds)
     if(!this.searchIndexes.has(key)) {
       const build=async()=>{
@@ -134,7 +135,16 @@ export class RecordStore extends Map {
         return runs
       }
       if(this.searchIndexes.size>=4)this.searchIndexes.delete(this.searchIndexes.keys().next().value)
-      this.searchIndexes.set(key,build())
+      const pending=build().catch(error=>{
+        if(this.searchIndexes.get(key)===pending)this.searchIndexes.delete(key)
+        throw error
+      })
+      this.searchIndexes.set(key,pending)
+    }else{
+      // Keep frequently used catalogs resident when other kinds are searched.
+      const cached=this.searchIndexes.get(key)
+      this.searchIndexes.delete(key)
+      this.searchIndexes.set(key,cached)
     }
     const runs=await this.searchIndexes.get(key)
     if(!isCurrent() || version!==this.destinationVersion(kinds))return []
