@@ -82,6 +82,10 @@ def map_element(element, mappings, wave_signals):
 def sync_cursor(source, target, sync_basis=None):
     """source/target={runId,domain,timebase}. A cursor moves between signals only for
     the same run, and across clock domains only with an explicit sync basis."""
+    required = ("runId", "domain", "timebase")
+    if any(not isinstance(item, dict) or any(not isinstance(item.get(k), str) or not item[k].strip()
+                                              for k in required) for item in (source, target)):
+        return dict(ok=False, reason="missing-cursor-context")
     if source["runId"] != target["runId"]:
         return dict(ok=False, reason="different-run")
     def valid_basis():

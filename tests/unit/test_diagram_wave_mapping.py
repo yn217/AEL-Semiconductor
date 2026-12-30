@@ -51,6 +51,8 @@ class Mapping(unittest.TestCase):
 
     def test_cursor_sync(self):
         a = dict(runId="A", domain="c", timebase="1ns")
+        self.assertEqual(sync_cursor({}, {})["reason"], "missing-cursor-context")
+        self.assertEqual(sync_cursor(a, dict(a, runId=""))["reason"], "missing-cursor-context")
         self.assertTrue(sync_cursor(a, dict(a))["ok"])
         self.assertEqual(sync_cursor(a, dict(a, runId="B"))["reason"], "different-run")
         self.assertEqual(sync_cursor(a, dict(a, domain="d"))["reason"], "domain-without-sync-basis")
