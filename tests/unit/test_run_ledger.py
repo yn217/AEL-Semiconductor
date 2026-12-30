@@ -101,6 +101,10 @@ class StateTests(LedgerCase):
         self.assertEqual(first["dependents"] + second["dependents"], impact["dependents"])
         self.assertIsNone(second["nextOffset"])
         self.assertEqual([r["task_id"] for r in impact["dependents"]], ["B", "C"])
+        self.assertEqual(first["impactDigest"], second["impactDigest"])
+        self.led.request_cancel("B")
+        with self.assertRaisesRegex(LedgerError, "dependency impact changed"):
+            self.led.request_cancel("A", impact_digest=impact["impactDigest"])
 
     def test_priority_preview_dispatch_and_stale_change(self):
         self.plan(n=1, tasks=3)

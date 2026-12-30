@@ -1561,6 +1561,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     try{
       const page=await runControlAction('cancel-preview',{offset})
       if(seq!==cancelSeq||selected!==task||digest!==runDigest)return
+      if(offset&&cancelPage?.impactDigest!==page.impactDigest){
+        resetCancelImpact()
+        $('[data-cancel-count]').textContent='依存影響が変わりました。先頭から再取得してください。'
+        return
+      }
       cancelPage={...page,task:selected,digest}
       $('[data-cancel-count]').textContent='依存 '+page.total+' 件 · '+(page.total?offset+1:0)+'–'+(offset+page.dependents.length)
       $('[data-cancel-rows]').textContent=page.dependents.map(d=>d.task_id+' · '+d.state).join('\n')
@@ -1704,7 +1709,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
       const operation=$('[data-run-op]').value
       const payload=operation==='confirm-cancel'?{attempt:runView?.attempt,generation:runView?.generation,stopped:true}:
-        operation==='cancel'?{state:runView?.state,generation:runView?.generation}:
+        operation==='cancel'?{state:runView?.state,generation:runView?.generation,impactDigest:cancelPage?.impactDigest}:
         (operation.includes('output')||operation.includes('contract')||['exchange-preview','exchange-submit'].includes(operation))?
           JSON.parse($('[data-run-payload]').value):null
       let prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
@@ -1718,6 +1723,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         }
         const impact=await runControlAction('cancel-preview',{offset:0})
         if(task!==selectedTask||runDigest!==selectedDigest)throw Error('対象が変わりました。状態を再取得してください。')
+        if(!payload.impactDigest||impact.impactDigest!==payload.impactDigest){
+          resetCancelImpact()
+          throw Error('依存影響が変わりました。影響を再取得してください。')
+        }
         prompt='選択タスクを取り消しますか？ 依存先への波及 '+impact.total+' 件。未完了の前提を持つタスクは取得できません。'
       }
       if(!window.confirm(prompt))return

@@ -44,9 +44,12 @@ class RunWorkbenchTest(unittest.TestCase):
                 return rw.action(root, 'snap', 'profile', 'T', op, 'worker', 'test', 'digest', payload)
             act('initialize')
             lease = act('claim')
+            impact = act('cancel-preview')
             with self.assertRaises(LedgerError):
-                act('cancel', dict(state='READY', generation=lease['generation']))
-            state = act('cancel', dict(state='RUNNING', generation=lease['generation']))
+                act('cancel', dict(state='READY', generation=lease['generation'], impactDigest=impact['impactDigest']))
+            with self.assertRaises(ValueError):
+                act('cancel', dict(state='RUNNING', generation=lease['generation']))
+            state = act('cancel', dict(state='RUNNING', generation=lease['generation'], impactDigest=impact['impactDigest']))
             self.assertEqual(state['state'], 'CANCEL_REQUESTED')
             with self.assertRaises(ValueError):
                 act('confirm-cancel', dict(attempt=lease['attempt'], generation=lease['generation'], stopped=False))

@@ -563,21 +563,28 @@ class RunLedger:
         """Find direct and transitive dependents without changing their state."""
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
             raise LedgerError("invalid cancellation impact page")
-        if not self.db.execute("SELECT 1 FROM tasks WHERE task_id=?", (task_id,)).fetchone():
+        task = self.db.execute("SELECT state,lease_gen FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        if not task:
             raise LedgerError("unknown task")
         cte = """WITH RECURSIVE affected(id) AS (
               SELECT task_id FROM task_deps WHERE depends_on=?
               UNION SELECT d.task_id FROM task_deps d JOIN affected a ON d.depends_on=a.id
             ) """
-        total = self.db.execute(cte + "SELECT COUNT(*) FROM affected WHERE id!=?",
-                                (task_id, task_id)).fetchone()[0]
-        rows = self.db.execute(cte + """SELECT t.task_id,t.state FROM tasks t JOIN affected a ON t.task_id=a.id
-              WHERE t.task_id!=? ORDER BY t.task_id LIMIT ? OFFSET ?""",
-                               (task_id, task_id, limit, offset)).fetchall()
+        fingerprint = sha256(json.dumps([task_id, *task], separators=(",", ":")).encode())
+        rows, total = [], 0
+        cursor = self.db.execute(cte + """SELECT t.task_id,t.state,t.lease_gen FROM tasks t
+              JOIN affected a ON t.task_id=a.id WHERE t.task_id!=? ORDER BY t.task_id""",
+                                 (task_id, task_id))
+        for row in cursor:
+            fingerprint.update(json.dumps(list(row), separators=(",", ":")).encode() + b"\n")
+            if offset <= total < offset + limit:
+                rows.append(dict(task_id=row["task_id"], state=row["state"]))
+            total += 1
         return dict(task=task_id, total=total, offset=offset, nextOffset=offset+limit if offset+limit<total else None,
-                    dependents=[dict(r) for r in rows])
+                    dependents=rows, impactDigest=fingerprint.hexdigest())
 
-    def request_cancel(self, task_id, now=0.0, *, expected_state=None, generation=None, actor=None, reason=None):
+    def request_cancel(self, task_id, now=0.0, *, expected_state=None, generation=None, actor=None, reason=None,
+                       impact_digest=None):
         """Fence active output immediately; external stop still needs confirmation."""
         with self._tx():
             row = self.db.execute("SELECT state,attempt_id,lease_gen FROM tasks WHERE task_id=?", (task_id,)).fetchone()
@@ -585,6 +592,8 @@ class RunLedger:
                 raise LedgerError("unknown task")
             if expected_state is not None and (row["state"], row["lease_gen"]) != (expected_state, generation):
                 raise LedgerError("task changed before cancellation")
+            if impact_digest is not None and self.cancel_impact(task_id, limit=1)["impactDigest"] != impact_digest:
+                raise LedgerError("dependency impact changed before cancellation")
             if row["state"] == "CANCEL_REQUESTED":
                 raise LedgerError("external stop confirmation required")
             if row["state"] in LIVE_TASK:

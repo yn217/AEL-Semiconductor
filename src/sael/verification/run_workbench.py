@@ -1,5 +1,6 @@
 """Local, shard-scoped execution bridge for source-bound AI plans (SEC-011)."""
 import json
+import re
 import sqlite3
 import time
 from collections import OrderedDict
@@ -463,11 +464,13 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
                 raise ValueError('invalid cancellation impact page')
             return ledger.cancel_impact(task_id, offset=payload['offset'] if payload else 0)
         elif operation == 'cancel':
-            if (not isinstance(payload, dict) or set(payload) != {'state', 'generation'}
-                    or not isinstance(payload['state'], str) or type(payload['generation']) is not int):
-                raise ValueError('current task state and generation required')
+            if (not isinstance(payload, dict) or set(payload) != {'state', 'generation', 'impactDigest'}
+                    or not isinstance(payload['state'], str) or type(payload['generation']) is not int
+                    or not isinstance(payload['impactDigest'], str)
+                    or not re.fullmatch(r'[a-f0-9]{64}', payload['impactDigest'])):
+                raise ValueError('current task state, generation and impact preview required')
             ledger.request_cancel(task_id, now, expected_state=payload['state'], generation=payload['generation'],
-                                  actor=actor, reason=reason)
+                                  actor=actor, reason=reason, impact_digest=payload['impactDigest'])
         elif operation == 'confirm-cancel':
             if (not isinstance(payload, dict) or set(payload) != {'attempt', 'generation', 'stopped'}
                     or payload['stopped'] is not True or type(payload['generation']) is not int):
