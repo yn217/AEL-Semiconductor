@@ -1,7 +1,7 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 import {reverseCoverageLabel,reverseLinkLabel,validSignalName} from './rtl-signal-compare.mjs'
-import {compareExplicitAspect} from './explicit-comparison.mjs'
+import {compareExplicitAspect,explicitRequirementValues} from './explicit-comparison.mjs'
 
 // Only show explicitly recorded fields. An absent field remains unknown.
 export function aspectRequirementEvidence(requirement,aspect){
@@ -383,7 +383,10 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     spec.setAttribute('aria-label','仕様側の構造化値 JSON')
     rtl.setAttribute('aria-label','RTL側の構造化値 JSON')
     const fields=compareExplicitAspect(aspect,{},{}).map(r=>r.field)
-    spec.value=rtl.value=JSON.stringify(Object.fromEntries(fields.map(f=>[f,null])),null,2)
+    const empty=Object.fromEntries(fields.map(f=>[f,null]))
+    const recorded=explicitRequirementValues(aspect,current.context.requirement)
+    spec.value=JSON.stringify(Object.fromEntries(fields.map(f=>[f,recorded[f]??null])),null,2)
+    rtl.value=JSON.stringify(empty,null,2)
     const draftKey=JSON.stringify([current.context.snapshotId,current.context.profileId,current.context.traceId,
       current.context.traceDigest,current.context.instance,aspect])
     const saved=explicitDrafts.get(draftKey)
@@ -409,7 +412,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         }
       }catch{result.textContent='JSON を確認してください。'}
     }
-    const note=document.createElement('p');note.textContent='上に仕様値、下にRTL値を入力します。比較候補は意味証明や承認を更新しません。'
+    const note=document.createElement('p');note.textContent='仕様側は選択した要求の明示項目を表示します。RTL値は原文を確認して入力してください。比較候補は意味証明や承認を更新しません。'
     detail.append(summary,note,spec,rtl,button,result);evidence.append(detail)
     const unresolved=unresolvedAspects()
     $('aspect-progress').textContent='一致未確認 '+unresolved.length+' / '+current.context.aspects.length
