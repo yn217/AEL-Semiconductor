@@ -451,6 +451,7 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/features/security-confidentiality.mjs",
     "/state/navigation-intents.mjs",
     "/state/workspace-deep-link.mjs",
+    "/features/spec-rtl/review-session-measurement.mjs",
     "/state/gui-migration-mode.mjs",
     "/features/gap-review/review-holds.mjs",
     "/components/analysis-poll.mjs",

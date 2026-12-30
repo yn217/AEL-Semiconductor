@@ -37,6 +37,17 @@ def main():
                 dialog.locator("[data-obligation]").first.wait_for(timeout=15000)
                 page.screenshot(path=str(directory / "spec-review-light.png"))
             first = dialog.locator("[data-obligation][aria-current=true]").get_attribute("data-obligation")
+            measurement = dialog.get_by_text("連続レビュー評価", exact=True)
+            measurement.click()
+            dialog.locator("[data-start]").click()
+            assert "完了 0/100" in dialog.locator("details output").inner_text()
+            if screenshot_dir:
+                for theme in ("dark", "light"):
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
+                    page.screenshot(path=str(directory / ("review-measurement-" + theme + ".png")))
+            dialog.locator("[data-stop]").click()
+            assert dialog.locator("[data-export]").is_enabled()
+            measurement.click()
             dialog.locator("[data-reason]").fill("retained across selection")
             if screenshot_dir:
                 for theme in ("dark", "light"):

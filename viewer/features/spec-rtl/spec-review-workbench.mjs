@@ -1,5 +1,6 @@
 import {renderReviewHistory} from './spec-review-history.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
+import {createReviewSessionMeasurement} from './review-session-measurement.mjs'
 import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
 import {restoreDecisionFocus} from '../../components/accessibility.mjs'
 import {mountComparisonLayout,workflowStep} from '../workflow/comparison-layout.mjs'
@@ -51,6 +52,51 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     </form></div></div>`
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
+  const measurement=createReviewSessionMeasurement()
+  const measurePanel=document.createElement('details')
+  measurePanel.innerHTML='<summary>連続レビュー評価</summary><button type="button" data-start>100件の計測を開始</button> '+
+    '<button type="button" data-stop disabled>計測を停止</button> <button type="button" data-export disabled>集計を保存</button>'+
+    '<output aria-live="polite"></output>'
+  dialog.querySelector('header').after(measurePanel)
+  const measureButton=name=>measurePanel.querySelector('[data-'+name+']')
+  let measureListeners=null, finalMeasurement=null
+  function showMeasurement(){
+    const r=measurement.report()
+    measurePanel.querySelector('output').textContent=' 完了 '+r.completed+'/100 · 中断 '+r.interrupted+
+      ' · 判断 p95 '+(r.decisionMs.p95?.toFixed(1)??'—')+' ms · スクロール往復 '+r.scrollReversals+
+      ' · フォーカス喪失 '+r.focusLoss+' · ポインター '+r.pointerDistancePx.toFixed(0)+' px'+
+      ' · 再訪 '+r.revisits+' · 選択不一致 '+r.selectionMismatches
+  }
+  function stopMeasurement(){
+    if(!measurement.active)return
+    finalMeasurement=measurement.stop();measureListeners?.abort()
+    measureButton('start').disabled=false;measureButton('stop').disabled=true;measureButton('export').disabled=false
+    showMeasurement()
+  }
+  measureButton('start').onclick=()=>{
+    measurement.start();measurement.select(selected?.obligation.id)
+    finalMeasurement=null;measureListeners=new AbortController()
+    const options={signal:measureListeners.signal}
+    dialog.addEventListener('pointermove',e=>measurement.pointer(e.clientX,e.clientY),options)
+    dialog.addEventListener('scroll',e=>{
+      const pane=e.target
+      if(pane instanceof HTMLElement){
+        const name=['queue','detail','form'].find(name=>pane===el(name))
+        if(name)measurement.scroll(name,pane.scrollTop)
+      }
+    },{...options,capture:true})
+    window.addEventListener('blur',()=>{measurement.blur();showMeasurement()},options)
+    measureButton('start').disabled=true;measureButton('stop').disabled=false;measureButton('export').disabled=true
+    showMeasurement()
+  }
+  measureButton('stop').onclick=stopMeasurement
+  measureButton('export').onclick=()=>{
+    if(!finalMeasurement)return
+    const url=URL.createObjectURL(new Blob([JSON.stringify(finalMeasurement,null,2)],{type:'application/json'}))
+    const link=document.createElement('a');link.href=url;link.download='review-session-measurement.json';link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  dialog.addEventListener('close',stopMeasurement)
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
   let savedItem = null, queueId = null, previewController = null
   let split='horizontal', revealed=false, basisLoaded=false
@@ -146,6 +192,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       (index === page.items.length - 1 && next === null)
   }
   function choose(item) {
+    measurement.select(item.obligation.id)
+    if(measurement.active)showMeasurement()
     previewController?.abort()
     selected = item
     basisLoaded=false
@@ -475,6 +523,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         action, reason:el('reason').value, ...(correctionOf !== null ? {correctionOf} : {}),
         approvedScope:action === 'approve' ? [ob.reviewKind] : null,
         key:draft.key, confirmed:true}})
+      if(measurement.complete(ob.id)){
+        showMeasurement()
+        if(measurement.report().targetReached)stopMeasurement()
+      }
       drafts.delete(ob.id); history.remove(ob.id); sessionDrafts.remove(ob)
       if (!dialog.open) return
       const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
