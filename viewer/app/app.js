@@ -70,8 +70,10 @@ import {detachedSourceKey} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let accessRevoked=false
+const hydrationController=new AbortController()
 window.addEventListener('sael:permission-revoked',()=>{
   accessRevoked=true
+  hydrationController.abort()
   try{sessionStorage.removeItem('sael.source-reload')}catch{}
   window.history.replaceState(null,'',location.pathname+location.search)
   const panel=document.createElement('main');panel.className='permission-revoked'
@@ -992,10 +994,12 @@ for(const [field,value] of Object.entries({
 head.querySelector('em').hidden=!snapshot.demo
 document.title='SAEL · '+(snapshot.projectTitle||snapshot.projectId||'比較ビュー')
 document.title='SAEL · '+head.querySelector('strong').textContent
-const db = await RecordStore.create(records,{onProgress:(done,total)=>{
+const known=new Map()
+const db = await RecordStore.create(records,{signal:hydrationController.signal,onRecord:record=>{
+  if(record.kind==='Requirement')known.set(record.id,record)
+},onProgress:(done,total)=>{
   $('status').textContent='表示索引を準備中… '+done.toLocaleString()+' / '+total.toLocaleString()
 }})
-const known=new Map(records.filter(r=>r.kind==='Requirement').map(r=>[r.id,r]))
 // A window is immutable for the snapshot lifetime. Admit traces once, even
 // when two pages refer to the same child requirement or shared pattern.
 const loaded=new Set()

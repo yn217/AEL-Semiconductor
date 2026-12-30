@@ -7,6 +7,11 @@ const db=new RecordStore(rows)
 let yields=0, progress=[]
 const sliced=await RecordStore.create(rows,{budgetMs:0,
   yieldControl:async()=>{yields++},onProgress:(...args)=>progress.push(args)})
+const controller=new AbortController(),seen=[]
+await assert.rejects(RecordStore.create(rows,{signal:controller.signal,onRecord:record=>{
+  seen.push(record.id);if(seen.length===1)controller.abort()
+}}),error=>error.name==='AbortError')
+assert.ok(seen.length<=256)
 assert.ok(yields>0)
 assert.equal(progress.length,yields)
 assert.equal(sliced.size,db.size)

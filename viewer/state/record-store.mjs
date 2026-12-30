@@ -4,20 +4,23 @@ export class RecordStore extends Map {
   // Build privately in short slices so the browser can paint and respond
   // while a large catalog is being hydrated.
   static async create(records, {yieldControl=yieldToEventLoop,
-    onProgress=()=>{}, budgetMs=8, now=()=>performance.now()}={}) {
+    onProgress=()=>{}, onRecord=()=>{}, signal=null, budgetMs=8, now=()=>performance.now()}={}) {
     const store=new RecordStore()
     let started=now()
     for(let i=0;i<records.length;i++){
+      if(i%256===0)signal?.throwIfAborted()
       const record=records[i]
       if(store.has(record.id))store.index(store.get(record.id),true)
       Map.prototype.set.call(store,record.id,record)
       store.index(record)
+      onRecord(record)
       if((i+1)%256===0 && now()-started>=budgetMs){
         onProgress(i+1,records.length)
         await yieldControl()
         started=now()
       }
     }
+    signal?.throwIfAborted()
     return store
   }
   constructor(records=[]) {
