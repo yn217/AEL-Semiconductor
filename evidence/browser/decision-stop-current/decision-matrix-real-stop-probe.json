@@ -1,0 +1,52 @@
+{
+  "issue": 111,
+  "commit": "c146514c6b006b47baa41c6affc7e4dc8313a988",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "result": "pass",
+  "independentReview": "pending",
+  "fixture": "examples/sync_fifo + 9 scenario partitions",
+  "browser": "msedge 159.0.4402.55",
+  "fixtureTotal": 216,
+  "requestStarts": [
+    0,
+    100
+  ],
+  "steps": [
+    {
+      "step": "開始直後・最初の集計応答前",
+      "status": "フィルタ範囲を集計中… · 対象 216 件 · 評価済み なし · 未評価 1–216 · 評価中",
+      "cellCount": 0,
+      "requestStarts": [
+        0
+      ]
+    },
+    {
+      "step": "1ページ目を評価後",
+      "status": "フィルタ範囲を集計中… · 対象 216 件 · 評価済み 1–100 · 未評価 101–216 · 評価中",
+      "cellCount": 0,
+      "requestStarts": [
+        0,
+        100
+      ]
+    },
+    {
+      "step": "停止直後（2ページ目は未応答）",
+      "status": "集計範囲 1–100 / 216 行 · 部分集計 · 対象 216 件 · 評価済み 1–100 · 未評価 101–216 · 中断（残りは未評価。PASS・仕様欠落ではありません）",
+      "cellCount": 4,
+      "requestStarts": [
+        0,
+        100
+      ]
+    },
+    {
+      "step": "遅延応答の後",
+      "status": "集計範囲 1–100 / 216 行 · 部分集計 · 対象 216 件 · 評価済み 1–100 · 未評価 101–216 · 中断（残りは未評価。PASS・仕様欠落ではありません）",
+      "cellCount": 4,
+      "requestStarts": [
+        0,
+        100
+      ]
+    }
+  ]
+}

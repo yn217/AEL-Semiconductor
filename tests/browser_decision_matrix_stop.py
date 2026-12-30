@@ -2,6 +2,8 @@
 from pathlib import Path
 import json
 import os
+import platform
+import subprocess
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -65,7 +67,7 @@ def run(browser, port):
     page.locator("details:has(#decision-preview-open) > summary").click()
     page.locator("#decision-preview-open").click()
     dialog = page.get_by_role("dialog", name="決定表の候補評価")
-    status = dialog.locator('[role=status]')
+    status = dialog.locator(':scope > p[role=status]')
     expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
     stop = dialog.locator('[data-matrix-stop]')
 
@@ -105,6 +107,11 @@ def run(browser, port):
     steps.append(snapshot(page, dialog, status, "遅延応答の後", log))
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     (EVIDENCE / "decision-matrix-real-stop-probe.json").write_text(json.dumps({
+        "issue": 111,
+        "commit": subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.strip(),
+        "platform": platform.platform(), "python": platform.python_version(),
+        "result": "pass", "independentReview": "pending",
         "fixture": "examples/sync_fifo + 9 scenario partitions",
         "browser": f"msedge {browser.version}",
         "fixtureTotal": int(TOTAL),
