@@ -8227,17 +8227,25 @@ if(snapshot.session){
     }
     location.reload()
   }
-  let statusPending=false
+  let activeStatus=null,statusEpoch=0
+  function markOffline(){
+    statusEpoch++
+    activeStatus?.abort();activeStatus=null
+    connectionState('offline')
+    $('fresh').hidden=false;$('fresh').textContent='再接続'
+  }
   async function pollStatus(){
-    if(document.hidden||statusPending)return
-    statusPending=true
-    const controller=new AbortController()
+    if(document.hidden||activeStatus)return
+    if(!navigator.onLine){markOffline();return}
+    const epoch=statusEpoch,controller=new AbortController()
+    activeStatus=controller
     const timeout=setTimeout(()=>controller.abort(),10000)
     try{
       const response=await fetch('/api/v1/status',{cache:'no-store',signal:controller.signal,
         headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('status')
       const status=await response.json()
+      if(epoch!==statusEpoch)return
       const changed=status.snapshotId!==snapshot.snapshotId
       connectionState(statusMode(snapshot,status))
       indexJobId=status.indexJobId;indexState=status.indexState||'idle'
@@ -8248,12 +8256,14 @@ if(snapshot.session){
         '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):
         indexState==='canceled'?'索引を再試行（現行版を保持）':status.problem?'更新失敗・再読込':changed?'新版を開く':'索引更新中'
     }catch{
-      if(document.querySelector('.permission-revoked'))return
+      if(epoch!==statusEpoch||document.querySelector('.permission-revoked'))return
       connectionState('offline')
       $('fresh').hidden=false;$('fresh').textContent='再接続'
     }
-    finally{clearTimeout(timeout);statusPending=false}
+    finally{clearTimeout(timeout);if(activeStatus===controller)activeStatus=null}
   }
+  window.addEventListener('offline',markOffline)
+  window.addEventListener('online',()=>{markOffline();void pollStatus()})
   setInterval(pollStatus,6000)
   pollStatus()
   let selection=null
