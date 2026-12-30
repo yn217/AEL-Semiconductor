@@ -1,3 +1,4 @@
+import {createWorkspaceManifest,readWorkspaceManifest} from '../state/workspace-session.mjs'
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
 import {clearManualSessionDrafts} from '../features/gap-review/session-draft.mjs'
 import {clearReviewSessionDrafts} from '../features/spec-rtl/review-session-drafts.mjs'
@@ -2196,14 +2197,19 @@ const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new
 // Restore the logical source positions before any initial render can start.
 // Startup performs asynchronous reads later in this module, during which
 // source loads may already run.
-let reloadPositions=null
+let reloadPositions=null,reloadTarget=null
+const workspaceSessionContext={project:snapshot.projectId,profile:snapshot.profileId,
+  snapshot:snapshot.snapshotId,instance:snapshot.instanceId??null}
 let restoringReloadPositions=false
 try{
   const saved=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
   sessionStorage.removeItem('sael.source-reload')
   if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&
     saved?.revision===snapshot.snapshotId&&saved.hash===location.hash){
-    reloadPositions=resumePanes(saved.positions)
+    const parsed=saved.manifest?readWorkspaceManifest(saved.manifest,workspaceSessionContext):null
+    if(parsed&&!parsed.ok)$('notice').textContent='前回の表示は別の版または未対応形式のため復元できません。'
+    reloadTarget=parsed?.ok?parsed.manifest.target:null
+    reloadPositions=resumePanes(parsed?.ok?parsed.manifest.positions:saved.manifest?{}:saved.positions)
     for(const [id,p] of Object.entries(reloadPositions)){
       if(p.art)historySourcePositions.set(id,{art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]})
     }
@@ -2670,7 +2676,8 @@ window.addEventListener('pagehide',()=>{
   }
   try{
     sessionStorage.setItem('sael.source-reload',JSON.stringify({
-      revision:snapshot.snapshotId,hash:location.hash,positions}))
+      revision:snapshot.snapshotId,hash:location.hash,positions,
+      manifest:createWorkspaceManifest(workspaceSessionContext,current?.id,positions)}))
   }catch{}
 })
 window.addEventListener('popstate',event=>{
@@ -8925,6 +8932,21 @@ window.addEventListener('sael:open-source-pair',event=>{
 })
 document.documentElement.dataset.indexReady='true'
 window.dispatchEvent(new Event('sael:index-ready'))
+if(reloadTarget&&reloadTarget!==current?.id){
+  // Offer a verified navigation after startup; never silently select a replacement.
+  const notice=$('notice'), restore=document.createElement('button')
+  restore.textContent='前回の対象 '+reloadTarget+' を確認'
+  restore.onclick=async()=>{
+    const target=reloadTarget
+    try{
+      if(snapshot.windowed&&!known.has(target))await fetchWindow(target)
+      const item=known.get(target)||db.get(target)
+      if(item?.kind!=='Requirement')throw Error('前回の対象を解決できません。対象を選び直してください。')
+      if(await openCatalogItem(target)){reloadTarget=null;restore.remove()}
+    }catch(error){notice.textContent=error.message}
+  }
+  notice.append(' ',restore)
+}
 try{
   if(sessionStorage.getItem('sael:manual-requirement-continuation:v1')){
     const {takeManualSourceContinuation}=await import('../features/gap-review/manual-requirement.mjs')
