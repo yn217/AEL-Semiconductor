@@ -40,6 +40,18 @@ class OfflineFailureDiagnostics(unittest.TestCase):
         self.assertNotIn(secret, first[1] + first[2])
         self.assertIn("SCH-001", first[1])
         self.assertIn("schema constraint failed", first[1])
+        self.assertIn('$.title', first[1])
+
+    def test_schema_location_redacts_dynamic_keys(self):
+        from jsonschema import Draft202012Validator
+        from sael.source.model_loader import _schema_error_location
+        secret = 'private-user-provided-key'
+        schema = {'type': 'object', 'properties': {'extensions': {
+            'type': 'object', 'additionalProperties': {'type': 'integer'}}}}
+        error = next(Draft202012Validator(schema).iter_errors({'extensions': {secret: 'private-value'}}))
+        location = _schema_error_location(error)
+        self.assertEqual(location, '$.extensions.*')
+        self.assertNotIn(secret, location)
 
     def test_duplicate_key_does_not_echo_key(self):
         path = self.project / ".sael/requirements/REQ-FIFO-003.json"

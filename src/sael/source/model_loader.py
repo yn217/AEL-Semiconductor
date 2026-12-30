@@ -331,6 +331,36 @@ def validate_migration_candidate(obj, plan=None):
             raise ValueError("completedSteps not in plan")
 
 
+@lru_cache(maxsize=1)
+def _schema_field_names():
+    """Only names declared by the shipped schemas may appear in diagnostics."""
+    names = set()
+    def visit(value):
+        if isinstance(value, dict):
+            properties = value.get('properties')
+            if isinstance(properties, dict):
+                names.update(properties)
+            for child in value.values():
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+    for filename in ('record.schema.json', 'project.schema.json'):
+        visit(read_object(RESOURCE_ROOT / 'contracts' / 'schemas' / filename))
+    return frozenset(names)
+
+
+def _schema_error_location(error):
+    known = _schema_field_names()
+    location = '$' + ''.join(f'[{part}]' if type(part) is int else '.' + part if part in known else '.*'
+                             for part in error.absolute_path)
+    if error.validator == 'required' and isinstance(error.instance, dict):
+        missing = sorted(k for k in error.validator_value if k in known and k not in error.instance)
+        if missing:
+            location += '.' + missing[0]
+    return location
+
+
 def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):
@@ -349,8 +379,7 @@ def validate(obj, project=False):
     # values or arbitrary mapping keys in CLI diagnostics.
     error = next(validator.iter_errors(obj), None)
     if error:
-        location = "$" + "".join(f"[{part}]" if isinstance(part, int) else ".*"
-                                  for part in error.absolute_path)
+        location = _schema_error_location(error)
         raise ValueError(f"{location}: schema constraint failed ({error.validator})")
     if not project and kind == "VerificationPattern" and missing_pattern_expectation(obj):
         raise ValueError("Checkpoint expectation, timing and observations must contain text")
