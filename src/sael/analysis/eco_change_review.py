@@ -82,7 +82,7 @@ def build_review(baseline, current, rows=None):
     return dict(baselineSnapshotId=baseline.snapshot_id, snapshotId=current.snapshot_id,
         profileId=current.profile, changedIds=[r['id'] for r in rows if r['change'] != 'review_candidate'],
         impactCandidates=[{k: r.get(k) for k in ('id', 'kind', 'change', 'beforeDigest', 'afterDigest',
-            'root', 'reasonPath', 'edgeVersions', 'certainty', 'requiredAction', 'scopeDigest')} for r in rows],
+            'root', 'reasonPath', 'reasonPathTruncated', 'edgeVersions', 'certainty', 'requiredAction', 'scopeDigest')} for r in rows],
         revalidation=pending, unresolvedMappings=[p for p in preview if 'unresolvedId' in p],
         historicalEvidenceIds=sorted(historical), unrelatedEvidenceIds=sorted(unrelated),
         changedUnscopedEvidenceIds=sorted(unscoped_changed),

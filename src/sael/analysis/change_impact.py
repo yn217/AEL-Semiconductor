@@ -299,18 +299,27 @@ def compare(baseline, current):
                               evidenceVersions=versions, revalidationEvidence=assessment))
         return dict(total=len(items), items=items[:50], evidenceSummary=evidence_summary,
                     approval="not_established")
-    def reason_path(key):
+    def reason_path(key, limit=32):
+        # Full paths remain available through dependency_path_page. Bound the
+        # summary so a long chain does not allocate quadratic path lists.
         ids = []
-        while key is not None:
+        while key is not None and len(ids) < limit:
             ids.append(key)
             key = paths[key][1]
-        return list(reversed(ids))
+        return list(reversed(ids)), key is not None
 
     def version_binding(key):
         # Bind review scope to actual versions along the dependency path,
         # including unchanged targets reached from a changed source.
         return [(model.record_digests.get(key), getattr(model.sources.get(key), "hash", None))
                 if key in side else None for model, side in ((baseline, before), (current, after))]
+
+    # BFS inserts each predecessor before its children. Bind every node and
+    # edge in the full path, including nodes omitted from the summary.
+    path_digests = {}
+    for key, (_, parent, reason) in paths.items():
+        binding = [path_digests.get(parent), key, reason, version_binding(key)]
+        path_digests[key] = hashlib.sha256(json.dumps(binding, sort_keys=True).encode("utf8")).hexdigest()
 
     rows = []
     for key in sorted(paths, key=lambda k: (k not in changed, records[k].get("kind", ""), k)):
@@ -329,12 +338,11 @@ def compare(baseline, current):
                          anchorTextState=anchor_states.get(key))
         row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
         row["dependencyKind"] = DEPENDENCY_KINDS.get(reason)
-        row["reasonPath"] = reason_path(key)
+        row["reasonPath"], row["reasonPathTruncated"] = reason_path(key)
         row["certainty"] = ("changed" if key in changed else
                             "undetermined" if row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
         row["scopeDigest"] = hashlib.sha256(json.dumps(
-            dict(id=key, root=root, path=row["reasonPath"], profile=current.profile,
-                 versions=[version_binding(node) for node in row["reasonPath"]],
+            dict(id=key, root=root, pathDigest=path_digests[key], profile=current.profile,
                  before=row["beforeDigest"], after=row["afterDigest"]), sort_keys=True).encode("utf8")).hexdigest()
         mask = edge_sides.get((via, key, reason), 0)
         row["edgeVersions"] = [name for bit, name in ((1, "before"), (2, "after")) if mask & bit]
@@ -365,6 +373,7 @@ def eco_report(baseline, current):
                 impacted=[dict(id=r["id"], kind=r["kind"], change=r["change"], root=r["root"],
                                via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"],
                                dependencyKind=r["dependencyKind"], reasonPath=r["reasonPath"],
+                               reasonPathTruncated=r["reasonPathTruncated"],
                                certainty=r["certainty"], scopeDigest=r["scopeDigest"])
                           for r in rows],
                 unverified=retest, undetermined=undetermined, postEcoRunIds=post_eco_runs,
