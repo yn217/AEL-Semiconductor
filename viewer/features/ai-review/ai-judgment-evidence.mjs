@@ -105,7 +105,7 @@ export function createAiDecisionSession(){
   }
 }
 
-export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
+export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk}={}){
   const make=(tag,value)=>{const el=doc.createElement(tag);if(value!==undefined)el.textContent=value;return el}
   const root=make('section');root.setAttribute('aria-label','主張の根拠と反証の比較')
   root.append(make('strong','主張の根拠・反証比較'))
@@ -265,6 +265,11 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
             choose.disabled=!canAnnotateJudgment(result)
             choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
             card.append(choose)
+          }
+          if(onAsk&&canAnnotateJudgment(result)&&Array.isArray(result.targetRefs)){
+            const ask=make('button','この主張に追加質問');ask.type='button'
+            ask.onclick=()=>onAsk(result,claim)
+            card.append(ask)
           }
           grid.append(card)
         }

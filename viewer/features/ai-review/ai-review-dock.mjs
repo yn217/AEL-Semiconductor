@@ -22,10 +22,17 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   const scopePrefix=[snapshot.snapshotId,snapshot.profileId,''].join('/')
   try{humanFirst.restoreState(JSON.parse(sessionStorage.getItem(humanStorageKey)||'[]'),s=>s.startsWith(scopePrefix))}catch{}
   function saveHuman(){try{sessionStorage.setItem(humanStorageKey,JSON.stringify(humanFirst.exportState()))}catch{}}
-  let revoked=false
+  const questionKey=humanStorageKey+':questions', questions=new Map()
+  try{
+    for(const [id,q] of JSON.parse(sessionStorage.getItem(questionKey)||'[]').slice(-50))
+      if(typeof id==='string'&&q&&typeof q.text==='string'&&q.text.length<=4000)questions.set(id,q)
+  }catch{}
+  const saveQuestions=()=>{try{sessionStorage.setItem(questionKey,JSON.stringify([...questions].slice(-50)))}catch{}}
+  let activeQuestion=null, revoked=false
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;selection.revoke();decisions.clear();humanFirst.clear()
-    try{sessionStorage.removeItem(humanStorageKey)}catch{}
+    questions.clear();activeQuestion=null
+    try{sessionStorage.removeItem(humanStorageKey);sessionStorage.removeItem(questionKey)}catch{}
     results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
   },{once:true})
@@ -134,7 +141,41 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
           label.append(draft);content.append(label,record)
         }
       }
-      if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence,session:decisions}))
+      const ask=(row,claim)=>{
+        const id=JSON.stringify([scope,judgmentAnswerIdentity(row),claim.id])
+        if(!questions.has(id))questions.set(id,{text:''})
+        activeQuestion={id,scope,row,claim};saveQuestions();render()
+        panel.querySelector('[data-question-draft]')?.focus()
+      }
+      if(activeQuestion?.scope===scope){
+        const q=activeQuestion, draft=questions.get(q.id)
+        const box=node('section','')
+        box.append(node('strong','追加質問 · '+q.claim.id),node('p',q.claim.statement||'対象主張'))
+        const input=node('textarea','');input.dataset.questionDraft='true';input.maxLength=4000;input.value=draft.text
+        const output=node('pre','')
+        const preview=button('送信範囲をプレビュー',async()=>{
+          const text=input.value.trim()
+          if(!text)return
+          preview.disabled=true
+          try{
+            const response=await fetch('/api/v1/ai-question-preview',{method:'POST',
+              headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+              body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+                requirementId:q.row.requirementId,targetRefs:q.row.targetRefs,
+                question:('対象主張 '+q.claim.id+' · '+q.claim.statement+'\n'+text).slice(0,4000)})})
+            const data=await response.json()
+            if(!response.ok)throw Error(data.message||'質問の範囲を確認できません。')
+            if(input.value.trim()!==text||activeQuestion!==q||revoked)return
+            output.textContent=JSON.stringify(data,null,2)
+          }catch(e){output.textContent=e.message}
+          finally{preview.disabled=!input.value.trim()}
+        })
+        preview.disabled=!input.value.trim()
+        input.oninput=()=>{draft.text=input.value;saveQuestions();output.textContent='';preview.disabled=!input.value.trim()}
+        box.append(input,preview,button('閉じる',()=>{activeQuestion=null;render()}),output)
+        content.append(box)
+      }
+      if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence,session:decisions,onAsk:ask}))
       // The raw answer can contain many findings. Mount it only when requested
       // so opening the comparison does not duplicate every evidence card.
       const raw=node('details','')
