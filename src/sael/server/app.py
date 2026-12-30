@@ -5144,10 +5144,13 @@ class Handler(BaseHTTPRequestHandler):
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog", "pattern-field", "reverse-target", "forward-target"}):
+            # Eager snapshots have the same trace index, but no windowed catalog.
+            shared_index = action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations",
+                                      "question-targets", "anchor-catalog", "pattern-catalog", "pattern-field",
+                                      "reverse-target", "forward-target", "review-traces", "anchor-traces"}
+            if not model or (not model.browse and not shared_index and action not in {"relocate-anchor", "relocate-anchors"}):
                 return self.error(409,"Reload the snapshot")
-            index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
-                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog", "pattern-field", "reverse-target", "forward-target"} else model.browse)
+            index = (model.browse or model.trace_dock_index) if shared_index else model.browse
             def relocation_baseline(artifact, anchor, current):
                 digest = anchor["snapshot"]["contentHash"]
                 baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)

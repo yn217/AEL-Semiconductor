@@ -2486,12 +2486,21 @@ class BrowseIndex:
             owner = future is None
             if owner:
                 future = self.review_search_builds[key] = Future()
+                # Refining a query only needs to scan the smallest known
+                # superset in this exact snapshot, review state and relation.
+                ids = candidates()
+                for (text, prior_state, prior_relation), results in self.review_search_cache.items():
+                    if (state == prior_state and relation == prior_relation
+                            and len(results) < len(ids) and text in needle):
+                        ids = results
         if not owner:
             return future.result()
         try:
-            texts = self._review_text_index()
-            ids = candidates()
-            result = tuple(key for key in ids if needle in texts[key])
+            if ids:
+                texts = self._review_text_index()
+                result = tuple(ref for ref in ids if needle in texts[ref])
+            else:
+                result = ()
         except BaseException as error:
             with self.review_search_lock:
                 self.review_search_builds.pop(key, None)

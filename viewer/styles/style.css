@@ -867,6 +867,22 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-resize:focus{outline:2px solid var(--accent,#3977bb)}
 .decision-filters,.decision-filters [data-filters]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
+.rtl-semantic-review [data-results]{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));max-height:17vh;gap:4px;margin:6px 0}
+.rtl-semantic-review [data-results] button{height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.rtl-semantic-review nav{padding:4px;margin:4px 0;border:0;background:none}
+.rtl-semantic-review [data-reverse-list]{max-height:35vh;overflow:auto}
+.rtl-semantic-review [data-reverse-list]>div{padding:6px;border-bottom:1px solid var(--line)}
+.rtl-semantic-review [data-reverse-list] button{margin:2px;white-space:normal;height:auto;overflow-wrap:anywhere}
+.rtl-semantic-review [data-results] [aria-current=true]{background:var(--selection-bg);color:var(--selection-fg);box-shadow:inset 3px 0 var(--selection-fg)}
+.rtl-semantic-review [data-trace-nav]{position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line);padding:6px 0;z-index:2}
+.rtl-semantic-review [data-status-axes]{display:flex;flex-flow:row wrap;gap:6px;padding:8px}
+.rtl-semantic-review [data-conflict]{padding:8px;border:1px solid var(--status-warning);color:var(--status-warning)}
+.rtl-semantic-review [data-judge]{z-index:2;max-height:32vh;overflow:auto}
+.rtl-semantic-review .semantic-anchor-list>div{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:3px 0}
+.rtl-semantic-review .semantic-anchor-list [aria-pressed=true]{color:var(--selection-fg);background:var(--selection-bg)}
+.rtl-semantic-review .semantic-anchor-list [aria-pressed]{height:auto;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.rtl-semantic-review [data-panes]>section{padding:8px;display:block}
+.rtl-semantic-review [data-panes] pre{background:var(--bar);padding:8px}
 .regression-manager .regression-split{display:grid;grid-template-columns:minmax(230px,32%) minmax(0,1fr);border-top:1px solid var(--line);margin-top:8px}
 .regression-manager .regression-split :is([data-rows],[data-detail]){min-width:0;max-height:58vh;overflow:auto;overscroll-behavior:contain}
 .regression-manager [data-rows]{border-right:1px solid var(--line)}
