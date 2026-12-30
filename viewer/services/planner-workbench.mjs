@@ -1585,6 +1585,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         for(const attempt of d.subscriptionHistory){
           const line=document.createElement('p')
           line.textContent=attempt.attempt+' · 世代 '+attempt.generation+' · '+attempt.state
+          if(attempt.state==='pending_validation'){
+            const preview=document.createElement('button');preview.textContent='保存結果を検証'
+            const result=document.createElement('pre');result.setAttribute('role','status')
+            preview.onclick=async()=>{
+              preview.disabled=true;result.textContent='検証中…'
+              try{
+                const data=await runControlAction('subscription-preview',{attempt:attempt.attempt})
+                if(task===selected)result.textContent=JSON.stringify(data,null,2)
+              }catch(error){result.textContent=error.message}
+              finally{preview.disabled=false}
+            }
+            line.append(' ',preview,result)
+          }
           history.append(line)
         }
         summary.append(history)
