@@ -135,6 +135,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
         counts = {r[0]: r[1] for r in db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')}
         where, args = ('WHERE t.state=?', (state,)) if state else ('', ())
         total = counts.get(state, 0) if state else sum(counts.values())
+        location = None
         if locate:
             selected = db.execute('''SELECT t.state,COALESCE(p.priority,0) FROM tasks t
                 LEFT JOIN task_priorities p ON p.task_id=t.task_id WHERE t.task_id=?''', (task_id,)).fetchone()
@@ -145,6 +146,13 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
                 + (' AND t.state=?' if state else ''),
                 (selected[1], selected[1], task_id, *((state,) if state else ()))).fetchone()[0]
             offset = (prior // limit) * limit
+            neighbors = db.execute('''SELECT t.task_id FROM tasks t LEFT JOIN task_priorities p ON p.task_id=t.task_id '''
+                + ('WHERE t.state=? ' if state else '') +
+                '''ORDER BY COALESCE(p.priority,0),t.task_id LIMIT 3 OFFSET ?''',
+                (*((state,) if state else ()), max(0, prior - 1))).fetchall()
+            center = 1 if prior else 0
+            location = dict(position=prior + 1, previous=neighbors[0][0] if prior else None,
+                            next=neighbors[center + 1][0] if center + 1 < len(neighbors) else None)
         rows = db.execute('''SELECT t.task_id,t.state,t.lease_gen,t.attempt_id,t.expires,t.reason,
             COALESCE(p.priority,0) AS priority,
             (SELECT COUNT(*) FROM attempts a WHERE a.task_id=t.task_id) AS attempts
@@ -165,7 +173,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
                 item = by_id[dep['task_id']]
                 item['blockerCount'] = dep['total']
                 item['blockers'].append(dict(taskId=dep['depends_on'], state=dep['state']))
-        return dict(initialized=True, items=items, counts=counts, total=total, offset=offset,
+        return dict(initialized=True, items=items, counts=counts, total=total, offset=offset, location=location,
                     nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
     finally:
         ledger.close()

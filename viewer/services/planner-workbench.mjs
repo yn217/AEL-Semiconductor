@@ -71,7 +71,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<p data-queue-count role="status"></p><div class="decision-scroll"><table><thead><tr>'+
     '<th>タスク</th><th>状態</th><th>優先度</th><th>Attempt 数</th><th>理由・依存</th></tr></thead>'+
     '<tbody data-queue-rows></tbody></table></div><nav><button data-queue-prev>前へ</button> '+
-    '<span data-queue-page></span> <button data-queue-next>次へ</button></nav></details>'+
+    '<span data-queue-page></span> <button data-queue-next>次へ</button></nav>'+
+    '<nav><button data-task-prev disabled>前のタスク</button> <span data-task-position></span> '+
+    '<button data-task-next disabled>次のタスク</button></nav></details>'+
     '<div data-run-summary role="status"></div>'+
     '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
@@ -1367,12 +1369,16 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
   let runView=null,runReadSeq=0,priorityPreview=null,prioritySeq=0
   let queueOffset=0,queueNext=null,queueRequest,queueTimer
+  let queueLocation=null
   const queuePanel=$('[data-queue-panel]')
   async function queueRead(locate=false){
     if(!dialog.open||!queuePanel.open||!task)return
     queueRequest?.abort()
     const owner=queueRequest=new AbortController(),selected=task
     queueBusy=true
+    queueLocation=null
+    $('[data-task-prev]').disabled=$('[data-task-next]').disabled=true
+    $('[data-task-position]').textContent=''
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,offset:String(queueOffset),limit:'50'})
     if(locate)params.set('locate','1')
     if($('[data-queue-state]').value)params.set('state',$('[data-queue-state]').value)
@@ -1384,6 +1390,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(owner.signal.aborted||task!==selected)return
       const d=body.data, filter=$('[data-queue-state]'), current=filter.value
       if(locate&&Number.isInteger(d.offset))queueOffset=d.offset
+      if(locate&&d.location){
+        queueLocation={task:selected,...d.location}
+        $('[data-task-position]').textContent=d.location.position+' / '+d.total
+        $('[data-task-prev]').disabled=!d.location.previous
+        $('[data-task-next]').disabled=!d.location.next
+      }
       const states=[...new Set([...Object.keys(d.counts||{}),...(current?[current]:[])])].sort()
       filter.replaceChildren(new Option('すべて',''),...states.map(s=>new Option(s,s)));filter.value=current
       $('[data-queue-count]').textContent=d.initialized?
@@ -1398,7 +1410,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         button.type='button';button.textContent=item.task_id
         button.dataset.queueFocus=item.task_id
         button.setAttribute('aria-current',String(item.task_id===task))
-        button.onclick=()=>{task=item.task_id;load()}
+        button.onclick=async()=>{task=item.task_id;await load();if(task===item.task_id)void queueRead(true)}
         cell.append(button);tr.append(cell)
         for(const value of [item.state,item.priority,item.attempts]){
           const td=document.createElement('td');td.textContent=String(value);tr.append(td)
@@ -1441,7 +1453,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   function queueFollow(){
     clearInterval(queueTimer)
     if(dialog.open&&queuePanel.open&&$('[data-queue-follow]').checked)
-      queueTimer=setInterval(()=>{if(!queueBusy)void queueRead()},5000)
+      queueTimer=setInterval(()=>{if(!queueBusy)void queueRead(!!queueLocation)},5000)
   }
   let queueBusy=false
   queuePanel.ontoggle=()=>{if(queuePanel.open)void queueRead();else queueRequest?.abort();queueFollow()}
@@ -1450,6 +1462,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-queue-locate]').onclick=()=>{
     $('[data-queue-state]').value='';queueOffset=0;void queueRead(true)
   }
+  async function stepQueueTask(direction){
+    const destination=queueLocation?.task===task?queueLocation[direction]:null
+    if(!destination)return
+    task=destination
+    await load()
+    if(task===destination&&queuePanel.open)await queueRead(true)
+  }
+  $('[data-task-prev]').onclick=()=>void stepQueueTask('previous')
+  $('[data-task-next]').onclick=()=>void stepQueueTask('next')
   $('[data-queue-state]').onchange=()=>{queueOffset=0;void queueRead()}
   $('[data-queue-prev]').onclick=()=>{queueOffset=Math.max(0,queueOffset-50);void queueRead()}
   $('[data-queue-next]').onclick=()=>{if(queueNext!=null){queueOffset=queueNext;void queueRead()}}
