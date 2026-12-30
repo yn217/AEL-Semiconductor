@@ -19,6 +19,11 @@ class PlanCoverageTests(unittest.TestCase):
         pattern["expected"][0]["observables"].pop()
         pattern["stimulus"][0]["action"] = "TBD"
         self.assertEqual(pc.planned_obligation_refs(pattern, obligations), set())
+        pattern["stimulus"][0]["action"] = "read"
+        pattern["preconditions"] = [dict(id="PRE", text="未確定")]
+        self.assertEqual(pc.planned_obligation_refs(pattern, obligations), set())
+        pattern["preconditions"][0]["text"] = "FIFO is empty"
+        self.assertEqual(pc.planned_obligation_refs(pattern, obligations), {"O"})
 
     def test_issue_example_1000_800_650_50(self):
         E = {f"O{i}" for i in range(1000)}

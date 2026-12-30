@@ -70,8 +70,17 @@ def expectation_defined(value):
         '', 'tbd', 'tbc', 'todo', '未定', '未確定')
 
 
+def preconditions_defined(pattern):
+    """An empty list means no declared preconditions; a placeholder is unresolved."""
+    conditions = pattern.get("preconditions", [])
+    return isinstance(conditions, list) and all(
+        isinstance(item, dict) and expectation_defined(item.get("text")) for item in conditions)
+
+
 def planned_obligation_refs(pattern, obligations):
     """Explicit, scoped links with a usable checkpoint; never infer from RTL."""
+    if not preconditions_defined(pattern):
+        return set()
     stimuli = {s['id'] for s in pattern.get('stimulus', [])
                if expectation_defined(s.get('event')) and expectation_defined(s.get('action'))
                and type(s.get('repeat')) is int and s['repeat'] > 0}

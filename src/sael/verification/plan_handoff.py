@@ -1,6 +1,6 @@
 """Read-only, current-snapshot handoff for an approved verification plan."""
 from model_loader import profiles
-from sael.verification.plan_coverage import expectation_defined, planned_obligation_refs
+from sael.verification.plan_coverage import expectation_defined, planned_obligation_refs, preconditions_defined
 from sael.verification.verification_pattern_detail import is_tbd
 
 
@@ -20,6 +20,8 @@ def handoff(model, pattern_id):
         issues.append("廃止済みパタン")
     if not approved(pattern_id):
         issues.append("パタンの現行版が未承認")
+    if not preconditions_defined(pattern):
+        issues.append("前提条件が未確定")
     obligations = {key: model.records[key] for cp in pattern.get("expected", ())
                    for key in cp.get("obligationRefs", ())
                    if model.records.get(key, {}).get("kind") == "VerificationObligation"}
