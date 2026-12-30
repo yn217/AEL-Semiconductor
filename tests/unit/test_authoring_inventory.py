@@ -18,6 +18,15 @@ class AuthoringInventoryTests(unittest.TestCase):
         self.assertTrue(all(t["state"] == "pending" for t in work["tasks"]))
         self.assertFalse(progress(manifest, work, {})["readyForHumanReview"])
 
+    def test_progress_recomputes_source_coverage_and_rejects_stale_work(self):
+        manifest = self.manifest([dict(id="spec", lines=["Read shall hold."])])
+        work = chapter_work(manifest, {}, terminology={}, shared_interface={})
+        self.assertEqual(progress(manifest, dict(work, unassigned=[]), {})["unassigned"],
+                         [manifest["units"][0]["id"]])
+        stale = dict(work["tasks"][0], inventoryDigest="old")
+        with self.assertRaisesRegex(ValueError, "stale chapter task"):
+            progress(manifest, dict(work, tasks=[stale]), {})
+
     def test_real_source_to_pinned_independent_review(self):
         path = Path(__file__).resolve().parents[2] / "examples/sync_fifo/specs/fifo.md"
         manifest = self.manifest([dict(id="fifo", lines=path.read_text(encoding="utf8").splitlines())])

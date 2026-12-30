@@ -243,10 +243,25 @@ def progress(manifest, work, reviewed):
     """Report chapter and source coverage separately from reviewer completion."""
     check_inventory(manifest)
     tasks = work["tasks"]
+    known = {u["id"] for u in manifest["units"]}
+    ids = [t["id"] for t in tasks]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate chapter task")
+    assigned = set()
+    for task in tasks:
+        if (task.get("inventoryDigest"), task.get("snapshotId"), task.get("profileId")) != (
+                manifest["inventoryDigest"], manifest["snapshotId"], manifest["profileId"]):
+            raise ValueError("stale chapter task")
+        refs = task.get("sourceUnitRefs")
+        if (not isinstance(refs, list) or not all(isinstance(r, str) for r in refs)
+                or len(refs) != len(set(refs)) or set(refs) - known):
+            raise ValueError("invalid chapter source units")
+        assigned.update(refs)
+    unassigned = sorted(known - assigned)
     if set(reviewed) - {t["id"] for t in tasks}:
         raise ValueError("unknown chapter task")
     pending = [t["id"] for t in tasks if reviewed.get(t["id"], {}).get("state") != "awaiting_human_review"]
     blocked = [t["id"] for t in tasks if t["state"] == "blocked"]
-    return dict(unassigned=work["unassigned"], unavailableArtifacts=manifest["unavailableArtifacts"],
+    return dict(unassigned=unassigned, unavailableArtifacts=manifest["unavailableArtifacts"],
                 pendingReview=pending, blocked=blocked, published=False,
-                readyForHumanReview=manifest["complete"] and not work["unassigned"] and not pending and not blocked)
+                readyForHumanReview=manifest["complete"] and not unassigned and not pending and not blocked)
