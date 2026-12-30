@@ -25,7 +25,7 @@ def main():
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"))
         try:
             page = browser.new_page(locale="ja-JP")
-            for width in (1280, 1920):
+            for width in (1280, 1439, 1440, 1920):
                 page.set_viewport_size({"width": width, "height": 900})
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator('#jump option[value="REQ-FIFO-001"]').wait_for(state="attached")
@@ -84,10 +84,37 @@ def main():
                     assert not result["misplaced"], (width, light, result)
                     assert result["guideNext"] == 1, (width, light, result)
                     assert result["overflowOpen"] == (width > 1439), (width, light, result)
+                    overflow = page.locator('#work-overflow > summary')
+                    if width <= 1439:
+                        overflow.focus()
+                        page.keyboard.press('Enter')
+                        assert page.locator('#work-overflow').evaluate('(el) => el.open')
+                        page.keyboard.press('Escape')
+                        assert not page.locator('#work-overflow').evaluate('(el) => el.open')
+                        assert overflow.evaluate('(el) => document.activeElement === el')
+                    else:
+                        assert not overflow.is_visible()
                     menu = page.locator('.global-commands summary').filter(has_text="表示")
                     menu.click()
                     assert page.locator('#theme').is_visible(), (width, light)
                     page.keyboard.press("Escape")
+            # Resizing must not hide a command that currently owns keyboard focus.
+            page.locator('#relation-map').focus()
+            page.set_viewport_size({"width": 1439, "height": 900})
+            page.wait_for_function("() => document.querySelector('#work-overflow').open")
+            assert page.locator('#relation-map').evaluate('(el) => document.activeElement === el')
+            assert page.locator('#relation-map').is_visible()
+            evidence = os.environ.get('SAEL_UI_EVIDENCE')
+            if evidence:
+                output = Path(evidence)
+                output.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(output / 'command-boundary-light.png'))
+                page.locator('.global-commands summary').filter(has_text="表示").click()
+                page.locator('#theme').click()
+                if not page.locator('#work-overflow').evaluate('(el) => el.open'):
+                    page.locator('#work-overflow > summary').click()
+                page.locator('#relation-map').focus()
+                page.screenshot(path=str(output / 'command-boundary-dark.png'))
             print("REM-003: Chromium command inventory, themes and widths PASS")
         finally:
             browser.close()

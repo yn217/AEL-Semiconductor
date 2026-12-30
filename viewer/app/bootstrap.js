@@ -9,9 +9,11 @@ function dismiss(menu, restoreFocus = false) {
 }
 function sizeOverflow() {
   const hadFocus = overflow.contains(document.activeElement)
-  overflow.open = !narrow.matches
-  if (narrow.matches && hadFocus) overflow.querySelector('summary').focus()
-  if (!narrow.matches && hadFocus && document.activeElement === overflow.querySelector('summary')) {
+  const summary = overflow.querySelector('summary')
+  // Keep an in-use command reachable when crossing the responsive boundary.
+  const focusedCommand = hadFocus && document.activeElement !== summary
+  overflow.open = !narrow.matches || focusedCommand
+  if (!narrow.matches && hadFocus && document.activeElement === summary) {
     (overflow.querySelector('button:not([hidden]):not(:disabled)') ||
       document.getElementById('swap')).focus()
   }
