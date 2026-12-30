@@ -34,12 +34,25 @@ class QueryStore:
 
     def begin(self, pane, key, context_rev, selection_rev):
         p = self._pane(pane)
+        previous = p["latest"].pop(key, None)
+        if previous is not None:
+            p["requests"].pop(previous, None)
+        # Bound bookkeeping even when a transport never resolves or cancels.
+        # Evicted responses are rejected by resolve().
+        while len(p["requests"]) >= self.max_cache:
+            old = next(iter(p["requests"]))
+            old_key, _, _ = p["requests"].pop(old)
+            if p["latest"].get(old_key) == old:
+                del p["latest"][old_key]
         self._seq += 1
         rid = f"r{self._seq}"
         p["active"] = key
         p["latest"][key] = rid
         p["requests"][rid] = (key, context_rev, selection_rev)
-        p["view"] = {"key": key, "status": "loading", "data": p["cache"].get(key)}
+        if key in p["cache"]:
+            p["cache"][key] = p["cache"].pop(key)
+        cached = p["cache"].get(key)
+        p["view"] = {"key": key, "status": "loading", "data": cached}
         return rid
 
     def cancel(self, pane, rid):
@@ -68,6 +81,7 @@ class QueryStore:
             return "stale"
         del p["latest"][key]
         if status in ("ok", "partial"):
+            p["cache"].pop(key, None)
             p["cache"][key] = data
             while len(p["cache"]) > self.max_cache:
                 p["cache"].pop(next(iter(p["cache"])))

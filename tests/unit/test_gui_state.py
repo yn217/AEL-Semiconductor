@@ -63,6 +63,19 @@ class Q(unittest.TestCase):
             q.resolve("p", q.begin("p", key(i), 1, 1), "ok", i, 1, 1)
         self.assertEqual(len(q.panes["p"]["cache"]), 3)
 
+    def test_abandoned_requests_are_bounded_and_cannot_apply(self):
+        q = g.QueryStore(max_cache=3)
+        first = q.begin("p", key("A"), 1, 1)
+        for i in range(20):
+            q.begin("p", key(i), 1, i + 2)
+        self.assertLessEqual(len(q.panes["p"]["requests"]), 3)
+        self.assertLessEqual(len(q.panes["p"]["latest"]), 3)
+        self.assertEqual(q.resolve("p", first, "ok", "late", 1, 1), "stale")
+        old = q.begin("p", key("A"), 1, 30)
+        new = q.begin("p", key("A"), 1, 31)
+        self.assertEqual(q.resolve("p", old, "ok", "old", 1, 31), "stale")
+        self.assertEqual(q.resolve("p", new, "ok", "new", 1, 31), "applied")
+
     def test_revocation_rejects_inflight_response(self):
         q = g.QueryStore()
         rid = q.begin("p", key("A"), 1, 1)
