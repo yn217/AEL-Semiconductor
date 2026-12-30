@@ -9,7 +9,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import sqlite3
 import sys
@@ -48,6 +48,10 @@ def classify(relative):
 
 
 def _safe_relative(name):
+    if (not isinstance(name, str) or not name or "\\" in name or ":" in name
+            or any(not part or part in (".", "..") or part != part.rstrip(" .")
+                   or PureWindowsPath(part).is_reserved() for part in name.split("/"))):
+        raise ValueError(f"Invalid backup path: {name}")
     relative = Path(name)
     if not name or relative.is_absolute() or relative.anchor or ".." in relative.parts:
         raise ValueError(f"Invalid backup path: {name}")
@@ -101,20 +105,30 @@ def verify(backup):
     """Return the manifest, or raise when the backup is incomplete or altered."""
     backup = backup.resolve()
     manifest_path = backup / MANIFEST
-    if not manifest_path.is_file():
+    if manifest_path.is_symlink() or not manifest_path.is_file():
         raise ValueError("Backup manifest is missing (incomplete backup)")
     manifest = json.loads(manifest_path.read_text(encoding="utf8"))
     if manifest.get("formatVersion") != FORMAT_VERSION:
         raise ValueError("Unsupported backup format version")
-    listed = set()
+    listed, folded = set(), set()
+    scope = []
     for item in manifest["files"]:
         relative = _safe_relative(item["relativePath"])
         path = backup / "files" / relative
-        if path.is_symlink() or not path.is_file():
+        key = relative.as_posix().casefold()
+        if key in folded:
+            raise ValueError("Duplicate backup path: " + item["relativePath"])
+        folded.add(key)
+        if (any(p.is_symlink() for p in (backup / "files", *path.parents)
+                if p != backup and p.is_relative_to(backup))
+                or path.is_symlink() or not path.is_file()):
             raise ValueError(f"Backup file missing: {item['relativePath']}")
         if path.stat().st_size != item["byteLength"] or digest(path) != item["sha256"]:
             raise ValueError(f"Backup file corrupted: {item['relativePath']}")
         listed.add(relative)
+        scope.append([item["relativePath"], item["sha256"]])
+    if hashlib.sha256(json.dumps(scope).encode()).hexdigest() != manifest.get("scopeDigest"):
+        raise ValueError("Backup scope digest mismatch")
     for path in (backup / "files").rglob("*"):
         if path.is_symlink() or (path.is_file() and path.relative_to(backup / "files") not in listed):
             raise ValueError(f"Unexpected backup file: {path.relative_to(backup / 'files').as_posix()}")
@@ -123,9 +137,16 @@ def verify(backup):
 
 def restore_tree(backup, target, replace=False):
     """Restore into a staging area, verify, then activate; keep the old project on failure."""
+    target_is_link = target.is_symlink()
     backup, target = backup.resolve(), target.resolve()
     report = dict(backupRef=str(backup), targetRoot=str(target), preflightStatus="failed",
                   activationState="not-activated", missingFiles=[], invalidFiles=[])
+    if target_is_link:
+        report["invalidFiles"].append("Target must not be a symlink")
+        return report
+    if backup == target or backup in target.parents or target in backup.parents:
+        report["invalidFiles"].append("Backup and target paths overlap")
+        return report
     try:
         manifest = verify(backup)
     except ValueError as exc:
