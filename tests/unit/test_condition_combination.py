@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from condition_combination import (FALSE, UNKNOWN, classify_output, constraints_eliminate_all, coverage,
-                                   covering_array, symbolic_regions,
+                                   covering_array, symbolic_regions, resume_symbolic_region,
                                    domain_digest, domain_values, evaluate, evaluate_rows, exhaustive_chunk,
                                    expected_set_digest, mark_stale, numeric_boundary_values,
                                    occupancy_candidates, pairwise, resume_check, row_at, total_count)
@@ -41,6 +41,23 @@ class T(unittest.TestCase):
             self.assertEqual(matches[0]['guardValues'], [evaluate(g, assignment) == 'TRUE' for g in guards])
         limited = symbolic_regions(domains, guards, max_states=1)
         self.assertTrue(limited['frontier'])
+
+    def test_symbolic_frontiers_resume_without_losing_or_repeating_assignments(self):
+        domains = [B(n) for n in 'abcd']
+        guards = [{'or': [{'var': 'a'}, {'var': 'b'}]}, {'not': {'var': 'd'}}]
+        initial = symbolic_regions(domains, guards, max_states=1, max_regions=1)
+        contexts = list(initial['rowContexts'])
+        pending = [(f, initial['nodes']) for f in initial['frontier']]
+        while pending:
+            frontier, nodes = pending.pop()
+            result = resume_symbolic_region(domains, frontier, nodes, max_states=100, max_regions=1)
+            contexts.extend(result['rowContexts'])
+            pending.extend((f, result['nodes']) for f in result['frontier'])
+        for values in itertools.product((0, 1), repeat=4):
+            assignment = dict(zip('abcd', values))
+            matches = [c for c in contexts if all(assignment[k] == v for k, v in c['fixed'].items())]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]['guardValues'], [evaluate(g, assignment) == 'TRUE' for g in guards])
 
     def test_covering_array_raw_three_way_and_budget(self):
         domains = [B(n) for n in 'abcd']

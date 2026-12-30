@@ -212,7 +212,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option>UNDEFINED_CANDIDATE</option><option>OVERLAP_CANDIDATE</option><option>CONFLICT_CANDIDATE</option><option>UNKNOWN</option><option>NOT_APPLICABLE</option></select> '+
     '<button data-comb-page>行を表示</button> <button data-comb-prev>前へ</button> <button data-comb-next>次へ</button> '+
     '<button data-comb-target-prev>出力列 前へ</button> <button data-comb-target-next>出力列 次へ</button> '+
-    '<button data-comb-frontier>未探索範囲</button><p data-comb-count role="status"></p>'+
+    '<button data-comb-frontier>未探索範囲</button> <button data-comb-resume disabled>指定番号の未探索範囲を再開</button><p data-comb-count role="status"></p>'+
     '<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(12rem,1fr);gap:.5rem">'+
     '<div style="overflow:auto;max-height:24rem"><table><thead data-comb-head></thead><tbody data-comb-rows></tbody></table></div>'+
     '<section><strong>選択行・原文根拠</strong><div data-comb-evidence></div></section></div><pre data-comb-result></pre></details>')
@@ -867,6 +867,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     $('[data-comb-count]').textContent=`${r.status} · 生成 ${r.cursor} / ${r.total} · 表示対象 ${r.filteredTotal} · ${r.mode} · 出力列 ${r.targetOffset+1}–${r.targetOffset+r.targets.length} / ${r.targetTotal}`
     combTargetOffset=r.targetOffset;$('[data-comb-target-prev]').disabled=combTargetOffset===0
     $('[data-comb-target-next]').disabled=combTargetOffset+r.targets.length>=r.targetTotal
+    $('[data-comb-resume]').disabled=!r.frontierCount||!['SYMBOLIC','CONDITION_PARTITION'].includes(r.mode)
     return {runId:r.runId,coverageBasis:r.coverageBasis,frontierCount:r.frontierCount,
       outputDefinitionCounts:r.outputDefinitionCounts,graphCurrent:r.graphCurrent}
   }
@@ -895,6 +896,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   combRun('[data-comb-target-next]',()=>{combTargetOffset+=32;return combPage()})
   $('[data-comb-state]').onchange=()=>{$('[data-comb-offset]').value='0'}
   combRun('[data-comb-frontier]',()=>graphRequest('combination-frontier-page',{specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value}))
+  combRun('[data-comb-resume]',async()=>{
+    const digest=currentCombDigest(), offset=$('[data-comb-offset]').value
+    const page=await graphRequest('combination-frontier-page',{specDigest:digest,offset})
+    if(digest!==currentCombDigest()||!page.frontier.length)return null
+    const r=await graphRequest('combination-frontier-resume',{specDigest:digest,
+      frontierIndex:Number(offset),frontierDigest:page.frontierDigest})
+    if(digest!==currentCombDigest())return null
+    return renderComb(r)
+  })
   function graphRun(selector,fn){$(selector).onclick=async()=>{try{
     const data=await fn();if(data) $('[data-graph-result]').textContent=JSON.stringify(data,null,2)
   }catch(e){$('[data-graph-result]').textContent=e.message}}}

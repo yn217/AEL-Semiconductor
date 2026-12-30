@@ -355,18 +355,63 @@ def _action(root, scope, operation, actor, reason, payload):
             return dict(specDigest=digest, approved=True)
         if not db.execute('SELECT 1 FROM approvals WHERE binding=? AND digest=?', (binding, digest)).fetchone():
             raise ValueError('approved specification required')
-        if operation not in ('combination-generate', 'combination-page', 'combination-frontier-page'):
+        if operation not in ('combination-generate', 'combination-page', 'combination-frontier-page', 'combination-frontier-resume'):
             raise ValueError('unknown combination operation')
         domains = spec['domains']
         target_indices = {target: i for i, target in enumerate(spec['targets'])}
         policy = spec['generationPolicy']
         mode = policy['mode']
         graph_current = mode != 'RESOURCE_CONFLICT' or current_graph_digest(root, binding) == policy['graphDigest']
-        if operation == 'combination-generate' and not graph_current:
+        if operation in ('combination-generate', 'combination-frontier-resume') and not graph_current:
             raise ValueError('resource graph changed; specification requires review')
         full_product = cc.total_count(domains)
         run = planner.digest([binding, digest, GENERATOR, policy])
         ensure_output_index(db, binding, run)
+        if operation == 'combination-frontier-resume':
+            if mode not in ('CONDITION_PARTITION', 'SYMBOLIC'):
+                raise ValueError('symbolic frontier required')
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                stored = db.execute('SELECT body FROM generation_sets WHERE binding=? AND run=?', (binding, run)).fetchone()
+                if not stored:
+                    raise ValueError('generate the initial regions first')
+                selected = json.loads(stored[0])
+                frontier = selected.get('frontier', [])
+                index = payload.get('frontierIndex')
+                if payload.get('frontierDigest') != planner.digest(frontier):
+                    raise ValueError('symbolic frontier changed; reload before resuming')
+                if type(index) is not int or not 0 <= index < len(frontier):
+                    raise ValueError('invalid symbolic frontier index')
+                old = frontier[index]
+                resumed = cc.resume_symbolic_region(domains, old, selected['nodes'],
+                    max_states=policy.get('maxStates', 20000), max_regions=policy.get('maxRegions', 5000))
+                if resumed['nodes'] is not selected['nodes']:
+                    nodes = selected['nodes']
+                    base = len(nodes)
+                    mapping = {key: str(base + i) for i, key in enumerate(resumed['nodes'])}
+                    for key, node in resumed['nodes'].items():
+                        node = dict(node)
+                        if node['kind'] == 'node':
+                            node['low'], node['high'] = mapping[node['low']], mapping[node['high']]
+                        nodes[mapping[key]] = node
+                    for item in resumed['frontier']:
+                        item['nodeId'] = mapping[item['nodeId']]
+                selected['rows'].extend(resumed['rows'])
+                selected['rowContexts'].extend(resumed['rowContexts'])
+                frontier[index:index+1] = resumed['frontier']
+                if len(selected['rows']) > 50000 or len(selected['nodes']) > 50000:
+                    raise ValueError('symbolic resume storage budget exceeded')
+                db.execute('UPDATE generation_sets SET body=? WHERE binding=? AND run=?',
+                           (json.dumps(selected), binding, run))
+                cursor = int(db.execute('SELECT cursor FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()[0])
+                status = ('RUNNING' if cursor < len(selected['rows']) else
+                          'FRONTIER_REMAINS' if frontier else 'COMPLETE_GENERATION')
+                db.execute('UPDATE runs SET total=?,status=? WHERE binding=? AND id=?',
+                           (str(len(selected['rows'])), status, binding, run))
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
         if operation == 'combination-generate':
             size = payload.get('size', 100)
             if type(size) is not int or not 1 <= size <= 1000:
@@ -482,7 +527,8 @@ def _action(root, scope, operation, actor, reason, payload):
             frontier = selected.get('frontier', []) if selected else []
             page = frontier[start:start + limit]
             nodes = selected.get('nodes', {}) if selected else {}
-            return dict(total=len(frontier), frontier=page, nodes={f['nodeId']: nodes[f['nodeId']]
+            return dict(total=len(frontier), frontier=page, frontierDigest=planner.digest(frontier),
+                nodes={f['nodeId']: nodes[f['nodeId']]
                 for f in page if 'nodeId' in f and f['nodeId'] in nodes})
         page = []
         row_filter = payload.get('state')

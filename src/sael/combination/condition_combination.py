@@ -254,6 +254,54 @@ def symbolic_regions(domains, guards, max_states=20000, max_regions=5000):
                 states=states, coverage='BOOLEAN_GUARD_REGIONS')
 
 
+def resume_symbolic_region(domains, frontier, nodes, *, max_states=20000, max_regions=5000):
+    """Resume one recorded region without treating unexplored assignments as covered.
+
+    The caller must retain the plan and its revision with the frontier. Returned
+    node IDs belong to the returned node map, including on subsequent resumes.
+    """
+    if not 1 <= max_states <= 50000 or not 1 <= max_regions <= 5000:
+        raise ValueError('invalid symbolic resume budget')
+    names = [d['id'] for d in domains]
+    fixed = dict(frontier['fixed'])
+    if set(fixed) - set(names) or any(v not in (0, 1) for v in fixed.values()):
+        raise ValueError('invalid symbolic frontier')
+    node = nodes[frontier['nodeId']]
+    if frontier['reason'] == 'STATE_LIMIT':
+        if node['kind'] != 'frontier':
+            raise ValueError('invalid symbolic state frontier')
+        offset = node['nextIndex']
+        result = symbolic_regions(domains[offset:], node['remainingGuards'], max_states, max_regions)
+        for child in result['nodes'].values():
+            if child['kind'] == 'frontier':
+                child['nextIndex'] += offset
+        for row, context in zip(result['rows'], result['rowContexts']):
+            row.update(fixed)
+            context['fixed'].update(fixed)
+            context['representedRows'] = str(1 << (len(names) - len(context['fixed'])))
+        for pending in result['frontier']:
+            pending['fixed'].update(fixed)
+        return result
+    if frontier['reason'] != 'REGION_LIMIT':
+        raise ValueError('invalid symbolic frontier reason')
+    rows, contexts, pending, stack = [], [], [], [(frontier['nodeId'], fixed)]
+    while stack and len(rows) < max_regions:
+        nid, assignment = stack.pop()
+        current = nodes[nid]
+        if current['kind'] == 'node':
+            stack.append((current['high'], {**assignment, current['variable']: 1}))
+            stack.append((current['low'], {**assignment, current['variable']: 0}))
+        elif current['kind'] == 'frontier':
+            pending.append(dict(nodeId=nid, fixed=assignment, reason='STATE_LIMIT'))
+        else:
+            rows.append({name: assignment.get(name, 0) for name in names})
+            contexts.append(dict(fixed=assignment, representedRows=str(1 << (len(names) - len(assignment))),
+                                 guardValues=current['values']))
+    pending.extend(dict(nodeId=nid, fixed=assignment, reason='REGION_LIMIT') for nid, assignment in stack)
+    return dict(rows=rows, rowContexts=contexts, frontier=pending, nodes=nodes,
+                coverage='BOOLEAN_GUARD_REGIONS')
+
+
 # Guard AST: {'var': id} | {'not': g} | {'and': [g]} | {'or': [g]} | {'eq': [id, value]} | {'const': bool}
 def evaluate(guard, row):
     if 'const' in guard:

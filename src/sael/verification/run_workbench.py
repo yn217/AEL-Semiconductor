@@ -349,7 +349,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
         return sequence_workbench.action(root, scope, operation, actor, reason, payload or {})
     if operation in ('combination-preview', 'combination-save', 'combination-approve-preview', 'combination-approve',
-                     'combination-generate', 'combination-page', 'combination-frontier-page', 'combination-spec-page',
+                     'combination-generate', 'combination-page', 'combination-frontier-page', 'combination-frontier-resume', 'combination-spec-page',
                      'combination-graph-groups'):
         import combination_workbench
         from origin_workbench import current_scope

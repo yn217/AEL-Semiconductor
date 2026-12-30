@@ -93,6 +93,29 @@ class CombinationWorkbenchTest(unittest.TestCase):
             regions = call('combination-generate', 'reviewer', dict(specDigest=sd))
             self.assertEqual(len(regions['rows']), 2)
             self.assertEqual(sum(int(r['region']['representedRows']) for r in regions['rows']), 4)
+            limited = dict(spec, requirements=[dict(spec['requirements'][0],
+                guard={'and': [{'var': 'reset'}, {'var': 'write'}]})],
+                generationPolicy=dict(mode='SYMBOLIC', maxStates=1, maxRegions=1))
+            token = call('combination-preview', 'author', limited)['previewDigest']
+            ld = call('combination-save', 'author', dict(spec=limited, previewDigest=token))['specDigest']
+            token = call('combination-approve-preview', 'reviewer', dict(specDigest=ld))['previewDigest']
+            call('combination-approve', 'reviewer', dict(specDigest=ld, previewDigest=token))
+            result = call('combination-generate', 'reviewer', dict(specDigest=ld))
+            for _ in range(10):
+                if not result['frontierCount']:
+                    break
+                page = call('combination-frontier-page', 'reviewer', dict(specDigest=ld))
+                result = call('combination-frontier-resume', 'reviewer', dict(specDigest=ld,
+                    frontierIndex=0, frontierDigest=page['frontierDigest']))
+                with self.assertRaises(ValueError):
+                    call('combination-frontier-resume', 'reviewer', dict(specDigest=ld,
+                        frontierIndex=0, frontierDigest=page['frontierDigest']))
+            self.assertEqual(result['frontierCount'], 0)
+            result = call('combination-generate', 'reviewer', dict(specDigest=ld))
+            while result['status'] == 'RUNNING':
+                result = call('combination-generate', 'reviewer', dict(specDigest=ld))
+            self.assertEqual(result['status'], 'COMPLETE_GENERATION')
+            self.assertEqual(sum(int(r['region']['representedRows']) for r in result['rows']), 4)
             scope['generation'] = 2
             with self.assertRaises(ValueError):
                 call('combination-page', 'reviewer', dict(specDigest=digest))
