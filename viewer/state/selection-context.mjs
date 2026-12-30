@@ -240,6 +240,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       return true
     },
     compare(left,right){
+      if(accessRevoked)return value()
       const leftEndpoint=comparisonEndpoint(left),rightEndpoint=comparisonEndpoint(right)
       if(!leftEndpoint||!rightEndpoint)throw Error('Complete comparison endpoint required')
       const next=Object.freeze({left:leftEndpoint,right:rightEndpoint})
@@ -251,6 +252,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       return value()
     },
     select(kind,id,metadata){
+      if(accessRevoked)return value()
       // Re-selecting the same target (for example from another pane) is a
       // feedback event, not a new visit. Keep independent pane requests alive.
       const next=id?selectionRecord(kind,id,metadata):null
@@ -297,9 +299,10 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     },
     canReveal(name,explicit=false){
       const view=paneViews[name]
-      return paneNames.includes(name)&&!view?.pinned&&(explicit||!view||view.follow)
+      return !accessRevoked&&paneNames.includes(name)&&!view?.pinned&&(explicit||!view||view.follow)
     },
     pane(pane,kind,id,anchor=null,metadata={}){
+      if(accessRevoked)return value()
       if(!['spec','rtl','verification'].includes(pane))return value()
       const target=id?selectionRecord(kind,id,metadata):null
       if(id&&!target)return value()

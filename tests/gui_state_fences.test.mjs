@@ -71,3 +71,19 @@ test('related selections survive history and clear on a new primary or revocatio
   context.setRelated([{kind:'Trace',id:'TR-A'}])
   assert.equal(context.value().related.length,0)
 })
+
+test('revocation rejects late pane and selection events until authorization returns',()=>{
+  const context=createSelectionContext({project:'P',profile:'F',snapshotId:'S'})
+  context.select('Requirement','REQ-A')
+  context.revoke()
+  context.select('Requirement','REQ-B')
+  context.pane('rtl','RTLAnchor','RTL-A')
+  context.compare({snapshotId:'S',profileId:'F',instanceId:'u',domain:'clk'},
+                  {snapshotId:'S2',profileId:'F',instanceId:'u',domain:'clk'})
+  assert.equal(context.value().primary,null)
+  assert.deepEqual(context.value().panes,{})
+  assert.equal(context.value().comparison,null)
+  assert.equal(context.canReveal('rtl',true),false)
+  context.authorize()
+  assert.equal(context.select('Requirement','REQ-C').primary.id,'REQ-C')
+})
