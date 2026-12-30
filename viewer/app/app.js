@@ -1670,6 +1670,7 @@ function implementation(r){
   // the independent trace index.
   const visited=new Set([r.id]),queue=[r.id],groups=new Map()
   let cursor=0,direct=0,indirect=0
+  const rtlLinkStates={approved:0,candidate:0,stale:0,unresolved:0,inactive:0}
   let followAnchor=null,followKey=null,previewAnchor=null,previewKey=null
   const components=new Map()
   const inheritedOwners=new Map()
@@ -1685,6 +1686,13 @@ function implementation(r){
       if(owner===r.id)item.direct++;else item.indirect++
     }
     for(const t of links(owner,'implemented_by')){
+      for(const ref of t.anchors.length?t.anchors:[null]){
+        const anchor=ref&&db.get(ref.anchorId)
+        if(db.get(anchor?.artifact)?.artifactKind!=='rtl'&&db.get(t.to?.id)?.artifactKind!=='rtl')continue
+        const state=t.reviewState==='stale'?'stale':t.reviewState==='rejected'?'inactive':!anchor?.valid?'unresolved':
+          t.reviewState==='approved'?'approved':t.reviewState==='proposed'?'candidate':'inactive'
+        rtlLinkStates[state]++
+      }
       if(t.reviewState!=='stale'){if(owner===r.id)direct++;else indirect++}
       const node=db.get(t.from.id)||{id:t.from.id,title:t.from.id}
       for(const ref of t.anchors){
@@ -1749,7 +1757,7 @@ function implementation(r){
       if(proposedOffsets&&target.anyProposed)proposedOffsets[proposedCount++]=index
     }
   }
-  const value={direct,indirect,targets,followAnchor,previewAnchor,followRanges,active,
+  const value={direct,indirect,targets,followAnchor,previewAnchor,followRanges,active,rtlLinkStates,
                previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
                components:[...components.values()]}
   if(large){

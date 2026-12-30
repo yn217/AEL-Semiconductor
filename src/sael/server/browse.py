@@ -1203,7 +1203,8 @@ class BrowseIndex:
         if include_ranges:
             page.update(direct=impact["direct"], indirect=impact["indirect"], components=impact["components"],
                         activeCount=impact["activeCount"], active=impact["representatives"],
-                        followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"])
+                        followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"],
+                        rtlLinkStates=impact["rtlLinkStates"])
         return page
 
     @staticmethod
@@ -2387,6 +2388,7 @@ class BrowseIndex:
         representatives, active_count = {}, 0
         inherited_owners = {}
         direct = indirect = 0
+        rtl_states = dict(approved=0, candidate=0, stale=0, unresolved=0, inactive=0)
         follow_anchor = follow_key = preview_anchor = preview_key = None
 
         def position(anchor):
@@ -2417,6 +2419,18 @@ class BrowseIndex:
                     visited.add(child)
                     queue.append(child)
             for trace in self.impact_links.get(owner, ()):
+                if trace["relation"] == "implemented_by":
+                    target = self.records.get(trace["to"]["id"], {})
+                    for ref in trace["anchors"] or (None,):
+                        anchor = self.anchors.get(ref["anchorId"]) if ref else None
+                        artifact = self.records.get(anchor.get("artifact"), {}) if anchor else {}
+                        if artifact.get("artifactKind") != "rtl" and target.get("artifactKind") != "rtl":
+                            continue
+                        review = trace["reviewState"]
+                        state = ("stale" if review == "stale" else "inactive" if review == "rejected" else
+                                 "unresolved" if not anchor or not anchor["valid"] else
+                                 "approved" if review == "approved" else "candidate" if review == "proposed" else "inactive")
+                        rtl_states[state] += 1
                 if trace["reviewState"] == "rejected" or (trace["reviewState"] == "stale" and trace["relation"] != "implemented_by"):
                     continue
                 if trace["relation"] == "allocated_to":
@@ -2482,6 +2496,7 @@ class BrowseIndex:
         targets = list(groups.values())
         return dict(direct=direct, indirect=indirect, targets=targets, _targetsByAnchor=groups,
                     activeCount=active_count, representatives=list(representatives.values()),
+                    rtlLinkStates=rtl_states,
                     followAnchor=follow_anchor, previewAnchor=preview_anchor,
                     components=list(components.values()))
 

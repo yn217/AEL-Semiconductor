@@ -24,6 +24,15 @@ class FollowAnchorTests(unittest.TestCase):
             anchor("ANC-BAD", valid=False), *traces,
         ])
 
+    def test_rtl_link_states_include_stale_and_unresolved_outside_follow(self):
+        rows = [trace("TR-A", "REQ-A", "ANC-A", "approved"),
+                trace("TR-B", "REQ-A", "ANC-B", "proposed"),
+                trace("TR-C", "REQ-A", "ANC-B", "stale"),
+                trace("TR-D", "REQ-A", "ANC-BAD", "approved"),
+                trace("TR-E", "REQ-A", "ANC-B", "rejected")]
+        page = self.index(rows).impact_page("REQ-A")
+        self.assertEqual(page["rtlLinkStates"], dict(approved=1, candidate=1, stale=1, unresolved=1, inactive=0))
+
     def test_candidates_and_invalid_anchors_do_not_follow(self):
         page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
                            trace("TR-B", "REQ-A", "ANC-BAD")]).impact_page("REQ-A")
