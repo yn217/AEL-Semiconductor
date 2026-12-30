@@ -15,6 +15,18 @@ from combination_preview import decision_page
 
 
 class DecisionDraftTests(unittest.TestCase):
+    def test_partition_meaning_change_invalidates_only_intersecting_approvals(self):
+        initial = drafts.load(self.model)
+        before = initial['table']
+        after = copy.deepcopy(before)
+        axis = next(a for a in after['axes'] if a['id'] == 'occ')
+        next(p for p in axis['partitions'] if p['id'] == 'full')['predicateText'] = 'occupancy >= depth'
+        full = next(r for r in before['rules'] if r['selector'].get('occ') == ['full'])
+        empty = next(r for r in before['rules'] if r['selector'].get('occ') == ['empty'])
+        impact = drafts._approval_impact(before, after, [full['id'], empty['id']])
+        self.assertEqual(impact['coverageChangedRules'], [full['id']])
+        self.assertTrue(impact['domainOrOutputsChanged'])
+
     def test_conflicting_candidate_marks_overlapping_base_approval(self):
         initial = drafts.load(self.model)
         table = copy.deepcopy(initial['table'])

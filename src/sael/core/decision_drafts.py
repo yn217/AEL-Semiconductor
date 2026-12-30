@@ -115,12 +115,22 @@ def _approval_impact(before, after, approved):
     old_rules = {rule['id']: rule for rule in before['rules']}
     new_rules = {rule['id']: rule for rule in after['rules']}
     affected = [key for key in approved if old_rules.get(key) != new_rules.get(key)]
-    old_domain = {a['id']: {x['id'] for x in a['partitions']} for a in before['axes']}
-    new_domain = {a['id']: {x['id'] for x in a['partitions']} for a in after['axes']}
-    moved = {a for a in old_domain.keys() | new_domain.keys() if old_domain.get(a) != new_domain.get(a)}
-    # An unchanged rule that leaves an edited axis unspecified now matches a different set of rows.
+    old_axes = {a['id']: a for a in before['axes']}
+    new_axes = {a['id']: a for a in after['axes']}
+    moved = {}
+    for axis in old_axes.keys() | new_axes.keys():
+        old, new = old_axes.get(axis, {}), new_axes.get(axis, {})
+        old_parts = {p['id']: p for p in old.get('partitions', [])}
+        new_parts = {p['id']: p for p in new.get('partitions', [])}
+        changed_parts = {p for p in old_parts.keys() | new_parts.keys() if old_parts.get(p) != new_parts.get(p)}
+        metadata_changed = ({k:v for k,v in old.items() if k != 'partitions'} !=
+                            {k:v for k,v in new.items() if k != 'partitions'})
+        if changed_parts or metadata_changed:
+            moved[axis] = None if metadata_changed else changed_parts
+    # A partition can change meaning while retaining its ID.
     widened = [key for key in approved if key in new_rules and new_rules[key] == old_rules.get(key)
-               and any(a not in new_rules[key]['selector'] for a in moved)]
+               and any(parts is None or a not in new_rules[key]['selector'] or
+                       bool(parts.intersection(new_rules[key]['selector'][a])) for a, parts in moved.items())]
     overlap = decision_diff.overlapping_approval_impact(before, after, approved)
     old_outputs = {o['id']: o for o in before['outputs']}
     new_outputs = {o['id']: o for o in after['outputs']}
@@ -133,7 +143,7 @@ def _approval_impact(before, after, approved):
                 overlappingRulesCount=len(overlap['ruleIds']),
                 overlappingRules=overlap['ruleIds'][:100], overlapAnalysisComplete=overlap['complete'],
                 outputChangedRulesCount=len(output_affected), outputChangedRules=output_affected[:100],
-                domainOrOutputsChanged=old_domain != new_domain or old_outputs != new_outputs)
+                domainOrOutputsChanged=bool(moved) or old_outputs != new_outputs)
 
 
 def diff(model, revision):
