@@ -44,3 +44,20 @@ assert.equal(c.accepts(same),false)
   assert.deepEqual(applied,[99])
   assert.equal(context.view('source').data.sequence,99)
 }
+
+// Temporal selections retain their exact domain, phase and timebase across history.
+{
+  const ctx=createSelectionContext({project:'P',profile:'F',snapshotId:'S',revisionId:'S'})
+  ctx.select('Requirement','REQ-A')
+  const event={snapshotId:'S',profileId:'F',eventId:'EV-1',instanceId:'u0',domainId:'clk',
+    origin:'observed',localEdge:10,phase:'sampled',absoluteTime:{tick:100,unit:'ps',base:'run1'}}
+  ctx.setTemporal(event)
+  const saved=ctx.checkpoint()
+  assert.equal(ctx.setTemporal({...event,domainId:'clk2',snapshotId:'other'}).temporal.domainId,'clk')
+  assert.equal(ctx.setTemporal({...event,absoluteTime:{tick:100,unit:'ps'}}).temporal.absoluteTime.base,'run1')
+  ctx.select('Requirement','REQ-B')
+  assert.equal(ctx.value().temporal,null)
+  assert.equal(ctx.restore(saved),true)
+  assert.equal(ctx.value().temporal.absoluteTime.base,'run1')
+  assert.equal(ctx.restore({...saved,temporal:{...event,profileId:'other'}}),false)
+}

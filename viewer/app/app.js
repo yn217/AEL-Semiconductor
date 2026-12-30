@@ -814,7 +814,12 @@ timelineButton.textContent='Transactionタイムライン'
 diagnosticsButton.before(timelineButton)
 bindLazyButton(timelineButton,async()=>{
   const {setupTransactionTimeline}=await import('../features/waveform/transaction-timeline.mjs')
-  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:async(kind,ref)=>{
+  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,
+    getSelection:()=>selectionContext.value().temporal,
+    onSelection:value=>{
+      publishSelectionContext(selectionContext.setTemporal(value))
+      recordView(lastJump)
+    },jump:async(kind,ref)=>{
     try{
       if(kind==='wave'){
         const file=files.find(f=>f.id===ref||f.path===ref)
@@ -2086,7 +2091,7 @@ function publishSelectionContext(context){
   // Derived pane updates may publish the same selection again. Avoid sending
   // feedback events around the workspace for an unchanged selection.
   const key=JSON.stringify([context.project,context.profile,context.revisionId,context.instance,
-    context.revision,context.primary,context.related,context.panes,context.mode,context.comparison])
+    context.revision,context.primary,context.related,context.temporal,context.panes,context.mode,context.comparison])
   if(key===lastPublishedSelection)return
   lastPublishedSelection=key
   window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))
@@ -2492,13 +2497,14 @@ function recordView(jump){
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.selectionSync!==selectionSync||prev.candidatePreview!==candidatePreview||
-       prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
+       prev.pinned!==pinned||JSON.stringify(prev.selectionCheckpoint?.temporal??null)!==JSON.stringify(selectionContext.value().temporal)||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
       // Layout changes update the current visit. Target and work changes create a visit.
       const layoutOnly=!!prev&&prev.current===current&&prev.raw===raw&&prev.follow===follow&&
-        prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&prev.assertions===assertions&&
+        prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&
+        JSON.stringify(prev.selectionCheckpoint?.temporal??null)===JSON.stringify(selectionContext.value().temporal)&&prev.assertions===assertions&&
         prev.rightKind===rightKind&&prev.selectedPattern===selectedPattern&&prev.selectedCheckpoint===selectedCheckpoint&&
         prev.leftPattern===leftPattern&&prev.leftRtlFollow===leftRtlFollow&&prev.leftRtlPreviewOwner===leftRtlPreviewOwner&&
         prev.matrixGap===matrixGap&&prev.jump===jump&&prev.tabId===(artifactTabs.current?.id||null)&&

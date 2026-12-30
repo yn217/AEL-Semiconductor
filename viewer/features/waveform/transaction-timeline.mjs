@@ -349,7 +349,8 @@ export function renderTimeline(doc, host, model, {view, selected = null, verdict
 }
 
 export function setupTransactionTimeline(button, {request, snapshot, currentSnapshot = () => snapshot.snapshotId,
-  currentProfile = () => snapshot.profileId, jump = () => {}, initialSpan = 1024}) {
+  currentProfile = () => snapshot.profileId, jump = () => {}, initialSpan = 1024,
+  getSelection=()=>null,onSelection=()=>{}}) {
   const dialog = document.getElementById('transaction-timeline')
   dialog.innerHTML = '<header><strong>Transactionタイムライン (候補)</strong><button data-close type="button">閉じる</button></header>' +
     '<div data-tt-top><span data-tt-run></span> <span data-tt-profile></span> ' +
@@ -447,6 +448,44 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       nav.append(b)
     }
   }
+  function sharedEvent(raw){
+    if(!raw)return null
+    return {snapshotId:currentSnapshot(),profileId:currentProfile(),eventId:raw.id,
+      instanceId:raw.instanceRef,domainId:raw.domainRef,origin:raw.origin,
+      localEdge:raw.localEdge,phase:raw.phase,absoluteTime:raw.absoluteTime}
+  }
+  function applyShared(){
+    const selection=getSelection()
+    if(!selection||selection.snapshotId!==currentSnapshot()||selection.profileId!==currentProfile()){
+      if(state.selected){state.selected=null;state.cursor=null}
+      return
+    }
+    const raw=state.cache.events.get(selection.eventId)
+    // A matching ID alone cannot cross instance, domain, or evidence origins.
+    if(!raw||raw.instanceRef!==selection.instanceId||raw.domainRef!==selection.domainId||raw.origin!==selection.origin){
+      state.selected=null;state.cursor=null
+      q('[data-tt-status]').textContent='共有選択は表示範囲外です。ID検索で移動できます。'
+      return
+    }
+    if(raw.localEdge!==selection.localEdge||raw.phase!==selection.phase||
+      (raw.absoluteTime?.tick??null)!==(selection.absoluteTime?.tick??null)||
+      (raw.absoluteTime?.unit??null)!==(selection.absoluteTime?.unit??null)||
+      (raw.absoluteTime?.base??null)!==(selection.absoluteTime?.base??null)){
+      state.selected=null;state.cursor=null
+      q('[data-tt-status]').textContent='共有選択の時刻または位相が一致しません。'
+      return
+    }
+    state.selected=raw.id
+    const events=viewEvents([...state.cache.events.values()])
+    const mode=chooseAxis(events,state.axis).mode
+    state.cursor=position(viewEvents([raw])[0],mode)
+  }
+  window.addEventListener('sael:selection-context',()=>{
+    if(!dialog.open)return
+    const prior=state.selected
+    applyShared()
+    if(prior!==state.selected)draw()
+  })
   function moveEvent(id){
     if(!id)return
     const raw=state.cache.events.get(id)
@@ -454,6 +493,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     if(!event)return
     const mode=eventOrder.mode||state.axis, at=position(event,mode)
     state.selected=id;state.cursor=at;state.selection=null;record({select:id})
+    onSelection(sharedEvent(raw))
     if(at!==null&&state.view&&(at<state.view[0]||at>state.view[1])){
       const width=state.view[1]-state.view[0];setView([Math.max(0,at-Math.floor(width/2)),Math.max(width,at+Math.ceil(width/2))])
     }else draw()
@@ -470,7 +510,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     if (!needed.length) {
       dialog.dataset.ttStale='false'
       q('[data-tt-status]').textContent=state.cache.events.size?'取得済み':'範囲内にイベントなし'
-      draw();return
+      applyShared();draw();return
     }
     const controller = pendingRead = new AbortController()
     q('[data-tt-status]').textContent = '取得中…'
@@ -503,7 +543,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       q('[data-tt-status]').textContent = state.cache.events.size ? '取得済み' : '範囲内にイベントなし'
       if (state.unplaced.size) q('[data-tt-status]').textContent += ` / 位置未定 ${state.unplaced.size} 件(この軸では描画しない)`
       dialog.dataset.ttUnplaced = [...state.unplaced].join(',')
-      draw()
+      applyShared();draw()
     } catch (error) {
       if(syncScope()){draw();return ensure()}
       if (controller.signal.aborted || token !== state.token || asked !== currentSnapshot() || profile!==currentProfile()) return
@@ -524,7 +564,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   q('[data-tt-filter]').oninput = e => { state.filter = e.target.value; record({filterChanged: true}); draw() }
   q('[data-tt-axis]').onchange = e => {
     state.axis = e.target.value
-    state.selected=null;state.cursor=null;state.selection=null
+    state.selected=null;state.cursor=null;state.selection=null;onSelection(null)
     resetCache()
     state.userView = false
     record({axis: state.axis})
@@ -536,7 +576,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     const rect = e.currentTarget.getBoundingClientRect()
     const at = Math.round(state.view[0] + (e.clientX - rect.left) / Math.max(1, rect.width) * (state.view[1] - state.view[0]))
     if (e.shiftKey && state.cursor !== null) { state.selection = selectRange(state.cursor, at); record({selection: state.selection}) }
-    else { state.cursor = at; state.selection = null; record({cursor: at}) }
+    else { state.cursor = at; state.selection = null; state.selected=null;onSelection(null);record({cursor: at}) }
     draw()
   }
   async function search(offset=0){
