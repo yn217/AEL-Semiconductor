@@ -7,12 +7,30 @@ import unittest
 from unittest.mock import patch
 
 from sael.ai.providers import ResponsesAdapter
+from sael.cli import main as cli
+from sael.server import app
 from sael.integration import security_confidentiality as security
 from sael.source import model_loader
 import serve
 
 
 class SecurityRuntimeTests(unittest.TestCase):
+    def test_new_project_and_default_launch_do_not_enable_external_delivery(self):
+        with tempfile.TemporaryDirectory() as folder, patch('socket.socket.connect', side_effect=AssertionError('network used')):
+            project = Path(folder) / 'new-project'
+            result, code = cli.execute(cli.parse(['--project', str(project), 'init']))
+            self.assertEqual(code, 0)
+            self.assertTrue((project / 'sael.project.yaml').is_file())
+            with patch.object(app, 'run') as launch:
+                _, code = cli.execute(cli.parse(['--project', str(project), 'serve', '--no-open']))
+                self.assertEqual(code, 0)
+                self.assertIs(launch.call_args.kwargs['external_send_enabled'], False)
+                cli.execute(cli.parse(['--project', str(project), 'serve', '--no-open', '--allow-external-send']))
+                self.assertIs(launch.call_args.kwargs['external_send_enabled'], True)
+            remote = ResponsesAdapter('REMOTE', 'model', 'https://example.com', 'KEY')
+            with self.assertRaises(security.SendDenied):
+                remote._guard_send(['ART-RTL'], 'source', {'input':'source', 'store':False})
+
     def test_request_framing_rejects_ambiguous_and_unbounded_bodies(self):
         headers = Message()
         headers['Content-Type'] = 'application/json'
