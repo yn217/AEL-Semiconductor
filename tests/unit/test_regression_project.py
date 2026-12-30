@@ -25,7 +25,7 @@ class RegressionProjectTest(unittest.TestCase):
                          executionStatus="completed", exitCode=1, diagnostics=[]),
                     dict(attemptId="A2", targetKey=key, runId="R2", retryOf="A1",
                          start="2026-01-01T00:01:00Z", executionStatus="completed", exitCode=0, diagnostics=[])]
-        manifests = [dict(runId=r, snapshotId="S", profileId="P", revision=1, compileOk=True,
+        manifests = [dict(target, runId=r, snapshotId="S", revision=1, compileOk=True,
                           command=dict(argv=["sim", "--token", "private", "--seed=7"], env={"SECRET": "private"},
                                        version="v1")) for r in ("R1", "R2")]
         runs = [dict(runId=r, snapshotId="S", profileId="P", provenance="tool",
@@ -60,6 +60,13 @@ class RegressionProjectTest(unittest.TestCase):
         a = self.view()["batches"][0]["attempts"][0]
         self.assertEqual(a["checkpoints"], [])
         self.assertIsNone(a["compileOk"])
+
+    def test_missing_target_binding_cannot_supply_current_evidence(self):
+        del self.data['manifests'][0]['seed']
+        attempt = self.view()['batches'][0]['attempts'][0]
+        self.assertEqual(attempt['evidenceBinding'], 'incomplete')
+        self.assertEqual(attempt['checkpoints'], [])
+        self.assertIsNone(attempt['compileOk'])
 
     def test_snapshot_read_envelope(self):
         self.view()

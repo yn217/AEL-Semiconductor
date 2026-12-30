@@ -101,7 +101,13 @@ def project_view(project, snapshot_id, profile_id):
                            for k, v in target.items()):
                         raise ValueError("recorded target differs from plan")
                 provenance = str(evidence.get("provenance") or "").lower()
-                usable = (provenance in ("tool", "simulation", "actual") and
+                # A run ID alone does not bind a result to this test/seed or
+                # compile configuration. Require the manifest's complete
+                # frozen target before using its evidence as a current result.
+                target_bound = (bool(manifest) and manifest.get("revision") == plan["revision"] and
+                    all(k in manifest and type(manifest[k]) is type(v) and manifest[k] == v
+                        for k, v in target.items()))
+                usable = (target_bound and provenance in ("tool", "simulation", "actual") and
                           all(source.get("synthetic", False) is False and
                               source.get("freshness", "current") == "current" and
                               source.get("evidence", "CURRENT") == "CURRENT"
@@ -119,7 +125,8 @@ def project_view(project, snapshot_id, profile_id):
                 row = dict(attempt, **target, snapshotId=snapshot_id,
                            provenance=provenance or "unknown", checkpoints=checkpoints,
                            requiredCheckpointIds=required if isinstance(required, list) else [],
-                           compileOk=manifest.get("compileOk") if usable else None)
+                           compileOk=manifest.get("compileOk") if usable else None,
+                           evidenceBinding="bound" if target_bound else "incomplete")
                 row.update({k: manifest.get(k) for k in CONFIG if k not in ("compileDigest", "runOptionsDigest")})
                 # Project only explicitly recorded audit values. Absence is not zero.
                 if usable:

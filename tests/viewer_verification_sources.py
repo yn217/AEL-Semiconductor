@@ -141,7 +141,7 @@ def main():
                 results = [dict(patternId="VP-FIFO-002-01", checkpointId=cp, status=status)
                            for cp, status in [("CP-01", "pass"), ("CP-02", "fail")]]
                 data = dict(kind="regression-management-candidate", snapshotId=model.snapshot_id, batches=[batch],
-                            manifests=[dict(scope, revision=1, compileOk=True, logRef="ART-FIXTURE-LOG", toolVersion="fixture-v1")],
+                            manifests=[dict(scope, **target, revision=1, compileOk=True, logRef="ART-FIXTURE-LOG", toolVersion="fixture-v1")],
                             evidenceRuns=[dict(scope, provenance="simulation", results=results)])
                 (project / "analysis/regression-management.json").write_text(json.dumps(data), encoding="utf-8")
                 review.get_by_role("button", name="対応する実行結果を確認").click()
