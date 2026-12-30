@@ -14,7 +14,9 @@ export function clearVerificationDrafts(storage){
   }catch{}
 }
 export function verificationDraftStore(storage,scope){
-  const key=prefix+JSON.stringify([scope.projectId,scope.snapshotId,scope.profileId])
+  const parts=[scope.projectId,scope.snapshotId,scope.profileId]
+  if(scope.category)parts.push(scope.category)
+  const key=prefix+JSON.stringify(parts)
   function read(){try{return JSON.parse(storage.getItem(key)||'{}')||{}}catch{return {}}}
   function write(all){try{storage.setItem(key,JSON.stringify(all));return true}catch{return false}}
   return {

@@ -1,3 +1,5 @@
+import {verificationDraftStore} from './verification-draft-store.mjs'
+
 const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
 
 export function planGridStep(row,col,key,rowCount,colCount){
@@ -39,6 +41,13 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   let controller=null,detailController=null,history=[],cursor=null,following=null
   let unplanned=[],chosenUnplanned=-1,seekRevision=0
   const proposals=new Map(),sourceLocations=new Map()
+  const persisted=verificationDraftStore(sessionStorage,{...snapshot,category:'pattern-proposals'})
+  for(const [id,value] of Object.entries(persisted.read())){
+    try{
+      const [draft]=readProposals(value,snapshot)
+      if(draft.proposalId===id)proposals.set(id,draft)
+    }catch{}
+  }
   const draftTools=document.createElement('details'),draftList=document.createElement('div')
   const draftSummary=document.createElement('summary'),importFile=document.createElement('input')
   const exportAll=document.createElement('button'),draftStatus=document.createElement('p')
@@ -59,11 +68,18 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
         ob:{id,condition:p.precondition,requirementSourceAnchors:p.requirementSourceAnchors,
           requirementSourceLocations:sourceLocations.get(p.requirements[0])||[]},
         cell:{obligations:p.obligationRefs.map(ref=>({id:ref,applicability:'applicable'}))},
-        proposals,onSaved:refreshDrafts})
-      remove.onclick=()=>{if(window.confirm('この下書きを削除しますか？')){proposals.delete(id);refreshDrafts()}}
+        proposals,onSaved:()=>saveDraft(id)})
+      remove.onclick=()=>{if(window.confirm('この下書きを削除しますか？')){proposals.delete(id);persisted.remove(id);refreshDrafts()}}
       row.append(edit,remove);draftList.append(row)
     }
   }
+  function saveDraft(id){
+    const ok=persisted.put(id,proposals.get(id))
+    refreshDrafts()
+    if(!ok)draftStatus.textContent='セッション保存に失敗しました。JSON を出力して保管してください。'
+    return ok
+  }
+  refreshDrafts()
   exportAll.onclick=()=>downloadProposal({kind:'VerificationPatternProposalBundle',version:1,
     snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,proposals:[...proposals.values()]},'pattern-drafts.json')
   importFile.onchange=async()=>{
@@ -73,8 +89,10 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       const data=JSON.parse(await file.text())
       const restored=readProposals(data,snapshot)
       if(restored.some(p=>proposals.has(p.proposalId)))throw Error('同じ義務の下書きがあります。既存の下書きを確認してください。')
-      for(const p of restored)proposals.set(p.proposalId,p)
+      let stored=true
+      for(const p of restored){proposals.set(p.proposalId,p);if(!persisted.put(p.proposalId,p))stored=false}
       refreshDrafts();draftStatus.textContent=restored.length+' 件を未承認の下書きとして復元しました。'
+      if(!stored)draftStatus.textContent+=' 一部のセッション保存に失敗しました。'
     }catch(error){draftStatus.textContent=error.message}
     finally{importFile.value=''}
   }
@@ -186,7 +204,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
                 const draft=document.createElement('button');draft.type='button'
                 draft.textContent=proposals.has(ob.id)?'パタン下書きを編集':'パタン下書きを作成'
                 draft.onclick=()=>openProposalEditor({snapshot,request,row,ob,cell,proposals,onSaved:()=>{
-                  draft.textContent='パタン下書きを編集';refreshDrafts()
+                  draft.textContent='パタン下書きを編集';return saveDraft(ob.id)
                 }})
                 detail.append(draft)
               }
@@ -354,7 +372,7 @@ function openProposalEditor({snapshot,request=fetch,row,ob,cell,proposals,onSave
   status.setAttribute('role','status')
   form.append(make('h3','検証パタン下書き · '+row.requirementId),
     make('p','原文参照 · '+(initial.requirementSourceAnchors.join(' / ')||'未記録')),
-    make('p','未確定の項目は空欄で保持します。保存はこの画面のセッション内に限ります。'))
+    make('p','未確定の項目は空欄で保持します。入力はこのブラウザセッションに自動保存します。'))
   const sourcePreview=makeSourcePreview(ob.requirementSourceLocations||[],snapshot,request)
   if(sourcePreview.element)form.append(sourcePreview.element)
   for(const [key,label] of Object.entries({precondition:'前提条件',stimulus:'刺激・イベント順序',
@@ -388,23 +406,38 @@ function openProposalEditor({snapshot,request=fetch,row,ob,cell,proposals,onSave
   }
   const fingerprint=()=>JSON.stringify([[...fields].map(([key,input])=>[key,input.value]),
     [...checks].map(([id,check])=>[id,check.checked])])
-  let baseline=fingerprint()
-  form.onsubmit=event=>{
-    event.preventDefault()
-    try{proposals.set(ob.id,collect());baseline=fingerprint();onSaved()
-      status.textContent='セッション内に保存しました。期待値・観測条件の承認は未実施です。'
+  let baseline=fingerprint(),timer=null
+  const original=saved
+  const autosave=()=>{
+    clearTimeout(timer);timer=null
+    try{
+      proposals.set(ob.id,collect())
+      const ok=onSaved();if(ok!==false)baseline=fingerprint()
+      status.textContent=ok===false?'セッション保存に失敗しました。JSON を出力してください。':'セッション下書きを保存しました。承認は未実施です。'
     }catch(error){status.textContent=error.message}
   }
-  reset.onclick=()=>{restore();baseline=fingerprint();status.textContent='保存済みの入力に戻しました。'}
+  const schedule=()=>{clearTimeout(timer);timer=setTimeout(autosave,350)}
+  form.addEventListener('input',schedule);form.addEventListener('change',schedule)
+  form.onsubmit=event=>{
+    event.preventDefault()
+    autosave()
+  }
+  reset.onclick=()=>{
+    clearTimeout(timer);timer=null;proposals.set(ob.id,original);restore();baseline=fingerprint();onSaved()
+    status.textContent='編集開始時の入力に戻しました。'
+  }
   exportButton.onclick=()=>{
     try{downloadProposal(collect(),'pattern-proposal.json')}
     catch(error){status.textContent=error.message}
   }
-  const mayClose=()=>fingerprint()===baseline||window.confirm('未保存の入力を破棄して閉じますか？')
+  const mayClose=()=>{
+    if(timer!==null)autosave()
+    return fingerprint()===baseline||window.confirm('保存できない入力を破棄して閉じますか？')
+  }
   close.onclick=()=>{if(mayClose())dialog.close()}
   dialog.addEventListener('cancel',event=>{if(!mayClose())event.preventDefault()})
   form.append(group,save,reset,exportButton,close,status);dialog.append(form);document.body.append(dialog)
-  dialog.onclose=()=>{sourcePreview.dispose();dialog.remove()};dialog.showModal()
+  dialog.onclose=()=>{clearTimeout(timer);sourcePreview.dispose();dialog.remove()};dialog.showModal()
 }
 
 async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved}){

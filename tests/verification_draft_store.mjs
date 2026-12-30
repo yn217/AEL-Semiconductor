@@ -20,6 +20,15 @@ test('permission revocation clears every verification scope and preserves unrela
   clearVerificationDrafts(storage)
   assert.deepEqual([...values],[['other','keep']])
 })
+
+test('pattern proposals do not overwrite assessment drafts',()=>{
+  const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}
+  const scope={projectId:'P',snapshotId:'S',profileId:'D'}
+  const assessments=verificationDraftStore(storage,scope),patterns=verificationDraftStore(storage,{...scope,category:'pattern-proposals'})
+  assessments.put('A',{reason:'assessment'});patterns.put('A',{kind:'VerificationPatternProposal'})
+  assert.equal(assessments.read().A.reason,'assessment')
+  assert.equal(patterns.read().A.kind,'VerificationPatternProposal')
+})
 test('quota failure keeps warning visible even when count changes',()=>{
   const store=verificationDraftStore({getItem:()=>null,setItem:()=>{throw Error('quota')}},
     {projectId:'P',snapshotId:'S',profileId:'D'})
