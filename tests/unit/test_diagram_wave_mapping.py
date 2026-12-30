@@ -36,6 +36,11 @@ class Mapping(unittest.TestCase):
                              m("w1", elementBits=(7, 4), waveBits=(7, 4))], SIGS)
         self.assertEqual((r["state"], len(r["targets"])), ("EXACT", 2))
 
+    def test_reversed_slice_preserves_bit_correspondence(self):
+        r = map_element(EL, [m("w3", elementBits=(3, 0), waveBits=(8, 11))], SIGS)
+        self.assertEqual(r["state"], "PARTIAL")
+        self.assertEqual(r["targets"][0]["bitPairs"], [(3, 8), (2, 9), (1, 10), (0, 11)])
+
     def test_width_mismatch_and_stale(self):
         r = map_element(EL, [m("w3")], SIGS)
         self.assertEqual((r["state"], r["rejected"]), ("UNRESOLVED", [("w3", "bit-mismatch")]))

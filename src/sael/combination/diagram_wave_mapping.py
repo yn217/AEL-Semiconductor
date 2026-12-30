@@ -20,6 +20,13 @@ def _bits(rng, width):
     return set(range(min(msb, lsb), max(msb, lsb) + 1))
 
 
+def _ordered_bits(rng, width):
+    # Range direction is significant for reversed and ascending declarations.
+    first, last = rng if rng is not None else (width - 1, 0)
+    step = 1 if last >= first else -1
+    return range(first, last + step, step)
+
+
 def map_element(element, mappings, wave_signals):
     """element={stableId,instancePath,width,bitRange?,diagramRevision};
     mappings=[{elementId,waveSignalId,elementBits?,waveBits?,approved,diagramRevision,sourceDigest}];
@@ -56,7 +63,10 @@ def map_element(element, mappings, wave_signals):
             continue
         covered |= ebits
         approved_all = approved_all and bool(m.get("approved"))
-        targets.append(dict(waveSignalId=m["waveSignalId"], elementBits=sorted(ebits), waveBits=sorted(wbits)))
+        pairs = list(zip(_ordered_bits(m.get("elementBits"), element["width"]),
+                         _ordered_bits(m.get("waveBits"), sig["width"])))
+        targets.append(dict(waveSignalId=m["waveSignalId"], elementBits=sorted(ebits),
+                            waveBits=sorted(wbits), bitPairs=pairs))
     if stale:
         state = STALE
     elif conflict or not targets:
