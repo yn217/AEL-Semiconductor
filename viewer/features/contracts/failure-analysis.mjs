@@ -54,7 +54,13 @@ export function compareRunConditions(a,b){
 
 // A matching manifest and a later PASS do not establish the original cause.
 export function compareCheckpointResults(before,after){
-  if(!before||!after||before.recordId===after.recordId)return {state:'unknown',reasons:['異なる実行を2件選択してください。']}
+  if(!before||!after||before.recordId===after.recordId||!before.runId||!after.runId||before.runId===after.runId)
+    return {state:'unknown',reasons:['異なる実行を2件選択してください。']}
+  const identity=['patternId','checkpointId']
+  if(identity.some(k=>!before[k]||!after[k]))
+    return {state:'unknown',reasons:['パタンとチェックポイントの対応を確認できません。']}
+  if(identity.some(k=>before[k]!==after[k]))
+    return {state:'different_target',reasons:['異なるパタンまたはチェックポイントです。']}
   const conditions=compareRunConditions(before,after)
   const reasons=[]
   for(const [key,state] of Object.entries(conditions)){
@@ -359,7 +365,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     note.textContent=rows.length!==2?'比較対象を2件選択してください。':
       ({pass_recorded:'新RunにPASS記録あり。旧原因の修正は未確定。',
         fail_recorded:'新RunにもFAIL記録あり。原因の同一性は未確定。',
-        unresolved:'解消は未確認。',unknown:'比較条件を確認してください。'}[result.state])
+        unresolved:'解消は未確認。',different_target:'異なるチェックポイントのため解消を比較できません。',
+        unknown:'比較条件を確認してください。'}[result.state])
     target.append(note)
     if(rows.length===2){
       const detail=document.createElement('pre')

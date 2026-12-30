@@ -34,6 +34,7 @@ class CheckpointEvidence:
                     if command != "matched":
                         warnings.append("command_unverified")
                 self.rows[key].append(dict(runId=run["runId"], recordId=run["id"], profileId=run["profileId"],
+                    patternId=result["patternId"], checkpointId=result["checkpointId"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
                     commandCheck=command, warnings=warnings, manifest=manifest,
                     resultAudit=audit_checkpoint_record(result["status"], state, run["provenance"], command,

@@ -16,8 +16,8 @@ test('handoff requires an explicit run, checkpoint and matching target configura
 })
 
 test('a later recorded pass never confirms the cause or hides changed conditions',()=>{
-  const before={recordId:'R1',status:'fail',freshness:'stale',manifest:{inputs:{rtl:'a'},tool:'v1',seed:1,profileId:'p'}}
-  const after={recordId:'R2',status:'pass',freshness:'current',commandCheck:'matched',
+  const before={recordId:'R1',runId:'run1',patternId:'P',checkpointId:'C',status:'fail',freshness:'stale',manifest:{inputs:{rtl:'a'},tool:'v1',seed:1,profileId:'p'}}
+  const after={recordId:'R2',runId:'run2',patternId:'P',checkpointId:'C',status:'pass',freshness:'current',commandCheck:'matched',
     resultAudit:{status:'UNVERIFIED'},manifest:{inputs:{rtl:'b'},tool:'v1',seed:2,profileId:'p'}}
   const result=compareCheckpointResults(before,after)
   assert.equal(result.state,'pass_recorded')
@@ -27,6 +27,9 @@ test('a later recorded pass never confirms the cause or hides changed conditions
   assert.ok(result.reasons.length>=3)
   assert.equal(compareCheckpointResults(after,before).state,'unresolved')
   assert.equal(compareCheckpointResults(before,before).state,'unknown')
+  assert.equal(compareCheckpointResults(before,{...after,checkpointId:'other'}).state,'different_target')
+  assert.equal(compareCheckpointResults(before,{...after,checkpointId:null}).state,'unknown')
+  assert.equal(compareCheckpointResults(before,{...after,runId:'run1'}).state,'unknown')
 })
 
 test('run comparison preserves missing and changed configuration',()=>{
