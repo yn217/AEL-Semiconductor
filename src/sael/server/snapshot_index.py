@@ -43,6 +43,18 @@ def _prev(db_path):
     return db_path.with_name(db_path.name + ".prev")
 
 
+def _snapshot_prev(db_path):
+    # Migration owns .prev while its receipt exists.
+    return db_path.with_name(db_path.name + ".snapshot-prev")
+
+
+def _retained(db_path):
+    receipt = Path(str(db_path) + ".migration.json")
+    rotated = _snapshot_prev(db_path)
+    previous = rotated if receipt.exists() and rotated.exists() else _prev(db_path)
+    return (db_path, previous)
+
+
 def _status(db_path):
     return db_path.with_name(db_path.name + ".status")
 
@@ -73,7 +85,8 @@ def _retain_image(source, destination):
 
 def _publish(staging, live):
     """Keep the live pathname continuously available, including on replace failure."""
-    previous = _prev(live)
+    receipt = Path(str(live) + ".migration.json")
+    previous = _snapshot_prev(live) if receipt.exists() or receipt.is_symlink() else _prev(live)
     old_live = live.with_name(live.name + ".publish-live")
     old_previous = live.with_name(live.name + ".publish-prev")
     for path in (old_live, old_previous):
@@ -232,7 +245,7 @@ def _build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *,
             # previous snapshot. Reusing an ID for different data also breaks
             # cursors already issued for that immutable snapshot.
             current_matches = False
-            for retained in (db_path, _prev(db_path)):
+            for retained in _retained(db_path):
                 if not retained.exists():
                     continue
                 with closing(_open_ro(retained)) as db:
@@ -348,7 +361,7 @@ def _open_ro(path):
 
 def _find(db_path, snapshot_id):
     db_path = Path(db_path)
-    for p in (db_path, _prev(db_path)):
+    for p in _retained(db_path):
         if p.exists():
             db = _open_ro(p)
             row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()

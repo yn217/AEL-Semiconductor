@@ -121,6 +121,26 @@ class IndexSwitchProcess(unittest.TestCase):
             snapshot_index.build_index(live, snap, {}, before_publish=attempt_switch)
             self.assertTrue(stage.exists())
 
+    def test_reindex_preserves_migration_backup_and_retained_snapshots(self):
+        with tempfile.TemporaryDirectory() as folder:
+            live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+            build(live, False)
+            old = live.read_bytes()
+            im.migrate_index(live, stage)
+            im.activate(live, stage)
+            snap = dict(snapshot_id="S2", project_id="P", revision="r", dirty=0,
+                        profile_id="default", profile_digest="d", parser_version="1",
+                        schema_version=1, created_at="now")
+            snapshot_index.build_index(live, snap, {})
+            self.assertEqual(len(snapshot_index.list_records(live, "S", b"key")["items"]), 2)
+            snapshot_index.build_index(live, dict(snap, snapshot_id="S3"), {})
+            self.assertEqual(im._prev(live).read_bytes(), old)
+            with self.assertRaises(snapshot_index.SnapshotGone):
+                snapshot_index.list_records(live, "S", b"key")
+            self.assertEqual(snapshot_index.list_records(live, "S2", b"key")["items"], [])
+            with self.assertRaisesRegex(im.MigrationRejected, "live_not_typed|migration_basis_changed"):
+                im.rollback(live)
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--worker":
