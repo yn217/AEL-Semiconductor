@@ -1560,7 +1560,7 @@ class Model:
         def fail(error):
             raise error
 
-        duplicates = set()
+        duplicates = {}
         record_sources = {}
         worker_count, batch_limit = 4, 512
         collected = 0
@@ -1667,10 +1667,8 @@ class Model:
             if isinstance(record.get("id"), str):
                 entity = record["id"]
             if entity in self.records or entity in duplicates:
-                duplicates.add(entity)
+                duplicates.setdefault(entity, {record_sources[entity]}).add(source_path)
                 self.records.pop(entity, None)
-                self.report("ID-001", entity, "Duplicate record ID", partial=True,
-                            sourcePaths=sorted({record_sources.get(entity, source_path), source_path}))
                 return
             self.records[entity] = record
             record_sources[entity] = source_path
@@ -1768,6 +1766,8 @@ class Model:
                 schema_pool.shutdown(wait=True, cancel_futures=True)
         if progress:
             progress("records", collected, collected)
+        for entity, paths in sorted(duplicates.items()):
+            self.report("ID-001", entity, "Duplicate record ID", partial=True, sourcePaths=sorted(paths))
         self.paths = {}
         for position, (rid, r) in enumerate(self.records.items()):
             if position % 128 == 0:

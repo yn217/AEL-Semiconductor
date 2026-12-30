@@ -20,6 +20,17 @@ import sael
 
 
 class TestModelCLI(unittest.TestCase):
+    def test_duplicate_id_reports_all_source_paths_and_excludes_record(self):
+        original = self.side / 'requirements/REQ-FIFO-006.json'
+        for name in ('duplicate-a.json', 'duplicate-b.json'):
+            shutil.copy(original, self.side / name)
+        model = model_loader.load(self.root)
+        errors = [d for d in model.diagnostics if d['ruleId'] == 'ID-001'
+                  and d['entityId'] == 'REQ-FIFO-006']
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(len(errors[0]['sourcePaths']), 3)
+        self.assertNotIn('REQ-FIFO-006', model.records)
+
     def test_bundle_missing_expectations_reports_pattern_ids(self):
         paths = [self.side / 'patterns' / f'{pid}.json'
                  for pid in ('VP-FIFO-003-01', 'VP-FIFO-003-02')]
