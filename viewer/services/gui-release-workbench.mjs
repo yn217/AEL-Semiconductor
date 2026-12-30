@@ -110,6 +110,25 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
       table.append(row)
     }
     root.append(table)
+    if(data.report.gaze){
+      const heading=document.createElement('h4');heading.textContent='視線集計（校正済み・同意済みのみ）';root.append(heading)
+      const gazeTable=document.createElement('table'),head=document.createElement('tr')
+      for(const label of ['課題','条件','校正・除外状態','有効時間 ms','欠測 ms','AOI 遷移']){
+        const cell=document.createElement('th');cell.textContent=label;head.append(cell)
+      }
+      gazeTable.append(head)
+      for(const g of data.report.gaze){
+        const row=document.createElement('tr')
+        for(const value of [g.taskId,g.condition,JSON.stringify(g.statuses),g.durationMs,g.missingMs,g.transitions]){
+          const cell=document.createElement('td');cell.textContent=String(value);row.append(cell)
+        }
+        gazeTable.append(row)
+      }
+      root.append(gazeTable)
+      const details=document.createElement('details'),label=document.createElement('summary'),values=document.createElement('pre')
+      label.textContent='AOI 別の滞在・再訪・初回注視';values.textContent=JSON.stringify(data.report.gaze.map(g=>({taskId:g.taskId,condition:g.condition,aoi:g.aoi})),null,2)
+      details.append(label,values);root.append(details)
+    }
     const detail=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('pre')
     summary.textContent='時間・操作・対応比較の集計'
     body.textContent=JSON.stringify({groups:data.report.groups.map(g=>({taskId:g.taskId,condition:g.condition,

@@ -101,6 +101,21 @@
       "amount": 2
     }
   ],
+  "gaze": [
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "A",
+      "consent": true,
+      "withdrawn": false,
+      "durationMs": 1000,
+      "calibration": {"status": "VALID", "errorDegrees": 0.5},
+      "fixations": [
+        {"aoi": "target", "startMs": 0, "endMs": 250},
+        {"aoi": "evidence", "startMs": 300, "endMs": 700}
+      ]
+    }
+  ],
   "comparison": {
     "baseline": "A",
     "candidate": "B"
