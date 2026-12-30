@@ -507,7 +507,7 @@ def execute(args):
     if args.command == "import-spec":
         import sael.source.spec_import as spec_import
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
-                else spec_import.plan(m, args.file)[0])
+                else spec_import.plan(m, args.file, collect_records=False)[0])
         return data, 1 if data["problems"] else 0
     if args.command == "high-order-plan":
         from sael.core.combination_catalog import CombinationCatalog

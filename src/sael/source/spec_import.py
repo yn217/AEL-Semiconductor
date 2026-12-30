@@ -35,7 +35,12 @@ def import_parts(rid, artifact, source, first, last):
     return parts
 
 
-def plan(model, names):
+def plan(model, names, *, collect_records=True):
+    """Plan an import; preview callers can retain IDs without retaining source text.
+
+    Validation, conflict detection and the plan digest are identical in both
+    modes. Publication still builds and rechecks the full records under lock.
+    """
     if not names:
         raise ValueError("Select at least one Markdown file")
     files, entries, problems, seen_paths, seen_ids, hashes = {}, [], [], set(), set(), {}
@@ -66,7 +71,7 @@ def plan(model, names):
                          profiles=[model.profile], contentHash=source.hash, title=relative)
             if art["id"] in model.records:
                 problems.append("Artifact ID already exists: " + art["id"])
-            files[art["id"]] = art
+            files[art["id"]] = art if collect_records else None
         elif model.profile not in art.get("profiles", []):
             problems.append("Artifact outside profile: " + art["id"])
         for rid, title, first, last in checked_headings(model.root, relative, source):
@@ -113,8 +118,8 @@ def plan(model, names):
                 problems.append(rid + ": " + str(error))
                 continue
             for obj, _ in parts:
-                files[obj["id"]] = obj
-            files[rid] = req
+                files[obj["id"]] = obj if collect_records else None
+            files[rid] = req if collect_records else None
             entries.append(dict(id=rid, path=relative, first=first, last=last, state="new", rangeCount=len(parts)))
         if open_source(path).hash != source.hash:
             raise ValueError("Source changed during import: " + relative)

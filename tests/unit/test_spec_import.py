@@ -28,6 +28,10 @@ class SpecImportTest(unittest.TestCase):
         self.path.write_text("## REQ-EXTRA-001 Gate\n\n" +
                              "".join(f"Condition {i}.\n" for i in range(220)), encoding="utf8")
         report, records = spec_import.plan(self.model, self.names)
+        preview, ids = spec_import.plan(self.model, self.names, collect_records=False)
+        self.assertEqual(preview, report)
+        self.assertEqual(set(ids), set(records))
+        self.assertTrue(all(value is None for value in ids.values()))
         self.assertFalse(report["problems"])
         req = records["REQ-EXTRA-001"]
         self.assertEqual(len(req["sourceAnchors"]), 2)

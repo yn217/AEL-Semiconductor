@@ -8169,7 +8169,7 @@ class Handler(BaseHTTPRequestHandler):
                         result = spec_import.apply(model, body["files"], body["snapshotId"], body["planDigest"])
                         updated = self.state.publish(model_loader.load(self.state.project, self.state.profile, previous=model))
                     else:
-                        result, _ = spec_import.plan(model, body["files"])
+                        result, _ = spec_import.plan(model, body["files"], collect_records=False)
                         updated = model
                 return self.send(encode(dict(snapshotId=updated.snapshot_id, data=result)))
             if self.path == "/api/v1/source-search/cancel":
