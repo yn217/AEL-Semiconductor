@@ -17,6 +17,12 @@ def run(fields, steps, priority=None):
 
 
 class CsrInterruptTrace(unittest.TestCase):
+    def test_enable_and_pending_must_be_distinct_fields(self):
+        found = t.check_setup(8, [EN, PE], ROLE_EN, ROLE_EN)
+        self.assertIn("ROLE_FIELD_ALIAS", [f["code"] for f in found])
+        with self.assertRaises(t.UntraceableFixture):
+            t.trace(8, [EN, PE], ROLE_EN, ROLE_EN, [dict(hwEvent=True)])
+
     def test_good_setup_masked_event_then_unmask_then_clear(self):
         rows = run([EN, PE], [dict(label="event", hwEvent=True), dict(label="unmask", write=dict(data=0b01)),
                               dict(label="clear", write=dict(data=0b11)), dict(label="mask-off", write=dict(data=0b00))])

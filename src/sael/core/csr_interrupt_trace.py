@@ -7,7 +7,7 @@ row carries the anchorRef/span of the field or role declaration it concerns so i
 """
 import csr_model as csr
 
-FATAL = ("BAD_WIDTH", "BAD_RANGE", "OUT_OF_RANGE", "ROLE_FIELD_MISSING", "ROLE_NOT_ONE_BIT", "MISSING_NAME", "DUPLICATE_NAME")
+FATAL = ("BAD_WIDTH", "BAD_RANGE", "OUT_OF_RANGE", "ROLE_FIELD_MISSING", "ROLE_NOT_ONE_BIT", "MISSING_NAME", "DUPLICATE_NAME", "ROLE_FIELD_ALIAS")
 SAME_EDGE_ORDER = {None: None, "hw_set": ("hw", "sw"), "sw_clear": ("sw", "hw")}
 
 
@@ -37,6 +37,8 @@ def _rc_read(field, value, clear_at, role, reasons):
 def check_setup(width, fields, enable, pending):
     """Structural findings plus role/access mismatches. `enable`/`pending` = {field, expectedAccess, anchorRef?, span?} from the spec."""
     findings = [f for f in csr.check_register(width, fields) if f["code"] != "UNSPECIFIED_BITS"]
+    if enable.get("field") is not None and enable.get("field") == pending.get("field"):
+        findings.append(dict(code="ROLE_FIELD_ALIAS", field=enable["field"], role="pending"))
     for role, decl in (("enable", enable), ("pending", pending)):
         position = {k: decl[k] for k in ("anchorRef", "span", "rtlAnchorRef", "rtlSpan") if k in decl}
         field = _pick(fields, decl.get("field"))
