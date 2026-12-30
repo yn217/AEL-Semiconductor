@@ -68,7 +68,8 @@ def main():
                             evidence = Path(os.environ["SAEL_SOURCE_MAP_EVIDENCE"])
                             evidence.mkdir(parents=True, exist_ok=True)
                             for theme in ("light", "dark"):
-                                page.emulate_media(color_scheme=theme)
+                                if page.evaluate("document.body.classList.contains('light')") != (theme == "light"):
+                                    page.locator("#theme").evaluate("button => button.click()")
                                 dialog.screenshot(path=str(evidence / (theme + ".png")))
                         with page.expect_response(lambda r: "obligations=E1" in r.url) as response:
                             dialog.locator("[data-rows] button").first.click()
