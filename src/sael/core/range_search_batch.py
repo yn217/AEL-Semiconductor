@@ -55,7 +55,7 @@ def search_single_line(source, anchors, cancel_event=None):
             unknown.setdefault(key, {}).setdefault(digest, []).append(anchor['id'])
         entries[anchor['id']] = (span['startLine'], label)
     hash_bytes = source.lines * sum(min(4 * (right - left), source.stamp[2]) for left, right in unknown)
-    if (total > 262144 or source.lines * (len(unknown) + len(labels)) > 2_000_000
+    if (total > 262144 or source.lines * len(unknown) > 2_000_000
             or hash_bytes > 512 * 1024 * 1024):
         return {}
     if not entries:
@@ -98,7 +98,11 @@ def search_single_line(source, anchors, cancel_event=None):
     nonempty_lines, changed_labels = set(), set()
     wanted_lines = {line for line, label in entries.values() if not label}
     label_tokens = set(labels)
-    outputs = 0
+    # Match all lexical labels in one pass over each code line. Longest-first
+    # preserves labels that are prefixes of another label via the prefix check.
+    label_pattern = (re.compile("(?=(" + "|".join(re.escape(label) for label in
+                     sorted(labels, key=len, reverse=True)) + "))") if labels else None)
+    outputs = label_work = 0
     in_comment = False
     with source.path.open('rb') as stream:
         source.check(stream)
@@ -113,9 +117,18 @@ def search_single_line(source, anchors, cancel_event=None):
             if line in wanted_lines and code.strip():
                 nonempty_lines.add(line)
             if label_tokens:
-                found = {label for label in label_tokens if label in code}
-                changed_labels.update(found)
-                label_tokens.difference_update(found)
+                for match in label_pattern.finditer(code):
+                    value = match[1]
+                    label_work += len(value)
+                    if label_work > 2_000_000:
+                        source.check(stream)
+                        return {}
+                    found = {value[:n] for n in range(1, len(value) + 1)
+                             if value[:n] in label_tokens}
+                    changed_labels.update(found)
+                    label_tokens.difference_update(found)
+                    if not label_tokens:
+                        break
             for (left, right), by_digest in unknown.items():
                 span = dict(startColumn=left, endColumn=right)
                 text = resolver._extract([original], span)
