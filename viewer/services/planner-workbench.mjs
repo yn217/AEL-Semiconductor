@@ -1575,6 +1575,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         if(!value)continue
         const row=document.createElement('p');row.textContent=value;summary.append(row)
       }
+      if(d.subscriptionHistory===null){
+        const warning=document.createElement('p');warning.textContent='外部 AI の実行履歴を取得できません。'
+        summary.append(warning)
+      }else if(d.subscriptionHistory?.length){
+        const history=document.createElement('details'),title=document.createElement('summary')
+        title.textContent='外部 AI の実行履歴 · '+d.subscriptionHistory.length+' 件（最大20件）'
+        history.append(title)
+        for(const attempt of d.subscriptionHistory){
+          const line=document.createElement('p')
+          line.textContent=attempt.attempt+' · 世代 '+attempt.generation+' · '+attempt.state
+          history.append(line)
+        }
+        summary.append(history)
+      }
       runImpact()
       $('[data-run-state]').textContent=JSON.stringify(d,null,2)
       $('[data-run-apply]').disabled=!runDigest

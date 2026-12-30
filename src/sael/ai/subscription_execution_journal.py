@@ -35,6 +35,21 @@ def _identity(package, profile, policy, manifest):
 
 class SubscriptionJournal:
     """Persist dispatch boundaries and results in a caller-selected local database."""
+    @staticmethod
+    def work_history(path, work_digest, limit=20):
+        """Read bounded attempt metadata without opening or creating a journal."""
+        from pathlib import Path
+        path = Path(path)
+        if not path.is_file():
+            return []
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('invalid history limit')
+        uri = path.resolve().as_uri() + '?mode=ro'
+        with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db:
+            rows = db.execute('SELECT id,identity,state FROM attempts WHERE work_digest=? ORDER BY rowid DESC LIMIT ?',
+                              (work_digest, limit)).fetchall()
+        return [dict(attempt=ident, generation=json.loads(identity)['generation'], state=state)
+                for ident, identity, state in rows]
 
     def __init__(self, path):
         self.path = str(path)

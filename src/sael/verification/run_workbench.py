@@ -1,5 +1,6 @@
 """Local, shard-scoped execution bridge for source-bound AI plans (SEC-011)."""
 import json
+import sqlite3
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -127,6 +128,17 @@ def page(root, snapshot, profile, task_id):
         has_output = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='output_diagnostics'").fetchone()
         has_contract = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='structured_checks'").fetchone()
         checks = []
+        from sael.ai.subscription_execution_journal import SubscriptionJournal
+        journal_name = '.sael/verification/subscription-execution.sqlite3'
+        journal_path = check_relative_path(root, journal_name)
+        for suffix in ('-wal', '-shm'):
+            check_relative_path(root, journal_name + suffix)
+        work_digest = planner.digest(dict(taskId=task_id, inputDigest=task['inputDigest'],
+            shardDigest=dg, passId=task['passId'], scopeDigest=shard['plan']['scopeDigest']))
+        try:
+            subscription_history = SubscriptionJournal.work_history(journal_path, work_digest)
+        except (sqlite3.Error, ValueError, KeyError):
+            subscription_history = None
         if has_contract:
             for c in ledger.db.execute('SELECT s.attempt,s.result FROM structured_checks s JOIN attempts a '
                                       'ON a.attempt_id=s.attempt WHERE a.task_id=? ORDER BY a.generation DESC LIMIT 20',
@@ -135,6 +147,7 @@ def page(root, snapshot, profile, task_id):
                 checks.append(dict(attempt=c['attempt'], **{k: r[k] for k in
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
         return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
+            subscriptionHistory=subscription_history,
             plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
             remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest,attempt_id FROM results WHERE task_id=?'),
