@@ -18,11 +18,13 @@ def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
 
 
-def _source_digest(source):
+def _source_digest(source, cancel=None):
     h = sha256()
     with source.path.open('rb') as stream:
         source.check(stream)
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled('RTL digest canceled')
             h.update(chunk)
         source.check(stream)
     return h.hexdigest()
@@ -54,12 +56,12 @@ class IncrementalRtlSession:
         self._disabled = set()
         self._identity = None
 
-    def begin(self, source, snapshot, context):
+    def begin(self, source, snapshot, context, *, cancel=None):
         if (not isinstance(snapshot, str) or not snapshot or not isinstance(context, dict) or
                 any(not isinstance(context.get(k), str) or not context[k] for k in
                     ('projectId', 'profileId', 'sourceRef', 'compileManifestDigest'))):
             raise ValueError('Pinned snapshot, project, profile and compilation manifest required')
-        raw = _source_digest(source)
+        raw = _source_digest(source, cancel)
         ctx = _digest([context, engine._IMPLEMENTATION, engine._adapter_version()])
         with self._lock:
             identity = (context['projectId'], context['profileId'], context['sourceRef'])
@@ -78,7 +80,7 @@ class IncrementalRtlSession:
             if ticket != self._ticket:
                 return dict(status='stale', published=False)
         try:
-            if _source_digest(source) != ticket.source_digest:
+            if _source_digest(source, cancel) != ticket.source_digest:
                 return dict(status='stale', published=False)
             with self._analysis_lock:
                 if self._cache_context != ticket.context_digest:
@@ -93,7 +95,7 @@ class IncrementalRtlSession:
                     self._disabled.add(ticket.context_digest)
                     self._cache = engine.UnitCache(self._max_units)
                 chosen = incremental if equivalent else full
-            if _source_digest(source) != ticket.source_digest:
+            if _source_digest(source, cancel) != ticket.source_digest:
                 return dict(status='stale', published=False)
         except Changed:
             return dict(status='stale', published=False)
