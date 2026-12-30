@@ -1,6 +1,7 @@
 """D15 acceptance through the CLI. Oracle uses Python itertools, independently
 of the production counting, ranking and paging implementation.
 """
+import tests  # checkout bootstrap
 from itertools import combinations_with_replacement, product
 import json
 from pathlib import Path

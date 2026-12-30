@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import sael  # initializes checkout compatibility imports
 from resolver import relocate_batch_from_baseline, relocate_from_baseline
 from source_index import open_source
 

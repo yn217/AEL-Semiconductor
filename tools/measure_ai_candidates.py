@@ -16,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import sael  # initializes checkout compatibility imports
 import ai_quality_regression as q
 import ai_candidate_quality as acq
 from sael.source.model_loader import validate_ai_quality

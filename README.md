@@ -2,6 +2,10 @@
 
 日本語 | [English](README.en.md)
 
+Python の実装は `src/sael/`、旧モジュール名の互換ファイルは
+[`compat/python/`](compat/README.md) に配置しています。
+ルートの `sael.py`、`serve.py`、`sael_mcp.py` は起動用です。
+
 半導体チップ設計向けの設計意図・仕様・RTL・検証パタン・検証結果を結び付ける、ローカルファーストのトレーサビリティ基盤。
 
 **最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。

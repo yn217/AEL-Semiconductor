@@ -1,4 +1,5 @@
 """Layout coordinates and unknown guards are independently checked for docs/73."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

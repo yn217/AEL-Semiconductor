@@ -1,4 +1,5 @@
 """Read-only EDA Workbench projection uses the existing evidence contract."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

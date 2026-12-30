@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 
 from sael.core.release_gate import (M2_REQUIREMENTS, M2_ACCEPTANCE, M2_DEV_TASKS,

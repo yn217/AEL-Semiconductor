@@ -1,4 +1,5 @@
 """Independent checks for profile, references and stale checker links in docs/68 drafts."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

@@ -14,6 +14,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
+import sael  # initializes checkout compatibility imports
 from check_semantic_fixture import validate
 import semantic_trace_pipeline as pipeline
 import source_index
@@ -50,7 +52,7 @@ def measure():
                                         'src/sael/analysis/semantic_fixture_eval.py',
                                         'src/sael/analysis/rtl_candidate_search.py',
                                         'src/sael/parsers/sv_adapter.py', 'src/sael/source/source_index.py',
-                                        'check_semantic_fixture.py'))]
+                                        'src/sael/traceability/check_semantic_fixture.py'))]
 
     def fingerprints():
         return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in inputs}

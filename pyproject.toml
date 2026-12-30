@@ -22,8 +22,8 @@ sael-serve = "sael.cli.serve_launch:main"
 sael-mcp = "sael.integration.mcp:main"
 
 [tool.setuptools]
-# Flat modules are still at the repository root (DIR-03 is incremental); legacy launchers sael.py/serve.py/sael_mcp.py are excluded.
-package-dir = { "sael" = "src/sael", "" = "." }
+# Legacy import aliases remain available from installed packages.
+package-dir = { "sael" = "src/sael", "" = "compat/python" }
 packages = ["sael", "sael.cli", "sael.server", "sael.core", "sael.project", "sael.source", "sael.parsers", "sael.traceability", "sael.analysis", "sael.combination", "sael.verification", "sael.review", "sael.ai", "sael.integration", "sael.storage"]
 py-modules = [
   "gui_obligation_ledger",

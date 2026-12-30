@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 
 from sael.analysis.performance_browser_measurements import browser_measurements

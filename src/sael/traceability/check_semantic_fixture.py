@@ -52,9 +52,13 @@ def validate(root, fixture):
     return dict(cases=len(ids), spans=checked, files=len(files), status=fixture['status'])
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('fixture', type=Path)
     args = parser.parse_args()
     print(json.dumps(validate(Path.cwd(), json.loads(args.fixture.read_text(encoding='utf-8'))),
                      ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

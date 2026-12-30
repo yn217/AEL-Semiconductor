@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 from sael.verification.implementation_obligation_coverage import report
 

@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import copy
 import unittest
 

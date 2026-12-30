@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import sael  # initializes checkout compatibility imports
 import ai_structured_output
 import extraction_compare
 import extraction_review

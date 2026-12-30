@@ -1,4 +1,5 @@
 """Target-backed docs/83 §7.2 gates and scope isolation."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

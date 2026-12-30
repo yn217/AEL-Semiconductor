@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

@@ -1,4 +1,5 @@
 """Finite reference cases for docs/88 v0.33. No RTL execution is claimed."""
+import tests  # checkout bootstrap
 import unittest
 
 from sael.verification import pattern_reduction as reduction

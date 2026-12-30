@@ -1,4 +1,5 @@
 """Focused fixed-scope and obligation-ledger regressions for docs/83."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

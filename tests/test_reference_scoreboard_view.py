@@ -1,4 +1,5 @@
 """Independent docs/64 view expectations for scoped, manual references and evidence."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

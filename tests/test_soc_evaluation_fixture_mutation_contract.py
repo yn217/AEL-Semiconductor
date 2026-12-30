@@ -1,4 +1,5 @@
 """docs/99 §8.3: independently isolated fault injections and controls."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 
 from sael.verification import functional_coverage as fc

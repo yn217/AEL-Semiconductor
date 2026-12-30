@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 
 from sael.core.workspace_state import default_state, restore_workspace, switch_tab_to_current

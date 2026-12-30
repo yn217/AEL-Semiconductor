@@ -1,4 +1,5 @@
 """Isolated regression cases for reference-only backups and interrupted activation."""
+import tests  # checkout bootstrap
 import hashlib
 import json
 import shutil

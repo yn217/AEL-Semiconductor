@@ -1,4 +1,5 @@
 """docs/94 SYS-94 and MIG-D normal/fault pairs on isolated generation stores."""
+import tests  # checkout bootstrap
 import hashlib
 import json
 import sqlite3

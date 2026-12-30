@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import json
 from pathlib import Path
 import shutil

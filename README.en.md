@@ -2,6 +2,9 @@
 
 [日本語](README.md) | English
 
+Python implementations live in `src/sael/`. Historical import aliases live
+in [compat/python](compat/README.md); root launchers remain available.
+
 A local-first traceability workbench for semiconductor design and verification. Connect design intent and specifications to SystemVerilog RTL, UVM test patterns, SVA properties, and verification evidence.
 
 The primary workflow is a browser-based comparison view. Navigate from a requirement to its source, inspect corresponding RTL and verification artifacts, and review proposed links with their evidence. The local Core serves the Web UI; a dedicated desktop application is not required.

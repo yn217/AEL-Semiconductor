@@ -1,4 +1,5 @@
 """Independent docs/96 §6/8.6 acceptance pairs on bounded fixtures."""
+import tests  # checkout bootstrap
 import json
 import sys
 import tempfile

@@ -13,6 +13,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import sael  # initializes checkout compatibility imports
 import evidence
 import model_loader
 from sael.verification.axi_arbiter_workbench import inspect_arbiter, evidence_manifest, receipt_bytes

@@ -1,4 +1,5 @@
 """Paired docs/83 acceptance checks. Expected counts and states come from the spec."""
+import tests  # checkout bootstrap
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest

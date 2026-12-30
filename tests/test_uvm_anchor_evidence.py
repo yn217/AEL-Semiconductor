@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 import unittest
 
 from sael.core.uvm_adapter import anchor_evidence

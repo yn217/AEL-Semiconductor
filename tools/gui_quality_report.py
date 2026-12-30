@@ -10,6 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import sael  # initializes checkout compatibility imports
 import gui_acceptance_gate as gate
 import gui_obligation_ledger
 import gui_migration_ledger as migration

@@ -1,4 +1,5 @@
 """docs/82 v0.34 local IP rules, with independently specified observations."""
+import tests  # checkout bootstrap
 import copy
 import sys
 import unittest

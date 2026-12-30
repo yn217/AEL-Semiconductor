@@ -1,4 +1,5 @@
 """docs/100 §8.2 evidence identity and artifact separation."""
+import tests  # checkout bootstrap
 import sys
 import unittest
 from pathlib import Path

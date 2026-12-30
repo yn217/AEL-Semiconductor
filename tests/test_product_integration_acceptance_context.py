@@ -1,4 +1,5 @@
 """Cross-context acceptance pairs for docs/100. All evidence is synthetic."""
+import tests  # checkout bootstrap
 import copy
 import hashlib
 import sys

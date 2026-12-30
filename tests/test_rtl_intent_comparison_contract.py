@@ -1,4 +1,5 @@
 """Scoped approved evidence and conservative RTL constraint comparison."""
+import tests  # checkout bootstrap
 import copy
 import sys
 import unittest

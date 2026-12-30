@@ -1,4 +1,5 @@
 """docs/85 §5 and §7.4 acceptance: paired cases against the actual scheduler."""
+import tests  # checkout bootstrap
 import json
 import sys
 import unittest

@@ -1,4 +1,5 @@
 """Restore checks are explicit and freshness uses the staged generation."""
+import tests  # checkout bootstrap
 import hashlib
 import json
 import sys

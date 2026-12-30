@@ -3,6 +3,7 @@
 Expected outcomes follow docs/88 §5 and §7.4. These tests exercise local
 deterministic paths with a fixture generator and reviewer, without a model call.
 """
+import tests  # checkout bootstrap
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory

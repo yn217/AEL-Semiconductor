@@ -1,4 +1,5 @@
 """docs/95 §8.2 (#543): exercise the sync sequence without an external tool."""
+import tests  # checkout bootstrap
 import asyncio
 import unittest
 

@@ -1,4 +1,5 @@
 """Independent bounded fixtures for docs/96 benchmark qualification."""
+import tests  # checkout bootstrap
 import unittest
 import json
 from pathlib import Path

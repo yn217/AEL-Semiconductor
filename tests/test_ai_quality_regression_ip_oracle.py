@@ -1,4 +1,5 @@
 """docs/88 v0.34: source-linked candidates and local checker controls."""
+import tests  # checkout bootstrap
 from copy import deepcopy
 import sys
 import unittest

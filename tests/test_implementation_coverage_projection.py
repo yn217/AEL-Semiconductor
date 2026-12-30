@@ -1,3 +1,4 @@
+import tests  # checkout bootstrap
 from contextlib import closing
 import json
 from pathlib import Path
