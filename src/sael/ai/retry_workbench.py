@@ -420,7 +420,24 @@ def action(root, scope, shard, parent, operation, actor, reason, payload):
                 try:
                     tid = "RQ-" + jid
                     if ledger.db.execute("SELECT 1 FROM tasks WHERE task_id=?", (tid,)).fetchone():
-                        recovery = ledger.preview_task(tid, offset=offset)
+                        try:
+                            current_evaluation(root, scope, body["evaluationId"])
+                            current = True
+                        except (ValueError, KeyError):
+                            current = False
+                        dependencies = all(get_job(db, binding, dep)[1] == "VALIDATED"
+                                           for dep in body["dependencies"])
+                        usage = budget_usage(db, ledger, binding, body)
+                        budget = all(total < policy["maxAttempts"] and
+                                     same < (policy["maxTransient"] if body["strategy"] == "RETRY_TRANSIENT"
+                                             else policy["maxStrategy"])
+                                     for total, same in usage.values())
+                        recovery = ledger.preview_recovery(tid, {e["key"] for e in body["entries"]},
+                            now=time.time(), plan_digest=jid, offset=offset,
+                            versions=dict(source_version=body["sourceVersion"],
+                                viewpoint_version=body["profileVersion"], contract_version="retry-result/1"),
+                            checks=dict(source_current=current, dependencies=dependencies,
+                                        budget=budget if ledger.remaining(tid) else True))
                 finally:
                     ledger.close()
             return dict(jobId=jid, job=body, state=state, created=created, policy=policy,

@@ -430,6 +430,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     $('[data-rt-recovery]').textContent=p
       ?'処理確定 '+p.committedCount+' / '+p.expectedCount+' · 残件 '+p.remainingCount+
         ' · '+p.state+' · checkpoint '+(p.checkpoint?.sequence??'なし')+
+        (p.recoveryPreview?' · 復旧判定 '+p.recoveryPreview.state
+          +(p.recoveryPreview.blockers.length?' · 停止理由 '+p.recoveryPreview.blockers.join(', '):'')
+          +(p.recoveryPreview.waiting.length?' · 依存待ち '+p.recoveryPreview.waiting.join(', '):''):'')
         (p.problems.length?' · 要確認 '+p.problems.join(', '):'')+' · 再開時に版と依存を再検査します。'
       :r.recovery===null?'実行台帳はまだありません。':''
   }

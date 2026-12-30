@@ -76,6 +76,19 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_recovery_preview_is_readonly(self):
+        self.plan(n=2)
+        tid, att, gen = self.run_attempt()
+        ks = sorted(self.expected[tid])
+        self.led.stage_result(att, {ks[0]: "value"})
+        self.led.commit_result(att, gen, 1)
+        before = list(self.led.db.iterdump())
+        preview = self.led.preview_recovery(tid, self.expected[tid], now=20, plan_digest="wrong")
+        self.assertEqual(preview["recoveryPreview"]["validCommittedCount"], 1)
+        self.assertEqual(preview["recoveryPreview"]["remainingCount"], 1)
+        self.assertIn("PLAN_DIGEST_CHANGED", preview["recoveryPreview"]["blockers"])
+        self.assertEqual(before, list(self.led.db.iterdump()))
+
     def test_cancel_impact_includes_transitive_dependencies(self):
         self.led.create_plan("P", "pd", {
             "A": dict(scope_digest="s", obligations=["a"]),

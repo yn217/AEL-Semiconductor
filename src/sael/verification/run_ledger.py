@@ -735,6 +735,67 @@ class RunLedger:
                 "dependencies": dependencies, "policy": self.get_task_policy(task_id),
                 "problems": problems, "requiresRevalidation": True}
 
+    def preview_recovery(self, task_id, expected, *, now, plan_digest=None, versions=None, checks=None,
+                         offset=0, limit=50):
+        """Read-only preflight. Never expire leases, requeue, or change checkpoints."""
+        own = not self.db.in_transaction
+        if own:
+            self.db.execute("BEGIN")
+        try:
+            view = self.preview_task(task_id, offset, limit)
+            stored = {r[0] for r in self.db.execute("SELECT key FROM obligations WHERE task_id=?", (task_id,))}
+            expected = set(expected)
+            done, invalid = self._valid_results(task_id)
+            blockers = list(view["problems"])
+            cps = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence",
+                                  (task_id,)).fetchall()
+            for seq, cp in enumerate(cps, 1):
+                attempt = self.db.execute("SELECT task_id,generation FROM attempts WHERE attempt_id=?",
+                                          (cp["attempt_id"],)).fetchone()
+                if (cp["sequence"] != seq or cp["scope_digest"] != view["scopeDigest"] or not attempt
+                        or attempt["task_id"] != task_id or attempt["generation"] != cp["lease_gen"]
+                        or cp["committed_count"] + cp["remaining_count"] != len(stored)):
+                    blockers.append("CHECKPOINT_INTEGRITY_FAILED")
+                    break
+            if cps:
+                cp = cps[-1]
+                known = {r[0] for r in self.db.execute("SELECT artifact_ref FROM artifacts WHERE task_id=?", (task_id,))}
+                try:
+                    refs = json.loads(cp["result_artifact_refs"])
+                    valid_refs = isinstance(refs, list) and all(isinstance(r, str) for r in refs) and set(refs) <= known
+                except (ValueError, TypeError):
+                    valid_refs = False
+                if (not valid_refs or cp["committed_count"] > len(done) or
+                        (view["input"] and cp["input_digest"] != view["input"]["input_digest"])):
+                    blockers.append("CHECKPOINT_INTEGRITY_FAILED")
+            if stored != expected or not done <= expected:
+                blockers.append("OBLIGATION_SET_MISMATCH")
+            if plan_digest is not None and view["planDigest"] != plan_digest:
+                blockers.append("PLAN_DIGEST_CHANGED")
+            for key, value in (versions or {}).items():
+                if key not in ("source_version", "viewpoint_version", "contract_version"):
+                    raise LedgerError("invalid recovery version")
+                if not view["input"] or view["input"].get(key) != value:
+                    blockers.append(key.upper() + "_CHANGED")
+            for key, value in (checks or {}).items():
+                if value is False:
+                    blockers.append(key.upper() + "_UNAVAILABLE")
+            waiting = [d["depends_on"] for d in view["dependencies"] if d["state"] != "COMPLETE"]
+            live = view["state"] in ("RUNNING", "PAUSE_REQUESTED") and (view["leaseExpires"] or 0) > now
+            staged = self.db.execute("SELECT COUNT(*) FROM staging s JOIN attempts a USING(attempt_id) "
+                                     "WHERE a.task_id=?", (task_id,)).fetchone()[0]
+            conflicts = self.db.execute("SELECT COUNT(*) FROM conflicts WHERE task_id=?", (task_id,)).fetchone()[0]
+            if conflicts:
+                blockers.append("CONFLICT_REVIEW_REQUIRED")
+            view.update(recoveryPreview=dict(blockers=sorted(set(blockers)), waiting=waiting, liveLease=live,
+                stagedCount=staged, conflictCount=conflicts, validCommittedCount=len(done & expected),
+                remainingCount=len(expected - done), checks=checks or {},
+                state="BLOCKED" if blockers else "WAITING" if waiting or live else "REVALIDATE_ON_RESUME"))
+            return view
+        finally:
+            if own:
+                self.db.execute("ROLLBACK")
+
     def _try_state(self, tid, new, reason, now):
         cur = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0]
         if new in TASK_TRANSITIONS[cur]:
