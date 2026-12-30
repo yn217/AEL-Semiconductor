@@ -9,6 +9,15 @@ import model_loader as loader
 from project_write_lock import publication_lock
 from project_init import anchor, encode, headings, record
 from source_index import Changed, PAGE, open_source
+from sael.integration.security_confidentiality import open_checked
+
+
+def checked_headings(root, relative, source):
+    """Scan the same verified file identity used to prepare the import."""
+    with open_checked(root, relative) as stream:
+        source.check(stream)
+        yield from headings(root / relative, stream=stream)
+        source.check(stream)
 
 
 def import_parts(rid, artifact, source, first, last):
@@ -46,7 +55,9 @@ def plan(model, names):
         if relative in seen_paths:
             raise ValueError("Duplicate specification path: " + relative)
         seen_paths.add(relative)
-        source = open_source(path)
+        with open_checked(model.root, relative) as stream:
+            source = open_source(path)
+            source.check(stream)
         hashes[relative] = source.hash
         art = registered.get(relative)
         if art is None:
@@ -58,7 +69,7 @@ def plan(model, names):
             files[art["id"]] = art
         elif model.profile not in art.get("profiles", []):
             problems.append("Artifact outside profile: " + art["id"])
-        for rid, title, first, last in headings(path):
+        for rid, title, first, last in checked_headings(model.root, relative, source):
             if rid in seen_ids:
                 problems.append("Duplicate requirement ID: " + rid)
                 continue

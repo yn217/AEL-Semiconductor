@@ -29,14 +29,15 @@ def selection(value):
     return match[1], int(match[2]), int(match[3] or match[2])
 
 
-def headings(path, cancel=None):
+def headings(path, cancel=None, *, stream=None):
     """Read just the first paragraph following each explicit ATX requirement heading."""
     pending = None
     first = fence = None
     def check_cancel():
         if cancel is not None and cancel.is_set():
             raise IndexCancelled("Markdown scan canceled")
-    with path.open("rb") as stream:
+    from contextlib import nullcontext
+    with (nullcontext(stream) if stream is not None else path.open("rb")) as stream:
         n = 0
         while True:
             check_cancel()

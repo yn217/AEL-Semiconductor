@@ -67,6 +67,13 @@ class ImportBoundaryTest(unittest.TestCase):
         self.assertEqual(outside.read_bytes(), before)
         self.assertNotIn("REQ-OUT-001", model_loader.load(self.root).records)
 
+    def test_heading_scan_rejects_changed_source_identity(self):
+        path = self.root / 'specs' / 'extra.md'
+        source = spec_import.open_source(path)
+        path.write_text('## REQ-EXTRA-002 Changed\n\nDifferent source.\n', encoding='utf8')
+        with self.assertRaises(spec_import.Changed):
+            list(spec_import.checked_headings(self.root, 'specs/extra.md', source))
+
 
 if __name__ == "__main__":
     unittest.main()
