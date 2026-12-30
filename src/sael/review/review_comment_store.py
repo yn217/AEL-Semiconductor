@@ -126,7 +126,7 @@ def thread_page(project, model, anchor=None, target=None, offset=0, limit=50, st
             if ref is not None:
                 refs.append('(r.kind=? AND r.ref=?)')
                 args.extend((kind, ref))
-        conditions.append('EXISTS (SELECT 1 FROM thread_refs r WHERE r.thread_id=m.id AND (' + ' OR '.join(refs) + '))')
+        conditions.append('m.id IN (SELECT r.thread_id FROM thread_refs r WHERE ' + ' OR '.join(refs) + ')')
     with closing(_connect(project)) as db:
         if query:
             # Verify each field separately so a match cannot cross field boundaries.
