@@ -264,7 +264,7 @@ def locate(scope, reference, limit=50, offset=0, token=None):
                 nextOffset=offset + limit if offset + limit < len(indices) else None)
 
 
-def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50):
+def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50, include_catalog=True):
     if layer not in {f"L{i:02}" for i in range(1, 13)} or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("invalid map query")
     current, rows = index(scope)
@@ -289,7 +289,9 @@ def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limi
                     cached[4].popitem(last=False)
     total = len(filtered)
     items = filtered[offset:offset + limit]
-    return dict(mapSnapshotId=current, scopeId=scope["coverageScopeId"], generation=scope["generation"],
-                documents=[dict(id=d["sourceId"], registration=d.get("registration")) for d in scope["documents"]],
-                layers=[dict(id=f"L{i:02}", name=n) for i, n in enumerate(LAYERS, 1)],
-                items=items, total=total, nextOffset=offset+limit if offset+limit < total else None)
+    result = dict(mapSnapshotId=current, scopeId=scope["coverageScopeId"], generation=scope["generation"],
+                  items=items, total=total, nextOffset=offset+limit if offset+limit < total else None)
+    if include_catalog:
+        result.update(documents=[dict(id=d["sourceId"], registration=d.get("registration")) for d in scope["documents"]],
+                      layers=[dict(id=f"L{i:02}", name=n) for i, n in enumerate(LAYERS, 1)])
+    return result

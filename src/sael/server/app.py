@@ -3709,7 +3709,7 @@ class Handler(BaseHTTPRequestHandler):
         if static_path in {"/api/v1/source-coverage-map", "/api/v1/source-coverage-pdf"}:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=11)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations", "catalog"} or params.get("catalog", "1") not in ("0", "1"):
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3737,7 +3737,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     data = source_map_projection.page(scope, params.get("map"), params.get("source"),
                         params.get("layer", "L02"), params.get("state"), int(params.get("offset", "0")),
-                        int(params.get("limit", "50")))
+                        int(params.get("limit", "50")), params.get("catalog", "1") == "1")
             except KeyError:
                 return self.error(404, "Source map scope unavailable")
             except (ValueError, OSError):

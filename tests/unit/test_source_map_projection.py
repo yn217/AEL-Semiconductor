@@ -11,6 +11,15 @@ from unit.test_source_coverage_ledger import scope, entry, unit
 
 
 class SourceMapProjectionTest(unittest.TestCase):
+    def test_paging_can_omit_unchanged_catalog(self):
+        s = scope([unit("P1")], [entry("E1")], storeVersion=1, generation=1)
+        s["coverageScopeId"] = "compact-map"
+        full = page(s)
+        compact = page(s, token=full["mapSnapshotId"], include_catalog=False)
+        self.assertNotIn("documents", compact)
+        self.assertNotIn("layers", compact)
+        self.assertEqual(compact, {k: v for k, v in full.items() if k not in ("documents", "layers")})
+
     def test_reverse_requirement_lookup_is_paged_and_snapshot_bound(self):
         s = scope([unit("P1", count=3)], [entry("E1", requirementRefs=["R-shared"]),
                   entry("E2", requirementRefs=["R-shared", "R-other"]),

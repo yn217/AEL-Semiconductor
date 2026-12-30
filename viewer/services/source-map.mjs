@@ -91,14 +91,16 @@ export function setupSourceMap(button,{request,snapshot}){
         if(!sc.value){status.textContent='原文台帳の対象範囲がありません。';return}
       }
       const p={scope:sc.value,offset:String(offset)}
-      if(token)p.map=token
+      if(token){p.map=token;p.catalog='0'}
       if(src.value)p.source=src.value
       if(layer.value)p.layer=layer.value
       const data=await read(p,abort.signal);if(id!==serial)return
       token=data.mapSnapshotId
       const oldSource=src.value,oldLayer=layer.value
-      options(src,[['','すべて'],...data.documents.map(x=>[x.id,x.id])]);src.value=oldSource
-      options(layer,data.layers.map(x=>[x.id,x.id+' '+x.name]));layer.value=oldLayer||'L02'
+      if(data.documents&&data.layers){
+        options(src,[['','すべて'],...data.documents.map(x=>[x.id,x.id])]);src.value=oldSource
+        options(layer,data.layers.map(x=>[x.id,x.id+' '+x.name]));layer.value=oldLayer||'L02'
+      }
       const rows=$('[data-rows]');rows.replaceChildren()
       for(const r of data.items){
         const tr=node('tr'),c=node('td'),b=node('button',r.id);b.type='button'
