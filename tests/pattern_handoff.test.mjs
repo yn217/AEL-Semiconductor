@@ -15,3 +15,8 @@ const incomplete=structuredClone(pattern)
 incomplete.expected[0].timing='TBD'
 assert.match(patternHandoff(incomplete,options).issues.join(),/観測時点/)
 assert.equal(patternHandoff(pattern,{...options,obligations:{}}).ready,false)
+const invalid=structuredClone(pattern)
+invalid.stimulus[0].repeat=0
+assert.equal(patternHandoff(invalid,options).ready,false)
+invalid.stimulus[0].repeat=1;invalid.stimulus.push({...invalid.stimulus[0]})
+assert.equal(patternHandoff(invalid,options).ready,false)

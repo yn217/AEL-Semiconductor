@@ -16,8 +16,8 @@ def handoff(model, pattern_id):
     def approved(key):
         return model.reviews.get(key, {}).get("decision") == "approved"
 
-    if pattern.get("lifecycle") == "deprecated":
-        issues.append("廃止済みパタン")
+    if pattern.get("lifecycle") != "approved":
+        issues.append("パタンの承認済み lifecycle を確認できません")
     if not approved(pattern_id):
         issues.append("パタンの現行版が未承認")
     if not preconditions_defined(pattern):
@@ -25,15 +25,22 @@ def handoff(model, pattern_id):
     obligations = {key: model.records[key] for cp in pattern.get("expected", ())
                    for key in cp.get("obligationRefs", ())
                    if model.records.get(key, {}).get("kind") == "VerificationObligation"}
-    linked = planned_obligation_refs(pattern, obligations)
-    steps = {s["id"]: s for s in pattern.get("stimulus", ())}
+    stimulus = pattern.get("stimulus", ())
+    steps = {s["id"]: s for s in stimulus}
+    if len(steps) != len(stimulus):
+        issues.append("刺激 ID が重複しています")
+    checkpoints = pattern.get("expected", ())
+    if len({cp["id"] for cp in checkpoints}) != len(checkpoints):
+        issues.append("チェックポイント ID が重複しています")
     if not steps or not pattern.get("expected"):
         issues.append("刺激またはチェックポイントが未登録")
     for step in steps.values():
-        if not known(step.get("event")) or not known(step.get("action")):
+        if (not known(step.get("event")) or not known(step.get("action"))
+                or type(step.get("repeat")) is not int or step["repeat"] <= 0):
             issues.append(step["id"] + ": 刺激未確定")
-    for cp in pattern.get("expected", ()):
+    for cp in checkpoints:
         key = cp["id"]
+        linked = planned_obligation_refs(dict(pattern, expected=[cp]), obligations)
         if (cp.get("stimulusRef") not in steps or not known(cp.get("expected"))
                 or not known(cp.get("timing"))
                 or not cp.get("observables") or not all(known(v) for v in cp["observables"])

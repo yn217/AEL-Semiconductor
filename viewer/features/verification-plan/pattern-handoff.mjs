@@ -5,8 +5,13 @@ export function patternHandoff(pattern,{profileId,dirty=false,obligations={}}={}
   if(dirty)issues.push('未保存の変更')
   if(pattern.lifecycle!=='approved')issues.push('計画の承認未確認')
   if(!profileId||!pattern.profiles?.includes(profileId))issues.push('Profile 未一致')
-  const known=value=>typeof value==='string'&&value.trim()!==''&&!/^(TBD|未判定|未記録)$/i.test(value.trim())
+  const known=value=>typeof value==='string'&&value.trim()!==''&&!/^(TBD|TBC|TODO|未定|未確定|未判定|未記録)$/i.test(value.trim())
+  if(!Array.isArray(pattern.preconditions??[])||!(pattern.preconditions||[]).every(p=>known(p?.text)))
+    issues.push('前提条件が未確定')
   const steps=new Map((pattern.stimulus||[]).map(s=>[s.id,s]))
+  if(steps.size!==(pattern.stimulus||[]).length)issues.push('刺激 ID が重複')
+  if(new Set((pattern.expected||[]).map(c=>c.id)).size!==(pattern.expected||[]).length)
+    issues.push('チェックポイント ID が重複')
   const checkpoints=(pattern.expected||[]).map(c=>{
     const missing=[]
     if(!steps.has(c.stimulusRef))missing.push('刺激参照')
@@ -23,7 +28,8 @@ export function patternHandoff(pattern,{profileId,dirty=false,obligations={}}={}
     return structuredClone(c)
   })
   if(!steps.size||!checkpoints.length)issues.push('刺激または期待が未登録')
-  for(const s of steps.values())if(!known(s.event)||!known(s.action))issues.push(s.id+' · 刺激未確定')
+  for(const s of steps.values())if(!known(s.event)||!known(s.action)||!Number.isSafeInteger(s.repeat)||s.repeat<=0)
+    issues.push(s.id+' · 刺激未確定')
   const ready=issues.length===0
   return {ready,issues,package:ready?{kind:'VerificationPlanHandoff',patternId:pattern.id,
     revision:pattern.revision,profileId,requirements:[...(pattern.requirements||[])],
