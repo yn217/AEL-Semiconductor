@@ -129,6 +129,14 @@ export function renderDashboard(container, data, {onRun,onMetric,openRequirement
   panel.setAttribute('role', 'tabpanel')
   const views = {
     plan: () => renderPlanTable(panel, data,onMetric),
+    execution: () => {
+      add(panel,'p','適用義務に登録されたパタン候補の現行実行結果です。実装リンクの承認や機能coverageとは独立しています。')
+      const table=add(panel,'table'),head=add(table,'tr')
+      add(head,'th','実行状態');add(head,'th','義務数')
+      for(const [state,count] of Object.entries(data.executionStates||{})){
+        const row=add(table,'tr');add(row,'td',state);add(row,'td',String(count))
+      }
+    },
     measured: () => {
       if(data.measured.state!=='measured'){add(panel,'p','未測定。0 hitではありません。');return}
       const table=add(panel,'table'), head=add(table,'tr')
@@ -149,7 +157,7 @@ export function renderDashboard(container, data, {onRun,onMetric,openRequirement
     for (const [key, button] of Object.entries(buttons)) button.setAttribute('aria-selected', String(key === name))
     views[name]()
   }
-  for (const [name, label] of [['plan', '計画・実行'], ['measured', '測定coverage']]) {
+  for (const [name, label] of [['plan', '計画・実装'], ['execution','実行状態'], ['measured', '測定coverage']]) {
     const button = add(tabs, 'button', label)
     button.setAttribute('role', 'tab')
     button.onclick = () => show(name)
@@ -224,12 +232,13 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
         download.disabled=false
         add(pages,'p','該当 '+current.total+' / '+(current.allCount??current.total)+' 件 · 集計の分母は絞り込み前の範囲です。')
         const table=add(pages,'table'), head=add(table,'tr')
-        for(const label of ['要求','受入','義務','状態','判断理由','checkpoint'])add(head,'th',label)
+        for(const label of ['要求','受入','義務','状態','実行記録','判断理由','checkpoint'])add(head,'th',label)
         for(const m of current.members){
           const row=add(table,'tr'), cell=add(row,'td'), b=add(cell,'button',m.requirementId+' · Compare')
           b.onclick=()=>{dialog.close();openRequirement?.(m.requirementId)}
           add(row,'td',m.acceptanceId);add(row,'td',m.obligationId||'—')
           add(row,'td',m.unknown?'適用未決':!m.inDenominator?'分母外':m.met?'充足':'未達')
+          add(row,'td',m.execution?.state||'未記録')
           add(row,'td',m.reasons?.join(' / ')||'未記録')
           add(row,'td',m.checkpoints.map(c=>c.patternId+'/'+c.checkpointId).join(', ')||'—')
         }

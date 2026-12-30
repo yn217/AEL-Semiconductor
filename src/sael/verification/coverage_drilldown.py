@@ -38,6 +38,7 @@ def _project(model, metric, run_id, requirement_ids, expected_digest, emit):
             requirementId=row["requirementId"], acceptanceId=row["acceptanceId"],
             obligationId=row["obligationId"], inDenominator=in_denominator, met=bool(met),
             unknown=row["applicability"] == "undecided", reasons=row["reasons"],
+            execution=row["execution"],
             checkpoints=[dict(patternId=pattern["id"], checkpointId=cp["id"]) for pattern, cp in mapped],
             compare=dict(requirementId=row["requirementId"], obligationId=row["obligationId"])))
     result = report(model, "obligation", run_id, requirement_ids=requirement_ids,

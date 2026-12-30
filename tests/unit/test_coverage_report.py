@@ -30,6 +30,21 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_execution_is_independent_of_implementation_and_excludes_demo_and_old_runs(self):
+        model = fixture()
+        model.reviews.pop("TR-I")
+        for name, provenance, freshness in (("DEMO", "synthetic", "current"), ("OLD", "simulation", "stale")):
+            model.by_kind["EvidenceRun"].append(dict(id=name, runId=name, profileId="p", provenance=provenance,
+                results=[dict(patternId="PAT", checkpointId="CP", status="fail")]))
+            model.runs[name] = freshness
+        result = report(model)
+        self.assertFalse(result["rows"][0]["implementation"])
+        self.assertFalse(result["rows"][0]["passed"])
+        self.assertEqual(result["rows"][0]["execution"]["state"], "PASS")
+        self.assertEqual(result["summary"]["executionStates"]["PASS"], 1)
+        model.by_kind["EvidenceRun"][0]["results"][0]["status"] = "fail"
+        self.assertEqual(report(model)["rows"][0]["execution"]["state"], "FAIL")
+
     def test_recorded_pass_is_not_qualified_without_comparison_counts(self):
         model = fixture()
         run = model.by_kind["EvidenceRun"][0]

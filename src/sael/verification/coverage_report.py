@@ -148,6 +148,29 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     rows, pattern_groups = [], defaultdict(list)
     requirement_counts = defaultdict(empty_counts)
     summary_counts, summary_gaps = empty_counts(), gap_counts()
+    execution_counts = dict.fromkeys(("NO_PATTERN", "NOT_RUN", "AMBIGUOUS", "PARTIAL", "INCONCLUSIVE", "FAIL", "PASS"), 0)
+
+    def execution_state(candidates):
+        # Recorded current run results are independent of link approval and
+        # implementation coverage. They do not establish obligation fulfillment.
+        keys = {(p["id"], cp["id"]) for p, cp in candidates}
+        outcomes = [item for key in keys for item in runs.get(key, ())]
+        ids = {rid for rid, _ in outcomes}
+        per_key = [runs.get(key, ()) for key in keys]
+        if not keys:
+            state = "NO_PATTERN"
+        elif len(ids) > 1 or any(len(values) > 1 for values in per_key):
+            state = "AMBIGUOUS"
+        elif not outcomes or all(status == "not_run" for _, status in outcomes):
+            state = "NOT_RUN"
+        elif any(not values for values in per_key):
+            state = "PARTIAL"
+        elif any(status not in ("pass", "fail") for _, status in outcomes):
+            state = "INCONCLUSIVE"
+        else:
+            state = "FAIL" if any(status == "fail" for _, status in outcomes) else "PASS"
+        return dict(state=state, runCount=len(ids), checkpointCount=len(keys),
+                    recordedCheckpointCount=sum(bool(values) for values in per_key))
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if (requirement_ids is None or r["id"] in requirement_ids) and r["verificationScope"] == "leaf"
         and r["lifecycle"] != "deprecated" and profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
@@ -163,6 +186,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 else:
                     reasons.append("applicability_unresolved")
                 candidates_for_obligation = patterns.get(ob["id"] if ob else "", ())
+                execution = execution_state(candidates_for_obligation)
+                if state == "applicable":
+                    execution_counts[execution["state"]] += 1
                 if dashboard_only and (state != "applicable" or not candidates_for_obligation):
                     # No downstream metric can be met without an applicable, linked pattern.
                     bucket = "na" if state == "NA" else state
@@ -214,6 +240,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         applicability=state, plan=bool(plan), implementation=bool(implementation),
                         evaluated=bool(evaluated), passed=bool(passed), reasons=issues)
                 row = classify(mapped)
+                row["execution"] = execution
                 if dashboard_only:
                     # Retain one counter per requirement, never the individual obligation rows.
                     add_count(requirement_counts[req["id"]], row)
@@ -248,12 +275,13 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         for count, item in enumerate(measured, 1):
             if count <= 100:
                 preview.append(item)
-        return dict(counts=summary_counts, requirements=requirement_counts,
+        return dict(counts=summary_counts, requirements=requirement_counts, executionStates=execution_counts,
                     measurementCount=count, preview=preview)
     measured_rows = None if summary_only else list(measured)
     count = sum(1 for _ in measured) if summary_only else len(measured_rows)
     summary_result = count_metrics(summary_counts, summary_gaps)
     summary_result["functionalCoverage"] = dict(measurements=count)
+    summary_result["executionStates"] = execution_counts
     def dimension(numerator, denominator):
         return dict(numerator=numerator, denominator=denominator,
                     percent=round(100 * numerator / denominator, 2) if denominator else None)
@@ -681,4 +709,4 @@ def dashboard(model, run_id=None):
         total=cells(data["counts"]),
         rows=[dict(id=rid, scopeDigest=scope_digest(model, run_id, [rid]), **cells(counts))
               for rid, counts in data["requirements"].items()],
-        measured=measured_view)
+        measured=measured_view, executionStates=data["executionStates"])

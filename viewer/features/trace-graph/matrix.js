@@ -167,7 +167,7 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
   }
 }
 
-export function coverageLines({counts, rates, gaps, dimensions}) {
+export function coverageLines({counts, rates, gaps, dimensions, executionStates}) {
   const lines = [`適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`]
   for (const [key, label] of [
     ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
@@ -176,6 +176,8 @@ export function coverageLines({counts, rates, gaps, dimensions}) {
     const {numerator, denominator, percent} = rates[key]
     lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
   }
+  if (executionStates) lines.push('登録パタンの現行実行記録（承認・実装充足と独立） · ' +
+    Object.entries(executionStates).map(([state,count])=>`${state} ${count}`).join(' · '))
   if (dimensions) {
     for (const [key, label] of [
       ['obligations', '義務合格'], ['patterns', 'パターン関連承認'], ['checkers', 'チェッカー観測承認'],
