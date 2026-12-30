@@ -362,7 +362,8 @@ class IndexedLineWindows(unittest.TestCase):
         store = si.InventoryPages()
         self.addCleanup(store.close)
         for i in range(500):
-            store.append(dict(id=str(i), disposition='extracted' if i % 2 == 0 else 'unprocessed'))
+            store.append(dict(id=str(i), kind='paragraph',
+                              disposition='extracted' if i % 2 == 0 else 'unprocessed'))
         class CountSeeks:
             def __init__(self, stream):
                 self.stream, self.seeks = stream, 0

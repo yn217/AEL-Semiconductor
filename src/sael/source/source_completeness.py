@@ -50,12 +50,16 @@ def extraction_status(units, expected_spec_ids=None):
     unfetched = sorted(u['id'] for u in spec if not u['fetched'])
     open_units = sorted(u['id'] for u in spec if u['fetched'] and not _done(u))
     done = sorted(u['id'] for u in spec if _done(u))
-    complete = bool(spec) and not unfetched and not open_units and not missing_inventory
+    # A list of fetched units alone cannot prove that no document was omitted.
+    inventory_known = expected_spec_ids is not None
+    complete = inventory_known and bool(expected) and bool(spec) and not unfetched and not open_units and not missing_inventory
     diagnosed = {u['id']: u['diagnostics'] for u in spec if u['diagnostics']}
     return dict(complete=complete, diagnostics=diagnosed, status='complete' if complete else 'incomplete', unfetched=unfetched,
                 open=open_units, processed=done, specUnits=len(spec), missingInventory=missing_inventory,
+                inventoryKnown=inventory_known,
                 rtlUnits=sorted(u['id'] for u in by_id.values() if u['origin'] == 'rtl'),
-                reason=None if complete else 'no_specification_units' if not spec else 'unfetched_or_open_units')
+                reason=None if complete else 'no_specification_units' if not spec else
+                'inventory_unknown' if not inventory_known else 'unfetched_or_open_units')
 
 
 def anchor_units(model, anchor_refs):

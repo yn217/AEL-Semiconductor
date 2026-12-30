@@ -350,7 +350,7 @@ def build(artifact_id, lines, anchors):
     status = source_completeness.extraction_status([
         dict(id=row["id"], origin="spec", fetched=True, diagnostics=row["diagnostics"],
              status={"extracted": "extracted", "partial": "needs_confirmation"}.get(row["disposition"], "unprocessed"))
-        for row in rows])
+        for row in rows], expected_spec_ids=[row["id"] for row in rows])
     by_kind, by_disposition = {}, {}
     for row in rows:
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + 1

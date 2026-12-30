@@ -48,7 +48,8 @@ def unit(uid, origin='spec', fetched=True, status='extracted'):
 class StatusTests(unittest.TestCase):
     def test_exp_at_07_an_unfetched_part_of_the_specification_is_never_a_complete_extraction(self):
         full = [unit('S1'), unit('S2', status='info_only'), dict(unit('S3', status='out_of_scope'), reviewed=True)]
-        self.assertEqual(extraction_status(full)['status'], 'complete')
+        self.assertEqual(extraction_status(full, ['S1', 'S2', 'S3'])['status'], 'complete')
+        self.assertEqual(extraction_status(full)['reason'], 'inventory_unknown')
         partial = full + [unit('S4', fetched=False, status='unprocessed')]
         got = extraction_status(partial)
         self.assertEqual((got['status'], got['unfetched'], got['complete']), ('incomplete', ['S4'], False))
@@ -63,7 +64,7 @@ class StatusTests(unittest.TestCase):
         got = extraction_status(only_rtl)
         self.assertEqual((got['status'], got['reason'], got['rtlUnits']), ('incomplete', 'no_specification_units', ['R1', 'R2']))
         self.assertEqual(extraction_status([])['status'], 'incomplete')
-        mixed = extraction_status([unit('S1'), unit('R1', 'rtl', status='unprocessed')])
+        mixed = extraction_status([unit('S1'), unit('R1', 'rtl', status='unprocessed')], ['S1'])
         self.assertEqual((mixed['status'], mixed['specUnits']), ('complete', 1))   # RTL units do not block or satisfy
 
     def test_diagnosed_and_unreviewed_exclusions_are_not_complete(self):
@@ -71,7 +72,7 @@ class StatusTests(unittest.TestCase):
         got = extraction_status(diagnosed)
         self.assertEqual((got['status'], got['open'], got['diagnostics']), ('incomplete', ['S1'], {'S1': ['image_unanalyzed']}))
         self.assertEqual(extraction_status([unit('S1', status='out_of_scope')])['status'], 'incomplete')
-        self.assertEqual(extraction_status([dict(unit('S1', status='out_of_scope'), reviewed=True)])['status'], 'complete')
+        self.assertEqual(extraction_status([dict(unit('S1', status='out_of_scope'), reviewed=True)], ['S1'])['status'], 'complete')
         self.assertEqual(extraction_status([dict(unit('S1', status='out_of_scope'), reviewed=True,
                                                  diagnostics=['ambiguous_pronoun'])])['status'], 'incomplete')
         for bad in (dict(unit('S1'), diagnostics='x'), dict(unit('S1'), diagnostics=['']), dict(unit('S1'), reviewed=1)):
