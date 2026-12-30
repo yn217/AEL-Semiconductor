@@ -70,6 +70,10 @@ class SolverTaskAdapterTests(unittest.TestCase):
         self.assertEqual((result["status"], result["assumptionStatus"]), ("unknown", "inconsistent"))
         self.assertEqual(execute(task(assumptions=[dict(assumption, reviewState="proposed")]))["status"],
                          "unsupported")
+        for refs in ([], [""], [None]):
+            rejected = execute(task(assumptions=[dict(assumption, sourceAnchorRefs=refs)]))
+            self.assertEqual(rejected["status"], "unsupported")
+            self.assertFalse(rejected["executionEvidence"])
         self.assertEqual(execute(task(terms=dict(condition=op("four_state", var("x")))))["status"],
                          "unsupported")
 

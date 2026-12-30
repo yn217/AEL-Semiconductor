@@ -53,6 +53,8 @@ def execute(task, solve=backend.solve):
         if not isinstance(assumptions, list) or any(
             not isinstance(a, dict) or a.get("reviewState") != "approved" or
             not a.get("id") or not a.get("origin") or not isinstance(a.get("sourceAnchorRefs"), list)
+            or not a["sourceAnchorRefs"]
+            or any(not isinstance(ref, str) or not ref.strip() for ref in a["sourceAnchorRefs"])
             or "expression" not in a for a in assumptions
         ):
             raise ValueError("only explicitly approved assumptions with provenance are supported")
@@ -78,7 +80,7 @@ def execute(task, solve=backend.solve):
         check = solve(dict(common, kind="static", query=consistency_query))
         result["solverVersion"] = check.get("solver")
         if check["result"] != "SAT":
-            if check["result"] == "UNSAT":
+            if check["result"] == "UNSAT" or check.get("assumptionStatus") == "inconsistent":
                 result["assumptionStatus"] = "inconsistent"
                 result["diagnostics"].append("empty domain, assumptions or initial state")
                 return finish("unknown")
