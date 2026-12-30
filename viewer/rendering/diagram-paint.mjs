@@ -91,8 +91,7 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
   const [x,y,w,h]=bounds
   if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||
     !Number.isSafeInteger(divisions)||divisions<1||divisions>256)throw RangeError('Invalid diagram bounds')
-  const levels=[], overflow=[], entries=new Map()
-  let overflowTree=null, overflowDirty=false
+  const levels=[], overflow=[], overflowBlocks=[], entries=new Map()
   for(let n=divisions;;n=Math.max(1,Math.floor(n/2))){
     levels.push({n,cells:new Map(),
       cellX:v=>Math.floor((v-x)/w*n),cellY:v=>Math.floor((v-y)/h*n)})
@@ -102,7 +101,11 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
   function add(id,b){
     if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1]||entries.has(id))return
     const item={id,bounds:[...b]};entries.set(id,item)
-    if(b[0]<x||b[1]<y||b[2]>x+w||b[3]>y+h){overflow.push(item);overflowDirty=true;return}
+    if(b[0]<x||b[1]<y||b[2]>x+w||b[3]>y+h){
+      overflow.push(item)
+      if(overflow.length===256)flushOverflow()
+      return
+    }
     for(const {n,cells,cellX,cellY} of levels){
       const clamp=v=>Math.max(0,Math.min(n-1,v))
       const [l,t,r,bt]=[cellX(b[0]),cellY(b[1]),cellX(b[2]),cellY(b[3])].map(clamp)
@@ -115,10 +118,19 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       return
     }
   }
-  // Out-of-view geometry may be numerous in imported diagrams. Build a
-  // bounding tree lazily instead of scanning every overflow item on each pan.
-  function rebuildOverflow(){
-    const sorted=[...overflow].sort((a,b)=>a.bounds[0]-b.bounds[0])
+  // Merge sorted blocks as indexing progresses. Queries during an incremental
+  // import never trigger a rebuild of the entire overflow index.
+  function flushOverflow(){
+    let sorted=overflow.splice(0).sort((a,b)=>a.bounds[0]-b.bounds[0]),level=0
+    while(overflowBlocks[level]){
+      const prior=overflowBlocks[level].sorted,merged=[]
+      let i=0,j=0
+      while(i<prior.length&&j<sorted.length)
+        merged.push(prior[i].bounds[0]<=sorted[j].bounds[0]?prior[i++]:sorted[j++])
+      while(i<prior.length)merged.push(prior[i++])
+      while(j<sorted.length)merged.push(sorted[j++])
+      overflowBlocks[level]=null;sorted=merged;level++
+    }
     function branch(lo,hi){
       if(lo>=hi)return null
       const mid=Math.floor((lo+hi)/2), item=sorted[mid]
@@ -129,7 +141,7 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       }
       return {item,left,right,bounds:b}
     }
-    overflowTree=branch(0,sorted.length);overflowDirty=false
+    overflowBlocks[level]={sorted,tree:branch(0,sorted.length)}
   }
   function query(view,limit=100){
     if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid result limit')
@@ -143,8 +155,8 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       found.push(item)
       return found.length>limit
     }
-    if(overflowDirty)rebuildOverflow()
-    const stack=overflowTree?[overflowTree]:[]
+    for(const item of overflow)if(visit(item))return {items:found.slice(0,limit),more:true}
+    const stack=overflowBlocks.filter(Boolean).map(block=>block.tree)
     while(stack.length){
       const node=stack.pop(),[l,t,r,b]=node.bounds
       if(r<vx||b<vy||l>right||t>bottom)continue
