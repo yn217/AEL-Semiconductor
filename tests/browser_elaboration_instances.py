@@ -1,4 +1,5 @@
 """REM-032: distinct elaborated instances remain distinguishable in the viewer."""
+import argparse
 from pathlib import Path
 import shutil
 import sys
@@ -13,9 +14,9 @@ import sael
 import serve
 
 
-def main():
-    output = ROOT / 'evidence/browser/elaboration-instance-comparison'
-    output.mkdir(parents=True, exist_ok=True)
+def main(output=None):
+    if output:
+        output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as folder:
         project = Path(folder)
         (project / 'rtl').mkdir()
@@ -58,7 +59,8 @@ def main():
                             expect(table).to_contain_text('port width a')
                             expect(table.locator('tr').filter(has_text='port width a')).to_contain_text('16')
                             expect(table.locator('tr').filter(has_text='port width a')).to_contain_text('8')
-                            page.screenshot(path=str(output / ('light.png' if light else 'dark.png')))
+                            if output:
+                                page.screenshot(path=str(output / ('light.png' if light else 'dark.png')))
                             page.close()
                     finally:
                         browser.close()
@@ -68,4 +70,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--evidence', type=Path)
+    main(parser.parse_args().evidence)
