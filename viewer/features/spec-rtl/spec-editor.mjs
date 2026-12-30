@@ -1,5 +1,6 @@
 import {mountStructuredPreview,findStructuredBlock} from './structured-edit-preview.mjs'
 import {decodeSpecDraft} from './spec-editor-setup.mjs'
+import {threeWayChanges} from './three-way-diff.mjs'
 
 // SpecEditorShell (docs/67 §6.1): a Viewer inside the shared CompareWorkspace.
 // Pure state functions plus a small DOM renderer. No persistent Inspector.
@@ -187,10 +188,34 @@ function renderPanes(doc, root, model, input, handlers){
     if(!t) right.textContent = 'unknown'
     else {
       right.dataset.autoMerge = 'false'
-      part(right, 'base', `旧版: ${t.base ?? 'unknown'}`)
-      part(right, 'theirs', `現行原本: ${t.theirs ?? 'unknown'}`)
-      part(right, 'mine', `自分の候補: ${t.mine ?? 'unknown'}`)
-      part(right, 'notice', '原本digestが変化しました。自動mergeはしません。')
+      part(right, 'notice', '原本の版が変化しました。差分を確認してください。自動統合は行いません。')
+      const changes=threeWayChanges(t.base,t.theirs,t.mine)
+      if(!changes){
+        part(right, 'base', `旧版: ${t.base ?? 'unknown'}`)
+        part(right, 'theirs', `現行原本: ${t.theirs ?? 'unknown'}`)
+        part(right, 'mine', `自分の候補: ${t.mine ?? 'unknown'}`)
+      }else if(!changes.length)part(right,'unchanged','表示範囲の本文に差分はありません。')
+      else{
+        let shown=0
+        const more=doc.createElement('button')
+        more.type='button';more.textContent='次の差分を表示'
+        function appendChanges(){
+          for(const change of changes.slice(shown,shown+50)){
+            const labels={same:'両方同じ変更',draft:'下書きのみ',current:'現行版のみ',conflict:'両方に変更'}
+            const card=doc.createElement('section')
+            card.dataset.changeState=change.state
+            part(card,'heading',`L${change.startLine}–${change.endLine} · ${labels[change.state]}${change.coarse?' · 全体比較':''}`)
+            for(const [key,label] of [['base','旧版'],['current','現行原本'],['draft','自分の候補']]){
+              const title=doc.createElement('strong'),text=doc.createElement('pre')
+              title.textContent=label;text.textContent=change[key];card.append(title,text)
+            }
+            right.insertBefore(card,more)
+          }
+          shown=Math.min(changes.length,shown+50)
+          more.hidden=shown>=changes.length
+        }
+        right.append(more);more.addEventListener('click',appendChanges);appendChanges()
+      }
     }
   } else {
     right.textContent = model.rightKind === 'unknown' ? 'unknown' : (input.rightText ?? 'unknown')
