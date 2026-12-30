@@ -31,7 +31,10 @@ def is_int(value, low=0, high=MAX_TIME):
 
 
 def domain_of(binding, domain_id):
-    domain = binding.get("clockDomains", {}).get(domain_id)
+    domains = binding.get("clockDomains")
+    if not isinstance(domains, dict) or not isinstance(domain_id, str) or not domain_id:
+        return None
+    domain = domains.get(domain_id)
     if not isinstance(domain, dict) or not is_int(domain.get("period"), 1) or not is_int(domain.get("origin")):
         return None
     return domain
@@ -48,8 +51,10 @@ def supported_domain(binding, domain_id):
 
 
 def cycle_to_tick(domain, cycle):
+    if not is_int(cycle):
+        return None
     tick = domain["origin"] + cycle * domain["period"]
-    return tick if is_int(cycle) and tick <= MAX_TIME else None
+    return tick if tick <= MAX_TIME else None
 
 
 def tick_to_cycle(domain, tick):
@@ -92,6 +97,8 @@ def load(index_path):
 def metadata_problem(binding):
     """Return the first artifact metadata field that violates the docs/17 section 4 contract."""
     domains = binding.get("clockDomains") or {}
+    if not isinstance(domains, dict) or not all(isinstance(k, str) and k for k in domains):
+        return 'clockDomains'
     registry = signal_registry(binding)
     if not isinstance(binding.get("profileId"), str) or not binding["profileId"].strip():
         return "profileId"
@@ -115,7 +122,8 @@ def metadata_problem(binding):
                 or not all(isinstance(sid, str) and sid in registry for sid in event["signalIds"])
                 or not is_int(event.get("start")) or not is_int(event.get("end")) or event["start"] > event["end"]
                 or not isinstance(event.get("unit"), str) or not event["unit"]
-                or ("clockDomain" in event and event["clockDomain"] not in domains)
+                or ("clockDomain" in event and (not isinstance(event["clockDomain"], str)
+                                                 or event["clockDomain"] not in domains))
                 or ("phase" in event and not isinstance(event["phase"], str))):
             return "events"
         event_ids.add(event["eventId"])

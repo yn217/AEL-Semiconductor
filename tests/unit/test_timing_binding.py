@@ -30,6 +30,12 @@ b1 "
 
 
 class TimingBindingTests(unittest.TestCase):
+    def test_invalid_domain_and_cycle_types_are_refused(self):
+        self.assertIsNone(timing_binding.domain_of({'clockDomains': []}, 'core'))
+        self.assertIsNone(timing_binding.domain_of({'clockDomains': {}}, []))
+        self.assertIsNone(timing_binding.cycle_to_tick({'origin': 0, 'period': 10}, '2'))
+        self.assertIsNone(timing_binding.cycle_to_tick({'origin': 0, 'period': 10}, True))
+
     def test_versioned_reverse_and_ambiguous_or_wrong_width_signals(self):
         version = dict(timingId='T1', revision='r2', contentHash='c2')
         sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
