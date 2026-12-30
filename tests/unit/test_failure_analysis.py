@@ -199,6 +199,12 @@ def fail(run="RUN-2", time=100, **kw):
 
 
 class FailureViewTest(unittest.TestCase):
+    def test_missing_or_different_width_observations_are_unknown(self):
+        self.assertEqual(fa.compare_observed(None, None), "unknown")
+        self.assertEqual(fa.compare_observed("01", "0001"), "unknown")
+        self.assertEqual(fa.compare_observed("0x", "0x"), "unknown")
+        self.assertEqual(fa.compare_observed("01", "00"), "differs")
+
     def test_cluster_keeps_sampling_context_and_unknown_values_separate(self):
         base = dict(fail(), instanceRef="top.a", checkerId="CHK", condition="write", samplePhase="post")
         events = [dict(base, id="F1"), dict(base, id="F2", samplePhase="pre"),

@@ -253,7 +253,13 @@ def _held_value(changes, time):
 
 def compare_observed(actual, observed, mask=None):
     """Compare recorded bits conservatively. Unknown bits never establish a match."""
+    if actual is None or observed is None:
+        return UNKNOWN
     if mask is None:
+        def bit_string(value):
+            return isinstance(value, str) and bool(value) and all(c in "01xXzZ" for c in value)
+        if bit_string(actual) and bit_string(observed) and len(actual) != len(observed):
+            return UNKNOWN
         if (isinstance(actual, str) and isinstance(observed, str) and len(actual) == len(observed)
                 and actual and all(c in "01xXzZ" for c in actual + observed)):
             return compare_observed(actual, observed, "1" * len(actual))
