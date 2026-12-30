@@ -224,6 +224,17 @@ class Restore(unittest.TestCase):
         self.assertEqual(result["unresolvedDraftRefs"], ["draft-stale", "draft-other"])
         self.assertEqual(sc.build_manifest(result["store"])["draftRefs"], ["draft-ok"])
 
+    def test_restore_rejects_foreign_scope_and_stale_target_revision(self):
+        manifest = json.loads(self.manifest())
+        env = self.env()
+        env["snapshots"]["S1"]["targetRevisions"] = {"REQ-1": 2}
+        self.assertEqual(sc.restore(json.dumps(manifest), env)["state"], "unresolved")
+        manifest["primarySelection"]["revision"] = 2
+        manifest["primarySelection"]["scope"]["projectId"] = "OTHER"
+        result = sc.restore(json.dumps(manifest), env)
+        self.assertEqual(result["state"], "unresolved")
+        self.assertIsNone(result["store"].ctx["primarySelection"])
+
     def test_lineage(self):  # T40
         r = sc.restore(self.manifest("REQ-9"), self.env())
         self.assertEqual(r["state"], "unresolved")

@@ -345,14 +345,24 @@ def restore(text, env):
     steps.append("profile")
     store = SelectionStore(m["projectId"], m["snapshotId"], m["profileId"], m.get("workflowId"))
     store.set_modes(modes)
+    def available(selection):
+        scope = selection["scope"]
+        if any(k in scope and scope[k] != m[k] for k in ("projectId", "snapshotId", "profileId")):
+            return False
+        if selection["state"] != "selected" or selection["stableId"] not in snap["targets"]:
+            return False
+        # When supplied, the snapshot's target revision index is authoritative.
+        revisions = snap.get("targetRevisions")
+        return revisions is None or revisions.get(selection["stableId"]) == selection["revision"]
+
     primary = m.get("primarySelection")
     result = dict(state="restored", store=store, steps=steps)
     if primary:
         stable = primary["stableId"]
-        if stable in snap["targets"]:
+        if available(primary):
             store.ctx["primarySelection"] = primary
             related = m.get("relatedSelections", [])
-            store.ctx["relatedSelections"] = [r for r in related if r["stableId"] in snap["targets"]]
+            store.ctx["relatedSelections"] = [r for r in related if available(r)]
             if len(store.ctx["relatedSelections"]) != len(related):
                 result["state"] = "unresolved"
                 result["notice"] = "Some related targets are unavailable"
