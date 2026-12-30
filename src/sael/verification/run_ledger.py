@@ -773,18 +773,18 @@ class RunLedger:
             expected = set(expected)
             done, invalid = self._valid_results(task_id)
             blockers = list(view["problems"])
-            cps = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence",
-                                  (task_id,)).fetchall()
+            cps = self.db.execute("SELECT c.sequence,c.scope_digest,c.lease_gen,c.committed_count,c.remaining_count,"
+                                  "a.task_id AS attempt_task,a.generation FROM checkpoints c LEFT JOIN attempts a "
+                                  "ON a.attempt_id=c.attempt_id WHERE c.task_id=? ORDER BY c.sequence", (task_id,))
             for seq, cp in enumerate(cps, 1):
-                attempt = self.db.execute("SELECT task_id,generation FROM attempts WHERE attempt_id=?",
-                                          (cp["attempt_id"],)).fetchone()
-                if (cp["sequence"] != seq or cp["scope_digest"] != view["scopeDigest"] or not attempt
-                        or attempt["task_id"] != task_id or attempt["generation"] != cp["lease_gen"]
+                if (cp["sequence"] != seq or cp["scope_digest"] != view["scopeDigest"]
+                        or cp["attempt_task"] != task_id or cp["generation"] != cp["lease_gen"]
                         or cp["committed_count"] + cp["remaining_count"] != len(stored)):
                     blockers.append("CHECKPOINT_INTEGRITY_FAILED")
                     break
-            if cps:
-                cp = cps[-1]
+            cp = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",
+                                 (task_id,)).fetchone()
+            if cp is not None:
                 known = {r[0] for r in self.db.execute("SELECT artifact_ref FROM artifacts WHERE task_id=?", (task_id,))}
                 try:
                     refs = json.loads(cp["result_artifact_refs"])
@@ -865,19 +865,21 @@ class RunLedger:
                 report["problems"].append(f"{tid}: obligation set differs from expected")
             if not (done | invalid) <= keys:
                 report["problems"].append(f"{tid}: result outside expected set")
-            cps = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence", (tid,)).fetchall()
             checkpoint_problems = len(report["problems"])
-            if cps and [c["sequence"] for c in cps] != list(range(1, len(cps) + 1)):
-                report["problems"].append(f"{tid}: checkpoint sequence not contiguous")
-            cp = cps[-1] if cps else None
+            cp = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",
+                                 (tid,)).fetchone()
             if cp is not None and cp["committed_count"] > len(done):
                 report["problems"].append(f"{tid}: checkpoint claims more than committed results")
             inp = self.db.execute("SELECT * FROM task_inputs WHERE task_id=?", (tid,)).fetchone()
-            for item in cps:
-                attempt = self.db.execute("SELECT task_id,generation FROM attempts WHERE attempt_id=?",
-                                          (item["attempt_id"],)).fetchone()
-                if (item["scope_digest"] != t["scope_digest"] or attempt is None
-                        or attempt["task_id"] != tid or attempt["generation"] != item["lease_gen"]
+            cps = self.db.execute("SELECT c.sequence,c.scope_digest,c.lease_gen,c.committed_count,c.remaining_count,"
+                                  "a.task_id AS attempt_task,a.generation FROM checkpoints c LEFT JOIN attempts a "
+                                  "ON a.attempt_id=c.attempt_id WHERE c.task_id=? ORDER BY c.sequence", (tid,))
+            for seq, item in enumerate(cps, 1):
+                if item["sequence"] != seq:
+                    report["problems"].append(f"{tid}: checkpoint sequence not contiguous")
+                    break
+                if (item["scope_digest"] != t["scope_digest"] or item["attempt_task"] != tid
+                        or item["generation"] != item["lease_gen"]
                         or item["committed_count"] + item["remaining_count"] != len(stored)):
                     report["problems"].append(f"{tid}: checkpoint scope or attempt differs")
                     break
