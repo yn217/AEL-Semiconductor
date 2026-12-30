@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import source_index
 import sv_macros
+from sael.parsers.sv_unit_cache import DerivedUnitCache
 
 API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
@@ -40,6 +41,16 @@ class MacroNavigationTest(unittest.TestCase):
             self.assertEqual(result['expansionSpan'], dict(startLine=4, startColumn=5, endLine=4, endColumn=11))
             for line, col in ((1, 5), (2, 14), (3, 5)):
                 self.assertIsNone(sv_macros.definition(model, 'ART-1', line, col)[1])
+
+    def test_oversized_scan_is_returned_without_retention(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`define W 1\n`W\n'])
+            cache = DerivedUnitCache(weight=sv_macros._scan_weight, max_units=1)
+            with patch.object(sv_macros, '_scan_cache', cache):
+                definitions, calls, _, _ = sv_macros.scan(model.sources['ART-0'])
+                self.assertIn('W', definitions)
+                self.assertTrue(any(calls))
+                self.assertEqual(len(cache), 0)
 
     def test_compiler_origins_are_unique_and_all_sources_must_be_current(self):
         with tempfile.TemporaryDirectory() as folder:

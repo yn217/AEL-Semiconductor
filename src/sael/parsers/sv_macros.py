@@ -1,9 +1,10 @@
 """Bounded lexical navigation for literal SV macro names. No expansion or I/O includes."""
-from functools import lru_cache
 import re
 import posixpath
+import sys
 from threading import RLock
 from source_index import Changed, version
+from .sv_unit_cache import DerivedUnitCache
 
 NAME = rb'[A-Za-z_][A-Za-z0-9_$]*'
 TOKENS = re.compile(rb'//[^\r\n]*|/\*|"|\\[^\s]+|`(?:' + NAME + rb')?')
@@ -13,8 +14,29 @@ MAX_DIRECTIVES = 100_000
 _summary_lock = RLock()
 
 
-@lru_cache(maxsize=8)
+def _scan_weight(value):
+    definitions, calls, invalid, includes = value
+    return (sys.getsizeof(calls) + sys.getsizeof(definitions) + sys.getsizeof(invalid)
+            + sys.getsizeof(includes) + sum(sys.getsizeof(name) + sys.getsizeof(spans)
+              + sum(sys.getsizeof(span) + sum(sys.getsizeof(n) for n in span) for span in spans)
+              for name, spans in definitions.items())
+            + sum(sys.getsizeof(item) for item in includes)
+            + sum(sys.getsizeof(name) for name in invalid))
+
+
+_scan_cache = DerivedUnitCache(weight=_scan_weight, max_files=8, max_units=64 * 1024**2)
+
+
 def scan(source):
+    cached = _scan_cache.get(source)
+    if cached is not None:
+        return cached
+    result = _scan(source)
+    _scan_cache[source] = result
+    return result
+
+
+def _scan(source):
     """Return original definition/call spans; conditional definitions stay uncertain."""
     if source.stamp[2] > MAX_BYTES:
         raise ValueError('Macro source exceeds navigation budget')
