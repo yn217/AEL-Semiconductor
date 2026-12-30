@@ -9,6 +9,29 @@ from browse import BrowseIndex
 
 
 class TraceDockTest(unittest.TestCase):
+    def test_multi_file_ranges_count_resolution_and_filter_independently(self):
+        spans = [dict(startLine=line, endLine=line, startColumn=2, endColumn=7) for line in (2, 9, 20, 4)]
+        rows = [dict(id='REQ', kind='Requirement', sourceAnchors=[]),
+                dict(id='CHILD', kind='Requirement', parent='REQ', sourceAnchors=[]),
+                dict(id='RTL', kind='Artifact', path='fifo.sv'), dict(id='SVA', kind='Artifact', path='fifo_assert.sv')]
+        rows += [dict(id=f'A{i}', kind='Anchor', valid=True, artifact='RTL' if i < 3 else 'SVA',
+                      snapshot=dict(span=span)) for i, span in enumerate(spans)]
+        rows.append(dict(id='BAD', kind='Anchor', valid=False, artifact='RTL', snapshot=dict(span=spans[0])))
+        rows += [dict(id='TR', kind='Trace', relation='implemented_by', reviewState='approved',
+                      rationale='FIFO behavior', **{'from': {'id': 'REQ'}, 'to': {'id': 'RTL'}},
+                      anchors=[dict(anchorId=f'A{i}', role='guard') for i in range(4)]),
+                 dict(id='TR-C', kind='Trace', relation='implemented_by', reviewState='stale',
+                      **{'from': {'id': 'CHILD'}, 'to': {'id': 'SVA'}},
+                      anchors=[dict(anchorId='BAD', role='check'), dict(anchorId='MISSING', role='check')])]
+        index = BrowseIndex(rows)
+        page = index.trace_dock_page('REQ')
+        self.assertEqual(page['rangeCounts']['all'], dict(resolved=4, unresolved=2))
+        self.assertEqual(page['rangeCounts']['stale'], dict(resolved=0, unresolved=2))
+        self.assertEqual([(r['anchor']['artifact'], r['anchor']['snapshot']['span']) for r in page['items'][:4]],
+                         [('RTL' if i < 3 else 'SVA', span) for i, span in enumerate(spans)])
+        filtered = index.trace_dock_page('REQ', query='check', role='check')
+        self.assertEqual(filtered['rangeCounts']['all'], dict(resolved=0, unresolved=2))
+
     def setUp(self):
         rows = [dict(id="REQ", kind="Requirement", sourceAnchors=[]),
                 dict(id="CHILD", kind="Requirement", parent="REQ", sourceAnchors=[]),

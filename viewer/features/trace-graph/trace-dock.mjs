@@ -77,7 +77,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     button.onclick=()=>{filter.value=filter.value===key?'all':key;page(0)}
     statusLinks.append(button);statusButtons.set(key,button)
   }
-  let owner=null, offset=0, total=0, controller=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null
+  let owner=null, offset=0, total=0, controller=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null,rangeCounts=null
   let resumeOffset=0,sourceRequest=null,resumeSources=null,sourceTicket=0
   const sourceCache=new Map(),pageCache=new Map()
   let pageCacheWeight=0,pageCacheRevision=0
@@ -133,6 +133,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     position.placeholder=empty?'':String(offset+1)
     position.value=index===null?'':String(index+1)
     rangeTotal.textContent='/ '+total
+    const ranges=rangeCounts?.[filter.value]
+    if(ranges)rangeTotal.textContent+=' · 有効 '+ranges.resolved+' / 未解決 '+ranges.unresolved
     back.disabled=empty||(index??offset)===0
     forward.disabled=empty||(index!==null&&index+1>=total)
     rangeStatus.textContent=''
@@ -287,8 +289,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     const signal=controller.signal
     // Filtering changes the page, while the counts still cover the same query.
     // Keep the status controls mounted and focused until the response arrives.
-    const countKey=JSON.stringify([query,role])
-    if(countsQuery!==countKey){counts=null;countsQuery=null}
+    const countKey=JSON.stringify([owner.id,query,role])
+    if(countsQuery!==countKey){counts=null;countsQuery=null;rangeCounts=null}
     items=[];selected=null;renderRows()
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
@@ -302,7 +304,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
         if(revision===pageCacheRevision)rememberPage(cacheKey,result)
       }
       if(signal.aborted)return
-      offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=countKey;selected=null
+      offset=start;total=result.total;items=result.items;counts=result.counts||null;rangeCounts=result.rangeCounts||null;countsQuery=countKey;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
       if(ordinal!==null&&items[ordinal-start]){
         const index=ordinal-start
