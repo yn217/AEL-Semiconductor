@@ -156,7 +156,22 @@ export function setupSourceMap(button,{request,snapshot}){
             if(data.reason==='NATIVE_PDF_AVAILABLE'){
               const b=node('button','原本PDF p.'+data.locator.page+' を開く')
               b.onclick=()=>openPdf(r.id,data.locator.page)
-              original.append(b);return
+              original.append(b,node('p','PDFページを取得中…'))
+              const preview=await read({scope:sc.value,map:token,preview:r.id},abort.signal)
+              if(selected!==selectionSerial)return
+              original.lastChild.remove()
+              const frame=node('div'), image=node('img')
+              frame.style.cssText='position:relative;max-width:100%;line-height:0'
+              image.style.cssText='width:100%;height:auto;display:block'
+              image.alt='原本PDF p.'+preview.page
+              image.src='data:image/png;base64,'+preview.image
+              frame.append(image)
+              if(preview.overlay){
+                const [x0,y0,x1,y1]=preview.overlay, mark=node('div')
+                mark.style.cssText=`position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid #e59a22;background:#f4b54435;left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%`
+                frame.append(mark)
+              }else original.append(node('p','領域座標は未確定です。ページのみ表示します。'))
+              original.append(frame);return
             }
             if(!data.available){original.textContent='原文表示を利用できません。位置情報を確認してください。';return}
             for(const [i,line] of data.lines.entries()){

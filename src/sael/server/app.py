@@ -3741,7 +3741,7 @@ class Handler(BaseHTTPRequestHandler):
         if static_path in {"/api/v1/source-coverage-map", "/api/v1/source-coverage-pdf"}:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=15)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations", "catalog", "docQuery", "docOffset", "docLimit"} or params.get("catalog", "1") not in ("0", "1", "only"):
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "preview", "locate", "obligations", "catalog", "docQuery", "docOffset", "docLimit"} or params.get("catalog", "1") not in ("0", "1", "only"):
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3759,6 +3759,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(data, mime="application/pdf")
                 if scope is None:
                     data = dict(scopes=scopes)
+                elif "preview" in params:
+                    data = source_map_projection.pdf_preview(self.state.project, scope, params.get("map"), params["preview"])
                 elif "locate" in params:
                     data = source_map_projection.locate(scope, params["locate"], int(params.get("limit", "50")),
                                                         int(params.get("offset", "0")), params.get("map"))
@@ -3777,6 +3779,8 @@ class Handler(BaseHTTPRequestHandler):
                         data.update(source_map_projection.document_catalog(scope, data["mapSnapshotId"],
                             params.get("docQuery", ""), int(params.get("docOffset", "0")), int(params["docLimit"])))
                         data["layers"] = [dict(id=f"L{i:02}", name=n) for i, n in enumerate(source_map_projection.LAYERS, 1)]
+            except RuntimeError:
+                return self.error(503, "PDF renderer is busy")
             except KeyError:
                 return self.error(404, "Source map scope unavailable")
             except (ValueError, OSError):

@@ -15,6 +15,8 @@ import extraction_perspectives
 import perspective_workbench
 from source_coverage_store import SourceCoverageStore
 from unit.test_source_coverage_ledger import scope, unit, entry
+from unit.test_pdf_text_location import pdf_bytes
+import hashlib
 from browser_spec_edit_review import open_command
 
 
@@ -27,8 +29,12 @@ def main():
             server.state = serve.State(server)
             server.state.refresh()
             version = server.state.versions[0]
-            ledger = scope([unit("P1")], [entry("E1", occurrenceId="O1")],
+            locator = dict(kind="PDF_BBOX", page=1, bbox=[10, 20, 50, 60], coordinateSystem="PDF_BOTTOM_LEFT")
+            ledger = scope([unit("P1")], [entry("E1", occurrenceId="O1", locator=locator)],
                            snapshotId=version.snapshot_id, profileId=version.profile)
+            raw = pdf_bytes(rotation=90)
+            (project / "source.pdf").write_bytes(raw)
+            ledger["documents"][0].update(relativePath="source.pdf", sha256=hashlib.sha256(raw).hexdigest())
             directory = project / ".sael/coverage"
             directory.mkdir(parents=True, exist_ok=True)
             store = SourceCoverageStore(directory / "source.sqlite3")
@@ -76,6 +82,14 @@ def main():
                         assert response.value.status == 200, response.value.text()
                         expect(dialog.locator("[data-obligation-summary]")).to_contain_text("処理 1/30")
                         expect(dialog.locator("[data-obligation]")).to_contain_text("R1")
+                        expect(dialog.locator("[data-original] img")).to_have_attribute("alt", "原本PDF p.1")
+                        if os.environ.get("SAEL_PDF_MAP_EVIDENCE"):
+                            evidence = Path(os.environ["SAEL_PDF_MAP_EVIDENCE"])
+                            evidence.mkdir(parents=True, exist_ok=True)
+                            for theme in ("light", "dark"):
+                                if page.evaluate("document.body.classList.contains('light')") != (theme == "light"):
+                                    page.locator("#theme").evaluate("button => button.click()")
+                                dialog.screenshot(path=str(evidence / (theme + ".png")))
                     finally:
                         browser.close()
             finally:

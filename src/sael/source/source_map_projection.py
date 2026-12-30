@@ -209,6 +209,32 @@ def original_pdf(root, scope, token, entry_id):
     return data
 
 
+def pdf_preview(root, scope, token, entry_id):
+    """Render only the selected verified original page; never infer a missing box."""
+    import base64
+    import math
+    from sael.core.pdf_page_preview import render_page_geometry
+    from sael.source.source_coverage_map import page_matrix, bbox_to_viewport
+
+    row, _ = source_element(scope, token, entry_id)
+    locator = row.get("locator") or {}
+    data = original_pdf(root, scope, token, entry_id)
+    image, geometry = render_page_geometry(data, locator["page"])
+    overlay = None
+    box = locator.get("bbox")
+    if (locator.get("kind") == "PDF_BBOX" and locator.get("coordinateSystem") == "PDF_BOTTOM_LEFT"
+            and isinstance(box, (list, tuple)) and len(box) == 4
+            and all(type(v) in (int, float) and math.isfinite(v) for v in box)):
+        x0, y0, x1, y1 = geometry["pageBox"]
+        if x0 <= box[0] < box[2] <= x1 and y0 <= box[1] < box[3] <= y1:
+            matrix = page_matrix(geometry["pageBox"], geometry["rotation"], 1, 1)
+            width, height = (x1 - x0, y1 - y0) if geometry["rotation"] in (0, 180) else (y1 - y0, x1 - x0)
+            a, b, c, d = bbox_to_viewport(matrix, box)
+            overlay = [a / width, b / height, c / width, d / height]
+    return dict(page=locator["page"], image=base64.b64encode(image).decode("ascii"),
+                overlay=overlay, geometry=geometry)
+
+
 def original_window(root, scope, token, entry_id):
     row, doc = source_element(scope, token, entry_id)
     locator = row.get("locator") or {}

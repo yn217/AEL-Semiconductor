@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 
-from source_map_projection import page, original_window, original_pdf, locate, document_catalog
+from source_map_projection import page, original_window, original_pdf, locate, document_catalog, pdf_preview
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
@@ -11,6 +11,22 @@ from unit.test_source_coverage_ledger import scope, entry, unit
 
 
 class SourceMapProjectionTest(unittest.TestCase):
+    def test_pdf_preview_uses_original_rotation_and_only_known_coordinates(self):
+        from unit.test_pdf_text_location import pdf_bytes
+        with tempfile.TemporaryDirectory() as root:
+            raw = pdf_bytes(rotation=90)
+            (Path(root) / "source.pdf").write_bytes(raw)
+            locator = dict(kind="PDF_BBOX", page=1, bbox=[10, 20, 50, 60], coordinateSystem="PDF_BOTTOM_LEFT")
+            s = scope([unit("P1")], [entry("E1", locator=locator)], storeVersion=1, generation=1)
+            s["coverageScopeId"] = "rotated-pdf-preview"
+            s["documents"][0].update(relativePath="source.pdf", sha256=hashlib.sha256(raw).hexdigest())
+            token = page(s)["mapSnapshotId"]
+            result = pdf_preview(root, s, token, "E1")
+            self.assertEqual(result["geometry"]["rotation"], 90)
+            for actual, expected in zip(result["overlay"], [.7, .05, .9, .25]):
+                self.assertAlmostEqual(actual, expected)
+            self.assertTrue(result["image"].startswith("iVBOR"))
+
     def test_filtered_pages_reuse_snapshot_positions(self):
         s = scope([unit("P1", count=3)], [entry("E1"), entry("E2"), entry("E3")],
                   storeVersion=1, generation=1)

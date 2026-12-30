@@ -45,6 +45,21 @@ def render(data, page_number):
         doc.close()
 
 
+def geometry(data, page_number):
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(data)
+    try:
+        if not 1 <= page_number <= len(doc):
+            raise ValueError('page out of range')
+        page = doc[page_number - 1]
+        try:
+            return dict(pageBox=list(page.get_bbox()), rotation=page.get_rotation())
+        finally:
+            page.close()
+    finally:
+        doc.close()
+
+
 def locate(data, page_number, needle):
     """Locate a unique whitespace-normalized text run in the PDF text layer."""
     import pypdfium2 as pdfium
@@ -136,6 +151,13 @@ if __name__ == '__main__':
             if len(data) > 64 * 1024**2:
                 sys.exit(2)
             sys.stdout.write(json.dumps(locate(data, int(sys.argv[1]), needle)))
+        elif len(sys.argv) > 2 and sys.argv[2] == '--geometry':
+            data = sys.stdin.buffer.read(64 * 1024**2 + 1)
+            if len(data) > 64 * 1024**2:
+                sys.exit(2)
+            page_number = int(sys.argv[1])
+            meta = json.dumps(geometry(data, page_number)).encode('utf8')
+            sys.stdout.buffer.write(struct.pack('>I', len(meta)) + meta + render(data, page_number))
         else:
             data = sys.stdin.buffer.read(64 * 1024**2 + 1)
             if len(data) > 64 * 1024**2:

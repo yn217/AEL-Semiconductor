@@ -42,11 +42,11 @@ def locate_page_text(data, page, needle):
         _slots.release()
 
 
-def render_page(data, page):
+def _render_page(data, page, geometry=False):
     global _bytes
     if type(page) is not int or not 1 <= page <= 10000 or len(data) > 64 * 1024**2:
         raise ValueError('invalid PDF page')
-    key = (hashlib.sha256(data).digest(), page)
+    key = (hashlib.sha256(data).digest(), page, geometry)
     with _lock:
         if key in _cache:
             _cache.move_to_end(key)
@@ -56,13 +56,18 @@ def render_page(data, page):
     try:
         worker = Path(__file__).with_name('pdf_render_worker.py')
         try:
-            proc = subprocess.run([sys.executable, str(worker), str(page)], input=data,
+            args = [sys.executable, str(worker), str(page)] + (['--geometry'] if geometry else [])
+            proc = subprocess.run(args, input=data,
                                   capture_output=True, timeout=20, check=False)
         except subprocess.TimeoutExpired as error:
             raise ValueError('PDF rendering timed out') from error
-        if proc.returncode or not proc.stdout.startswith(b'\x89PNG\r\n\x1a\n'):
-            raise ValueError('PDF page could not be rendered')
         image = proc.stdout
+        png = image
+        if geometry and len(image) >= 4:
+            length = struct.unpack('>I', image[:4])[0]
+            png = image[4 + length:] if length <= 1024 else b''
+        if proc.returncode or not png.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValueError('PDF page could not be rendered')
     finally:
         _slots.release()
     if len(image) <= _budget:
@@ -76,3 +81,14 @@ def render_page(data, page):
             _cache[key] = image
             _bytes += len(image)
     return image
+
+
+def render_page(data, page):
+    return _render_page(data, page)
+
+
+def render_page_geometry(data, page):
+    """Return the rendered page and its actual PDF crop/rotation metadata."""
+    result = _render_page(data, page, geometry=True)
+    length = struct.unpack('>I', result[:4])[0]
+    return result[4 + length:], json.loads(result[4:4 + length])
