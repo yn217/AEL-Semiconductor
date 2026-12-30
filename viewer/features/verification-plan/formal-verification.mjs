@@ -409,7 +409,7 @@ export function setupLocalFormal({request,snapshot}){
       ' · Solver '+(r.solver||'未取得')+' · '+summary.applicability+' · 元 RTL 全体の証明ではありません。'
     const {smtlib,smtQueries,frontierCheck,...result}=r
     renderSolverInputs(document,$('smtlib'),r)
-    $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
+    $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,resourceLimit:result?.resourceLimit??d.resourceLimit??null,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
     if(r.witness)lane.append(node('p',witnessReplayLabel(r)))

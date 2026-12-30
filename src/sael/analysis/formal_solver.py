@@ -427,7 +427,7 @@ def _solve_many(request):
                           assumptionStatus='consistent',
                           elapsedMs=round((time.perf_counter()-start)*1000, 3), smtlib=s.sexpr(),
                           inputDigest=digest([request["types"], request.get("assumptions", []),
-                                              q, request.get("timeoutMs", 1000), z3.get_version_string()]))
+                                              q, request.get("timeoutMs", 1000), request.get("resourceLimit"), z3.get_version_string()]))
             if r == z3.sat:
                 completed = []
                 result["witness"] = c.values(s.model(), env, completed)

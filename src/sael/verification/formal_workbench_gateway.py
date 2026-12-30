@@ -118,6 +118,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 return dict(index=index, obligation=spec["obligations"][index],
                             assumptions=workbench.obligation_assumptions(spec, spec["obligations"][index]),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                            resourceLimit=spec.get("resourceLimit"),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "assumption-audit-preview":
                 if set(args) not in ({"modelDigest"}, {"modelDigest", "index"}):

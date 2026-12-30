@@ -37,7 +37,7 @@ def audit_plan(spec, binding, model_digest, index=None):
     if index is not None:
         token.append(index)
     return dict(modelDigest=model_digest, index=index, assumptions=assumptions,
-                timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
+                timeoutMs=spec.get("timeoutMs", 1000), resourceLimit=spec.get("resourceLimit"), approximation=spec["approximation"],
                 previewDigest=digest(token))
 
 
@@ -49,7 +49,7 @@ def retry_plan(spec, binding, model_digest, index, result, attempt):
         raise ValueError("only undecided results can be retried")
     return dict(modelDigest=model_digest, index=index, obligation=spec["obligations"][index],
                 previousResult=result.get("result"), assumptions=spec.get("assumptions", []),
-                timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
+                timeoutMs=spec.get("timeoutMs", 1000), resourceLimit=spec.get("resourceLimit"), approximation=spec["approximation"],
                 previewDigest=digest([binding, model_digest, index, digest(result), attempt, "RETRY"]))
 
 
@@ -127,6 +127,9 @@ def prepare(root, scope, spec):
     timeout = spec.get("timeoutMs", 1000)
     if type(timeout) is not int or not 1 <= timeout <= 30000:
         raise ValueError("invalid timeout")
+    limit = spec.get("resourceLimit")
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 2**31 - 1):
+        raise ValueError("invalid solver resource limit")
     if spec.get("approximation") not in ("EXACT", "OVER", "UNDER", "UNKNOWN"):
         raise ValueError("model approximation required")
     prepared = dict(spec, evidence=evidence, generator=VERSION, solverVersion=solver_version())
@@ -138,7 +141,8 @@ def prepare(root, scope, spec):
 
 def execute(spec, obligation):
     assumptions = [a["expression"] for a in obligation_assumptions(spec, obligation)]
-    base = dict(types=spec["types"], assumptions=assumptions, timeoutMs=spec.get("timeoutMs", 1000))
+    base = dict(types=spec["types"], assumptions=assumptions, timeoutMs=spec.get("timeoutMs", 1000),
+                resourceLimit=spec.get("resourceLimit"))
     # Inconsistent assumptions invalidate derived conclusions.
     consistent = solve(dict(base, kind="static", query=conjunction([])))
     if consistent["result"] != "SAT":
@@ -174,6 +178,8 @@ def execute(spec, obligation):
             result["replay"] = replay(conjunction(assumptions + [expression]), spec["types"], result["witness"])
         result["interpretation"] = interpretation(o["kind"], result["result"])
         reconcile_replay(result)
+    result["resourceLimit"] = spec.get("resourceLimit")
+    result["timeoutMs"] = spec.get("timeoutMs", 1000)
     result["approximation"] = spec["approximation"]
     result["modelReview"] = "APPROVED_MAPPING"
     result["certificate"] = "NOT_AVAILABLE"
@@ -241,7 +247,7 @@ def execute_static_batch(spec, obligations):
         return [dict(execute(spec, o), assumptionIds=[a["id"] for a in obligation_assumptions(spec, o)])
                 for o in obligations]
     base = dict(types=spec["types"], assumptions=[a["expression"] for a in spec.get("assumptions", [])],
-                timeoutMs=spec.get("timeoutMs", 1000), kind="batch")
+                timeoutMs=spec.get("timeoutMs", 1000), resourceLimit=spec.get("resourceLimit"), kind="batch")
     queries = [conjunction([])]
     positions = []
     for o in obligations:
@@ -369,7 +375,8 @@ def action(root, scope, operation, actor, reason, payload):
                 return dict(json.loads(cached[0]), reused=True)
             assumptions = plan["assumptions"]
             base = dict(types=spec["types"], assumptions=[a["expression"] for a in assumptions],
-                        timeoutMs=spec.get("timeoutMs", 1000), kind="static", query=conjunction([]))
+                        timeoutMs=spec.get("timeoutMs", 1000), resourceLimit=spec.get("resourceLimit"),
+                        kind="static", query=conjunction([]))
             result = solve(base)
             core, sensitivity, diagnostic_status = [], [], None
             assumption_status = result.get("assumptionStatus", "unknown")
@@ -502,7 +509,8 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("run the obligation first")
             result = solve(dict(kind="diagnose", types=spec["types"],
                 assumptions=[a["expression"] for a in obligation_assumptions(spec, o)],
-                query=query(o["kind"], o["terms"]), timeoutMs=spec.get("timeoutMs", 1000)))
+                query=query(o["kind"], o["terms"]), timeoutMs=spec.get("timeoutMs", 1000),
+                resourceLimit=spec.get("resourceLimit")))
             result["assumptionIds"] = [a["id"] for a in obligation_assumptions(spec, o)]
             db.execute("INSERT OR REPLACE INTO diagnostics VALUES (?,?,?,?)", (binding, dg, i, json.dumps(result)))
         elif operation != "formal-page":
