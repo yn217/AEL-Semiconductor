@@ -31,7 +31,8 @@ socket.gethostbyname_ex = _deny
 socket.socket.sendto = _deny
 '''
 
-COMMANDS = (["check"], ["check", "--strict"], ["coverage"], ["evidence", "inputs"])
+COMMANDS = (["check"], ["check", "--strict"], ["check", "--strict", "--verify-repeatability"],
+            ["coverage"], ["evidence", "inputs"])
 
 
 def head_commit():

@@ -1,0 +1,136 @@
+{
+  "issue": 63,
+  "parentIssue": 21,
+  "requirements": [
+    "PRD-012"
+  ],
+  "acceptance": [
+    "AT-011",
+    "AT-025"
+  ],
+  "commit": "b5b15b80236bcbcdbc0bcb2482ad1738d5801fef",
+  "commitSource": "git HEAD",
+  "checkoutCommit": "b5b15b80236bcbcdbc0bcb2482ad1738d5801fef",
+  "ciCommit": null,
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "network": "blocked by sitecustomize",
+  "reproduce": "python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py -v",
+  "passCriteria": "stdout, stderr and exit code identical across two runs with hash seeds 0 and 12345; no network attempt; no source file changed; the drifted fixture reports differently",
+  "result": "pass",
+  "cases": [
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict",
+        "--verify-repeatability"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "690d33e03a0d76a3c496e8f8ee0d702c3a143f3c22f992f4e5527113326c8c04",
+        "690d33e03a0d76a3c496e8f8ee0d702c3a143f3c22f992f4e5527113326c8c04"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "diagnosticOrder": [
+        "warning TRC-001 REQ-FIFO-001: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-001: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-002: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-002: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-A: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-A: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-B: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-B: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-C: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-C: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-004: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-004: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-005: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-005: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-006: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-006: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-007: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-007: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-008: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-008: Only candidates for verified_by"
+      ],
+      "repeatability": {
+        "matched": true,
+        "firstDigest": "d77b5ffd0670cc2c7792574ed8600f13db581bf745cf18c2c3ce11c2e1e11fbd",
+        "rebuildDigest": "d77b5ffd0670cc2c7792574ed8600f13db581bf745cf18c2c3ce11c2e1e11fbd"
+      }
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict",
+        "--verify-repeatability"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "48701f4b0d9a1d26bcf7a83e5df631fa9306cfc0cdccc36286b605d9bb23c646",
+        "48701f4b0d9a1d26bcf7a83e5df631fa9306cfc0cdccc36286b605d9bb23c646"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "diagnosticOrder": [
+        "error ANC-001 ART-SPEC: Source hash changed",
+        "warning TRC-001 REQ-FIFO-001: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-001: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-002: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-002: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-A: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-A: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-B: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-B: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-003-C: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-003-C: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-004: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-004: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-005: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-005: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-006: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-006: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-007: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-007: Only candidates for verified_by",
+        "warning TRC-001 REQ-FIFO-008: Only candidates for implemented_by",
+        "warning TRC-001 REQ-FIFO-008: Only candidates for verified_by"
+      ],
+      "repeatability": {
+        "matched": true,
+        "firstDigest": "fab9782a4290e415e0e073b58c1a69485eeb20e6383c8f8d0cbf4881f170edfe",
+        "rebuildDigest": "fab9782a4290e415e0e073b58c1a69485eeb20e6383c8f8d0cbf4881f170edfe"
+      }
+    }
+  ],
+  "scope": "strict CLI repeatability on clean and drifted FIFO fixtures",
+  "independentReview": "pending"
+}
