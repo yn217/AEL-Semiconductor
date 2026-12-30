@@ -1749,6 +1749,7 @@ function implementation(r){
     }
   }
   const targets=[],followRanges=[],active=[]
+  const previewRanges=previewAnchor?.valid?[previewAnchor]:[]
   // Preserve insertion order for link-bar pagination. Reuse the grouping
   // table for ID lookup and keep compact sorted offsets for sparse RTL links.
   const large=groups.size>256
@@ -1761,6 +1762,10 @@ function implementation(r){
     if(large)groups.set(id,index)
     weight+=1+target.refs.length+target.renderRefs.length+target.staleRefs.length
     if(!anchor?.valid)continue
+    // Groups are keyed by anchor ID. Collect the preview while finalizing
+    // targets so large snapshots do not require another full traversal.
+    if(target.anyProposed&&anchor.artifact===previewAnchor?.artifact&&anchor.id!==previewAnchor?.id)
+      previewRanges.push(anchor)
     if(target.anyApproved)followRanges.push(anchor)
     if(!target.anyActive)continue
     active.push(anchor)
@@ -1770,7 +1775,7 @@ function implementation(r){
     }
   }
   const value={direct,indirect,targets,followAnchor,previewAnchor,followRanges,active,rtlLinkStates,
-               previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
+               previewRanges,
                components:[...components.values()]}
   if(large){
     value.positions=groups
