@@ -63,6 +63,7 @@ def _anchor_items(model, trace, state):
         if artifact.get('artifactKind') not in ('rtl', 'sva', 'test', 'uvm', 'checker', 'coverage'):
             continue
         items.append(dict(traceId=trace['id'], anchorId=key, artifact=anchor['artifact'],
+                          hash=getattr(model.sources.get(anchor['artifact']), 'hash', None),
                           span=model.anchor_spans[key], reviewState=state, relation=trace['relation'],
                           artifactKind=artifact['artifactKind']))
     return items
@@ -301,7 +302,8 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         record = model.records.get(key)
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
-        anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
+        anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key],
+                        "hash": getattr(model.sources.get(record["artifact"]), "hash", None)}
     return dict(page, title=table["title"], sourceKind='canonical' if formal else 'candidate',
                 tableId=table['id'], snapshotId=model.snapshot_id, profileId=model.profile,
                 projectId=getattr(model, 'config', {}).get('projectId'),

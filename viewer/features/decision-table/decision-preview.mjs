@@ -643,7 +643,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     if(!anchor?.artifact||!anchor?.span||evidenceJumpBlock(lastData,snapshot))return
     compareDialog.close();ruleDialog.close();leaveForSource()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-      artifact:anchor.artifact,span:anchor.span,search:true,
+      artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true,
       sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}
     }}))
   }
@@ -912,7 +912,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       const linkState=evidenceLinkState(id,anchor,blocked)
       link.textContent=linkState.text;link.disabled=linkState.disabled
       link.onclick=()=>{
-        jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data,row)
+        jumpToEvidence({artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true},data,row)
       }
       detail.append(link)
       patternLinks(detail,id,data,data.relatedPatterns,row)
@@ -921,7 +921,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         source.textContent=relatedLinkLabel(item)
         source.disabled=!!blocked
         source.onclick=()=>{
-          jumpToEvidence({artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true},data,row)
+          jumpToEvidence({artifact:item.artifact,hash:item.hash,span:item.span,relatedIds:[item.requirementId],search:true},data,row)
         }
         detail.append(source)
       }
@@ -1000,7 +1000,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         if(!anchor)continue
         const link=document.createElement('button');link.type='button';link.textContent=id+' · 原文へ'
         link.disabled=!!blocked
-        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true})
         form.append(link)
       }
       const reviewer=input('確認者',prior?.reviewer,100),reason=input('判定理由',prior?.reason,2000)
@@ -1065,7 +1065,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         const linkState=evidenceLinkState(id,anchor,blocked)
         link.textContent=linkState.text
         link.disabled=linkState.disabled
-        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true})
         detail.append(link)
         patternLinks(detail,id,lastData,relatedPatterns,row)
         const related=relatedLinks[id]
@@ -1078,7 +1078,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
             source.textContent=relatedLinkLabel(item)
             source.disabled=!!blocked
             source.onclick=()=>evidenceJump({
-              artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true})
+              artifact:item.artifact,hash:item.hash,span:item.span,relatedIds:[item.requirementId],search:true})
             detail.append(source)
           }
           if(related.total>related.items.length){

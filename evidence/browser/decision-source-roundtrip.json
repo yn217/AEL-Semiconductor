@@ -1,0 +1,18 @@
+{
+  "issue": 109,
+  "commit": "92d92c88cdd8fca97b060b33b6e34837fcfce4d0",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "browser": "msedge 159.0.4402.55",
+  "fixture": "examples/sync_fifo",
+  "caseId": "DC-30ED91946C392E7BBDB073C5FE022555E4C6D64B5D5DB05B1BD3FE70150747C6",
+  "outputId": "wr_accept",
+  "checks": [
+    "snapshot and profile mismatch rejected",
+    "spec source and return",
+    "explicit RTL source and selected cell restored"
+  ],
+  "patternCheck": "python tests/browser_decision_pattern_link.py",
+  "result": "pass",
+  "independentReview": "pending"
+}
