@@ -41,6 +41,13 @@ class AnswerPreviewTests(unittest.TestCase):
             preview_answer(self.model, answer)
         self.assertEqual(check_citations(self.model, answer)['counterevidence'][0]['status'], 'quote_mismatch')
 
+    def test_source_scope_is_independent_of_answer_content(self):
+        first = preview_answer(self.model, self.answer)
+        second = preview_answer(self.model, dict(self.answer, modelLabel='other', summary='Different answer'))
+        self.assertNotEqual(first['inputDigest'], second['inputDigest'])
+        self.assertEqual(first['sourceScopeDigest'], second['sourceScopeDigest'])
+        self.assertTrue(first['targetScopeOnly'])
+
     def test_question_exports_only_registered_scope(self):
         request = {k: self.answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
         request['question'] = 'Check the condition'

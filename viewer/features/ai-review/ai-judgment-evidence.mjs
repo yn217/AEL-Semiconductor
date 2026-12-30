@@ -7,7 +7,7 @@ const spanFields=['startLine','startColumn','endLine','endColumn']
 const located=f=>!!f?.artifactId&&spanFields.every(k=>Number.isSafeInteger(f.span?.[k])&&f.span[k]>0)
 const locationKey=f=>located(f)?JSON.stringify([f.artifactId,...spanFields.map(k=>f.span[k])]):null
 const verdictLabel={supported:'現入力で支持',contradicted:'反証候補',insufficient:'判断材料不足'}
-const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要求',targetId:'対象',inputDigest:'入力版',instanceId:'instance',questionId:'質問'}
+const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要求',targetId:'対象',inputDigest:'回答版',sourceScopeDigest:'原文範囲',instanceId:'instance',questionId:'質問'}
 
 // The conflict-review adapter returns findings rather than claims. Keep their
 // source locations and the answer summary distinct when presenting them.
@@ -269,7 +269,9 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk
         Math.max(0,(claimPage+1)*claimPageSize-start))
       if(!visible.length)continue
       const comparison=comparisons.get(group)
-      body.append(make('p','入力 '+String(group.results[0]?.inputDigest||'不明')+' · '+conclusionLabel[comparison.conclusion]))
+      body.append(make('p',(group.results[0]?.sourceScopeDigest?
+        '原文範囲 '+group.results[0].sourceScopeDigest+' · 実行入力の独立性は未確認':
+        '入力 '+String(group.results[0]?.inputDigest||'不明'))+' · '+conclusionLabel[comparison.conclusion]))
       if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
       for(const [alignment,entries] of visible){
         const section=make('section')

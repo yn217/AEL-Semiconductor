@@ -1,13 +1,15 @@
-// Compares imported AI answers only within one input digest. Different inputs
+// Compares imported AI answers within a verified source scope when available. Different scopes
 // are listed as separate groups; no majority vote or approval is derived.
 const spanKey=f=>JSON.stringify([f.artifactId,f.span?.startLine,f.span?.startColumn,f.span?.endLine,f.span?.endColumn])
 
 export function judgmentScopeKey(result,index){
-  const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,result?.inputDigest]
+  const sourceScope=typeof result?.sourceScopeDigest==='string'&&result.sourceScopeDigest.trim()
+  const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,
+    sourceScope?'source:'+sourceScope:'answer:'+String(result?.inputDigest??'')]
   return scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify([...scope,result?.instanceId??null,result?.questionId??null]):'invalid:'+index
 }
 
-const scopeFields=['snapshotId','profileId','requirementId','targetId','inputDigest','instanceId','questionId']
+const scopeFields=['snapshotId','profileId','requirementId','targetId','sourceScopeDigest','instanceId','questionId']
 
 export function compareJudgments(results){
   const groups=new Map()
@@ -20,6 +22,7 @@ export function compareJudgments(results){
     conclusion:key.startsWith('invalid:')?'unknown':'single',evidence:[]}:compareGroup(group))
   const representatives=[...groups.values()].map(group=>group[0])
   const differs=scopeFields.filter(field=>new Set(representatives.map(r=>r[field]??null)).size>1)
+  if(representatives.every(r=>!r.sourceScopeDigest)&&new Set(representatives.map(r=>r.inputDigest??null)).size>1)differs.push('inputDigest')
   return {groups:inputs,inputDiffers:inputs.length>1,differs}
 }
 
@@ -42,7 +45,8 @@ function compareGroup(group){
   })
   const evidence=[...byEvidence.values()].map(e=>({artifactId:e.artifactId,span:e.span,
     models:[...e.models].map(i=>group[i].modelId),shared:e.models.size===group.length,findings:e.findings}))
-  return {inputDigest:group[0].inputDigest,models:group.map(r=>r.modelId),
+  return {inputDigest:group[0].inputDigest,sourceScopeDigest:group[0].sourceScopeDigest??null,
+    answerDigests:group.map(r=>r.inputDigest),independence:"UNKNOWN",models:group.map(r=>r.modelId),
     verdicts:Object.fromEntries(group.map(r=>[r.modelId,r.verdict])),conclusion,evidence,unlocated}
 }
 

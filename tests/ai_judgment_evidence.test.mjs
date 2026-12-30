@@ -14,6 +14,8 @@ assert.deepEqual(claim.counterevidence,[])
 assert.deepEqual(claim.evidence,[])
 assert.equal(evidenceGroups([a,b]).length,1)
 assert.equal(evidenceGroups([a,{...b,inputDigest:'other'}]).length,2)
+assert.equal(evidenceGroups([{...a,sourceScopeDigest:'scope'},{...b,inputDigest:'other',sourceScopeDigest:'scope'}]).length,1)
+assert.equal(evidenceGroups([{...a,sourceScopeDigest:'scope'},{...b,sourceScopeDigest:'other'}]).length,2)
 const structured={...a,claims:[{stableId:'C',statement:'主張',anchors:[{anchorId:'A'}],counterevidence:['反例'],conditions:['reset']}]}
 assert.deepEqual(evidenceClaims(structured)[0].counterevidence,['反例'])
 const fieldA={...structured,claims:[{stableId:'A1',field:'reset',statement:'条件'},

@@ -145,9 +145,18 @@ def preview_answer(model, answer):
         if item['quote'] != actual:
             raise ValueError('Quote differs from the registered anchor')
         findings.append(dict(item, artifactId=anchor['artifact'], span=span))
+    # This identifies the selected local source scope, independently of answer
+    # content. It does not attest to the actual prompt or provider independence.
+    scope_digest = answer_digest(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+        requirementId=req['id'], targetRefs=sorted(answer['targetRefs']),
+        anchors=[dict(id=a, record=model.records.get(a),
+                      sourceHash=model.sources[model.records[a]['artifact']].hash
+                      if a in model.resolved and model.records.get(a, {}).get('artifact') in model.sources else None)
+                 for a in sorted(allowed)]))
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, requirementId=req['id'],
                 targetRefs=answer['targetRefs'],
-                targetId=', '.join(answer['targetRefs']) or req['id'], inputDigest=answer_digest(answer),
+                targetId=', '.join(sorted(answer['targetRefs'])) or req['id'], inputDigest=answer_digest(answer),
+                sourceScopeDigest=scope_digest, targetScopeOnly=True,
                 modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'], summary=answer['summary'],
                 findings=findings, counterevidence=checked_counter, limitations=answer['limitations'], status='candidate_review')
 
