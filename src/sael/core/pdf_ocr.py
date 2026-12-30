@@ -9,11 +9,13 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 from pathlib import Path
 
 from sael.core.pdf_page_preview import render_page
 
 MAX_PDF = 64 * 1024**2
+_slots = threading.BoundedSemaphore(2)
 
 
 def parse_words(tsv, width, height):
@@ -39,6 +41,15 @@ def parse_words(tsv, width, height):
 
 
 def recognize(data, page, language='eng'):
+    if not _slots.acquire(blocking=False):
+        raise RuntimeError('Local OCR is busy')
+    try:
+        return _recognize(data, page, language)
+    finally:
+        _slots.release()
+
+
+def _recognize(data, page, language):
     if len(data) > MAX_PDF or not re.fullmatch(r'[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*', language):
         raise ValueError('Invalid PDF size or OCR language')
     executable = shutil.which('tesseract')

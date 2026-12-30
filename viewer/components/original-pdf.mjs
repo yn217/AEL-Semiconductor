@@ -17,6 +17,14 @@ export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
   const scroll=document.createElement('div'), wrapper=document.createElement('div')
   const image=document.createElement('img'), status=document.createElement('p')
   const overlay=document.createElement('div'), matchStatus=document.createElement('small')
+  const ocrLanguage=document.createElement('select'),ocrButton=button('OCR候補'),ocrResult=document.createElement('details')
+  ocrLanguage.setAttribute('aria-label','OCR言語')
+  for(const lang of ['eng','jpn','jpn+eng']){
+    const option=document.createElement('option');option.value=lang;option.textContent=lang;ocrLanguage.append(option)
+  }
+  ocrResult.hidden=true
+  ocrResult.style.cssText='max-height:18vh;overflow:auto'
+  let ocrRequest=null
   const controller=new AbortController()
   scroll.style.cssText='overflow:auto;height:calc(100% - 42px);background:#ddd'
   wrapper.style.cssText='position:relative;margin:auto'
@@ -50,6 +58,7 @@ export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
   }
   const resize=new ResizeObserver(layout);resize.observe(scroll)
   const show=n=>{
+    ocrRequest?.abort();ocrRequest=null;ocrButton.disabled=false;ocrResult.hidden=true;ocrResult.replaceChildren()
     current=n;caption.textContent=label+' · p.'+n+' / '+total+' '
     paintMatch()
     prev.disabled=n<=1;next.disabled=n>=total
@@ -62,9 +71,38 @@ export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
   smaller.onclick=()=>{zoom=Math.max(1,zoom-.5);layout()}
   larger.onclick=()=>{zoom=Math.min(3,zoom+.5);layout()}
   rotate.onclick=()=>{rotation=(rotation+90)%360;layout()}
-  header.append(caption,prev,next,smaller,scaleLabel,larger,rotate,close,matchStatus)
-  wrapper.append(image,overlay);scroll.append(status,wrapper);owner.append(header,scroll)
-  owner.addEventListener('close',()=>{controller.abort();resize.disconnect();owner.remove();if(panel===owner)panel=null},{once:true})
+  ocrButton.onclick=async()=>{
+    ocrRequest?.abort()
+    const task=new AbortController();ocrRequest=task
+    const requested=current
+    ocrButton.disabled=true;ocrResult.hidden=false;ocrResult.open=true
+    ocrResult.textContent='ローカルOCRを実行中…'
+    try{
+      const response=await request('/api/document-ocr/'+snapshot+'/'+artifact+'/'+requested+
+        '?language='+encodeURIComponent(ocrLanguage.value),{signal:task.signal})
+      if(!response.ok)throw Error('OCRを実行できません。Tesseractと言語データを確認してください。')
+      const data=await response.json()
+      if(task.signal.aborted||current!==requested||data.snapshotId!==snapshot)return
+      overlay.replaceChildren()
+      const summary=document.createElement('summary'),list=document.createElement('div')
+      summary.textContent='OCR候補（要レビュー） · '+data.words.length+'語（表示は最大1000語）'
+      for(const word of data.words.slice(0,1000)){
+        const [l,t,r,b]=word.bbox||[]
+        if(![l,t,r,b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||l>=r||t>=b)continue
+        const box=document.createElement('div')
+        box.style.cssText='position:absolute;border:1px dashed #b87900;background:rgba(255,190,40,.15);box-sizing:border-box'
+        box.style.left=l*100+'%';box.style.top=t*100+'%';box.style.width=(r-l)*100+'%';box.style.height=(b-t)*100+'%'
+        overlay.append(box)
+        const row=document.createElement('span');row.textContent=word.text+' ('+word.confidence+'%) ';list.append(row)
+      }
+      matchStatus.textContent='OCR位置候補 · 要レビュー'
+      ocrResult.replaceChildren(summary,list)
+    }catch(error){if(!task.signal.aborted)ocrResult.textContent=error.message}
+    finally{if(ocrRequest===task)ocrButton.disabled=false}
+  }
+  header.append(caption,prev,next,smaller,scaleLabel,larger,rotate,ocrLanguage,ocrButton,close,matchStatus)
+  wrapper.append(image,overlay);scroll.append(status,ocrResult,wrapper);owner.append(header,scroll)
+  owner.addEventListener('close',()=>{controller.abort();ocrRequest?.abort();resize.disconnect();owner.remove();if(panel===owner)panel=null},{once:true})
   document.body.append(owner);owner.show();show(page)
   if(Number.isSafeInteger(line)&&line>0){
     matchStatus.textContent='原文位置を照合中…'

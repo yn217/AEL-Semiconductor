@@ -5052,6 +5052,29 @@ class Handler(BaseHTTPRequestHandler):
             except RuntimeError:
                 return self.error(503, "PDF renderer is busy")
             return self.send(encode(dict(snapshotId=model.snapshot_id, page=locations[index]["unit"], **match)))
+        pdf_ocr = re.fullmatch(r"/api/document-ocr/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)/([1-9][0-9]{0,4})", request_url.path)
+        if pdf_ocr:
+            from sael.core.document_source import registered_original
+            from sael.core.pdf_ocr import recognize
+            model = next((m for m in versions if m.snapshot_id == pdf_ocr[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            provenance = model.records.get(pdf_ocr[2], {}).get("documentSource")
+            page = int(pdf_ocr[3])
+            if (not provenance or provenance.get("format") != "pdf"
+                    or page > len(provenance.get("locations", []))):
+                return self.error(404, "PDF page not found")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "language" or pairs[0][1] not in ("eng", "jpn", "jpn+eng"):
+                return self.error(400, "Invalid OCR language")
+            data, _ = registered_original(model, pdf_ocr[2])
+            try:
+                result = recognize(data, page, pairs[0][1])
+            except RuntimeError as error:
+                return self.error(503, str(error))
+            except (ValueError, OSError):
+                return self.error(422, "Local OCR failed")
+            return self.send(encode(dict(snapshotId=model.snapshot_id, **result)))
         pdf_page = re.fullmatch(r"/api/document-page/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)/([1-9][0-9]{0,4})", request_url.path)
         if pdf_page:
             from sael.core.document_source import registered_original
