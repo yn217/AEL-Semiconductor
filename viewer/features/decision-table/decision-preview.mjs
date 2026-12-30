@@ -148,14 +148,20 @@ export function evidenceJumpBlock(data,snapshot){
 export function decisionEvidenceTarget(data,snapshot,target,row=null){
   if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
   const result={...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:data.projectId}}
+  const condition=decisionConditionSelection(data,snapshot,row)
+  if(condition)result.conditionSelection=condition
+  return result
+}
+export function decisionConditionSelection(data,snapshot,row){
+  if(evidenceJumpBlock(data,snapshot))return null
   const entries=Object.entries(row?.selections||{})
   if(row?.id&&data.tableId&&data.previewDigest&&entries.length&&entries.length<=256&&
       entries.every(([axis,value])=>typeof value==='string'&&data.partitions?.[axis]?.includes(value))){
-    result.conditionSelection={projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId,
+    return {projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId,
       instanceId:snapshot.instanceId??null,tableId:data.tableId,caseId:row.id,previewDigest:data.previewDigest,
       assignments:Object.fromEntries(entries)}
   }
-  return result
+  return null
 }
 // Restore by stable IDs and the exact evaluated revision. Column positions can
 // change when the table is rebuilt, and old DOM buttons retain old evidence.
@@ -869,7 +875,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   }
   // These links belong to the requirement sharing the source anchor.
   // They do not establish cell-specific verification coverage.
-  function patternLinks(parent,anchorId,data,patterns){
+  function patternLinks(parent,anchorId,data,patterns,row=null){
     for(const link of patterns?.[anchorId]||[]){
       const button=document.createElement('button')
       button.textContent=link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+
@@ -879,7 +885,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         if(!lastData||data.previewDigest!==lastData.previewDigest||data.reviewDigest!==lastData.reviewDigest||
             evidenceJumpBlock(data,snapshot))return
         leaveForSource()
-        openPattern(link.patternId,link.requirementId,link.checkpointId)
+        openPattern(link.patternId,link.requirementId,link.checkpointId,decisionConditionSelection(data,snapshot,row))
       }
       parent.append(button)
     }
@@ -906,7 +912,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data,row)
       }
       detail.append(link)
-      patternLinks(detail,id,data,data.relatedPatterns)
+      patternLinks(detail,id,data,data.relatedPatterns,row)
       for(const item of data.relatedLinks[id]?.items||[]){
         const source=document.createElement('button')
         source.textContent=relatedLinkLabel(item)
@@ -1058,7 +1064,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         link.disabled=linkState.disabled
         link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         detail.append(link)
-        patternLinks(detail,id,lastData,relatedPatterns)
+        patternLinks(detail,id,lastData,relatedPatterns,row)
         const related=relatedLinks[id]
         if(related?.total){
           const heading=document.createElement('p')

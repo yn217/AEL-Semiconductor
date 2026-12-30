@@ -3275,7 +3275,7 @@ $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
   setupDecisionPreview($('decision-preview-open'),{request:(...args)=>fetch(...args),snapshot,
-    openPattern:(id,requirementId,checkpointId)=>openCatalogItem(id,{requirementId,checkpointId})})
+    openPattern:(id,requirementId,checkpointId,conditionSelection)=>openCatalogItem(id,{requirementId,checkpointId,conditionSelection})})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton($('sv-outline-open'),async()=>{
   const {setupSvOutline}=await import('../rendering/sv-outline.mjs')
@@ -6909,6 +6909,11 @@ async function openCatalogItem(id,impact=null){
           selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
           if(impact&&selectedCheckpoint&&itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
           leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
+          if(impact?.conditionSelection){
+            const prior=selectionContext.value().revision
+            const context=selectionContext.setCondition(impact.conditionSelection)
+            if(context.revision!==prior)publishSelectionContext(context,{originPaneId:'condition',interactionKind:'user'})
+          }
         }
         return !controller.signal.aborted
       }catch(error){quickIntents.reportError(controller,error,e=>{$('notice').textContent=e.message});return false}

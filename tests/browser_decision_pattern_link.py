@@ -49,6 +49,7 @@ def main():
             expect(dialog).to_be_hidden()
             expect(page.locator("#jump")).to_have_value("REQ-FIFO-007", timeout=30000)
             expect(page.locator("#right-kind")).to_have_value("pattern", timeout=30000)
+            expect(page.locator("#selection-context")).to_contain_text(case_id)
             menu = page.locator("details:has(#decision-preview-open)")
             if not menu.evaluate("e => e.open"):
                 menu.locator("summary").click()
