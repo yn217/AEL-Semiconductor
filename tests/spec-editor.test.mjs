@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSpecEditor,diffView,threeWay,applyDraftToSource} from '../viewer/features/spec-rtl/spec-editor.mjs'
+import {createSpecEditor,diffView,threeWay,applyDraftToSource,draftHistoryShortcut} from '../viewer/features/spec-rtl/spec-editor.mjs'
 const mk=()=>createSpecEditor({draftId:'d1',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'})
 const op=(id,s,e)=>({id,kind:'replace_span',range:{start:s,end:e},replacement:'z'})
 
@@ -107,3 +107,19 @@ test('pending review submission locks the validated draft and rejects duplicate 
   assert.equal(e.draft.operations.length,1)
 })
 
+
+test('draft shortcuts respect text editing, IME and available history',()=>{
+  const key={key:'z',ctrlKey:true,target:{tagName:'BUTTON'}}
+  assert.equal(draftHistoryShortcut(key),'undo')
+  assert.equal(draftHistoryShortcut({...key,shiftKey:true}),'redo')
+  assert.equal(draftHistoryShortcut({...key,key:'y'}),'redo')
+  assert.equal(draftHistoryShortcut({...key,isComposing:true}),null)
+  assert.equal(draftHistoryShortcut({...key,target:{tagName:'TEXTAREA'}}),null)
+  const editor=mk()
+  assert.deepEqual(editor.historyAvailable,{undo:false,redo:false})
+  editor.startEdit()
+  editor.apply({id:'op1',kind:'replace_span',range:{start:0,end:1},replacement:'x'})
+  assert.deepEqual(editor.historyAvailable,{undo:true,redo:false})
+  editor.undo()
+  assert.deepEqual(editor.historyAvailable,{undo:false,redo:true})
+})

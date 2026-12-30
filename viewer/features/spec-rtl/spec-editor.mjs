@@ -13,6 +13,17 @@ export const toolbarActions = Object.freeze([
   {id:'add',label:'追加'},{id:'delete',label:'削除'},{id:'undo',label:'undo'},
   {id:'redo',label:'redo'},{id:'validate',label:'検査'},{id:'diff',label:'差分確認'}
 ])
+// Native text inputs and IME composition retain their own undo stack.
+export function draftHistoryShortcut(event){
+  const target=event.target,tag=String(target?.tagName||'').toUpperCase()
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||
+    event.getModifierState?.('AltGraph')||target?.isContentEditable||
+    ['INPUT','TEXTAREA','SELECT'].includes(tag)||!(event.ctrlKey||event.metaKey))return null
+  const key=String(event.key).toLowerCase()
+  if(key==='z')return event.shiftKey?'redo':'undo'
+  if(key==='y'&&!event.shiftKey&&event.ctrlKey&&!event.metaKey)return 'redo'
+  return null
+}
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
 const rightKinds = new Set(['rtl','pattern','diff','merge','requirements'])
 const editingStates = new Set(['editing','dirty','review_ready'])
@@ -233,6 +244,11 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
   const root = doc.createElement('div')
   root.dataset.specEditorShell = ''
   root.dataset.tab = model.tab
+  root.addEventListener?.('keydown',event=>{
+    const action=draftHistoryShortcut(event)
+    if(!action||!handlers.historyShortcut?.(action))return
+    event.preventDefault();event.stopPropagation()
+  })
   const header = doc.createElement('div')
   header.setAttribute('role', 'tablist')
   for(const tab of tabs){
@@ -265,7 +281,11 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
     for(const action of toolbarActions){
       const button = doc.createElement('button')
       button.dataset.action = action.id
-    button.textContent = action.id==='add'&&input.canEditSource?'原文を編集':action.label
+      if(action.id==='undo'||action.id==='redo'){
+        button.disabled=input.historyAvailable?.[action.id]===false
+        button.title=action.id==='undo'?'Draft を元に戻す (Ctrl+Z)':'Draft をやり直す (Ctrl+Shift+Z)'
+      }
+      button.textContent = action.id==='add'&&input.canEditSource?'原文を編集':action.label
       if(handlers.action) button.addEventListener('click', () => handlers.action(action.id))
       bar.append(button)
     }
@@ -419,8 +439,16 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     sourceText:tab==='source'?sourceText:undefined, sourceBaseOffset,
     sourceMapping:tab==='source'?currentMapping():undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,selectedElement:currentElements().find(e=>String(e.id)===lastSelection?.id),
-    editing,error:lastError,canEditSource:typeof sourceText==='string',draftOperations:editor.draft.operations
-  }, {select, action,revealAnchor:onRevealAnchor, tab:id=>{
+    editing,error:lastError,canEditSource:typeof sourceText==='string',draftOperations:editor.draft.operations,historyAvailable:editor.historyAvailable
+  }, {select, action,historyShortcut:id=>{
+    if(editing||!editor.historyAvailable[id])return false
+    action(id)
+    const next=id==='undo'?'redo':'undo'
+    const focus=host.querySelector?.('[data-action="'+id+'"]:not(:disabled)')||
+      host.querySelector?.('[data-action="'+next+'"]:not(:disabled)')
+    focus?.focus()
+    return true
+  },revealAnchor:onRevealAnchor, tab:id=>{
     if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     tab=id;lastSelection=null;draw()
   },
@@ -625,6 +653,10 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
   }
   return {
     get state(){return state},
+    get historyAvailable(){
+      const allowed=!submitting&&!composing&&['editing','dirty','review_ready'].includes(state)
+      return {undo:allowed&&undo.length>0,redo:allowed&&redo.length>0}
+    },
     get draft(){return {draftId,artifactId,baseSnapshotId,baseDigest,revision,operations:copy(ops),diagnostics:copy(diagnostics),status:state}},
     startEdit(){go('editing')},
     apply(op){
