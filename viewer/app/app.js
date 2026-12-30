@@ -6670,6 +6670,11 @@ window.addEventListener('sael:source-jump',async event=>{
   const selectionPane=kind==='spec'?'spec':kind==='rtl'?'rtl':'verification'
   if(requirement&&selectionContext.value().primary?.id!==requirement.id)
     publishSelectionContext(selectWorkspaceTarget(requirement,selectionPane))
+  if(detail.conditionSelection){
+    const prior=selectionContext.value().revision
+    const context=selectionContext.setCondition(detail.conditionSelection)
+    if(context.revision!==prior)publishSelectionContext(context,{originPaneId:'condition',interactionKind:'user'})
+  }
   publishSelectionContext(selectionContext.pane(selectionPane,'Artifact',artifact.id,span,{
     originPaneId:selectionPane,revisionId:snapshot.snapshotId,
     scope:{artifactId:artifact.id,instanceId:snapshot.instanceId??null}}))

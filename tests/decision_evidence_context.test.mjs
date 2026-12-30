@@ -13,6 +13,12 @@ assert.equal(decisionEvidenceTarget({...page,projectId:'other'},snapshot,target)
 assert.equal(decisionEvidenceTarget({...page,projectId:null},snapshot,target),null)
 assert.equal(decisionEvidenceTarget(page,snapshot,{artifact:'RTL-1'}),null)
 assert.equal(decisionEvidenceTarget(null,snapshot,target),null)
+const scoped={...page,tableId:'DT',previewDigest:'D1',partitions:{full:['0','1'],rd_en:['0','1']}}
+const row={id:'CASE-1',selections:{full:'1',rd_en:'1'}}
+assert.deepEqual(decisionEvidenceTarget(scoped,snapshot,target,row).conditionSelection,{
+  projectId:'project',snapshotId:'s1',profileId:'p1',instanceId:null,tableId:'DT',caseId:'CASE-1',
+  previewDigest:'D1',assignments:{full:'1',rd_en:'1'}})
+assert.equal(decisionEvidenceTarget(scoped,snapshot,target,{...row,selections:{full:'unknown'}}).conditionSelection,undefined)
 const selection={...page,tableId:'DT',previewDigest:'D1',reviewDigest:'R1'}
 assert.ok(decisionSelectionContext(selection))
 assert.notEqual(decisionSelectionContext(selection),decisionSelectionContext({...selection,reviewDigest:'R2'}))

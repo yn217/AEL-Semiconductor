@@ -1,4 +1,6 @@
 """Check decision-cell evidence navigation and retained context."""
+import os
+from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from browser_compare_scroll import local_server
@@ -30,6 +32,13 @@ def main():
             expect(source).to_be_enabled()
             source.click()
             expect(dialog).to_be_hidden()
+            expect(page.locator('#selection-context')).to_contain_text(case_id)
+            if os.environ.get('SAEL_UI_EVIDENCE'):
+                directory = Path(os.environ['SAEL_UI_EVIDENCE'])
+                directory.mkdir(parents=True, exist_ok=True)
+                for theme in ('dark', 'light'):
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
+                    page.screenshot(path=str(directory / ('condition-source-' + theme + '.png')))
             if not page.locator("#decision-preview-open").is_visible():
                 menu.click()
             page.locator("#decision-preview-open").click()

@@ -145,9 +145,17 @@ export function evidenceJumpBlock(data,snapshot){
   return ''
 }
 // Row and cell links must carry the same version context into the source viewer.
-export function decisionEvidenceTarget(data,snapshot,target){
+export function decisionEvidenceTarget(data,snapshot,target,row=null){
   if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
-  return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:data.projectId}}
+  const result={...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:data.projectId}}
+  const entries=Object.entries(row?.selections||{})
+  if(row?.id&&data.tableId&&data.previewDigest&&entries.length&&entries.length<=256&&
+      entries.every(([axis,value])=>typeof value==='string'&&data.partitions?.[axis]?.includes(value))){
+    result.conditionSelection={projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId,
+      instanceId:snapshot.instanceId??null,tableId:data.tableId,caseId:row.id,previewDigest:data.previewDigest,
+      assignments:Object.fromEntries(entries)}
+  }
+  return result
 }
 // Restore by stable IDs and the exact evaluated revision. Column positions can
 // change when the table is rebuilt, and old DOM buttons retain old evidence.
@@ -851,10 +859,10 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     resumeMatrix=matrixToggle.checked?{matrixStart,rowOffset,colOffset,cell:matrixSelection}:null
     dialog.close()
   }
-  function jumpToEvidence(target,sourcePage=lastData){
+  function jumpToEvidence(target,sourcePage=lastData,row=null){
     if(!lastData||sourcePage?.previewDigest!==lastData.previewDigest||
       sourcePage?.reviewDigest!==lastData.reviewDigest)return
-    const detail=decisionEvidenceTarget(sourcePage,snapshot,target)
+    const detail=decisionEvidenceTarget(sourcePage,snapshot,target,row)
     if(!detail)return
     leaveForSource()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))
@@ -895,7 +903,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       const linkState=evidenceLinkState(id,anchor,blocked)
       link.textContent=linkState.text;link.disabled=linkState.disabled
       link.onclick=()=>{
-        jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data)
+        jumpToEvidence({artifact:anchor.artifact,span:anchor.span,search:true},data,row)
       }
       detail.append(link)
       patternLinks(detail,id,data,data.relatedPatterns)
@@ -904,7 +912,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         source.textContent=relatedLinkLabel(item)
         source.disabled=!!blocked
         source.onclick=()=>{
-          jumpToEvidence({artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true},data)
+          jumpToEvidence({artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true},data,row)
         }
         detail.append(source)
       }
@@ -940,7 +948,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
     }
     const sourcePage=lastData
-    const evidenceJump=target=>jumpToEvidence(target,sourcePage)
+    const evidenceJump=target=>jumpToEvidence(target,sourcePage,row)
     if(row){
       if(lastData?.sourceKind==='canonical'){
         const conditions=document.createElement('pre')
