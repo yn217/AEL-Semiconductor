@@ -101,7 +101,7 @@ def check_manifest(manifest, oracles=None):
         for oid, kinds in ids.items():
             if len(kinds) > 1:
                 findings.append(_f("ORACLE_KIND_MIXED", oracleId=oid))
-            if kinds.count(kinds[0]) > 1:
+            if len(set(kinds)) < len(kinds):
                 findings.append(_f("DUPLICATE_ORACLE_ID", oracleId=oid))
         refs = manifest.get("oracleRefs")
         seen_refs = set()
@@ -166,12 +166,11 @@ def check_compatible(a, b):
         return dict(status="unknown", code="NO_PROFILE")
     if set(pa) != set(pb):
         return dict(status="rejected", code="PROFILE_MISMATCH")
-    if "snapshotId" in a or "snapshotId" in b:
-        if any(not isinstance(x.get("snapshotId"), str) or not x["snapshotId"].strip()
-               or x["snapshotId"] == "unspecified" for x in (a, b)):
-            return dict(status="unknown", code="NO_SNAPSHOT")
-        if a["snapshotId"] != b["snapshotId"]:
-            return dict(status="rejected", code="SNAPSHOT_MISMATCH")
+    if any(not isinstance(x.get("snapshotId"), str) or not x["snapshotId"].strip()
+           or x["snapshotId"] == "unspecified" for x in (a, b)):
+        return dict(status="unknown", code="NO_SNAPSHOT")
+    if a["snapshotId"] != b["snapshotId"]:
+        return dict(status="rejected", code="SNAPSHOT_MISMATCH")
     return dict(status="compatible")
 
 

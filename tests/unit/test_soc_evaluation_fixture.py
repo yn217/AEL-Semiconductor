@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import soc_evaluation_fixture as fx
 import soc_evaluation_fixture as sf
 
-M = dict(fixtureId="soc_eval", version="0.1", stage="M5", profileRefs=["p1"], artifactDigests={}, oracleRefs=["O1"],
+M = dict(fixtureId="soc_eval", version="0.1", stage="M5", snapshotId="S1", profileRefs=["p1"], artifactDigests={}, oracleRefs=["O1"],
          mutationRefs=[], executionStatus="not_run")
 O = dict(id="O1", targetRefs=["t"], initialState={}, stimuli=[{"op": "push", "value": 1}], expectedObservations=["e"], allowedOutcomes=["pass"],
          sourceAnchors=[dict(file="f", anchor="a")], reviewRefs=["r"])
@@ -34,6 +34,7 @@ class Fixture(unittest.TestCase):
 
     def test_oracle_kinds_separate(self):
         self.assertIn("ORACLE_KIND_MIXED", codes(fx.check_manifest(M, dict(functional=[O], trace_span=[O]))))
+        self.assertIn("DUPLICATE_ORACLE_ID", codes(fx.check_manifest(M, dict(functional=[O], trace_span=[O, O]))))
         self.assertIn("UNRESOLVED_ORACLE_REF", codes(fx.check_manifest(M, dict(functional=[]))))
         self.assertIn("UNKNOWN_ORACLE_KIND", codes(fx.check_manifest(M, dict(other=[]))))
 
@@ -47,6 +48,9 @@ class Fixture(unittest.TestCase):
     def test_profile_mix_rejected(self):
         self.assertEqual(fx.check_compatible(M, dict(M, profileRefs=["p2"]))["status"], "rejected")
         self.assertEqual(fx.check_compatible(M, M)["status"], "compatible")
+        self.assertEqual(fx.check_compatible({k: v for k, v in M.items() if k != 'snapshotId'}, M)["code"], "NO_SNAPSHOT")
+        unpinned = {k: v for k, v in M.items() if k != 'snapshotId'}
+        self.assertEqual(fx.check_compatible(unpinned, unpinned)["status"], "unknown")
         self.assertEqual(fx.check_compatible(dict(M, profileRefs=[]), M)["status"], "unknown")
 
     def test_inventory(self):
