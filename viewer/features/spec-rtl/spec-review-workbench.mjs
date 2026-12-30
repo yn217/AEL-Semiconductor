@@ -425,8 +425,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       if (initial && recordLocation) visit()
       el('prev').disabled = !offset
       el('next').disabled = next === null
+      return true
     } catch (error) {
       if (ticket === generation) el('status').textContent = error.message
+      return false
     }
   }
   el('queue').setAttribute('aria-label', '仕様レビュー対象一覧')
@@ -623,18 +625,30 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
           return
         }
         if (next !== null) {
-          moved = true
           const destination = next
           remember()
-          await load(destination)
-          if (accessLost) return
-          if (offset === destination && page?.items.length) choose(page.items[0])
-          el('status').textContent = '判断を記録しました。次のページを表示しています。'
+          const loaded = await load(destination)
+          if (accessLost) return true
+          if (loaded && offset === destination && page?.items.length) {
+            moved = true
+            choose(page.items[0])
+            el('status').textContent = '判断を記録しました。次のページを表示しています。'
+          } else {
+            savedItem = {...item, obligation:recorded}
+            el('return').hidden = false
+            el('status').textContent = '判断は記録済みです。次のページを取得できませんでした。ページ移動を再試行してください。'
+          }
           return
         }
       }
-      await load(offset, ob.id, false)
-      if (accessLost) return
+      const refreshed = await load(offset, ob.id, false)
+      if (accessLost) return true
+      if (!refreshed) {
+        savedItem = {...item, obligation:recorded}
+        el('return').hidden = false
+        el('status').textContent = '判断は記録済みです。一覧の更新に失敗しました。'
+        return true
+      }
       el('status').textContent = '判断を記録しました。'
       if (el('state').value !== 'all' && el('state').value !== recorded.state) {
         savedItem = {...item, obligation:recorded}
