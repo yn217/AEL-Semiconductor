@@ -97,6 +97,21 @@ test('latest 503 remains visible and does not replace the list', async () => {
   assert.equal(s.links.innerHTML, 'A:0')
 })
 
+test('a delayed JSON body cannot overwrite a reselected owner', async () => {
+  const s = setup()
+  const oldest = s.click()
+  let finishBody
+  s.queued[0].resolve({ok:true,json:()=>new Promise(resolve=>{finishBody=resolve})})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(typeof finishBody,'function')
+  s.select('B')
+  s.select('A')
+  finishBody({targets:['obsolete']})
+  await oldest
+  assert.equal(s.links.innerHTML,'A:0')
+  assert.equal(s.notice.textContent,'')
+})
+
 // The evidence-specific paginator queries the same pattern catalog but owns its
 // own view lifetime. Simulate a server reply that wins the transport abort race.
 const evidenceHandler = between("for(const [label,start] of [['前のパタン'", "      };nav.append(button)")
@@ -222,7 +237,7 @@ test('100 requests where the last one fails: the error is shown once and the lis
 const patternPageFetch = between('let patternPageRequest=null', 'function cancelNavigation(')
 const patternPageClick = between("  const patternPageStep=e.target.closest('[data-pattern-page]')?.dataset.patternPage", "  const checkpoint=e.target.closest('[data-checkpoint]')")
 
-function patternPageSetup(clickSource = patternPageClick) {
+function patternPageSetup(clickSource = patternPageClick, fetchSource = patternPageFetch) {
   const queued = [], notice = {textContent:''}, rendered = []
   const vm = runInNewContext(`
     let linkRequest=null, navigation=0, current={id:'A'}, leftPattern=false
@@ -233,7 +248,7 @@ function patternPageSetup(clickSource = patternPageClick) {
     const rememberPatternPage=(id,page)=>remotePatterns.set(id,page)
     const $=id=>id==='notice'?notice:{scrollTop:0}
     const render=()=>rendered.push(selectedPattern)
-    ${patternPageFetch}
+    ${fetchSource}
     ({click:async e=>{${clickSource}}})
   `, {queued, notice, rendered, AbortController, URLSearchParams,
     fetch: (url, {signal}) => new Promise((resolve, reject) => queued.push({url, signal, resolve, reject}))})
@@ -369,10 +384,11 @@ test('fault control: removing the related-range freshness checks fails the obsol
 })
 
 test('fault control: removing the pattern page cancellation and freshness check fails both pattern scenarios', async () => {
-  const cancelRemoved = mutate(patternPageClick, 'linkRequest?.abort()\n', '')
-  const mutated = mutate(cancelRemoved,
-    'const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&\n        navigation===intent&&current.id===owner',
-    'const isCurrent=()=>true')
-  assert.equal(await breaksUnder(() => patternPageLastApplies(patternPageSetup(mutated))), true)
-  assert.equal(await breaksUnder(() => patternPageLast503Keeps(patternPageSetup(mutated))), true)
+  const click = mutate(mutate(patternPageClick, 'linkRequest?.abort()\n', ''),
+    '!controller.signal.aborted&&linkRequest===controller&&', 'true&&')
+  const fetch = mutate(mutate(patternPageFetch, 'patternPageRequest?.abort()', ''),
+    'const active=()=>patternPageRequest===controller&&!controller.signal.aborted&&\n    current.id===id&&navigation===intent',
+    'const active=()=>true')
+  assert.equal(await breaksUnder(() => patternPageLastApplies(patternPageSetup(click, fetch))), true)
+  assert.equal(await breaksUnder(() => patternPageLast503Keeps(patternPageSetup(click, fetch))), true)
 })

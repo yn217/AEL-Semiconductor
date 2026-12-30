@@ -17,6 +17,20 @@ import serve
 from sael.server import browse
 
 
+def displayed_selection(page):
+    return page.evaluate("""() => ({
+      requirement: document.querySelector('#jump').value,
+      comparison: document.querySelector('#right-kind').value,
+      owner: document.querySelector('#links').dataset.owner,
+      links: [...document.querySelectorAll('#links button[data-id]')].map(e => [e.dataset.id,e.textContent]),
+      notice: document.querySelector('#notice').textContent,
+      ranges: [...document.querySelectorAll('#spec [data-linked], #rtl [data-linked]')]
+        .map(e => [e.dataset.sourceArtifact,e.dataset.sourceLine,e.dataset.sourceStart]),
+      selection: [...document.querySelectorAll('#spec .selected, #rtl .selected, #links [aria-current=true]')]
+        .map(e => [e.dataset.id,e.textContent])
+    })""")
+
+
 def main():
     with TemporaryDirectory() as directory:
         project = Path(directory) / 'fifo'
@@ -46,9 +60,15 @@ def main():
                     try:
                         page = browser.new_page(viewport={'width': 1440, 'height': 900})
                         errors = []
+                        arrivals = []
+                        releasing = False
                         page.on('pageerror', lambda error: errors.append(str(error)))
-                        page.on('response', lambda response: errors.append(f'{response.status} {response.url}')
-                                if response.status >= 400 else None)
+                        def observe(response):
+                            if releasing and pattern.search(response.url):
+                                arrivals.append(response.status)
+                            elif response.status >= 400:
+                                errors.append(f'{response.status} {response.url}')
+                        page.on('response', observe)
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
                         jump = page.locator('#jump')
                         try:
@@ -80,17 +100,31 @@ def main():
                             jump.select_option('REQ-FIFO-002' if i % 2 == 0 else 'REQ-FIFO-003-C')
                         expect(jump).to_have_value('REQ-FIFO-003-C')
                         expect(next_page).to_be_enabled(timeout=30000)
+                        page.evaluate('() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
                         before = page.locator('#links .link-pages small').text_content()
-                        for route, response in reversed(held):
+                        selection = displayed_selection(page)
+                        outcomes = []
+                        releasing = True
+                        for index, (route, response) in reversed(list(enumerate(held))):
                             try:
-                                route.fulfill(response=response)
+                                if index == 1:
+                                    route.fulfill(status=503, body='obsolete response')
+                                    outcomes.append('obsolete-503-fulfilled')
+                                else:
+                                    route.fulfill(response=response)
+                                    outcomes.append('obsolete-200-fulfilled')
                             except Error as error:
                                 if 'already handled' not in str(error) and 'aborted' not in str(error).lower():
                                     raise
+                                outcomes.append('aborted')
                         page.evaluate('() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
                         assert page.evaluate('() => window.__changes') == 100
                         assert page.locator('#links .link-pages small').text_content() == before
                         assert before.startswith('1–100 / '), before
+                        assert displayed_selection(page) == selection
+                        assert not errors, errors
+                        print(json.dumps(dict(selectionChanges=100, held=len(held), releaseOutcomes=outcomes,
+                                              browserArrivals=arrivals)))
                     finally:
                         browser.close()
             finally:
