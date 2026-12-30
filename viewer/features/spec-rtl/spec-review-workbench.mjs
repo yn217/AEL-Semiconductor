@@ -39,7 +39,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       </select></label>
       <label>理由 <textarea data-reason maxlength="2000"></textarea></label>
       <div><button type="button" data-keep disabled>このタブのセッションに Draft を保持</button>
-      <button type="button" data-restore hidden>保持した Draft を復元</button></div>
+      <button type="button" data-restore hidden>保持した Draft を復元</button>
+      <button type="button" data-discard disabled>この Draft を破棄</button></div>
       <div><button type="button" data-undo disabled>Draft を元に戻す</button>
       <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
@@ -121,6 +122,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !basisLoaded)
     el('keep').disabled = busy || !selected
+    el('discard').disabled = busy || !selected || !drafts.has(selected.obligation.id) && !sessionDrafts.read(selected.obligation)
+    for(const row of el('queue').querySelectorAll('button[data-obligation]')){
+      const hasDraft=drafts.has(row.dataset.obligation)
+      let badge=row.querySelector('[data-draft-badge]')
+      if(hasDraft&&!badge){
+        badge=document.createElement('span');badge.dataset.draftBadge='1';badge.textContent=' · Draft';row.append(badge)
+      }else if(!hasDraft&&badge)badge.remove()
+    }
     el('restore').hidden = !selected || !sessionDrafts.read(selected.obligation)
     el('restore').disabled = busy
     const reason = busy ? '記録処理中です。' : !selected ? '対象を選択してください。' :
@@ -397,8 +406,21 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
   el('keep').onclick = () => {
     if (!selected) return
     const value = {action:el('action').value, reason:el('reason').value, correctionOf}
-    el('status').textContent = sessionDrafts.save(selected.obligation, value)
+    const saved=sessionDrafts.save(selected.obligation, value)
+    if(saved&&!drafts.has(selected.obligation.id))drafts.set(selected.obligation.id,{...value,key:crypto.randomUUID()})
+    el('status').textContent = saved
       ? 'Draft をこのタブのセッションに保持しました。' : 'Draft を保持できませんでした。'
+    update()
+  }
+  el('discard').onclick = () => {
+    if(!selected||busy||!confirm('この対象の入力と保持した Draft を破棄しますか？'))return
+    const ob=selected.obligation
+    drafts.delete(ob.id);history.remove(ob.id);sessionDrafts.remove(ob)
+    correctionOf=null
+    el('action').value='hold';el('reason').value=ob.reason??''
+    el('reason').placeholder='';el('confirm').checked=false
+    history.seed(ob.id,{action:el('action').value,reason:el('reason').value,correctionOf})
+    el('status').textContent='この対象の Draft を破棄しました。'
     update()
   }
   el('restore').onclick = () => {

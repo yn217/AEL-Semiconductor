@@ -37,6 +37,20 @@ def main():
                 dialog.locator("[data-obligation]").first.wait_for(timeout=15000)
                 page.screenshot(path=str(directory / "spec-review-light.png"))
             first = dialog.locator("[data-obligation][aria-current=true]").get_attribute("data-obligation")
+            dialog.locator("[data-reason]").fill("retained across selection")
+            if screenshot_dir:
+                for theme in ("dark", "light"):
+                    page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
+                    page.screenshot(path=str(directory / ("spec-review-draft-" + theme + ".png")))
+            assert dialog.locator("[data-obligation][aria-current=true] [data-draft-badge]").count() == 1
+            second = dialog.locator("[data-obligation]").nth(1)
+            if second.get_attribute("data-obligation") != first:
+                second.click()
+                dialog.locator('[data-obligation="' + first + '"]').click()
+                assert dialog.locator("[data-reason]").input_value() == "retained across selection"
+            page.once("dialog", lambda prompt: prompt.accept())
+            dialog.locator("[data-discard]").click()
+            assert dialog.locator("[data-draft-badge]").count() == 0
             dialog.locator("[data-reason]").fill("FIFO source reviewed")
             dialog.locator("[data-keep]").click()
             dialog.locator("[data-reason]").fill("temporary edit")

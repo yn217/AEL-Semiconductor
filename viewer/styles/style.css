@@ -1064,6 +1064,7 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 .spec-review-workspace{display:grid;grid-template-columns:minmax(190px,27%) minmax(0,1fr);gap:12px;flex:1;min-height:0}
 .spec-review-queue,.spec-review-main{min-height:0;min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px}
 .spec-review-queue,.spec-review-main{display:flex;flex-direction:column;gap:8px}
+.spec-review-dialog .spec-review-queue,.spec-review-dialog .spec-review-main{overflow:hidden;position:relative}
 .spec-review-queue [data-queue]{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .spec-review-queue [data-queue] button{text-align:left;white-space:normal;overflow-wrap:anywhere;flex:none}
 .spec-review-queue [aria-current=true]{border-color:var(--a);color:var(--a);background:color-mix(in srgb,var(--a) 10%,var(--panel))}

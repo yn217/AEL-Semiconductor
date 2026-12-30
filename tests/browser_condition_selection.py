@@ -39,7 +39,7 @@ def main():
                     if evidence:
                         Path(evidence).mkdir(parents=True, exist_ok=True)
                         for theme in ('light', 'dark'):
-                            page.evaluate("(theme) => document.documentElement.dataset.theme = theme", theme)
+                            page.evaluate("(theme) => document.body.classList.toggle('light', theme === 'light')", theme)
                             page.screenshot(path=str(Path(evidence) / f'condition-{theme}.png'))
                     sync.uncheck()
                     expect(page.locator('#selection-context')).not_to_contain_text(
