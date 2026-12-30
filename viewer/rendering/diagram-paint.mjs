@@ -77,23 +77,33 @@ export function revealDiagramBounds(box,bounds){
   return [offset(x,w,left,right),offset(y,h,top,bottom),w,h]
 }
 
-// A fixed grid for immutable diagram coordinates. Large elements are kept in
-// an overflow list so one background shape cannot fill every cell.
+// Use progressively coarser grids for large elements so viewport queries do
+// not scan every wide wire or module on each pan.
 export function createDiagramSpatialIndex(bounds, divisions=64){
   const [x,y,w,h]=bounds
   if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||
     !Number.isSafeInteger(divisions)||divisions<1||divisions>256)throw RangeError('Invalid diagram bounds')
-  const cells=new Map(), overflow=[], entries=new Map()
-  const cellX=v=>Math.floor((v-x)/w*divisions),cellY=v=>Math.floor((v-y)/h*divisions)
+  const levels=[], overflow=[], entries=new Map()
+  for(let n=divisions;;n=Math.max(1,Math.floor(n/2))){
+    levels.push({n,cells:new Map(),
+      cellX:v=>Math.floor((v-x)/w*n),cellY:v=>Math.floor((v-y)/h*n)})
+    if(n===1)break
+  }
+  const coarseFirst=[...levels].reverse()
   function add(id,b){
     if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1]||entries.has(id))return
-    const item={id,bounds:b};entries.set(id,item)
-    const [l,t,r,bt]=[cellX(b[0]),cellY(b[1]),cellX(b[2]),cellY(b[3])]
-    if(l<0||t<0||r>=divisions||bt>=divisions||(r-l+1)*(bt-t+1)>64){overflow.push(item);return}
-    for(let j=t;j<=bt;j++)for(let i=l;i<=r;i++){
-      const key=j*divisions+i
-      if(!cells.has(key))cells.set(key,[])
-      cells.get(key).push(item)
+    const item={id,bounds:[...b]};entries.set(id,item)
+    if(b[0]<x||b[1]<y||b[2]>x+w||b[3]>y+h){overflow.push(item);return}
+    for(const {n,cells,cellX,cellY} of levels){
+      const clamp=v=>Math.max(0,Math.min(n-1,v))
+      const [l,t,r,bt]=[cellX(b[0]),cellY(b[1]),cellX(b[2]),cellY(b[3])].map(clamp)
+      if((r-l+1)*(bt-t+1)>64)continue
+      for(let j=t;j<=bt;j++)for(let i=l;i<=r;i++){
+        const key=j*n+i
+        if(!cells.has(key))cells.set(key,[])
+        cells.get(key).push(item)
+      }
+      return
     }
   }
   function query(view,limit=100){
@@ -109,10 +119,13 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       return found.length>limit
     }
     for(const item of overflow)if(visit(item))return {items:found.slice(0,limit),more:true}
-    const l=Math.max(0,cellX(vx)),t=Math.max(0,cellY(vy))
-    const r=Math.min(divisions-1,cellX(right)),b=Math.min(divisions-1,cellY(bottom))
-    for(let j=t;j<=b;j++)for(let i=l;i<=r;i++)
-      for(const item of cells.get(j*divisions+i)||[])if(visit(item))return {items:found.slice(0,limit),more:true}
+    if(right<x||bottom<y||vx>x+w||vy>y+h)return {items:found,more:false}
+    for(const {n,cells,cellX,cellY} of coarseFirst){
+      const l=Math.min(n-1,Math.max(0,cellX(vx))),t=Math.min(n-1,Math.max(0,cellY(vy)))
+      const r=Math.min(n-1,cellX(right)),b=Math.min(n-1,cellY(bottom))
+      for(let j=t;j<=b;j++)for(let i=l;i<=r;i++)
+        for(const item of cells.get(j*n+i)||[])if(visit(item))return {items:found.slice(0,limit),more:true}
+    }
     return {items:found,more:false}
   }
   return {add,query,get size(){return entries.size}}
