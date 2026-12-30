@@ -18,7 +18,9 @@ def search_single_line(source, anchors, cancel_event=None):
     Without known text the legacy resolver hashes the original column range
     on each line. Both cases retain at most two matches, as resolve does.
     """
-    if len(anchors) > 4096 or source.stamp[2] > 64 * 1024 * 1024:
+    # Source is streamed one bounded line at a time. File size alone must not
+    # force one full-file scan per anchor; the work budgets below still apply.
+    if len(anchors) > 4096:
         return {}
     sv = source.path.suffix.lower() in ('.sv', '.svh')
     known, unknown, entries, labels = {}, {}, {}, set()
