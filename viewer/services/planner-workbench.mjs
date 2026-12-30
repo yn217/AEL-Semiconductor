@@ -1606,7 +1606,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
         '確定 '+(d.detailPages?.committed.total??0)+' · 残存 '+(d.detailPages?.remaining.total??'—'),
         'checkpoint '+(d.checkpoints?.length??0),
-        '競合 '+(d.conflicts?.length??0),
+        '競合 '+(d.detailPages?.conflicts.total??d.conflicts?.length??0),
         Object.entries(d.shardStates||{}).map(([s,n])=>s+' '+n).join(' / ')]){
         if(!value)continue
         const row=document.createElement('p');row.textContent=value;summary.append(row)
@@ -1893,6 +1893,6 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){summary.textContent=e.message;$('[data-budget-diff]').textContent=''}
   }
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{active?.abort();queueRequest?.abort();clearInterval(queueTimer)}
+  dialog.onclose=()=>{active?.abort();queueRequest?.abort();detailRequest?.abort();clearInterval(queueTimer)}
   button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();queueFollow();load()}
 }

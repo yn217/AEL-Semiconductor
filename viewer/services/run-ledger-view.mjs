@@ -5,7 +5,10 @@ const GROUPS = [
 ]
 
 export function ledgerGroups(data={}) {
-  return GROUPS.map(([key,label])=>({key,label,items:Array.isArray(data[key])?data[key]:[]}))
+  return GROUPS.map(([key,label])=>{
+    const items=Array.isArray(data[key])?data[key]:[]
+    return {key,label,items,total:data.detailPages?.[key]?.total??items.length}
+  })
 }
 
 export function ledgerPage(items,offset=0,size=25) {
@@ -28,7 +31,8 @@ export function attemptInspection(data,attemptId) {
   const checks=(data.structuredChecks||[]).filter(c=>c.attempt===attemptId)
   const diagnostics=(data.diagnostics||[]).filter(d=>d.attempt_id===attemptId)
   const fields=(obj,keys)=>Object.fromEntries(keys.filter(k=>obj?.[k]!=null).map(k=>[k,obj[k]]))
-  return {attemptId,committed:(data.committed||[]).filter(r=>r.attempt_id===attemptId).length,
+  const partial=['committed','staged'].some(key=>(data.detailPages?.[key]?.total??0)>(data[key]?.length??0))
+  return {attemptId,partial,committed:(data.committed||[]).filter(r=>r.attempt_id===attemptId).length,
     staged:(data.staged||[]).filter(r=>r.attempt_id===attemptId).length,
     checks:checks.map(c=>({
       counts:fields(c.counts,['expected','accepted','quarantined','missing']),
@@ -62,10 +66,11 @@ export function queueActions(data={}) {
 }
 
 export function queueSummary(data={}) {
-  const committed=data.committed?.length??0, remaining=data.remaining?.length??0
+  const committed=data.detailPages?.committed?.total??data.committed?.length??0
+  const remaining=data.detailPages?.remaining?.total??data.remaining?.length??0
   const attempts=Array.isArray(data.attempts)?data.attempts:[]
-  return {committed,remaining,expected:committed+remaining,attempts:attempts.length,
-    active:attempts.filter(a=>['CREATED','RUNNING','RESULT_STAGED'].includes(a.state)).length}
+  return {committed,remaining,expected:committed+remaining,attempts:data.detailPages?.attempts?.total??attempts.length,
+    active:data.activeAttemptCount??attempts.filter(a=>['CREATED','RUNNING','RESULT_STAGED'].includes(a.state)).length}
 }
 
 export function renderRunLedger(host,data,task,{onSelectAction}={}) {
@@ -87,7 +92,7 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
   if(data.state==='PAUSE_REQUESTED')actions.append(make('p','停止要求済みです。実行中の処理が安全な区切りに達するまで再開できません。'))
   if(data.state==='CANCEL_REQUESTED')actions.append(make('p','結果の受付を停止しました。外部処理の停止を確認してから取消を確定してください。'))
   const select=make('select');select.setAttribute('aria-label','台帳の表示対象')
-  for(const group of groups){const option=make('option',group.label+' ('+group.items.length+')')
+  for(const group of groups){const option=make('option',group.label+' ('+group.total+')')
     option.value=group.key;select.append(option)}
   const list=make('div'), nav=make('nav'), detail=make('pre')
   detail.style.whiteSpace='pre-wrap'
@@ -96,6 +101,7 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
     const group=groups.find(g=>g.key===select.value)||groups[0]
     const page=ledgerPage(group.items,offset)
     list.replaceChildren();nav.replaceChildren();detail.textContent=''
+    if(group.total>group.items.length)list.append(make('p','先頭 '+group.items.length+' 件を表示中。続きは台帳・checkpoint 詳細から確認できます。'))
     detail._missingNav?.remove();detail._missingNav=null
     for(const item of page.items){
       const label=typeof item==='string'?item:

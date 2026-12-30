@@ -186,6 +186,8 @@ def page(root, snapshot, profile, task_id):
         details = {section: detail_rows(ledger, task_id, section) for section in
                    ('remaining', 'committed', 'staged', 'attempts', 'dependencies', 'conflicts')}
         return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
+            activeAttemptCount=ledger.db.execute("SELECT COUNT(*) FROM attempts WHERE task_id=? "
+                "AND state IN ('CREATED','RUNNING','RESULT_STAGED')", (task_id,)).fetchone()[0],
             subscriptionHistory=subscription_history,
             plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
