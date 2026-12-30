@@ -4,6 +4,16 @@ import {visibleHighlights,packedHighlightSpans} from './span-index.js'
 // Packed indexes are immutable snapshots. Reuse the decoded spans for repeated
 // viewport paints without retaining source text or entire artifact revisions.
 const paintRows=new WeakMap()
+// A snapshot can retain many packed indexes. Bound decoded spans across all
+// indexes as well as per index, so switching files cannot multiply the budget.
+const paintLRU=new Map()
+let paintSpanCount=0
+function forgetPaint(entry){
+  entry.rows.entries.delete(entry.key)
+  entry.rows.count-=entry.value.length
+  paintSpanCount-=entry.value.length
+  paintLRU.delete(entry)
+}
 
 // Distribute active anchors once across the mounted rows. Preserve anchor
 // order for overlapping ranges without rescanning every anchor on every row.
@@ -40,11 +50,14 @@ function rememberPaint(rows,key,spans){
   // within the same global span budget instead of excluding them entirely.
   if(!spans.length||spans.length>2048)return
   const value=Object.freeze(spans.map(span=>Object.freeze(span)))
-  rows.entries.set(key,value);rows.count+=value.length
+  const entry={rows,key,value}
+  rows.entries.set(key,entry);rows.count+=value.length
+  paintLRU.set(entry,true);paintSpanCount+=value.length
   while(rows.entries.size>512||rows.count>16384){
     const oldest=rows.entries.keys().next().value
-    rows.count-=rows.entries.get(oldest).length;rows.entries.delete(oldest)
+    forgetPaint(rows.entries.get(oldest))
   }
+  while(paintLRU.size>2048||paintSpanCount>65536)forgetPaint(paintLRU.keys().next().value)
 }
 
 // Resolve columns only when this row has a potential painted span.
@@ -58,7 +71,8 @@ export function sourcePaintSpans(index,line,text){
   const cached=rows?.entries.get(key)
   if(cached){
     rows.entries.delete(key);rows.entries.set(key,cached)
-    return {spans:cached,columns:sourceColumns(text)}
+    paintLRU.delete(cached);paintLRU.set(cached,true)
+    return {spans:cached.value,columns:sourceColumns(text)}
   }
   const spansAt=columns=>index?.packed?packedHighlightSpans(index,line,columns):
     visibleHighlights(index,line,columns).map(anchor=>anchor.snapshot.span)
@@ -68,7 +82,7 @@ export function sourcePaintSpans(index,line,text){
   if(columns.length<limit)spans=spansAt(columns.length)
   if(rows){
     rememberPaint(rows,key,spans)
-    return {spans:rows.entries.get(key)||spans,columns}
+    return {spans:rows.entries.get(key)?.value||spans,columns}
   }
   return {spans,columns}
 }
