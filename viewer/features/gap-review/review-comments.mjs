@@ -154,9 +154,28 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const scopeTerms=new Map()
   let finding={kind:'',evidence:'',reason:''}
   const threadDrafts=new Map()
+  const editDrafts=new Map()
+  const storageKey='sael:review-session:v1:'+JSON.stringify([snapshot.projectId,snapshot.profileId,snapshot.snapshotId])
+  let persistEnabled=false,restoreThread=null
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null')
+    if(saved?.version===1&&Array.isArray(saved.threads)&&Array.isArray(saved.edits)){
+      for(const [key,value] of saved.threads.slice(0,100)){
+        if(typeof key==='string'&&typeof value?.draft==='string'&&value.draft.length<=8192&&
+          value.finding&&Object.values(value.finding).every(v=>typeof v==='string'&&v.length<=8192))
+          threadDrafts.set(key,value)
+      }
+      for(const [key,value] of saved.edits.slice(0,100))
+        if(typeof key==='string'&&typeof value==='string'&&value.length<=8192)editDrafts.set(key,value)
+      restoreThread=typeof saved.threadId==='string'&&saved.threadId.length<=128?saved.threadId:null
+      persistEnabled=true
+    }
+  }catch{}
   const draftKey=()=>selected?'thread:'+selected.id:'new:'+selectionKey(selection)
   function saveDraft(){
-    threadDrafts.set(draftKey(),{draft,finding:{...finding},replyTo})
+    if(draft||replyTo||Object.values(finding).some(Boolean))
+      threadDrafts.set(draftKey(),{draft,finding:{...finding},replyTo})
+    else threadDrafts.delete(draftKey())
   }
   function restoreDraft(){
     const saved=threadDrafts.get(draftKey())
@@ -168,8 +187,28 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       saveDraft();selected=next;restoreDraft()
     }else selected=next
   }
-  const editDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
+  const sessionOption=el('input');sessionOption.type='checkbox';sessionOption.checked=persistEnabled
+  const sessionLabel=el('label');sessionLabel.append(sessionOption,' このタブの再読み込み時に下書きを復元')
+  const sessionStatus=el('span');sessionStatus.setAttribute('role','status')
+  function persistDrafts(){
+    if(!persistEnabled)return
+    saveDraft()
+    const data=JSON.stringify({version:1,threads:[...threadDrafts],edits:[...editDrafts],threadId:selected?.id||null})
+    if(threadDrafts.size>100||editDrafts.size>100||data.length>262144){
+      sessionStatus.textContent='下書きが保存上限を超えています。画面内の入力は保持されています。';return
+    }
+    try{sessionStorage.setItem(storageKey,data);sessionStatus.textContent='このタブに下書きを保持しています。'}
+    catch{sessionStatus.textContent='このタブへの保存に失敗しました。画面内の入力は保持されています。'}
+  }
+  sessionOption.onchange=()=>{
+    persistEnabled=sessionOption.checked
+    if(persistEnabled)persistDrafts()
+    else{
+      try{sessionStorage.removeItem(storageKey)}catch{}
+      sessionStatus.textContent='保存した下書きを消去しました。'
+    }
+  }
   const body=el('div'), controls=el('div')
   const notice=el('aside');notice.hidden=true;notice.setAttribute('role','status')
   let changeRevision=0,otherSnapshot=false
@@ -212,10 +251,17 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     searchTerm=scopeTerms.get(scope)||'';searchInput.value=searchTerm;locatedThread=null
     switchThread(null);pageOffset=0;void load(0)
   }
-  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,notice,status,body,controls)
+  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,sessionLabel,sessionStatus,notice,status,body,controls)
+  drawer.addEventListener('input',()=>queueMicrotask(persistDrafts))
+  globalThis.addEventListener('pagehide',persistDrafts)
   function toggle(open){
     drawer.hidden=!open;button.setAttribute('aria-expanded',String(open))
-    if(open)load();else {sequence++;loadRequest?.abort()}
+    if(open){
+      if(restoreThread){
+        scope='project';scopeControl.value=scope;locatedThread=restoreThread;restoreThread=null
+      }
+      load()
+    }else {persistDrafts();sequence++;loadRequest?.abort()}
   }
   button.onclick=()=>toggle(drawer.hidden)
   async function load(offset=pageOffset){
@@ -467,6 +513,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       else if(operation==='edit')editDrafts.delete(data.thread.id+' / '+extra.commentId)
       else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
       switchThread(data.thread)
+      persistDrafts()
       await load()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
@@ -474,6 +521,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     refresh:()=>{if(!drawer.hidden)load()},
     close:()=>toggle(false),
     openThread(id){
+      restoreThread=null
       scope='project';scopeControl.value=scope;searchTerm='';searchInput.value=''
       locatedThread=id;queueFilter='all';switchThread(null);pageOffset=0
       drawer.hidden=false;button.setAttribute('aria-expanded','true');void load(0)
