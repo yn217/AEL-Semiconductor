@@ -214,6 +214,18 @@ C, SINGLE = ref.C, ref.SINGLE
 
 
 class ReferenceOracleContractTest(unittest.TestCase):
+    def test_illegal_zero_credit_send_does_not_poison_other_vc(self):
+        case = dict(id='zero-send', reqs=['REQ-NOC-002'], events=ref._exhaust() + [
+            ref.edge([0, C], accept=ref.acc(0, SINGLE), offered=[0], ret=[1, 0]),
+            ref.edge([0, C - 1], accept=ref.acc(1, SINGLE), offered=[1]),
+            ref.edge([C, C], rst_n=0)])
+        results, _ = ref.run(case)
+        statuses = {(r['eventRef'], r['checkpointId']): r['status'] for r in results}
+        self.assertEqual(statuses[('zero-send#5', 'send_credit')], 'fail')
+        self.assertEqual(statuses[('zero-send#6', 'credit_post_vc0')], 'unknown')
+        self.assertEqual(statuses[('zero-send#6', 'credit_post_vc1')], 'pass')
+        self.assertEqual(statuses[('zero-send#7', 'reset_credit')], 'pass')
+
     def test_result_records_follow_contract_section_2(self):
         required = {"caseId", "checkpointId", "requirementRefs", "expected", "actual", "status",
                     "reason", "eventRef", "sourceDigest", "profileId"}

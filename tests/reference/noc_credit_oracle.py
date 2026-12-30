@@ -82,9 +82,18 @@ class Gold:
             r = ev["ret"][v]
             if halted[v]:
                 out.append(_rec("credit_post_vc%d" % v, "unknown", None, ev["post_credit"][v],
-                                "VC halted by environment violation; recovery undefined (spec TBD)"))
+                                "VC state unknown after violation; reset required"))
                 out.append(_rec("violation_vc%d" % v, "unknown", None, ev["post_violation"][v],
-                                "VC halted by environment violation"))
+                                "VC state unknown after violation"))
+                continue
+            if sent[v] and pre[v] == 0:
+                # The illegal transfer already failed send_credit. Its subsequent
+                # state is outside the contract; never propagate negative credit.
+                self.credit[v] = None
+                out.append(_rec("credit_post_vc%d" % v, "unknown", None, ev["post_credit"][v],
+                                "illegal send at zero credit; subsequent state undefined"))
+                out.append(_rec("violation_vc%d" % v, "unknown", None, ev["post_violation"][v],
+                                "illegal send at zero credit"))
                 continue
             if sent[v] == 0 and r == 1 and pre[v] == C:
                 env.append((idx, "return at full credit on VC%d" % v))
