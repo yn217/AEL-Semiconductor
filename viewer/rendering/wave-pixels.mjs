@@ -11,6 +11,9 @@ export function createWaveRenderCache(){
   const concurrency=4
   let running=0
   const blockCaches=new WeakMap()
+  // Bound summaries across all visible signals, including long-lived traces.
+  // Tokens hold only the per-signal map, never the signal or its transition array.
+  const summaryLRU=new Map(), summaryLimit=16384
   function* indexedTransitions(signal,window,start,end,width){
     let cache=blockCaches.get(signal)
     if(!cache){cache=new Map();blockCaches.set(signal,cache)}
@@ -30,8 +33,17 @@ export function createWaveRenderCache(){
             const first=BigInt(changes[i][0]), last=BigInt(changes[i+blockSize-1][0])
             summary=aggregatePixels(initial,block(),first,last>first?last:first+1n,1)[0]||null
           }
-          if(cache.size>=8192)cache.delete(cache.keys().next().value)
-          cache.set(key,summary)
+          const token={cache,key,summary}
+          cache.set(key,token)
+          summaryLRU.set(token,true)
+          if(summaryLRU.size>summaryLimit){
+            const oldest=summaryLRU.keys().next().value
+            oldest.cache.delete(oldest.key);summaryLRU.delete(oldest)
+          }
+        }else{
+          const token=cache.get(key)
+          summaryLRU.delete(token);summaryLRU.set(token,true)
+          summary=token.summary
         }
         if(summary)yield {tick:changes[i][0],summary}
         i+=blockSize
