@@ -3,11 +3,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import document_structure
 import model_loader
-from source_anchor_bridge import IntervalIndex, commit, preview, resolve_range
+from source_anchor_bridge import IntervalIndex, commit, preview, resolve_range, resolve_ranges
 from source_identity import Conflict, SourceLedger, manifest_digest
 from source_identity_import import structure_elements
 
@@ -35,12 +36,21 @@ class AnchorBridgeTests(unittest.TestCase):
                 self.assertTrue(ready, results)
                 commit(ledger, results, source, manifest["source"]["hash"])
                 commit(ledger, results, source, manifest["source"]["hash"])
+                original_open = Path.open
+                with patch.object(Path, "open", autospec=True, side_effect=original_open) as opened:
+                    batch = resolve_ranges(ledger, [r["anchorId"] for r in ready], source, revision,
+                                           origin_revision=revision)
+                self.assertEqual(opened.call_count, 1)
+                self.assertEqual([r["span"] for r in batch], [r["span"] for r in ready])
                 for r in ready:
                     resolved = resolve_range(ledger, r["anchorId"], source, revision, origin_revision=revision)
                     self.assertEqual(resolved["rangeStatus"], "VERIFIED")
                     self.assertEqual(resolved["span"], r["span"])
                 altered = Path(tmp) / "changed.md"
                 altered.write_text("changed", encoding="utf8")
+                self.assertEqual(resolve_range(ledger, ready[0]["anchorId"], altered, revision)["rangeStatus"],
+                                 "SOURCE_MISMATCH")
+                altered.write_bytes(b'\xff')
                 self.assertEqual(resolve_range(ledger, ready[0]["anchorId"], altered, revision)["rangeStatus"],
                                  "SOURCE_MISMATCH")
                 with self.assertRaises(Conflict):

@@ -149,6 +149,37 @@ def commit(ledger, results, path, expected_hash):
 
 def resolve_range(ledger, anchor_id, path, revision, *, origin_revision=None):
     """Return a precise range only after verifying the target file and raw element."""
+    return resolve_ranges(ledger, [anchor_id], path, revision, origin_revision=origin_revision)[0]
+
+
+def resolve_ranges(ledger, anchor_ids, path, revision, *, origin_revision=None):
+    """Resolve a batch against one verified source snapshot and coordinate index."""
+    snapshot = None
+
+    def read_snapshot():
+        nonlocal snapshot
+        if snapshot is None:
+            with Path(path).open("rb") as stream:
+                data = stream.read(MAX_TEXT + 1)
+            if len(data) > MAX_TEXT:
+                snapshot = (None, None, None)
+            else:
+                try:
+                    raw = data.decode("utf8")
+                except UnicodeDecodeError:
+                    snapshot = (None, None, None)
+                    return snapshot
+                starts, pos = [], 0
+                for line in raw.splitlines(keepends=True):
+                    starts.append(pos)
+                    pos += len(line)
+                snapshot = (hashlib.sha256(data).hexdigest(), raw, starts)
+        return snapshot
+
+    return [_resolve_range(ledger, aid, revision, origin_revision, read_snapshot) for aid in anchor_ids]
+
+
+def _resolve_range(ledger, anchor_id, revision, origin_revision, read_snapshot):
     result = ledger.resolve_anchor(anchor_id, revision, origin_revision=origin_revision)
     if result.get("status") != "RESOLVED" or result.get("needsReevaluation"):
         return dict(result, rangeStatus="REVIEW_REQUIRED")
@@ -161,11 +192,9 @@ def resolve_range(ledger, anchor_id, path, revision, *, origin_revision=None):
         "WHERE o.occurrence_id=?", (result["current"]["occurrenceId"],)).fetchone()
     if not mapping or not target:
         return dict(result, rangeStatus="REVIEW_REQUIRED")
-    with Path(path).open("rb") as stream:
-        data = stream.read(MAX_TEXT + 1)
-    if len(data) > MAX_TEXT or hashlib.sha256(data).hexdigest() != target["source_hash"]:
+    source_hash, raw, starts = read_snapshot()
+    if source_hash != target["source_hash"]:
         return dict(result, rangeStatus="SOURCE_MISMATCH")
-    raw = data.decode("utf8")
     loc = json.loads(target["locator"])
     a, b = loc.get("startChar"), loc.get("endChar")
     if (loc.get("kind") != "markdown" or not isinstance(a, int) or not isinstance(b, int)
@@ -174,11 +203,6 @@ def resolve_range(ledger, anchor_id, path, revision, *, origin_revision=None):
     left, right = a + mapping["relative_start"], a + mapping["relative_end"]
     if not a <= left < right <= b or digest(normalized(raw[left:right])) != mapping["text_hash"]:
         return dict(result, rangeStatus="REVIEW_REQUIRED")
-    lines = raw.splitlines(keepends=True)
-    starts, pos = [], 0
-    for line in lines:
-        starts.append(pos)
-        pos += len(line)
     first, last = bisect_right(starts, left) - 1, bisect_right(starts, right) - 1
     return dict(result, rangeStatus="VERIFIED", span=dict(startLine=first+1, startColumn=left-starts[first]+1,
                 endLine=last+1, endColumn=right-starts[last]+1))
@@ -192,16 +216,23 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--commit", action="store_true")
-    parser.add_argument("--resolve-anchor", help="Read a verified range in the manifest revision")
+    resolve = parser.add_mutually_exclusive_group()
+    resolve.add_argument("--resolve-anchor", help="Read a verified range in the manifest revision")
+    resolve.add_argument("--resolve-anchors", nargs="+", help="Read multiple verified ranges from one source snapshot")
     parser.add_argument("--origin-revision", nargs=2, metavar=("REVISION", "MANIFEST_DIGEST"))
     args = parser.parse_args()
-    if args.resolve_anchor and args.commit:
-        parser.error("--resolve-anchor and --commit cannot be combined")
+    if (args.resolve_anchor or args.resolve_anchors) and args.commit:
+        parser.error("range resolution and --commit cannot be combined")
     manifest = json.loads(args.manifest.read_text(encoding="utf8"))
     ledger = SourceLedger(args.db)
     try:
-        if args.resolve_anchor:
+        if args.resolve_anchor or args.resolve_anchors:
             revision = (manifest["revisionId"], registered_manifest_digest(ledger.db, manifest))
+            if args.resolve_anchors:
+                results = resolve_ranges(ledger, args.resolve_anchors, args.source, revision,
+                                         origin_revision=args.origin_revision)
+                print(json.dumps(results, ensure_ascii=False, indent=2))
+                return
             result = resolve_range(ledger, args.resolve_anchor, args.source, revision,
                                    origin_revision=args.origin_revision)
             print(json.dumps(result, ensure_ascii=False))
