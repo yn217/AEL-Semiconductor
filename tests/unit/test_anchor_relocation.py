@@ -12,6 +12,18 @@ from source_index import Changed, IndexCancelled, ValidationReader, open_source
 
 
 class AnchorRelocationTest(unittest.TestCase):
+    def test_resolve_single_line_after_oversized_markdown_line(self):
+        anchor = dict(locator=dict(type='range', textHash=sha256('要件😀'.encode()).hexdigest()),
+                      snapshot=dict(contentHash=self.baseline.hash,
+                                    span=dict(startLine=2, startColumn=1, endLine=2, endColumn=4)))
+        self.assertEqual(resolve(self.baseline, anchor)['status'], 'resolved')
+        self.new.write_bytes(('😀' * 300000 + '要件😀\r\n').encode())
+        result = resolve(open_source(self.new), anchor)
+        self.assertEqual(result['status'], 'resolved')
+        self.assertEqual(result['span'], dict(startLine=1, startColumn=300001, endLine=1, endColumn=300004))
+        self.new.write_bytes(('要件😀' + 'x' * 65530 + '要件😀').encode())
+        self.assertEqual(resolve(open_source(self.new), anchor)['status'], 'ambiguous')
+
     def test_sv_macro_body_cannot_replace_code_anchor(self):
         old = self.root / 'baseline.sv'
         new = self.root / 'updated.sv'

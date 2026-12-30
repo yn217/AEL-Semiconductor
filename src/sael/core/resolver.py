@@ -136,6 +136,7 @@ def _windows(source, count):
     total = 0
     with source.path.open("rb") as stream:
         source.check(stream)
+
         for n in range(1, source.lines + 1):
             raw = stream.readline(LIMIT + 1)
             total += len(raw)
@@ -148,6 +149,47 @@ def _windows(source, count):
                 rows.popleft()
                 total -= sizes.popleft()
         source.check(stream)
+
+
+def _search_single_line_text(source, needle, original_line, cancel_event):
+    """Search text in bounded chunks, including lines larger than the preview limit."""
+    def advance(point, text):
+        line, column = point
+        count = text.count("\n")
+        return (line + count, len(text) - text.rfind("\n")) if count else (line, column + len(text))
+
+    matches, carry, origin, changed = [], "", (1, 1), False
+    with source.path.open("rb") as raw:
+        source.check(raw)
+        stream = TextIOWrapper(raw, encoding="utf8", newline=None)
+        try:
+            while chunk := stream.read(65536):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise IndexCancelled("Anchor relocation canceled")
+                data = carry + chunk
+                pos = data.find(needle)
+                while pos >= 0:
+                    start = advance(origin, data[:pos])
+                    end = advance(start, needle)
+                    matches.append(_span(*start, *end))
+                    if len(matches) == 2:
+                        break
+                    pos = data.find(needle, pos + 1)
+                if len(matches) == 2:
+                    break
+                cut = max(0, len(data) - len(needle) + 1)
+                consumed = data[:cut]
+                pieces = consumed.split("\n")
+                for index, piece in enumerate(pieces):
+                    if origin[0] + index == original_line and piece.strip():
+                        changed = True
+                origin = advance(origin, consumed)
+                carry = data[cut:]
+            source.check(raw)
+        finally:
+            stream.detach()
+    return _result("ambiguous", matches) if len(matches) > 1 else (
+        _result("resolved", matches) if matches else _result("changed" if changed else "missing"))
 
 
 def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None):
@@ -183,6 +225,8 @@ def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None
         old = _known.get(digest)
     matches = []
     sv = source.path.suffix.lower() in (".sv", ".svh")
+    if old and count == 1 and source.path.suffix.lower() in (".md", ".markdown"):
+        return _search_single_line_text(source, old, first, cancel_event)
     label = _sv.match(old) if old and sv else None
     changed = False
     in_comment = False
