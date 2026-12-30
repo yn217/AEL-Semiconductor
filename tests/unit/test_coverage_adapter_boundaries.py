@@ -22,6 +22,12 @@ class CoverageAdapterBoundaryTest(unittest.TestCase):
         self.assertFalse(result["countable"])
         self.assertEqual(result["scopes"][0]["normal"]["knownCovered"], 0)
 
+    def test_unknown_provenance_cannot_promote_hits(self):
+        for provenance in ('unknown', 'unverified', 'simulation-ish', None):
+            result = normalize_report(self.report([self.scope()], provenance), 'S', 'P')
+            self.assertFalse(result['countable'])
+            self.assertEqual(result['scopes'][0]['normal']['knownCovered'], 0)
+
     def test_malformed_scope_is_rejected_without_losing_valid_siblings(self):
         bad = self.scope()
         bad["measurements"][0]["binRef"] = []

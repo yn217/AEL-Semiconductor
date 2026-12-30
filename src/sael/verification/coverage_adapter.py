@@ -10,6 +10,7 @@ from functional_coverage import aggregate
 
 KIND = "coverage"
 UNCOUNTED_PROVENANCE = ("demo", "synthetic", "not_run", "not_implemented")
+COUNTABLE_PROVENANCE = ("tool", "imported", "local")
 
 
 def _scope(scope, run_id, profile_id, snapshot_id, countable):
@@ -53,8 +54,7 @@ def normalize_report(report, snapshot_id, profile_id):
     if not isinstance(report.get("scopes") or [], list):
         raise ValueError("scopes must be a list")
     provenance = report.get("provenance")
-    countable = (isinstance(provenance, str) and bool(provenance.strip())
-                 and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
+    countable = (isinstance(provenance, str) and provenance.strip().lower() in COUNTABLE_PROVENANCE)
     scopes, rejected, seen = [], [], set()
     for index, entry in enumerate(report.get("scopes") or []):
         try:
