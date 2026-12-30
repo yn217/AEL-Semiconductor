@@ -10,7 +10,7 @@ from model_loader import approved_na
 VIEWPOINT_ORDER = tuple("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
 
 
-def pattern_links(model):
+def pattern_links(model, obligation=None, offset=0, limit=20):
     """Index explicit checkpoint references only; a link does not prove coverage."""
     links = {}
     for pattern in model.by_kind.get("VerificationPattern", []):
@@ -19,11 +19,14 @@ def pattern_links(model):
         refs = {}
         for checkpoint in pattern.get("expected", []):
             for oid in set(checkpoint.get("obligationRefs", [])):
+                if obligation is not None and oid != obligation:
+                    continue
                 refs[oid] = refs.get(oid, 0) + 1
         for oid, count in refs.items():
             entry = links.setdefault(oid, dict(count=0, patterns=[]))
+            ordinal = entry["count"]
             entry["count"] += 1
-            if len(entry["patterns"]) < 20:
+            if offset <= ordinal and (limit is None or ordinal < offset + limit):
                 entry["patterns"].append(dict(id=pattern["id"], lifecycle=pattern.get("lifecycle"),
                                               checkpointCount=count))
     return links
@@ -32,7 +35,7 @@ def pattern_links(model):
 def build(model):
     from sael.verification.pattern_detection_evidence import registered_plan_quality
     from sael.verification import plan_coverage
-    linked = pattern_links(model)
+    linked = pattern_links(model, limit=None)
     obligations = defaultdict(list)
     for ob in model.by_kind["VerificationObligation"]:
         if (ob["profileId"] == model.profile and ob.get("lifecycle") != "deprecated"
@@ -87,7 +90,8 @@ def build(model):
                                  requirementSourceLocations=source_locations.get(ob["requirementId"], []),
                                  reviewed=bool(confirmed), planState=('approved' if ob['id'] in a else
                                      'excluded' if ob['id'] in x else 'planned' if ob['id'] in p else 'unplanned'),
-                                 patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
+                                 patternLinks=dict(count=linked.get(ob["id"], {}).get("count", 0),
+                                     patterns=linked.get(ob["id"], {}).get("patterns", [])[:20])))
         states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
         if not states:
             state = "not_assessed"
@@ -111,7 +115,7 @@ def build(model):
                    ("condition", "expected", "timing", "observables", "exceptions")}
                   for req in requirements for ac in req["acceptance"]}
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
-                coverage=coverage, coverageSets=coverage_sets, coverageMembers=coverage_members,
+                coverage=coverage, coverageSets=coverage_sets, coverageMembers=coverage_members, patternIndex=linked,
                 quality=registered_plan_quality(model),
                 acceptance=acceptance, sourceLocations=source_locations,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,

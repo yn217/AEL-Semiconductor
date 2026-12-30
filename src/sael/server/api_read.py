@@ -711,6 +711,22 @@ class View:
                                                  parsed["runner"], self.snapshot, m.profile)
             except ValueError as exc:
                 raise RequestError(400, str(exc)) from exc
+        elif route == "verification-plan" and "obligation" in p:
+            import verification_plan
+            oid = p["obligation"]
+            ob = m.records.get(oid, {})
+            require(ob.get("kind") == "VerificationObligation" and ob.get("profileId") == m.profile
+                    and ob.get("lifecycle") != "deprecated", 404, "Unknown verification obligation")
+            with self.plan_lock:
+                if self.plan_projection is None:
+                    import plan_assessments
+                    self.plan_projection = verification_plan.build(m)
+                    self.assessment_projection = plan_assessments.ProjectionCache(m, self.plan_projection["keys"])
+                entry = self.plan_projection["patternIndex"].get(oid, dict(count=0, patterns=[]))
+            links = dict(count=entry["count"], patterns=entry["patterns"][offset:offset+limit])
+            if offset + limit < links["count"]:
+                following = cursor(offset + limit)
+            data = dict(obligationId=oid, **links)
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments
@@ -730,7 +746,7 @@ class View:
                 for cell in row["cells"]:
                     cell["assessmentState"] = assessments.get(
                         (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
-            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows", "acceptance", "coverageSets", "coverageMembers")},
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows", "acceptance", "coverageSets", "coverageMembers", "patternIndex")},
                         rows=rows, assessmentCounts=counts,
                         viewpointGate=plan_assessments.viewpoint_gate(counts, len(plan["keys"]) * len(plan["viewpoints"])),
                         filteredTotal=len(selected_rows), filter=scope)

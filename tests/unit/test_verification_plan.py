@@ -20,7 +20,8 @@ class PlanTests(unittest.TestCase):
         obligations = [obligation('O1', 'applicable'), obligation('O2', 'applicable'),
                        obligation('O3', 'NA'), obligation('O4', 'undecided')]
         def pattern(id, lifecycle, refs, expected='value'):
-            return dict(id=id, profiles=['p'], requirements=['REQ-A'], viewpoints=['FUNC'], lifecycle=lifecycle, stimulus=[dict(id='ST1')],
+            return dict(id=id, profiles=['p'], requirements=['REQ-A'], viewpoints=['FUNC'], lifecycle=lifecycle,
+                        stimulus=[dict(id='ST1', event='clock edge', action='write', repeat=1)],
                         expected=[dict(stimulusRef='ST1', timing='next', observables=['sig'], expected=expected,
                                        obligationRefs=refs)])
         patterns = [pattern('P1', 'approved', ['O1']), pattern('P2', 'draft', ['O1', 'O2']),
@@ -89,3 +90,19 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(code, 200, second)
         self.assertNotEqual(first["data"]["rows"][0], second["data"]["rows"][0])
         self.assertEqual(view.get("/api/v1/verification-plan", dict(query, snapshot="0" * 64))[0], 409)
+
+    def test_obligation_pattern_pages_are_bound_to_snapshot_and_obligation(self):
+        model = model_loader.load(ROOT / "examples" / "sync_fifo")
+        view = View(model)
+        query = dict(profile=model.profile, snapshot=view.snapshot, limit="10")
+        self.assertEqual(view.get("/api/v1/verification-plan", query)[0], 200)
+        oid = next(iter(view.plan_projection["patternIndex"]))
+        patterns = [dict(id="P%d" % i, checkpointCount=1, lifecycle="draft") for i in range(27)]
+        view.plan_projection["patternIndex"][oid] = dict(count=27, patterns=patterns)
+        query["obligation"] = oid
+        code, first = view.get("/api/v1/verification-plan", query)
+        self.assertEqual(code, 200)
+        code, second = view.get("/api/v1/verification-plan", dict(query, cursor=first["nextCursor"]))
+        self.assertEqual(code, 200)
+        self.assertEqual(second["data"]["patterns"], patterns[10:20])
+        self.assertEqual(view.get("/api/v1/verification-plan", dict(query, obligation="OTHER", cursor=first["nextCursor"]))[0], 400)

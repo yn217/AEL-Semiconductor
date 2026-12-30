@@ -220,9 +220,43 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
                   detail.append(jump)
                 }
                 if(links.count>links.patterns.length){
-                  const more=document.createElement('p')
-                  more.textContent='残り '+(links.count-links.patterns.length)+' 件はパタン一覧で確認してください。'
-                  detail.append(more)
+                  const area=document.createElement('section'),more=document.createElement('button')
+                  more.type='button';more.textContent='関連パタンをすべて参照'
+                  area.append(more);detail.append(area)
+                  const signal=detailController.signal,trail=[]
+                  let token=null,busy=false
+                  const load=async(cursor,previous=false)=>{
+                    if(busy)return
+                    busy=true;more.disabled=true
+                    const buttons=[...area.querySelectorAll('button')].map(button=>[button,button.disabled])
+                    for(const [button] of buttons)button.disabled=true
+                    const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,obligation:ob.id,limit:'25'})
+                    if(cursor)query.set('cursor',cursor)
+                    try{
+                      const response=await request('/api/v1/verification-plan?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+                      const result=await response.json()
+                      if(!response.ok||result.snapshotId!==snapshot.snapshotId||signal.aborted)throw Error('関連パタンを取得できません。')
+                      if(previous)trail.pop();else if(cursor!==null)trail.push(token)
+                      token=cursor;area.replaceChildren()
+                      const caption=document.createElement('p');caption.textContent='関連パタン · '+result.data.count+' 件';area.append(caption)
+                      for(const pattern of result.data.patterns){
+                        const jump=document.createElement('button');jump.type='button';jump.disabled=!openPattern
+                        jump.textContent=pattern.id+' · '+pattern.checkpointCount+' checkpoint · '+pattern.lifecycle
+                        jump.onclick=()=>{dialog.close();openPattern(row.requirementId,pattern.id)};area.append(jump)
+                      }
+                      const back=document.createElement('button'),next=document.createElement('button')
+                      back.textContent='前へ';back.disabled=!trail.length;back.onclick=()=>load(trail.at(-1),true)
+                      next.textContent='次へ';next.disabled=!result.nextCursor;next.onclick=()=>load(result.nextCursor)
+                      area.append(back,next)
+                    }catch(error){
+                      if(!signal.aborted){
+                        const warning=document.createElement('p');warning.textContent=error.message;area.append(warning)
+                        more.disabled=false
+                        for(const [button,disabled] of buttons)button.disabled=disabled
+                      }
+                    }finally{busy=false}
+                  }
+                  more.onclick=()=>load(null)
                 }
               }
             }
