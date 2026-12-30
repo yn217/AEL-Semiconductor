@@ -1,5 +1,6 @@
 """Durable run ledger: task states, leases, checkpoints, idempotent result commit, recovery (SEC-011 candidate)."""
 import json
+import math
 import os
 import sqlite3
 import tempfile
@@ -87,6 +88,20 @@ class LedgerError(Exception):
 
 def digest_of(payload):
     return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _lease_deadline(now, ttl):
+    try:
+        if (isinstance(now, bool) or isinstance(ttl, bool)
+                or not isinstance(now, (int, float)) or not isinstance(ttl, (int, float))
+                or not math.isfinite(now) or not math.isfinite(ttl) or ttl <= 0):
+            raise ValueError
+        deadline = now + ttl
+        if not math.isfinite(deadline) or deadline <= now:
+            raise ValueError
+        return deadline
+    except (ValueError, OverflowError):
+        raise LedgerError("lease time must be finite and ttl must advance the deadline") from None
 
 
 class RunLedger:
@@ -239,6 +254,7 @@ class RunLedger:
 
     def lease(self, worker, now, ttl, task_id=None):
         """Atomically lease one READY task with all dependencies COMPLETE; returns (task_id, attempt_id, generation) or None."""
+        deadline = _lease_deadline(now, ttl)
         with self._tx():
             row = self.db.execute("""SELECT t.task_id, t.lease_gen FROM tasks t JOIN plans p USING(plan_id)
                 LEFT JOIN task_priorities priority ON priority.task_id=t.task_id
@@ -252,7 +268,7 @@ class RunLedger:
             attempt = f"{row['task_id']}-ATT-{gen}"
             self.db.execute("INSERT INTO attempts VALUES(?,?,?,?,'CREATED')", (attempt, row["task_id"], worker, gen))
             self._set_task(row["task_id"], "LEASED", "LEASE", now, lease_gen=gen, attempt_id=attempt,
-                           worker=worker, expires=now + ttl)
+                           worker=worker, expires=deadline)
             self._hit("lease_before_commit")
         self._hit("lease_after_commit")
         return row["task_id"], attempt, gen
@@ -265,9 +281,10 @@ class RunLedger:
             self._set_task(tid, "RUNNING", "START")
 
     def heartbeat(self, attempt_id, generation, now, ttl):
+        deadline = _lease_deadline(now, ttl)
         with self._tx():
             self._require_current(attempt_id, generation, now)
-            self.db.execute("UPDATE tasks SET expires=? WHERE attempt_id=?", (now + ttl, attempt_id))
+            self.db.execute("UPDATE tasks SET expires=max(expires, ?) WHERE attempt_id=?", (deadline, attempt_id))
 
     def _attempt_task(self, attempt_id):
         return self.db.execute("SELECT task_id FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
