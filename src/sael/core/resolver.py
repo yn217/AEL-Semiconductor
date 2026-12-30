@@ -26,6 +26,14 @@ _directive = re.compile(r'^\s*`(define|undef|include|ifdef|ifndef|elsif|else|end
                         r'resetall|celldefine|endcelldefine|line|pragma|unconnected_drive|nounconnected_drive)\b')
 
 
+def _identifier_boundary(text, start, end):
+    """Reject an SV identifier fragment embedded in another identifier."""
+    def identifier_char(char):
+        return char.isalnum() or char in '_$'
+    return not (start > 0 and identifier_char(text[start]) and identifier_char(text[start-1]) or
+                end < len(text) and identifier_char(text[end-1]) and identifier_char(text[end]))
+
+
 def _code(text, in_comment=False):
     """Mask comments, strings and escaped identifiers without changing columns."""
     if in_comment:
@@ -212,7 +220,8 @@ def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None
             pos = original.find(old)
             while pos >= 0:
                 if (not sv or (token < len(old) and
-                        row[pos + token:pos + token + 1] == old[token:token + 1])):
+                        row[pos + token:pos + token + 1] == old[token:token + 1] and
+                        _identifier_boundary(row, pos + token, pos + len(old.rstrip())))):
                     matches.append(_span(n, pos+1, n, pos+1+len(old)))
                 if len(matches) == 2:
                     break

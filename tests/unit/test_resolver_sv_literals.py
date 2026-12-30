@@ -10,6 +10,23 @@ from source_index import open_source
 
 
 class ResolverSvLiteralTests(unittest.TestCase):
+    def test_identifier_fragment_does_not_relocate_to_different_symbol(self):
+        with tempfile.TemporaryDirectory() as folder:
+            original = Path(folder) / 'old.sv'
+            original.write_text('rd_accept\n', encoding='utf8')
+            baseline = open_source(original)
+            anchor = dict(locator=dict(type='range', textHash=sha256(b'rd_accept').hexdigest()),
+                          snapshot=dict(contentHash=baseline.hash, span=dict(
+                              startLine=1, startColumn=1, endLine=1, endColumn=10)))
+            self.assertEqual(resolve(baseline, anchor)['status'], 'resolved')
+            edited = Path(folder) / 'new.sv'
+            edited.write_text('assign other_rd_accept = rd_accept_next;\n', encoding='utf8')
+            self.assertIsNone(resolve(open_source(edited), anchor)['span'])
+            edited.write_text('assign other_rd_accept = rd_accept;\n', encoding='utf8')
+            result = resolve(open_source(edited), anchor)
+            self.assertEqual(result['status'], 'resolved')
+            self.assertEqual(result['span']['startColumn'], 26)
+
     def test_escaped_identifier_is_not_a_keyword_or_relocation_target(self):
         with tempfile.TemporaryDirectory() as folder:
             original = Path(folder) / 'old.sv'
