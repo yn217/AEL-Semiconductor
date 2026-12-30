@@ -30,6 +30,14 @@ assert.equal(notices.length,1)
 assert.equal(notices[0][0],changeNoticeKey)
 assert.equal(validChangeNotice(notices[0][1]),true)
 assert.deepEqual(Object.keys(JSON.parse(notices[0][1])).sort(),['nonce','version'])
+for(const [route,write,read] of [
+  ['/api/v1/formal-workbench','formal-run','run-preview'],
+  ['/api/v1/run-action','plan-pause','priority-preview']
+]){
+  assert.equal(isPersistentRequest(route,'POST',JSON.stringify({operation:write})),true)
+  assert.equal(isPersistentRequest(route,'POST',JSON.stringify({operation:read})),false)
+  assert.equal(isPersistentRequest(route,'POST','invalid'),false)
+}
 assert.equal(isPersistentRequest('/api/v1/reviews','GET'),false)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'review'})),false)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'publish',confirmed:true})),true)

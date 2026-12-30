@@ -25,6 +25,16 @@ const persistentRoutes=new Set([
 ])
 export function isPersistentRequest(input,method,body){
   if(method!=='POST'||typeof input!=='string')return false
+  if(input==='/api/v1/formal-workbench'||input==='/api/v1/run-action'){
+    try{
+      const op=JSON.parse(body).operation
+      const writes=input==='/api/v1/formal-workbench'
+        ?['formal-save','formal-approve','formal-run','formal-retry','formal-diagnose','formal-assumption-audit','formal-sensitivity']
+        :['initialize','claim','pause','plan-pause','plan-resume','priority-apply','cancel','confirm-cancel','resume',
+          'recover','submit','resolve-output','subscription-submit']
+      return writes.includes(op)
+    }catch{return false}
+  }
   if(input==='/api/v1/human-review-action'){
     try{return ['commit','bulk-commit'].includes(JSON.parse(body).operation)}catch{return false}
   }
