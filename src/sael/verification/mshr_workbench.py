@@ -72,6 +72,23 @@ def inspect_mshr(model):
              "scope": "evaluation RTL structure only"}
         for fx, values in checks.items()
     }
+    # Preserve the individual requirement paths, including missing SVA links.
+    # A structural inspection cannot establish a simulation PASS.
+    rows = {row["requirementId"]: row for row in receipt["rows"]}
+    case_requirements = {
+        "FX-05": ("REQ-MSHR-002", "REQ-MSHR-003", "REQ-MSHR-005"),
+        "FX-06": ("REQ-MSHR-003", "REQ-MSHR-006"),
+    }
+    receipt["caseTraceability"] = {}
+    for case, requirements in case_requirements.items():
+        paths = []
+        for rid in requirements:
+            row = rows[rid]
+            targets = {link["targetId"] for link in row["links"]}
+            paths.append(dict(requirementId=rid, patternIds=row["patternIds"],
+                              rtlArtifacts=sorted(t for t in targets if t.startswith("ART-RTL-")),
+                              svaLinked="ART-SVA" in targets))
+        receipt["caseTraceability"][case] = dict(paths=paths, executionStatus="not_run")
     return receipt
 
 

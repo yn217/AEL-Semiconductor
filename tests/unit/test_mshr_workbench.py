@@ -24,6 +24,11 @@ class MshrInspection(unittest.TestCase):
                                       ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
             model = model_loader.load(project)
             receipt = inspect_mshr(model)
+            chains = receipt['caseTraceability']
+            self.assertEqual(chains['FX-06']['executionStatus'], 'not_run')
+            self.assertEqual({p['requirementId'] for p in chains['FX-06']['paths']},
+                             {'REQ-MSHR-003', 'REQ-MSHR-006'})
+            self.assertTrue(all(p['rtlArtifacts'] and p['patternIds'] for p in chains['FX-06']['paths']))
             self.assertEqual(len(receipt["rows"]), 7)
             self.assertEqual({p for row in receipt["rows"] for p in row["patternIds"]},
                              {f"VP-MSHR-{i:02}" for i in range(1, 11)})
