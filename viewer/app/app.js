@@ -3144,7 +3144,7 @@ signoffButton.textContent='検証 Sign-off'
 regressionManagementButton.after(signoffButton)
 bindLazyButton(signoffButton,async()=>{
   const {setupVerificationSignoff}=await import('../features/verification-plan/verification-signoff.mjs')
-  setupVerificationSignoff(signoffButton,{request:fetch,snapshot})
+  setupVerificationSignoff(signoffButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 const patternWorkbenchButton=document.createElement('button')
 patternWorkbenchButton.textContent='検証パタン作成'

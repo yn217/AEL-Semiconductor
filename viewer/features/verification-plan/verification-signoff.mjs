@@ -33,7 +33,7 @@ export function renderGateTable(rows,{onSelect}={}){
   return table
 }
 
-export function renderGateDetails(host,gate,rows){
+export function renderGateDetails(host,gate,rows,{onNavigate}={}){
   host.replaceChildren()
   const doc=host.ownerDocument
   const add=(parent,tag,text)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el}
@@ -63,7 +63,7 @@ export function renderGateDetails(host,gate,rows){
         })
       }else{
         button(detail,`${label} ${ref}`,()=>{
-          host.closest('dialog')?.close()
+          if(onNavigate){onNavigate(ref);return}
           window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:ref}}))
         })
       }
@@ -74,7 +74,7 @@ export function renderGateDetails(host,gate,rows){
 }
 
 // Evaluate only the explicitly selected local document. Nothing is saved or signed here.
-export function setupVerificationSignoff(button,{request,snapshot}){
+export function setupVerificationSignoff(button,{request,snapshot,jump}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.id='verification-signoff-view'
@@ -85,6 +85,11 @@ export function setupVerificationSignoff(button,{request,snapshot}){
     '<button data-evaluate>評価</button> <button data-export disabled>結果を出力</button>'+
     '<p role="status" data-status></p><section data-summary aria-label="Sign-off の確認事項"></section><div data-table></div><section data-detail></section>'
   document.body.append(dialog)
+  const returnButton=document.createElement('button')
+  returnButton.type='button';returnButton.hidden=true
+  returnButton.textContent='Sign-off ゲートへ戻り再評価'
+  returnButton.style.cssText='position:fixed;bottom:20px;right:20px;z-index:20'
+  document.body.append(returnButton)
   const q=s=>dialog.querySelector(s)
   let report=null, generation=0
   q('[data-close]').onclick=()=>dialog.close()
@@ -120,7 +125,12 @@ export function setupVerificationSignoff(button,{request,snapshot}){
         const line=document.createElement('p');line.textContent=label+' · '+value;host.append(line)
       }
       q('[data-table]').append(renderGateTable(data.table,{onSelect:id=>{
-        renderGateDetails(q('[data-detail]'),id,data.details[id]||[])
+        renderGateDetails(q('[data-detail]'),id,data.details[id]||[],{onNavigate:async ref=>{
+          if(!jump){q('[data-status]').textContent='原文への移動機能がありません。';return}
+          const navigated=await jump(ref)
+          if(!navigated){q('[data-status]').textContent='原文 anchor を解決できません · '+ref;return}
+          dialog.close();returnButton.hidden=false
+        }})
       }}))
       q('[data-export]').disabled=false
     }catch(error){if(current===generation)q('[data-status]').textContent=error.message}
@@ -130,5 +140,10 @@ export function setupVerificationSignoff(button,{request,snapshot}){
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
     const a=document.createElement('a');a.href=url;a.download='signoff-preview.json';a.click();URL.revokeObjectURL(url)
   }
-  button.onclick=()=>dialog.showModal()
+  returnButton.onclick=()=>{
+    returnButton.hidden=true;dialog.showModal()
+    // The previous report remains visible only until the current input is evaluated again.
+    q('[data-evaluate]').click()
+  }
+  button.onclick=()=>{returnButton.hidden=true;dialog.showModal()}
 }
