@@ -8,6 +8,19 @@ The root `setup.py` handles distribution resources. Add implementations under
 `src/sael/` and legacy aliases under `compat/python/`. Package build outputs
 such as `build/`, `dist/` and `*.egg-info/` are ignored.
 
+### Python file layout
+
+| Location | Purpose |
+| --- | --- |
+| `sael.py` | Legacy CLI launcher for `src/sael/cli/main.py` |
+| `serve.py` | Legacy viewer launcher for `src/sael/server/` and `src/sael/cli/` |
+| `sael_mcp.py` | Legacy MCP launcher for `src/sael/integration/mcp.py` |
+| `setup.py` | Distribution hook using `src/sael/build_resources.py` |
+| `compat/python/` | Historical import aliases |
+| `src/sael/`, `tools/`, `tests/` | Product code, development tools, and tests |
+
+Installed entry points are `sael`, `sael-serve`, and `sael-mcp`.
+
 A local-first traceability workbench for semiconductor design and verification. Connect design intent and specifications to SystemVerilog RTL, UVM test patterns, SVA properties, and verification evidence.
 
 The primary workflow is a browser-based comparison view. Navigate from a requirement to its source, inspect corresponding RTL and verification artifacts, and review proposed links with their evidence. The local Core serves the Web UI; a dedicated desktop application is not required.

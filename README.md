@@ -241,6 +241,22 @@ FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実
 
 ## 再編後の構成と全体回帰 (DIR-01〜08)
 
+### Python ファイルの置き場所
+
+ルートの Python ファイルは起動・配布用の4件に限定しています。
+
+| ファイル・場所 | 用途 |
+|---|---|
+| `sael.py` | CLI の互換起動口。実装は `src/sael/cli/main.py` |
+| `serve.py` | ビューワーの互換起動口。実装は `src/sael/server/` と `src/sael/cli/` |
+| `sael_mcp.py` | MCP の互換起動口。実装は `src/sael/integration/mcp.py` |
+| `setup.py` | パッケージ配布設定の補助。ビルド処理は `src/sael/build_resources.py` |
+| `compat/python/` | 旧トップレベル名の互換モジュール。新規実装は置かない |
+| `src/sael/` / `tools/` / `tests/` | 製品実装 / 開発用ツール / テスト |
+
+インストール後は `sael`、`sael-serve`、`sael-mcp` も利用できます。
+旧名の import については [互換モジュールの説明](compat/README.md) を参照してください。
+
 | 場所 | 内容 |
 |---|---|
 | `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。旧モジュール互換は `compat/python/` |
