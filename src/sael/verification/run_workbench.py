@@ -459,7 +459,9 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
                 raise ValueError('priority preview required')
             ledger.set_priority(task_id, payload['priority'], payload['digest'], actor, reason, now)
         elif operation == 'cancel-preview':
-            return ledger.cancel_impact(task_id)
+            if payload is not None and (not isinstance(payload, dict) or set(payload) != {'offset'}):
+                raise ValueError('invalid cancellation impact page')
+            return ledger.cancel_impact(task_id, offset=payload['offset'] if payload else 0)
         elif operation == 'cancel':
             if (not isinstance(payload, dict) or set(payload) != {'state', 'generation'}
                     or not isinstance(payload['state'], str) or type(payload['generation']) is not int):

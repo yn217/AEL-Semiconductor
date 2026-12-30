@@ -96,6 +96,10 @@ class StateTests(LedgerCase):
             "C": dict(scope_digest="s", obligations=["c"], depends_on=["B"])})
         impact = self.led.cancel_impact("A")
         self.assertEqual(impact["total"], 2)
+        first = self.led.cancel_impact("A", limit=1)
+        second = self.led.cancel_impact("A", offset=first["nextOffset"], limit=1)
+        self.assertEqual(first["dependents"] + second["dependents"], impact["dependents"])
+        self.assertIsNone(second["nextOffset"])
         self.assertEqual([r["task_id"] for r in impact["dependents"]], ["B", "C"])
 
     def test_priority_preview_dispatch_and_stale_change(self):

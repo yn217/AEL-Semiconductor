@@ -86,7 +86,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="exchange-profiles">AI 接続能力一覧</option><option value="exchange-export">手動交換ファイル出力</option>'+
     '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
-    '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button><p data-run-feedback role="status"></p>'+
+    '<p data-run-impact></p><details data-cancel-impact hidden><summary>取消の依存影響</summary>'+
+    '<button data-cancel-preview>影響を取得</button> <button data-cancel-prev disabled>前へ</button> '+
+    '<button data-cancel-next disabled>次へ</button><p data-cancel-count role="status"></p><pre data-cancel-rows></pre></details>'+
+    '<button data-run-apply disabled>操作を実行</button><p data-run-feedback role="status"></p>'+
     '<div><label>待機優先度（小さい値が先） <input data-priority type="number" min="-1000" max="1000" value="0"></label> '+
     '<button data-priority-preview disabled>順序を試算</button> <button data-priority-apply disabled>優先度を保存</button>'+
     '<pre data-priority-result role="status"></pre></div>'+
@@ -1531,8 +1534,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     try{await runControlAction(op,null);await runRead()}
     catch(e){$('[data-plan-state]').textContent=e.message}
   }
+  let cancelPage=null,cancelSeq=0
+  function resetCancelImpact(){
+    cancelSeq++;cancelPage=null
+    $('[data-cancel-count]').textContent='';$('[data-cancel-rows]').textContent=''
+    $('[data-cancel-prev]').disabled=$('[data-cancel-next]').disabled=true
+  }
   function runImpact(){
     const op=$('[data-run-op]').value, d=runView
+    resetCancelImpact();$('[data-cancel-impact]').hidden=op!=='cancel'
     const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
       pause:'選択タスクの停止を要求します',resume:'選択タスクを再開待ちに戻します',
       cancel:'選択タスクの結果受付を停止します。実行中の外部処理は別途停止確認が必要です',
@@ -1543,6 +1553,24 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       (d?.detailPages?' · 残存義務 '+d.detailPages.remaining.total+' 件':'')
   }
   $('[data-run-op]').onchange=runImpact
+  async function readCancelImpact(offset=0){
+    const seq=++cancelSeq,selected=task,digest=runDigest
+    cancelPage=null
+    $('[data-cancel-count]').textContent='取得中…'
+    $('[data-cancel-prev]').disabled=$('[data-cancel-next]').disabled=true
+    try{
+      const page=await runControlAction('cancel-preview',{offset})
+      if(seq!==cancelSeq||selected!==task||digest!==runDigest)return
+      cancelPage={...page,task:selected,digest}
+      $('[data-cancel-count]').textContent='依存 '+page.total+' 件 · '+(page.total?offset+1:0)+'–'+(offset+page.dependents.length)
+      $('[data-cancel-rows]').textContent=page.dependents.map(d=>d.task_id+' · '+d.state).join('\n')
+      $('[data-cancel-prev]').disabled=offset===0
+      $('[data-cancel-next]').disabled=page.nextOffset==null
+    }catch(e){if(seq===cancelSeq)$('[data-cancel-count]').textContent=e.message}
+  }
+  $('[data-cancel-preview]').onclick=()=>readCancelImpact()
+  $('[data-cancel-prev]').onclick=()=>readCancelImpact(Math.max(0,(cancelPage?.offset||0)-100))
+  $('[data-cancel-next]').onclick=()=>{if(cancelPage?.nextOffset!=null)readCancelImpact(cancelPage.nextOffset)}
   let detailRequest=null,detailOffset=0,detailNext=null
   function resetRunDetails(){
     detailRequest?.abort();detailOffset=0;detailNext=null
@@ -1682,10 +1710,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       let prompt=operation==='confirm-cancel'?'対象 Attempt '+payload.attempt+' の外部処理が停止したことを確認済みですか？':
         '選択タスクに操作 '+operation+' を実行しますか？'
       if(operation==='cancel'){
-        const impact=await runControlAction('cancel-preview',null)
+        if(!cancelPage||cancelPage.task!==selectedTask||cancelPage.digest!==selectedDigest){
+          $('[data-cancel-impact]').open=true
+          await readCancelImpact()
+          $('[data-run-feedback]').textContent='依存影響を確認してから取消を実行してください。'
+          return
+        }
+        const impact=await runControlAction('cancel-preview',{offset:0})
         if(task!==selectedTask||runDigest!==selectedDigest)throw Error('対象が変わりました。状態を再取得してください。')
-        prompt='選択タスクを取り消しますか？ 依存先への波及 '+impact.total+' 件。未完了の前提を持つタスクは取得できません。'+
-          '\n'+impact.dependents.map(d=>d.task_id+' ('+d.state+')').join('\n')
+        prompt='選択タスクを取り消しますか？ 依存先への波及 '+impact.total+' 件。未完了の前提を持つタスクは取得できません。'
       }
       if(!window.confirm(prompt))return
       if(task!==selectedTask||runDigest!==selectedDigest)throw Error('対象が変わりました。状態を再取得してください。')
