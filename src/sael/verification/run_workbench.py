@@ -115,6 +115,35 @@ def open_shard(root, dg, shard, create=False, *, readonly=False):
         raise
 
 
+def detail_rows(ledger, task_id, section, offset=0, limit=100):
+    """Page large task evidence without loading all obligations into the viewer."""
+    queries = {
+        'remaining': ('SELECT o.key FROM obligations o WHERE o.task_id=? AND NOT EXISTS '
+                      '(SELECT 1 FROM results r WHERE r.task_id=o.task_id AND r.key=o.key)', 'o.key'),
+        'committed': ('SELECT key,digest,attempt_id FROM results WHERE task_id=?', 'key'),
+        'staged': ('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) '
+                   'WHERE a.task_id=?', 's.attempt_id,s.key'),
+    }
+    if section not in queries or type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid task detail page')
+    sql, order = queries[section]
+    total = ledger.db.execute('SELECT COUNT(*) FROM (' + sql + ')', (task_id,)).fetchone()[0]
+    rows = ledger.db.execute(sql + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?', (task_id, limit, offset))
+    items = [r['key'] if section == 'remaining' else dict(r) for r in rows]
+    return dict(items=items, total=total, offset=offset, nextOffset=offset+limit if offset+limit < total else None)
+
+
+def detail_page(root, snapshot, profile, task_id, section, offset=0, limit=100):
+    dg, shard = load(root, snapshot, profile, task_id)
+    ledger = open_shard(root, dg, shard, readonly=True)
+    if ledger is None:
+        raise ValueError('ledger not initialized')
+    try:
+        return detail_rows(ledger, task_id, section, offset, limit)
+    finally:
+        ledger.close()
+
+
 def page(root, snapshot, profile, task_id):
     dg, shard = load(root, snapshot, profile, task_id)
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
@@ -151,13 +180,15 @@ def page(root, snapshot, profile, task_id):
                 r = json.loads(c['result'])
                 checks.append(dict(attempt=c['attempt'], **{k: r[k] for k in
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
+        details = {section: detail_rows(ledger, task_id, section) for section in ('remaining', 'committed', 'staged')}
         return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
             subscriptionHistory=subscription_history,
             plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
-            remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest,attempt_id FROM results WHERE task_id=?'),
+            remaining=details['remaining']['items'], committed=details['committed']['items'],
+            detailPages={section: {k: v for k, v in result.items() if k != 'items'} for section, result in details.items()},
             shardStates={r[0]: r[1] for r in ledger.db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')},
-            staged=rows('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) WHERE a.task_id=?'),
+            staged=details['staged']['items'],
             diagnostics=rows('SELECT * FROM output_diagnostics WHERE task_id=? ORDER BY attempt_id,diagnostic_id') if has_output else [],
             structuredChecks=checks,
             dependencies=rows('SELECT depends_on FROM task_deps WHERE task_id=?'),
@@ -691,8 +722,18 @@ def resolve_output(root, snapshot, profile, task_id, actor, reason, dg, shard, p
 def package(root, snapshot, profile, task_id):
     dg, shard = load(root, snapshot, profile, task_id)
     t = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
-    state = page(root, snapshot, profile, task_id)
-    remaining = set(state.get('remaining', [key(e) for e in t['primary']]))
+    ledger = open_shard(root, dg, shard, readonly=True)
+    state = {}
+    if ledger is None:
+        remaining = {key(e) for e in t['primary']}
+    else:
+        try:
+            row = ledger.db.execute('SELECT attempt_id,lease_gen FROM tasks WHERE task_id=?', (task_id,)).fetchone()
+            if row:
+                state = dict(attempt=row['attempt_id'], generation=row['lease_gen'])
+            remaining = set(ledger.remaining(task_id))
+        finally:
+            ledger.close()
     identity_path = check_relative_path(root, '.sael/coverage/identity.sqlite3')
     for suffix in ('-wal', '-shm'):
         check_relative_path(root, '.sael/coverage/identity.sqlite3' + suffix)

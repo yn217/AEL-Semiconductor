@@ -92,7 +92,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<pre data-priority-result role="status"></pre></div>'+
     '<div><span data-plan-state></span> <button data-plan-control disabled>計画の新規取得を停止</button></div>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label>'+
-    '<div data-run-diagnostics></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details></details>')
+    '<div data-run-diagnostics></div><div data-run-ledger></div><details data-run-details><summary>台帳・checkpoint 詳細</summary>'+
+    '<label>義務一覧 <select data-run-section><option value="remaining">残存</option><option value="committed">確定</option>'+
+    '<option value="staged">受信済み</option></select></label> <button data-run-prev disabled>前へ</button> '+
+    '<button data-run-next disabled>次へ</button><span data-run-detail-count></span><pre data-run-detail></pre>'+
+    '<pre data-run-state></pre></details></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
     '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
     '<label>リンク ID <input data-ev-link></label> <label>意味判定 <select data-ev-status>'+
@@ -1532,11 +1536,41 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       recover:'期限切れ lease を検査します','preview-output':'出力を検査します。結果の確定は行いません',
       'preview-contract':'構造化出力を検査します。結果の確定は行いません'}
     $('[data-run-impact]').textContent=(labels[op]||'選択タスクに操作を適用します')+
-      (d?.remaining?' · 残存義務 '+d.remaining.length+' 件':'')
+      (d?.detailPages?' · 残存義務 '+d.detailPages.remaining.total+' 件':'')
   }
   $('[data-run-op]').onchange=runImpact
+  let detailRequest=null,detailOffset=0,detailNext=null
+  function resetRunDetails(){
+    detailRequest?.abort();detailOffset=0;detailNext=null
+    $('[data-run-detail]').textContent='';$('[data-run-detail-count]').textContent=''
+    $('[data-run-prev]').disabled=true;$('[data-run-next]').disabled=true
+  }
+  async function readRunDetails(offset=0){
+    resetRunDetails()
+    if(!task)return
+    const selected=task,section=$('[data-run-section]').value
+    const controller=detailRequest=new AbortController()
+    const query=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,section,
+      offset:String(offset),limit:'100'})
+    try{
+      const res=await request('/api/v1/run-workbench?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      const body=await res.json()
+      if(controller.signal.aborted||task!==selected)return
+      if(!res.ok)throw Error(body.message||'一覧を取得できません')
+      const d=body.data;detailOffset=d.offset;detailNext=d.nextOffset
+      $('[data-run-detail]').textContent=JSON.stringify(d.items,null,2)
+      $('[data-run-detail-count]').textContent=' '+d.total+' 件 · '+(d.total?d.offset+1:0)+'–'+(d.offset+d.items.length)
+      $('[data-run-prev]').disabled=detailOffset===0;$('[data-run-next]').disabled=detailNext==null
+    }catch(e){if(!controller.signal.aborted)$('[data-run-detail]').textContent=e.message}
+  }
+  $('[data-run-section]').onchange=()=>readRunDetails()
+  $('[data-run-details]').ontoggle=()=>{if($('[data-run-details]').open&&runView?.initialized)readRunDetails()}
+  $('[data-run-prev]').onclick=()=>readRunDetails(Math.max(0,detailOffset-100))
+  $('[data-run-next]').onclick=()=>{if(detailNext!=null)readRunDetails(detailNext)}
   async function runRead(pkg=false){
     if(!task)return
+    resetRunDetails()
     const selected=task,seq=++runReadSeq
     runDigest=null;runView=null
     resetPriority()
@@ -1554,6 +1588,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(task!==selected||seq!==runReadSeq)return
       const d=body.data
       runView=d
+      if(d.initialized&&$('[data-run-details]').open)readRunDetails()
       if(queuePanel.open)void queueRead()
       runDigest=d.shardDigest
       $('[data-plan-state]').textContent='台帳計画（shard） '+(d.planState||'不明')
@@ -1568,7 +1603,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         $('[data-run-actor]').focus()
       }})
       for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
-        '確定 '+(d.committed?.length??0)+' · 残存 '+(d.remaining?.length??'—'),
+        '確定 '+(d.detailPages?.committed.total??0)+' · 残存 '+(d.detailPages?.remaining.total??'—'),
         'checkpoint '+(d.checkpoints?.length??0),
         '競合 '+(d.conflicts?.length??0),
         Object.entries(d.shardStates||{}).map(([s,n])=>s+' '+n).join(' / ')]){

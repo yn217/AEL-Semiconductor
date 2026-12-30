@@ -3507,14 +3507,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/run-workbench":
-            params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
-            if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
+            pairs = parse_qsl(urlsplit(self.path).query, max_num_fields=6)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "task", "package", "section", "offset", "limit"} or not self.state.versions or
                     params.get("snapshot") != self.state.versions[0].snapshot_id or not params.get("task")):
                 return self.error(409, "Reload the snapshot")
             import sael.verification.run_workbench as run_workbench
             try:
-                fn = run_workbench.package if params.get("package") == "1" else run_workbench.page
-                data = fn(self.state.project, params["snapshot"], self.state.versions[0].profile, params["task"])
+                args = (self.state.project, params["snapshot"], self.state.versions[0].profile, params["task"])
+                if "section" in params:
+                    if "package" in params:
+                        raise ValueError("Conflicting detail request")
+                    data = run_workbench.detail_page(*args, params["section"], int(params.get("offset", "0")),
+                                                     int(params.get("limit", "100")))
+                else:
+                    fn = run_workbench.package if params.get("package") == "1" else run_workbench.page
+                    data = fn(*args)
             except (KeyError, ValueError, OSError) as exc:
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
