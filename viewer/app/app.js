@@ -6111,24 +6111,52 @@ async function requestDefinition(view,line,column){
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
     if(result.kind==='macro-unresolved'){$('notice').textContent=result.name+' · マクロ定義を解決できません（'+result.reason+'）。展開元のみ特定';return true}
-    const sites=result.expansionSpan?' · 定義 L'+result.span.startLine+':'+result.span.startColumn+
+    const sites=result.expansionSpan&&result.span?' · 定義 L'+result.span.startLine+':'+result.span.startColumn+
       ' / 呼出 L'+result.expansionSpan.startLine+':'+result.expansionSpan.startColumn:''
+    if(result.kind==='macro-expanded-source'&&result.origins?.length>1){
+      const dialog=document.createElement('dialog')
+      dialog.setAttribute('aria-label','マクロ定義の選択')
+      const heading=document.createElement('h2');heading.textContent=result.name+' · 定義が複数あります'
+      const call=document.createElement('p')
+      call.textContent='呼出 L'+result.expansionSpan.startLine+':'+result.expansionSpan.startColumn
+      dialog.append(heading,call)
+      for(const origin of result.origins){
+        const button=document.createElement('button')
+        button.textContent=origin.artifactId+' · L'+origin.startLine+':'+origin.startColumn
+        button.disabled=!filesById.has(origin.artifactId)
+        button.onclick=async()=>{
+          dialog.close()
+          if(mounted.get('rtl')!==view||accessRevoked)return
+          await navigateDefinition(view,{artifactId:origin.artifactId,span:origin},result.name+' · マクロ定義')
+        }
+        dialog.append(button)
+      }
+      const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+      dialog.append(close);document.body.append(dialog)
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+      dialog.showModal();return true
+    }
     const label=(result.kind==='macro-expanded-source'?result.name+' · 展開元'+
       (result.origins?.length>1?'（先頭 / '+result.origins.length+'範囲）':''):
       result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義')+sites
-    if(result.artifactId&&result.artifactId!==view.art){
-      artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
-      if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')
-      $('notice').textContent=label+' · '+result.artifactId
-      return true
-    }
-    clearSearchHighlight()
-    searchHighlight={artifact:view.art,span:result.span}
-    mounted.delete('rtl')
-    await load('rtl',view.art,view.inputActive,result.span.startLine)
-    $('notice').textContent=label
+    await navigateDefinition(view,result,label)
   }catch(error){if(!controller.signal.aborted)$('notice').textContent=error.message}
   return true
+}
+
+async function navigateDefinition(view,target,label){
+  if(!target.span||accessRevoked||mounted.get('rtl')!==view)return
+  if(target.artifactId&&target.artifactId!==view.art){
+    artifactTabs.openFile(target.artifactId,target.span.startLine,target.span)
+    if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')
+    $('notice').textContent=label+' · '+target.artifactId
+    return
+  }
+  clearSearchHighlight()
+  searchHighlight={artifact:view.art,span:target.span}
+  mounted.delete('rtl')
+  await load('rtl',view.art,view.inputActive,target.span.startLine)
+  $('notice').textContent=label
 }
 
 // Keyboard users can select an identifier from a displayed source line.

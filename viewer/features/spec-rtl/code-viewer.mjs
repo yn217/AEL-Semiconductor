@@ -141,7 +141,8 @@ export function definitionTargets(result){
   if(!result||typeof result!=='object')return {status:'none',targets:[],callSite:null}
   const callSite=result.expansionSpan??null
   if(result.kind==='macro-unresolved')return {status:'unresolved',name:result.name,reason:result.reason,callSite,targets:[]}
-  if(!result.span)return {status:'none',targets:[],callSite:null}
+  if(!result.span&&!(result.kind==='macro-expanded-source'&&result.origins?.length))
+    return {status:'none',targets:[],callSite:null}
   const origins=result.kind==='macro-expanded-source'&&Array.isArray(result.origins)&&result.origins.length
     ?result.origins:[{artifactId:result.artifactId,...result.span}]
   const role=result.kind==='macro-source-candidate'?'マクロ定義候補（展開未評価）':result.kind==='macro-expanded-source'?'マクロ定義':'定義'
@@ -519,7 +520,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         popupHost.hidden=true;goTo({artifactRef:target,line:t.span.startLine,column:t.span.startColumn})
       }
       for(const t of model.targets)add(document,popupHost,'button',`${model.name||'定義'} / ${t.label} / ${t.artifactId||data.artifact} L${t.span.startLine}`).onclick=()=>go(t)
-      if(jump)go(model.targets[0])
+      if(jump&&model.targets.length===1)go(model.targets[0])
     }catch(error){if(!controller.signal.aborted)popupHost.textContent=error.message}
   }
   const paint=()=>{

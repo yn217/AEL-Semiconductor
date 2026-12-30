@@ -64,3 +64,12 @@ class MacroProvenanceTest(unittest.TestCase):
             self.assertEqual(target["kind"], "macro-expanded-source")
             self.assertEqual(target["artifactId"], "HEADER")
             self.assertEqual(target["span"]["startColumn"], 15)
+            tokens = result["macroProvenance"]["tokens"]
+            token = next(t for t in tokens if t["name"] == "WIDTH" and t["origin"])
+            extra = dict(token, origin=dict(token["origin"], startColumn=16, endColumn=17))
+            model.elaboration_result = dict(result, macroProvenance=dict(
+                result["macroProvenance"], tokens=[*tokens, extra]))
+            found, multiple = sv_macros.definition(model, "TOP", 2, 19)
+            self.assertTrue(found)
+            self.assertEqual(len(multiple["origins"]), 2)
+            self.assertNotIn("span", multiple)

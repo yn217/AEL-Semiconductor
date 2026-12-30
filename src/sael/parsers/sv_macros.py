@@ -162,6 +162,9 @@ def definition(model, artifact, line, column):
             for aid in {origin["artifactId"] for origin in origins}:
                 with model.sources[aid].path.open("rb") as stream:
                     model.sources[aid].check(stream)
+            if len(origins) > 1:
+                return True, dict(kind="macro-expanded-source", name=name,
+                                  expansionSpan=expansion, origins=origins)
             first = origins[0]
             aid = first["artifactId"]
             span = {k: v for k, v in first.items() if k != "artifactId"}

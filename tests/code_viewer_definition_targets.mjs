@@ -10,6 +10,8 @@ assert.equal(expanded.status,'resolved')
 assert.deepEqual(expanded.callSite,call())
 assert.deepEqual(expanded.targets.map(t=>[t.artifactId,t.span.startLine,t.label]),
   [['A',1,'マクロ定義 1/2'],['H',2,'マクロ定義 2/2']])
+assert.deepEqual(definitionTargets({kind:'macro-expanded-source',name:'W',expansionSpan:call(),
+  origins:[{artifactId:'A',...def},{artifactId:'H',...def}]}).targets.map(t=>t.artifactId),['A','H'])
 
 const candidate=definitionTargets({kind:'macro-source-candidate',name:'W',expansionSpan:call(),artifactId:'A',span:def})
 assert.equal(candidate.targets[0].label,'マクロ定義候補（展開未評価）')
