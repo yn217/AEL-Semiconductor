@@ -92,6 +92,7 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
   if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||
     !Number.isSafeInteger(divisions)||divisions<1||divisions>256)throw RangeError('Invalid diagram bounds')
   const levels=[], overflow=[], entries=new Map()
+  let overflowTree=null, overflowDirty=false
   for(let n=divisions;;n=Math.max(1,Math.floor(n/2))){
     levels.push({n,cells:new Map(),
       cellX:v=>Math.floor((v-x)/w*n),cellY:v=>Math.floor((v-y)/h*n)})
@@ -101,7 +102,7 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
   function add(id,b){
     if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1]||entries.has(id))return
     const item={id,bounds:[...b]};entries.set(id,item)
-    if(b[0]<x||b[1]<y||b[2]>x+w||b[3]>y+h){overflow.push(item);return}
+    if(b[0]<x||b[1]<y||b[2]>x+w||b[3]>y+h){overflow.push(item);overflowDirty=true;return}
     for(const {n,cells,cellX,cellY} of levels){
       const clamp=v=>Math.max(0,Math.min(n-1,v))
       const [l,t,r,bt]=[cellX(b[0]),cellY(b[1]),cellX(b[2]),cellY(b[3])].map(clamp)
@@ -113,6 +114,22 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       }
       return
     }
+  }
+  // Out-of-view geometry may be numerous in imported diagrams. Build a
+  // bounding tree lazily instead of scanning every overflow item on each pan.
+  function rebuildOverflow(){
+    const sorted=[...overflow].sort((a,b)=>a.bounds[0]-b.bounds[0])
+    function branch(lo,hi){
+      if(lo>=hi)return null
+      const mid=Math.floor((lo+hi)/2), item=sorted[mid]
+      const left=branch(lo,mid),right=branch(mid+1,hi),b=[...item.bounds]
+      for(const child of [left,right])if(child){
+        b[0]=Math.min(b[0],child.bounds[0]);b[1]=Math.min(b[1],child.bounds[1])
+        b[2]=Math.max(b[2],child.bounds[2]);b[3]=Math.max(b[3],child.bounds[3])
+      }
+      return {item,left,right,bounds:b}
+    }
+    overflowTree=branch(0,sorted.length);overflowDirty=false
   }
   function query(view,limit=100){
     if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid result limit')
@@ -126,7 +143,15 @@ export function createDiagramSpatialIndex(bounds, divisions=64){
       found.push(item)
       return found.length>limit
     }
-    for(const item of overflow)if(visit(item))return {items:found.slice(0,limit),more:true}
+    if(overflowDirty)rebuildOverflow()
+    const stack=overflowTree?[overflowTree]:[]
+    while(stack.length){
+      const node=stack.pop(),[l,t,r,b]=node.bounds
+      if(r<vx||b<vy||l>right||t>bottom)continue
+      if(visit(node.item))return {items:found.slice(0,limit),more:true}
+      if(node.left)stack.push(node.left)
+      if(node.right)stack.push(node.right)
+    }
     if(right<x||bottom<y||vx>x+w||vy>y+h)return {items:found,more:false}
     for(const {n,cells,cellX,cellY} of coarseFirst){
       const l=Math.min(n-1,Math.max(0,cellX(vx))),t=Math.min(n-1,Math.max(0,cellY(vy)))
