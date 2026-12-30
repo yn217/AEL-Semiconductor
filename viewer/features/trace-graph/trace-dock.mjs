@@ -84,7 +84,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   let checks=new Map()
   function updateSelection(){
     const selectedIds=new Set(owner?getRelated(owner.id):[])
-    for(const [id,check] of checks){
+    for(const [check,id] of checks){
       check.checked=selectedIds.has(id)
       check.disabled=!check.checked&&selectedIds.size>=256
     }
@@ -273,7 +273,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       rowButtons.push(select)
       const check=document.createElement('input')
       check.type='checkbox';check.setAttribute('aria-label',item.trace.id+' を複数選択')
-      checks.set(item.trace.id,check)
+      checks.set(check,item.trace.id)
       check.onchange=()=>{
         const ids=new Set(owner?getRelated(owner.id):[])
         if(check.checked&&ids.size<256)ids.add(item.trace.id)

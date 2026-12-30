@@ -19,12 +19,13 @@ function directions([starts,ends],window,artifact,state){
   return {above,below:starts.length-below,state,artifact,
     aboveTarget:above?ends[above-1].target:null,belowTarget:below<starts.length?starts[below].target:null}
 }
-export function localTraceDirections(impact,requirement,lookup,{artifact,sourceArtifact,sourceWindow,destinationWindow,state,onlyAnchor}){
+export function localTraceDirections(impact,requirement,lookup,{artifact,sourceArtifact,sourceWindow,destinationWindow,state,onlyAnchor,selectedTraces}){
+  if(selectedTraces?.size)return null
   const targets=impact?.targets
   if(!targets||!sourceWindow||!destinationWindow||!sourceArtifact||!artifact)return null
   let indexes=cache.get(targets)
   if(!indexes){indexes=new Map();cache.set(targets,indexes)}
-  const key=JSON.stringify([requirement.id,artifact,sourceArtifact,state,onlyAnchor||null])
+  const key=JSON.stringify([requirement.id,artifact,sourceArtifact,state,onlyAnchor||null,selectedTraces?.size?[...selectedTraces].sort():null])
   let index=indexes.get(key)
   if(!index){
     const destinations=[],seen=new Set()
@@ -33,7 +34,7 @@ export function localTraceDirections(impact,requirement,lookup,{artifact,sourceA
       if(!anchor?.valid||anchor.artifact!==artifact||onlyAnchor&&anchor.id!==onlyAnchor)continue
       const refs=state==='stale'?(target.staleRefs||[]):(target.renderRefs||target.refs||[])
       for(const ref of refs){
-        if(ref.node?.id!==requirement.id||ref.t?.reviewState!==state)continue
+        if(ref.node?.id!==requirement.id||ref.t?.reviewState!==state||selectedTraces?.size&&!selectedTraces.has(ref.t.id))continue
         const id=JSON.stringify([ref.t.id,anchor.id])
         if(!seen.has(id)){seen.add(id);destinations.push(range(anchor,requirement.id))}
       }

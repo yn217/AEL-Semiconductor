@@ -711,6 +711,17 @@ class BrowseHTTPTest(unittest.TestCase):
         result = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
                                          grouped=True, direct_only=True)
         self.assertEqual([group["trace"] for group in result["groups"]], ["TRACE-A", "TRACE-B"])
+        for tid in ("TRACE-A", "TRACE-B"):
+            index.records[tid] = dict(id=tid, kind="Trace", relation="implemented_by", reviewState="approved",
+                anchors=[dict(anchorId="DST")], **{"from": {"id": "REQ"}})
+        selected = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
+            grouped=True, direct_only=True, selected_traces=("TRACE-B",))
+        self.assertEqual([group["trace"] for group in selected["groups"]], ["TRACE-B"])
+        index.records["TRACE-B"]["reviewState"] = "proposed"
+        index._cached_impact(("trace-edges", "REQ"), dict)["edgeIndexes"].clear()
+        mixed = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
+            grouped=True, direct_only=True, selected_traces=("TRACE-A", "TRACE-B"))
+        self.assertEqual({group["trace"] for group in mixed["groups"]}, {"TRACE-A", "TRACE-B"})
 
     @unittest.expectedFailure
     def test_trace_edge_window_beyond_first_candidate_page(self):

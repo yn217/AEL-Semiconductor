@@ -1855,13 +1855,16 @@ class BrowseIndex:
 
     def trace_edge_window(self, rid, artifact, first, last, state,
                           source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
-                          excluded_sources=(), excluded_destinations=(), only_anchor=None, _direction_only=False):
+                          excluded_sources=(), excluded_destinations=(), only_anchor=None, _direction_only=False, selected_traces=()):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         allowed_states = ("approved", "proposed", "stale") if _direction_only else ("approved", "proposed")
         if state not in allowed_states or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
+        selected_traces = tuple(sorted(set(selected_traces)))
+        if len(selected_traces) > 256:
+            raise ValueError("Too many selected traces")
         excluded_sources, excluded_destinations = set(excluded_sources), set(excluded_destinations)
         if len(excluded_sources) > 32 or len(excluded_destinations) > 32:
             raise ValueError("Too many excluded trace endpoints")
@@ -1875,6 +1878,7 @@ class BrowseIndex:
             indexes = impact.setdefault("edgeIndexes", OrderedDict())
             builds = impact.setdefault("edgeIndexBuilds", {})
             key = (artifact, state, direct_only) if only_anchor is None else (artifact, state, direct_only, only_anchor)
+            key = (*key, selected_traces) if selected_traces else key
             edge_index = indexes.get(key)
             if edge_index is not None:
                 indexes.move_to_end(key)
@@ -1887,6 +1891,19 @@ class BrowseIndex:
             try:
                 entries = {}
                 def candidates():
+                    if selected_traces:
+                        for trace_id in selected_traces:
+                            trace = self.records.get(trace_id)
+                            if not trace or trace.get("kind") != "Trace":
+                                continue
+                            owner = trace.get("from", {}).get("id")
+                            current, seen = owner, set()
+                            while current and current != rid and current not in seen and not direct_only:
+                                seen.add(current)
+                                current = self.records.get(current, {}).get("parent")
+                            if current == rid:
+                                yield owner, (trace,)
+                        return
                     if only_anchor is not None:
                         for trace_id in self.traces_by_anchor.get(only_anchor, ()):
                             trace = self.records[trace_id]
@@ -1907,7 +1924,8 @@ class BrowseIndex:
                         yield owner, self.impact_links.get(owner, ())
                 for owner, traces in candidates():
                     for trace in traces:
-                        if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
+                        if trace["relation"] != "implemented_by" or (trace["reviewState"] not in ("approved", "proposed")
+                                if selected_traces else trace["reviewState"] != state):
                             continue
                         for ref in trace["anchors"]:
                             if only_anchor is not None and ref["anchorId"] != only_anchor:
@@ -1935,7 +1953,7 @@ class BrowseIndex:
         elif edge_index is None:
             edge_index = future.result()
         offscreen = None
-        if grouped and source_artifact and source_first is not None:
+        if grouped and source_artifact and source_first is not None and not selected_traces:
             # Count destination ranges outside the viewport without returning or
             # scanning all edges on every scroll. Only count owners with a valid
             # source in the displayed specification artifact.
@@ -2017,7 +2035,8 @@ class BrowseIndex:
                 if other_state != state:
                     states[other_state] = self.trace_edge_window(
                         rid, artifact, first, last, other_state, source_artifact, source_first, source_last,
-                        grouped=True, direct_only=direct_only, only_anchor=only_anchor, _direction_only=True)
+                        grouped=True, direct_only=direct_only, only_anchor=only_anchor, _direction_only=True,
+                        selected_traces=selected_traces)
             offscreen["states"] = states
         def grouped_result(groups, overflow):
             result = dict(groups=list(groups.values()), overflow=overflow)
@@ -2184,7 +2203,7 @@ class BrowseIndex:
                     if dest_count >= 8 or source_count >= 8:
                         return grouped_result(groups, True)
                     visible = sources[:8 - source_count]
-                    groups[group_key] = dict(owner=owner, trace=trace, state=state,
+                    groups[group_key] = dict(owner=owner, trace=trace, state=self.records[trace]["reviewState"] if selected_traces else state,
                                              sources=[endpoint(s) for s in visible], destinations=[])
                     source_count += len(visible)
                     if len(visible) < len(sources):

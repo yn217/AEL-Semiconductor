@@ -160,6 +160,7 @@ function queueRemoteEdges(){
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,
         grouped:'1',direct:'1'})
       if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
+      if(context.traces)query.set('traces',context.traces)
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const excludedSource=new Set(),excludedDest=new Set()
@@ -232,7 +233,7 @@ window.addEventListener('sael:trace-retry',()=>{
 })
 function setRemoteEdges(context){
   const prior=remoteEdgeContext
-  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state&&prior.onlyAnchor===context.onlyAnchor){
+  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state&&prior.onlyAnchor===context.onlyAnchor&&prior.traces===context.traces){
     queueRemoteEdges();return
   }
   remoteEdgeRequest?.abort();remoteEdgeRequest=null
@@ -5976,15 +5977,18 @@ function render(jump){
   }
   preserveRightScroll=false
   workModes.update(rightKind)
-  const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
+  const selectedTraces=new Set(selectionContext.value().related.filter(item=>item.kind==='Trace'&&
+    item.scope?.ownerId===r.id&&item.scope?.snapshotId===snapshot.snapshotId).map(item=>item.id))
+  const edgeFile=manual?.kind==='rtl'&&selectedTraces.size?manual.file.id:codeFile
+  const hasEdges=rightKind==='rtl'&&(!manual||manual.kind==='rtl'&&selectedTraces.size)&&code===r&&(explicitRTL||autoAnchor||selectedTraces.size)
   if(hasEdges&&snapshot.windowed){
-    setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown||explicitCandidate?'proposed':'approved',
-      onlyAnchor:explicitRTL?.anchor.id})
+    setRemoteEdges({id:r.id,artifact:edgeFile,state:previewMode.candidateShown||explicitCandidate?'proposed':'approved',
+      onlyAnchor:selectedTraces.size?null:explicitRTL?.anchor.id,traces:selectedTraces.size?[...selectedTraces].sort().join(','):''})
   }else{
     setRemoteEdges(null)
     // Child links remain navigable through the related-range bar. Connectors
     // belong only to the displayed requirement, including during navigation.
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+    const options={artifact:edgeFile,onlyAnchor:selectedTraces.size?null:explicitRTL?.anchor.id||null,directOnly:true,selectedTraces,
       includeProposed:previewMode.candidateShown||explicitCandidate}
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))

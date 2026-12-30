@@ -168,6 +168,8 @@ const impact={targets:[
   {anchor:destinations[1],refs:[{t:{id:'T3',reviewState:'proposed'},node:{id:'REQ'}}]}
 ]}
 const find=id=>db.get(id)
+const selectedGroups=traceEndpointGroups(impact,requirement,find,{artifact:'RTL',selectedTraces:new Set(['T3'])})
+assert.deepEqual(selectedGroups.groups.map(g=>[g.trace,g.state]),[['T3','proposed']])
 const grouped=groupTraceEndpoints(traceEdges(impact,requirement,find,{artifact:'RTL'}))
 assert.equal(grouped.length,1)
 assert.deepEqual([...grouped[0].sources.keys()],['S1','S2'])

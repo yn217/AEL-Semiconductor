@@ -5209,13 +5209,18 @@ class Handler(BaseHTTPRequestHandler):
             if not model or not model.browse:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=12)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=13)
                 params = dict(pairs)
                 required = {"artifact", "first", "last", "state"}
                 source = {"sourceArtifact", "sourceFirst", "sourceLast"}
                 grouped = params.pop("grouped", "0")
                 direct = params.pop("direct", "0")
                 only_anchor = params.pop("onlyAnchor", None)
+                selected_text = params.pop("traces", "")
+                selected_traces = selected_text.split(",") if selected_text else []
+                if len(selected_traces) > 256 or len(selected_text) > 32768 or any(
+                        not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", item) for item in selected_traces):
+                    raise ValueError()
                 if only_anchor is not None and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", only_anchor):
                     raise ValueError()
                 excluded = []
@@ -5237,7 +5242,7 @@ class Handler(BaseHTTPRequestHandler):
                     int(params["last"]), params["state"], params.get("sourceArtifact"),
                     int(params["sourceFirst"]) if "sourceFirst" in params else None,
                     int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1", direct == "1",
-                    *excluded, only_anchor)
+                    *excluded, only_anchor, selected_traces=selected_traces)
                 return self.send(encode(edges))
             except KeyError:
                 return self.error(404, "Unknown requirement")

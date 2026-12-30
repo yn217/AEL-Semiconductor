@@ -386,7 +386,7 @@ export function groupTraceEndpoints(edges){
 // the related-range list and must not appear to be direct parent connections.
 export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const {artifact,onlyAnchor,includeProposed=false,directOnly=true,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
-    sourceArtifact,sourceWindow,sourceIndex}=options
+    sourceArtifact,sourceWindow,sourceIndex,selectedTraces}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   let sourceCount=0,destCount=0,work=0
   // A line can contain thousands of horizontally off-screen anchors. Bound
@@ -403,7 +403,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const targets=impact?.targets||[]
   const candidates=directOnly?(sourceIndex?.targets?sourceIndex.targets(targets,requirement.id):
     directTargets(targets,requirement.id)):targets
-  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed):
+  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed||!!selectedTraces?.size):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
     if(++work>workLimit)return partial()
@@ -413,7 +413,8 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     for(const {t,node} of drawingRefs(target)){
       if(++work>workLimit)return partial()
       if(directOnly&&node?.id!==requirement.id)continue
-      if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
+      if(selectedTraces?.size&&!selectedTraces.has(t.id))continue
+      if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!((includeProposed||selectedTraces?.size)&&t.reviewState==='proposed'))continue
       // Geometry reads can trigger layout. Check ownership and review state first,
       // and measure a shared destination at most once for this pass.
       destVisible??=acceptDest(dest)

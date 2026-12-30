@@ -154,6 +154,8 @@ export function setupLinkOverlay(){
   svg.classList.add('link-overlay')
   svg.setAttribute('aria-hidden','true')
   const path=document.createElementNS(ns,'path')
+  const proposedPath=document.createElementNS(ns,'path')
+  proposedPath.classList.add('trace-proposed-path')
   const compareGroup=document.createElementNS(ns,'g')
   const overflow=document.createElementNS(ns,'text')
   overflow.classList.add('link-overflow')
@@ -170,7 +172,7 @@ export function setupLinkOverlay(){
     dot.setAttribute('r','2.5')
     return dot
   })
-  svg.append(path,...dots,overflow,compareGroup)
+  svg.append(path,proposedPath,...dots,overflow,compareGroup)
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
@@ -207,7 +209,7 @@ export function setupLinkOverlay(){
   function hide(overflowed=false){
     lastTraceFrame=''
     setOverflow(overflowed)
-    display(path,'none')
+    display(path,'none');display(proposedPath,'none')
     display(overflow,'none')
     const title=overflowed?'関連線の一部を省略しました。関連箇所一覧で確認できます。':
       indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':'表示中の関連範囲を線で結びます'
@@ -361,7 +363,7 @@ export function setupLinkOverlay(){
     const textBounds=createTextGeometry()
     const measureLeft=row=>leftGeometry(row), measureRight=row=>rightGeometry(row)
     const leftBounds=sourceBounds(left,a), rightBounds=sourceBounds(right,b)
-    const paths=[], endpoints=[]
+    const paths=[], proposedPaths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
     const measured=new Map(), drawnPoints=new Set()
@@ -406,7 +408,7 @@ export function setupLinkOverlay(){
     const grouped=Array.isArray(edges)?null:edges
     const overflowed=grouped?(grouped.overflow||grouped.groups.length>3):edges.length>3
     const groups=grouped?grouped.groups.slice(0,3).map(g=>({
-      sources:new Map(g.sources.map(a=>[a.id,a])),
+      state:g.state,sources:new Map(g.sources.map(a=>[a.id,a])),
       destinations:new Map(g.destinations.map(a=>[a.id,a]))
     })):groupTraceEndpoints(edges.slice(0,3))
     for(const [lane,group] of groups.entries()){
@@ -415,23 +417,24 @@ export function setupLinkOverlay(){
       if(!sources.length||!destinations.length)continue
       const geometry=traceGutterGeometry(sources,destinations,a,b,stacked,side,lane,groups.length)
       if(!geometry)continue
-      paths.push(...geometry.paths)
+      (group.state==='proposed'?proposedPaths:paths).push(...geometry.paths)
       for(const p of geometry.endpoints){
         const key=p.join(',')
         if(drawnPoints.has(key))continue
         drawnPoints.add(key);endpoints.push(p)
       }
     }
-    if(!paths.length){
+    if(!paths.length&&!proposedPaths.length){
       hide(overflowed)
       return
     }
     drawOverflow(overflowed,a,b,stacked,side)
     button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':
       '要求とRTLのTrace単位の関連。個別範囲の一対一対応は示しません。'+(overflowed?' 一部省略。関連箇所一覧で確認できます。':'')
-    const geometry=JSON.stringify([paths,endpoints])
+    const geometry=JSON.stringify([paths,proposedPaths,endpoints])
     if(geometry===lastGeometry)return
-    lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
+    lastGeometry=geometry;path.style.display=paths.length?'':'none';path.setAttribute('d',paths.join(' '))
+    proposedPath.style.display=proposedPaths.length?'':'none';proposedPath.setAttribute('d',proposedPaths.join(' '))
     for(let i=0;i<dots.length;i++){
       const point=endpoints[i], dot=dots[i]
       if(!point){dot.style.display='none';continue}
