@@ -28,7 +28,7 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
     prev.onclick=()=>{if(page.previous!==null)paged(host,items,render,page.previous)}
     next.onclick=()=>{if(page.next!==null)paged(host,items,render,page.next)}
     nav.append(prev,el('span',{},(page.offset+1)+'–'+(page.offset+page.items.length)+' / '+page.total),next)
-    if(host.tagName==='UL'){const row=el('li');row.append(nav);host.append(row)}
+    if(host.tagName.toUpperCase()==='UL'){const row=el('li');row.append(nav);host.append(row)}
     else host.append(nav)
   }
   const mismatch=path&&((path.snapshotId!==undefined&&path.snapshotId!==snapshotId)||
@@ -83,8 +83,8 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
   })
   parts.push(endpoints)
   const un=el('ul',{'data-unsupported-list':''})
-  for(const u of o.unsupported)
-    un.append(el('li',{'data-unsupported':u.dependencyRef,'data-reason':u.reason,'data-certainty':u.certainty},
+  paged(un,o.unsupported,u=>
+    el('li',{'data-unsupported':u.dependencyRef,'data-reason':u.reason,'data-certainty':u.certainty},
       `未対応 ${u.dependencyRef}: ${endpointKey(u.fromEndpoint)??UNDECIDED} -> ${endpointKey(u.toEndpoint)??UNDECIDED} (${u.reason}) ${label(u.kind)} ${label(u.certainty)}`))
   parts.push(un)
   if(typeof onSource==='function'){
@@ -104,7 +104,7 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
     parts.push(sources)
   }
   const log=el('ul',{'data-operation-log':''})
-  for(const entry of operationLog)log.append(el('li',{},String(entry.label??entry)))
+  paged(log,operationLog,entry=>el('li',{},String(entry.label??entry)))
   parts.push(log)
   root.replaceChildren(...parts)
   return {state:root.getAttribute('data-state'),overlay:o}

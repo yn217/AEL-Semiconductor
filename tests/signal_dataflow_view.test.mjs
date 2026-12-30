@@ -38,6 +38,20 @@ test('nothing unsupported yields an empty list, no invented entries',()=>{
   assert.equal(root.all('data-unsupported').length,0)
 })
 
+test('large unsupported lists and operation logs remain navigable in bounded pages',()=>{
+  const {root}=mount({edges:Array.from({length:205},(_,i)=>dep('D'+i,'a','missing'+i))},
+    {operationLog:Array.from({length:205},(_,i)=>'operation '+i)})
+  const list=root.all('data-unsupported-list')[0], log=root.all('data-operation-log')[0]
+  assert.equal(root.all('data-unsupported').length,100)
+  const next=list.children.at(-1).children[0].children[2]
+  next.onclick()
+  assert.equal(list.children[0].getAttribute('data-unsupported'),'D100')
+  list.children.at(-1).children[0].children[2].onclick()
+  assert.equal(list.children.length,6)
+  assert.equal(list.children[0].getAttribute('data-unsupported'),'D200')
+  assert.equal(log.children.length,101)
+})
+
 test('editor connection is shown as pending',()=>{
   const {root}=mount({edges:[]})
   const c=root.all('data-editor-connection')[0]
