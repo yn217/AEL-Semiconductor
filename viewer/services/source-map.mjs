@@ -7,6 +7,8 @@ export function setupSourceMap(button,{request,snapshot}){
     '<p>原文台帳に記録された位置と判定を表示します。位置が未確定の箇所は推測しません。</p>'+
     '<label>範囲 <select data-scope></select></label> <label>文書 <select data-source></select></label> '+
     '<label>レイヤー <select data-layer></select></label> <button data-refresh>最新版を取得</button>'+
+    '<form data-doc-find><label>文書ID <input data-doc-query maxlength="128"></label><button>文書を検索</button> '+
+    '<button type="button" data-doc-prev>前の文書</button> <span data-doc-count></span> <button type="button" data-doc-next>次の文書</button></form>'+
     '<form data-find><label>原文・要素・要求ID <input data-ref required></label> <button>関連原文を検索</button></form>'+
     '<section data-locations hidden><p data-location-status role="status"></p><div data-location-list></div>'+
     '<button data-location-prev>前へ</button> <button data-location-next>次へ</button></section>'+
@@ -20,10 +22,29 @@ export function setupSourceMap(button,{request,snapshot}){
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
   let token='',offset=0,next=null,serial=0,abort,selectionSerial=0,pendingEntry=null
+  let docAbort,docOffset=0,docNext=null,docSerial=0,docQuery=''
   let lookupAbort,lookupSerial=0,lookupOffset=0,lookupNext=null,lookupRef=''
   let obligationRows=[]
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
+  function showDocuments(data){
+    const selected=src.value,docs=data.documents.map(x=>[x.id,x.id])
+    if(selected&&!docs.some(([id])=>id===selected))docs.unshift([selected,selected])
+    options(src,[['','すべて'],...docs]);src.value=selected
+    docNext=data.documentNext
+    $('[data-doc-prev]').disabled=docOffset===0;$('[data-doc-next]').disabled=docNext==null
+    $('[data-doc-count]').textContent=data.documentTotal+' 文書 · '+(data.documents.length?docOffset+1:0)+'–'+(docOffset+data.documents.length)
+  }
+  async function documentPage(start=0,query=docQuery){
+    if(!token)return
+    docAbort?.abort();docAbort=new AbortController()
+    const id=++docSerial
+    try{
+      const data=await read({scope:sc.value,map:token,catalog:'only',docQuery:query,docOffset:String(start)},docAbort.signal)
+      if(id!==docSerial)return
+      docOffset=start;docQuery=query;showDocuments(data)
+    }catch(e){if(id===docSerial&&e.name!=='AbortError')$('[data-doc-count]').textContent=e.message}
+  }
   function showPerspective(){
     const p=obligationRows.find(x=>x.id===$('[data-perspective]').value)
     $('[data-obligation]').textContent=p?JSON.stringify(p,null,2):''
@@ -79,7 +100,7 @@ export function setupSourceMap(button,{request,snapshot}){
       }).catch(e=>{tab.close();original.textContent=e.message})
   }
   async function load(reset=false){
-    if(reset){token='';offset=0}
+    if(reset){token='';offset=0;docOffset=0;docNext=null;docQuery='';docSerial++;docAbort?.abort();$('[data-doc-query]').value=''}
     const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();$('[data-detail]').textContent=''
     obligationRows=[];options($('[data-perspective]'),[]);$('[data-obligation]').textContent='';$('[data-obligation-summary]').textContent=''
     $('[data-requirements]').replaceChildren();abort?.abort();abort=new AbortController()
@@ -92,13 +113,14 @@ export function setupSourceMap(button,{request,snapshot}){
       }
       const p={scope:sc.value,offset:String(offset)}
       if(token){p.map=token;p.catalog='0'}
+      else p.docLimit='100'
       if(src.value)p.source=src.value
       if(layer.value)p.layer=layer.value
       const data=await read(p,abort.signal);if(id!==serial)return
       token=data.mapSnapshotId
       const oldSource=src.value,oldLayer=layer.value
       if(data.documents&&data.layers){
-        options(src,[['','すべて'],...data.documents.map(x=>[x.id,x.id])]);src.value=oldSource
+        showDocuments(data);src.value=oldSource
         options(layer,data.layers.map(x=>[x.id,x.id+' '+x.name]));layer.value=oldLayer||'L02'
       }
       const rows=$('[data-rows]');rows.replaceChildren()
@@ -149,7 +171,10 @@ export function setupSourceMap(button,{request,snapshot}){
     }catch(e){if(id===serial&&e.name!=='AbortError')status.textContent=e.message}
   }
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{serial++;abort?.abort();clearLookup()})
+  d.addEventListener('close',()=>{serial++;abort?.abort();docSerial++;docAbort?.abort();clearLookup()})
+  $('[data-doc-find]').onsubmit=e=>{e.preventDefault();documentPage(0,$('[data-doc-query]').value.trim())}
+  $('[data-doc-prev]').onclick=()=>documentPage(Math.max(0,docOffset-100))
+  $('[data-doc-next]').onclick=()=>{if(docNext!=null)documentPage(docNext)}
   sc.onchange=()=>{clearLookup();options(src,[]);load(true)}
   src.onchange=()=>{offset=0;load()}
   layer.onchange=()=>{offset=0;load()}

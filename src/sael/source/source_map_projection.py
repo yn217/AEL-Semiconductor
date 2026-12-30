@@ -264,6 +264,25 @@ def locate(scope, reference, limit=50, offset=0, token=None):
                 nextOffset=offset + limit if offset + limit < len(indices) else None)
 
 
+def document_catalog(scope, token=None, query="", offset=0, limit=100):
+    """Page document choices without sending the complete source inventory."""
+    if not isinstance(query, str) or len(query) > 128 or offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("invalid document catalog query")
+    current, _ = index(scope)
+    if token and token != current:
+        raise ValueError("map snapshot changed")
+    needle = query.casefold()
+    docs, total = [], 0
+    for doc in scope["documents"]:
+        if needle and needle not in doc["sourceId"].casefold():
+            continue
+        if offset <= total < offset + limit:
+            docs.append(dict(id=doc["sourceId"], registration=doc.get("registration")))
+        total += 1
+    return dict(mapSnapshotId=current, documents=docs, documentTotal=total,
+                documentNext=offset + limit if offset + limit < total else None)
+
+
 def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50, include_catalog=True):
     if layer not in {f"L{i:02}" for i in range(1, 13)} or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("invalid map query")

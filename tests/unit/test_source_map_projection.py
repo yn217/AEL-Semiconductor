@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 
-from source_map_projection import page, original_window, original_pdf, locate
+from source_map_projection import page, original_window, original_pdf, locate, document_catalog
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
@@ -11,6 +11,16 @@ from unit.test_source_coverage_ledger import scope, entry, unit
 
 
 class SourceMapProjectionTest(unittest.TestCase):
+    def test_document_catalog_is_filtered_and_paged(self):
+        s = scope([unit("P1")], [entry("E1")], storeVersion=1, generation=1)
+        s["coverageScopeId"] = "document-catalog"
+        s["documents"].extend(dict(sourceId=f"DOC-{i}", registration="REGISTERED") for i in range(5))
+        token = page(s)["mapSnapshotId"]
+        result = document_catalog(s, token, "doc-", offset=2, limit=2)
+        self.assertEqual([d["id"] for d in result["documents"]], ["DOC-2", "DOC-3"])
+        self.assertEqual((result["documentTotal"], result["documentNext"]), (5, 4))
+        self.assertEqual(document_catalog(s, token, "DOC-4")["documentTotal"], 1)
+
     def test_paging_can_omit_unchanged_catalog(self):
         s = scope([unit("P1")], [entry("E1")], storeVersion=1, generation=1)
         s["coverageScopeId"] = "compact-map"

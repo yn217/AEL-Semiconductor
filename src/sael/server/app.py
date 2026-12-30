@@ -3707,9 +3707,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid perspective query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path in {"/api/v1/source-coverage-map", "/api/v1/source-coverage-pdf"}:
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=11)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=15)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations", "catalog"} or params.get("catalog", "1") not in ("0", "1"):
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations", "catalog", "docQuery", "docOffset", "docLimit"} or params.get("catalog", "1") not in ("0", "1", "only"):
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3734,10 +3734,17 @@ class Handler(BaseHTTPRequestHandler):
                     data = source_map_projection.obligations(self.state.project, scope, params.get("map"), params["obligations"])
                 elif "entry" in params:
                     data = source_map_projection.original_window(self.state.project, scope, params.get("map"), params["entry"])
+                elif params.get("catalog") == "only":
+                    data = source_map_projection.document_catalog(scope, params.get("map"), params.get("docQuery", ""),
+                        int(params.get("docOffset", "0")), int(params.get("docLimit", "100")))
                 else:
                     data = source_map_projection.page(scope, params.get("map"), params.get("source"),
                         params.get("layer", "L02"), params.get("state"), int(params.get("offset", "0")),
-                        int(params.get("limit", "50")), params.get("catalog", "1") == "1")
+                        int(params.get("limit", "50")), params.get("catalog", "1") == "1" and "docLimit" not in params)
+                    if params.get("catalog", "1") == "1" and "docLimit" in params:
+                        data.update(source_map_projection.document_catalog(scope, data["mapSnapshotId"],
+                            params.get("docQuery", ""), int(params.get("docOffset", "0")), int(params["docLimit"])))
+                        data["layers"] = [dict(id=f"L{i:02}", name=n) for i, n in enumerate(source_map_projection.LAYERS, 1)]
             except KeyError:
                 return self.error(404, "Source map scope unavailable")
             except (ValueError, OSError):
