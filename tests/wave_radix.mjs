@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {formatWaveValue as format,waveValuePreview,createWaveValueFormatter} from '../viewer/features/waveform/wave-radix.mjs'
+import {formatWaveValue as format,waveValuePreview,createWaveValueFormatter,compareWaveSample} from '../viewer/features/waveform/wave-radix.mjs'
 assert.equal(format('101',8),'00000101')
 assert.equal(format('101',8,'hex'),'0x05')
 assert.equal(format('1111',4,'signed'),'-1')
@@ -23,4 +23,10 @@ assert.equal(cached('101',8,'hex'),'0x05')
 assert.equal(cached('101',8,'binary'),'00000101')
 assert.equal(cached('101',4,'binary'),'0101')
 assert.equal(cached(null,4,'binary'),'未観測')
+assert.equal(compareWaveSample('1','0001',4),'MATCH')
+assert.equal(compareWaveSample('0010','0001',4),'DIFFERENT')
+assert.equal(compareWaveSample('x1','xxx1',4),'FOUR_STATE_MATCH')
+assert.equal(compareWaveSample('x1','0001',4),'UNKNOWN')
+assert.equal(compareWaveSample(null,'0001',4),'UNAVAILABLE')
+assert.equal(compareWaveSample('1','1',4),'UNAVAILABLE')
 console.log('Wave radix: PASS')

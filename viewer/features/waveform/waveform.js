@@ -2,7 +2,7 @@ import {request as fetch} from '../../services/connection.mjs'
 import {createWaveCursorReader,signalEventPreview,signalEventWindow,evaluateWaveEdge,withUnobservedCutoff,
   omittedAtCursor,cursorPoint,adjacentChange} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport,failureWaveWindow} from './wave-window.mjs'
-import {formatWaveValue,waveValuePreview,createWaveValueFormatter} from './wave-radix.mjs'
+import {formatWaveValue,waveValuePreview,createWaveValueFormatter,compareWaveSample} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
@@ -41,6 +41,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       '<div data-event-rows></div></details>'+
     '<div class="wave-controls"><label>マーカー名 <input data-marker-name maxlength="80" placeholder="CP-01"></label>'+ 
     '<button data-add-marker disabled>カーソルにマーカー追加</button></div><div data-markers></div>'+
+    '<p>期待値は手動入力です。照合はVCD時刻末の値を使用し、NBA等のサンプリング位相は未確認です。</p>'+
     '<div class="wave-controls"><label>期待信号 <select data-expected-signal></select></label>'+
     '<label>期待値（0/1/X/Z） <input data-expected-value maxlength="1024"></label>'+
     '<button data-add-expected disabled>カーソルに期待値を追加</button></div><div data-expected-list></div>'+
@@ -785,13 +786,15 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         if(label.getAttribute('aria-pressed')!==selected)label.setAttribute('aria-pressed',selected)
         let verdict='—'
         if(expected!==undefined){
-          const actual=formatWaveValue(cursorValue(raw.signals[i],cursor),raw.signals[i].width,'binary')
-          verdict=/^[01]+$/.test(actual)&&/^[01]+$/.test(expected)?(actual===expected?'一致':'差異あり'):'判定保留'
+          const actual=cursorValue(raw.signals[i],cursor)
+          const comparison=compareWaveSample(actual,expected,raw.signals[i].width)
+          verdict=({MATCH:'時刻末一致',DIFFERENT:'時刻末に差異あり',FOUR_STATE_MATCH:'4値一致・機能判定保留',
+            UNKNOWN:'未知値・判定保留',UNAVAILABLE:'未観測・判定保留'})[comparison]
         }
         const values=[omitted?'不明':String(events.count),display(events.initial),display(value),
           expected===undefined?'—':waveValuePreview(expected,60).text,verdict]
         for(let j=0;j<values.length;j++)if(cells[j].textContent!==values[j])cells[j].textContent=values[j]
-        row.classList.toggle('wave-disagreement',verdict==='差異あり')
+        row.classList.toggle('wave-disagreement',verdict==='時刻末に差異あり')
       }
     })
   }

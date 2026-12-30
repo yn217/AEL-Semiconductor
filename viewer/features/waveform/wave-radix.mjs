@@ -39,3 +39,16 @@ export function waveValuePreview(formatted,maxLength=128){
   const left=Math.ceil((maxLength-1)/2),right=maxLength-1-left
   return {text:text.slice(0,left)+'…'+text.slice(-right),truncated:true}
 }
+
+
+// A VCD tick's final value has no implied simulator scheduling phase.
+// Unknown bits are compared literally and never establish a functional pass.
+export function compareWaveSample(actual,expected,width){
+  if(actual==null||typeof expected!=='string'||!Number.isSafeInteger(width)||width<1||width>65536)
+    return 'UNAVAILABLE'
+  const a=String(actual).toLowerCase(),e=expected.toLowerCase()
+  if(!/^[01xz]+$/.test(a)||!/^[01xz]+$/.test(e)||a.length>width||e.length!==width)return 'UNAVAILABLE'
+  const padded=a.padStart(width,/^[xz]/.test(a)?a[0]:'0')
+  if(/[xz]/.test(padded+e))return padded===e?'FOUR_STATE_MATCH':'UNKNOWN'
+  return padded===e?'MATCH':'DIFFERENT'
+}
