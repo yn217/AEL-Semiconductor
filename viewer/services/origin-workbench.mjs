@@ -69,6 +69,7 @@ export function setupOriginWorkbench(button,{request,snapshot}){
       const res=await request('/api/v1/origin-workbench?'+params,{signal:controller.signal,
         headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await res.json()
+      if(controller.signal.aborted||active!==controller)return
       if(!res.ok)throw Error(body.message||'取得できません')
       const data=body.data
       if(!scope){

@@ -22,7 +22,7 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     '<button data-decision="REJECTED">却下</button>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
-  let review=null,selected=null,active=null,previewDigest=null,previewText=null
+  let review=null,selected=null,active=null,previewDigest=null,previewText=null,previewRevision=0
   function drawLinks(){
     const canvas=$('[data-canvas]'), svg=$('[data-links]');svg.replaceChildren()
     if(!dialog.open)return
@@ -83,6 +83,8 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     scheduleLinks()
   }
   async function load(run){
+    previewRevision++
+    previewDigest=null;$('[data-save]').disabled=true
     active?.abort();const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId})
     if(run)params.set('run',run)
@@ -91,6 +93,7 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
       const res=await request('/api/v1/atomic-workbench?'+params,{signal:controller.signal,
         headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await res.json()
+      if(controller.signal.aborted||active!==controller)return
       if(!res.ok)throw Error(body.message||'取得できません')
       const data=body.data, select=$('[data-run]');select.replaceChildren()
       for(const r of data.runs)select.append(new Option(r.groupId+' / '+r.runId,r.runId))
@@ -114,11 +117,14 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
   }
   $('[data-run]').onchange=()=>load($('[data-run]').value)
   $('[data-filter]').onchange=render
-  $('[data-editor]').oninput=()=>{previewDigest=null;$('[data-save]').disabled=true}
+  $('[data-editor]').oninput=()=>{previewRevision++;previewDigest=null;$('[data-save]').disabled=true}
   async function revise(save){
     const actor=$('[data-actor]').value.trim(),raw=$('[data-editor]').value
     if(!actor){$('[data-status]').textContent='レビュー担当を入力してください。';return}
     if(save&&(!previewDigest||previewText!==raw))return
+    const revision=++previewRevision
+    if(!save){previewDigest=null;$('[data-save]').disabled=true}
+    if(save)$('[data-save]').disabled=true
     try{
       const changes=JSON.parse(raw)
       const res=await request('/api/v1/atomic-revise',{method:'POST',headers:{'Content-Type':'application/json',
@@ -128,10 +134,14 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'変更を処理できません')
       if(save){load(body.data.runId);return}
+      if(revision!==previewRevision||raw!==$('[data-editor]').value)return
       previewDigest=body.data.previewDigest;previewText=raw
       $('[data-diff]').textContent=JSON.stringify({diff:body.data.diff,findings:body.data.findings},null,2)
       $('[data-save]').disabled=false
-    }catch(e){$('[data-diff]').textContent=e.message}
+    }catch(e){if(revision===previewRevision){
+      $('[data-diff]').textContent=e.message
+      if(save&&previewDigest&&previewText===$('[data-editor]').value)$('[data-save]').disabled=false
+    }}
   }
   $('[data-preview]').onclick=()=>revise(false)
   $('[data-save]').onclick=()=>revise(true)
