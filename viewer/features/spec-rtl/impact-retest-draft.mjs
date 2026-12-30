@@ -1,7 +1,20 @@
+import {compareEvidenceRuns,displayEvidenceValue,renderEvidenceAudit} from '../verification-plan/result-evidence-audit.mjs'
+
 // Local planning draft only. No execution, approval, or server writes.
 export function retestItemKey(item){
   return item.obligationId?'obligation:'+item.profileId+':'+item.obligationId:
     'unresolved:'+item.profileId+':'+item.unresolvedId+':'+item.reason
+}
+
+export function checkImpactPage(page,snapshot,baseline,start,total=null){
+  if(!page?.baselineSnapshotId||page.snapshotId!==snapshot.snapshotId||
+     page.profileId!==snapshot.profileId||(baseline&&page.baselineSnapshotId!==baseline)||
+     page.start!==start||!Number.isSafeInteger(page.total)||page.total<start||
+     (total!==null&&page.total!==total)||!Array.isArray(page.items)||
+     page.items.length!==Math.min(100,page.total-start)||
+     page.next!==(start+100<page.total?start+100:null)||
+     page.items.some(item=>!item||item.profileId!=null&&item.profileId!==snapshot.profileId))
+    throw Error('比較版、プロファイルまたは取得範囲が一致しません。再読込してください。')
 }
 
 export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
@@ -151,12 +164,94 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
   }
 }
 
-function checkpointHistory(host,target,draft,request,session,signal,add){
+export function retestEvidenceComparison(before,after,profileId){
+  const warnings=[]
+  for(const [side,item] of [['変更前',before],['変更後',after]]){
+    if(!item){warnings.push(side+'の記録が未選択です。');continue}
+    if(!profileId||item.profileId!==profileId)warnings.push(side+'のプロファイルが対象と一致しません。')
+    if(item.freshness!=='current'||item.provenance==='synthetic')
+      warnings.push(side+'の記録はこの版の有効な証跡として扱えません。')
+    if(item.commandCheck!=='matched')warnings.push(side+'の実行コマンドが未照合です。')
+    if(!item.manifest?.inputs||!Object.keys(item.manifest.inputs).length)warnings.push(side+'の入力版が未記録です。')
+    if(item.status==='pass'&&item.resultAudit?.status!=='VERIFIED')
+      warnings.push(side+'の PASS は比較件数や判定根拠の確認が必要です。')
+    if(item.warnings?.includes('contradictory_run_verdicts'))warnings.push(side+'の同一 Run 内で結果が矛盾しています。')
+  }
+  if(!before||!after)return {warnings,rows:[]}
+  if(before.runId===after.runId)warnings.push('同じ Run ID です。変更後の再実行は確認できません。')
+  const rows=compareEvidenceRuns(before,after)
+  const seed=rows.find(r=>r.key==='seed')
+  if(seed?.state!=='same')warnings.push(seed?.state==='changed'?'Seed が異なります。':'Seed を照合できません。')
+  return {warnings,rows}
+}
+
+function checkpointHistory(host,target,draft,profileId,request,session,signal,add){
   const grid=add('div','',host)
   grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px'
-  for(const [label,version] of [['変更前',draft.baselineSnapshotId],['変更後',draft.snapshotId]]){
+  const comparison=add('section','',host),choices=[null,null],markers=[]
+  comparison.className='retest-record-comparison'
+  comparison.setAttribute('aria-label','変更前後の実行条件比較')
+  const render=()=>{
+    comparison.replaceChildren()
+    const [a,b]=choices
+    for(const [i,marker] of markers.entries()){
+      const selected=choices[i]
+      marker.textContent=selected?'選択中 · '+selected.runId+' / '+selected.recordId+' · '+selected.status:'未選択'
+    }
+    if(!a||!b){
+      add('p','変更前と変更後から1件ずつ選ぶと、実行条件と入力版を照合できます。',comparison)
+      return
+    }
+    const {warnings,rows}=retestEvidenceComparison(a,b,profileId)
+    add('strong','実行条件の照合 · 対象 profile '+profileId,comparison)
+    add('p','変更後の PASS だけでは義務の充足や全影響の解消は判断できません。',comparison)
+    if(warnings.length){
+      const list=add('ul','',comparison)
+      for(const text of warnings)add('li',text,list)
+    }
+    const table=add('table','',comparison),head=add('tr','',table)
+    for(const title of ['項目','変更前 · '+a.runId,'変更後 · '+b.runId,'照合'])add('th',title,head)
+    for(const [key,left,right] of [['記録結果',a.status,b.status],['証跡状態',a.freshness,b.freshness],
+      ['コマンド照合',a.commandCheck,b.commandCheck],['記録理由',a.reason,b.reason]]){
+      const tr=add('tr','',table)
+      for(const v of [key,left,right,'個別記録'])add('td',displayEvidenceValue(v),tr)
+    }
+    const absent=[],changed=[],partial=[],same=[]
+    for(const row of rows){
+      if(row.left==null&&row.right==null)absent.push(row.key)
+      else if(row.state==='changed')changed.push(row)
+      else if(row.state==='unknown')partial.push(row)
+      else same.push(row)
+    }
+    const values=[...changed,...partial,...same],body=add('tbody','',table)
+    const pager=add('div','',comparison)
+    function renderPage(start){
+      body.replaceChildren();pager.replaceChildren()
+      for(const row of values.slice(start,start+25)){
+        const tr=add('tr','',body)
+        tr.dataset.comparison=row.state
+        for(const value of [row.key,row.left,row.right,{same:'一致',changed:'変更',unknown:'不明'}[row.state]])
+          add('td',displayEvidenceValue(value),tr)
+      }
+      if(values.length<=25)return
+      const prev=add('button','前の25項目',pager)
+      add('span',(start+1)+'–'+Math.min(values.length,start+25)+' / '+values.length,pager)
+      const next=add('button','次の25項目',pager)
+      prev.type=next.type='button'
+      prev.disabled=start===0;next.disabled=start+25>=values.length
+      prev.onclick=()=>renderPage(start-25);next.onclick=()=>renderPage(start+25)
+    }
+    renderPage(0)
+    if(absent.length){
+      const omitted=add('details','',comparison)
+      add('summary','両方とも未記録 · '+absent.length+' 項目（照合不能）',omitted)
+      add('p',absent.join(' / '),omitted)
+    }
+  }
+  for(const [side,[label,version]] of [['変更前',draft.baselineSnapshotId],['変更後',draft.snapshotId]].entries()){
     const pane=add('section','',grid)
     add('strong',label+' · '+version.slice(0,12),pane)
+    markers.push(add('p','',pane))
     const body=add('div','',pane)
     async function read(start){
       body.replaceChildren()
@@ -172,12 +267,25 @@ function checkpointHistory(host,target,draft,request,session,signal,add){
         status.textContent='全 '+data.total+' 件 · この版で有効な記録 '+data.currentCount+' 件 · '+data.auditState
         if(data.conflictCount)add('p','PASS / FAIL が矛盾する Run '+data.conflictCount+' 件',body)
         for(const item of data.items){
+          const choice=add('button',label+'を選択 · '+item.runId+' / '+item.recordId+' · '+item.status,body)
+          choice.type='button'
+          choice.setAttribute('aria-pressed',String(choices[side]?.recordId===item.recordId))
+          choice.onclick=()=>{
+            const chosen=choices[side]?.recordId===item.recordId
+            choices[side]=chosen?null:item
+            for(const button of body.querySelectorAll('button[aria-pressed]'))
+              button.setAttribute('aria-pressed',String(!chosen&&button===choice))
+            render()
+          }
           const detail=add('details','',body)
           add('summary',[item.runId,item.status,item.freshness,item.provenance].join(' · '),detail)
           add('p',item.reason||'理由未記録',detail)
           add('p','コマンド照合 · '+item.commandCheck,detail)
           if(item.resultAudit?.reasons?.length)add('p','要確認 · '+item.resultAudit.reasons.join(' / '),detail)
           if(item.artifactId&&item.span)add('p',item.artifactId+' L'+item.span.startLine+'–'+item.span.endLine,detail)
+          detail.ontoggle=()=>{
+            if(detail.open&&!detail.querySelector('ul'))detail.append(renderEvidenceAudit(item))
+          }
         }
         for(const [text,pos] of [['前の5件',start-5],['次の5件',start+5]]){
           if(pos<0||pos>=data.total)continue
@@ -192,10 +300,12 @@ function checkpointHistory(host,target,draft,request,session,signal,add){
     }
     read(0)
   }
+  render()
 }
 
 export function createRetestDraftPanel({snapshot,request}){
   const state=createRetestDraftState(), root=document.createElement('section')
+  root.className='retest-draft'
   root.hidden=true
   root.setAttribute('aria-label','再検証計画のローカル下書き')
   root.innerHTML='<strong>再検証計画の下書き</strong><p>候補を確認し、除外する場合は理由を記入してください。実行と承認は行いません。</p>'+
@@ -328,7 +438,7 @@ export function createRetestDraftPanel({snapshot,request}){
               output.replaceChildren()
               owner.signal.addEventListener('abort',()=>output.replaceChildren(),{once:true})
               add('p',name+' · 各版の登録記録です。再実行の有無と影響の解消は別途確認してください。',output)
-              checkpointHistory(output,target,draft,request,snapshot.session,owner.signal,add)
+              checkpointHistory(output,target,draft,item.profileId,request,snapshot.session,owner.signal,add)
             }
             }
           })
@@ -503,9 +613,9 @@ export function createRetestDraftPanel({snapshot,request}){
           headers:{'X-SAEL-Session':snapshot.session||''},signal:active.signal})
         const page=await response.json()
         if(!response.ok)throw Error(page.message||'候補を取得できません。')
-        if(page.snapshotId!==snapshotId||page.baselineSnapshotId!==baselineSnapshotId||page.start!==start)
-          throw Error('比較版が変わりました。開き直してください。')
         if(active.signal.aborted)return
+        checkImpactPage(page,snapshot,baselineSnapshotId,start,state.total)
+        if(page.snapshotId!==snapshotId||state.identity!==identity)throw Error('比較版が変わりました。開き直してください。')
         state.accept(page);update()
       }
       $('message').textContent=state.limited?'保持上限に到達しました。部分下書きを保存できます。':

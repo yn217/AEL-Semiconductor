@@ -1,5 +1,5 @@
 import {request as coreRequest} from '../../services/connection.mjs'
-import {createRetestDraftPanel} from './impact-retest-draft.mjs'
+import {checkImpactPage,createRetestDraftPanel} from './impact-retest-draft.mjs'
 
 export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},lookupRecord=()=>null){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
@@ -133,6 +133,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
   let previousChange=null, nextChange=null
   function setMode(value){
     mode=value
+    dialog.dataset.diffMode=value
     if(value!=='retest')retestDraft.hide()
     for(const name of ['prev-change','next-change']){
       el(name).hidden=value!=='source'
@@ -462,6 +463,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
       const data=await response.json()
       if(!response.ok)throw Error(response.status===409?'比較可能な直前 snapshot がありません。':data.message)
       if(current!==ticket)return
+      checkImpactPage(data,snapshot,baseline,offset)
       first=data.start;next=data.next;pinned=data.baselineSnapshotId
       const rows=document.createDocumentFragment()
       const reasons={source_anchor:'原文のアンカー',source_context:'範囲の登録文言は一致・周辺の影響は要確認',requirement_source:'仕様の根拠',
@@ -621,16 +623,20 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
       const data=await response.json()
       if(!response.ok)throw Error(response.status===409?'比較可能な snapshot がありません。':data.message)
       if(current!==ticket)return
+      checkImpactPage(data,snapshot,baseline,offset)
       first=data.start;next=data.next;pinned=data.baselineSnapshotId
       retestDraft.show(data)
       const rows=document.createDocumentFragment()
       for(const item of data.items){
-        const detail=item.obligationId?'profile '+item.profileId+' · パタン '+(item.patternIds.join(', ')||'未特定')+
-          ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', ')+(item.detailsTruncated?' …':''):'未解決 · '+item.reason
-        const explanation=cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed')
+        const obligation=cell(item.obligationId||item.unresolvedId,
+          [item.requirementId,'profile '+item.profileId].filter(Boolean).join(' · '),'equal')
+        obligation.classList.add('diff-explanation')
+        const detail=item.obligationId?'関連先 '+item.targetCount+' 件 · 変更元 '+item.reasons.join(', ')+
+          (item.detailsTruncated?' …':''):'未解決 · '+item.reason
+        const explanation=cell('',detail,'equal')
         explanation.classList.add('diff-explanation')
         const draftControl=retestDraft.row(item)
-        if(draftControl)explanation.append(draftControl)
+        if(draftControl)obligation.append(draftControl)
         const targets=document.createElement('div')
         explanation.append(targets)
         function showTargets(items){
@@ -677,7 +683,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
           }
           display(0,item.targets)
         }
-        rows.append(explanation)
+        rows.append(obligation,explanation)
       }
       el('columns').innerHTML='<strong>検証義務</strong><strong>パタン・根拠</strong>'
       el('rows').replaceChildren(rows);el('rows').scrollTop=0

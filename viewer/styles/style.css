@@ -294,6 +294,24 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 #source-diff-dialog form{flex-wrap:wrap}
 #source-diff-dialog input,#source-diff-dialog select{writing-mode:horizontal-tb;appearance:auto;width:auto;height:auto;padding:4px 8px;color:var(--text);background:var(--bar);border:1px solid var(--line);cursor:auto}
 #source-diff-dialog nav{padding:4px}
+#source-diff-dialog .retest-draft:not([hidden]){display:block;flex:none;max-height:50vh;overflow:auto;padding:8px}
+#source-diff-dialog .retest-draft section:not([hidden]){display:block;overflow:visible;contain:none;padding:8px}
+#source-diff-dialog .retest-draft section>div{overflow:visible}
+#source-diff-dialog .retest-draft p{margin:5px 0}
+#source-diff-dialog .retest-draft :is(summary,button){margin:2px 0}
+#source-diff-dialog[data-diff-mode=retest] .diff-rows{min-height:8rem}
+#source-diff-dialog[data-diff-mode=retest] .diff-cell{border-bottom:1px solid var(--line)}
+#source-diff-dialog[data-diff-mode=retest] .diff-cell>span{width:auto;font-weight:bold;color:var(--text)}
+#source-diff-dialog[data-diff-mode=retest] .diff-cell>span:empty{display:none}
+#source-diff-dialog [data-scope] :is(button,summary){white-space:normal;height:auto;overflow-wrap:anywhere;text-align:left}
+#source-diff-dialog [data-scope] button[aria-pressed=true]{background:var(--selection-bg);color:var(--selection-fg);box-shadow:inset 3px 0 var(--selection-fg)}
+.retest-record-comparison{margin-top:10px;overflow-wrap:anywhere}
+.retest-record-comparison table{table-layout:fixed;width:100%;border-collapse:collapse}
+.retest-record-comparison :is(th,td){padding:6px;border:1px solid var(--line);text-align:left;white-space:normal;overflow-wrap:anywhere}
+.retest-record-comparison th{background:var(--bar);position:sticky;top:0}
+.retest-record-comparison :is(th,td):last-child{width:5em}
+.retest-record-comparison tr[data-comparison=changed]{background:var(--selection-bg)}
+.retest-record-comparison :is(ul,tr[data-comparison=unknown] td:last-child){color:var(--status-warning)}
 .diff-columns,.diff-rows{display:grid;grid-template-columns:1fr 1fr}
 .diff-columns strong{padding:5px 10px;background:var(--bar)}
 .diff-rows{overflow:auto;flex:1;align-content:start;grid-auto-rows:max-content;font:12px/1.7 Consolas,monospace}
