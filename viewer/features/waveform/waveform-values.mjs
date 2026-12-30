@@ -168,8 +168,14 @@ export function evaluateWaveEdge(signals,clockId,tick,start,end){
     if(BigInt(clock.changes[mid][0])<tick)lo=mid+1
     else hi=mid
   }
-  let last=lo
-  while(last<clock.changes.length&&BigInt(clock.changes[last][0])===tick)last++
+  // Multiple VCD updates at one tick have no established sampling order.
+  // Find the upper bound without scanning an arbitrarily large burst.
+  let last=lo,upper=clock.changes.length
+  while(last<upper){
+    const mid=Math.floor((last+upper)/2)
+    if(BigInt(clock.changes[mid][0])<=tick)last=mid+1
+    else upper=mid
+  }
   const changes=last-lo
   if(changes!==1||!['0','1'].includes(before)||!['0','1'].includes(after)||before===after)
     return {status:'unknown',reason:'clock-edge-unverified'}
