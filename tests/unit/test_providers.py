@@ -38,6 +38,16 @@ def load_provider_config_from(config):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_request_budget_rejects_invalid_limits(self):
+        for value in (0, -1, True, 1.5, '2'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                RequestBudget(value)
+        budget = RequestBudget(1)
+        budget.acquire()
+        with self.assertRaisesRegex(RuntimeError, 'budget exhausted'):
+            budget.acquire()
+        self.assertEqual(budget.used, 1)
+
     def test_retry_cannot_extend_connection_deadline(self):
         from providers import _open_with_retry
         error = urllib.error.HTTPError('https://example.com', 429, 'limited', {}, BytesIO())

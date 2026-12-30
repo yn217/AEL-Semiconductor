@@ -238,6 +238,15 @@ class AdapterRunTest(unittest.TestCase):
         self.assertEqual(guard.call_count, 2)
         send.assert_called_once()
 
+    def test_exhausted_budget_is_blocked_before_network(self):
+        budget = providers.RequestBudget(1)
+        budget.acquire()
+        with unittest.mock.patch.object(providers, "_open_provider") as send:
+            result = adapter(budget=budget).run(self.req)
+        self.assertEqual(result.status, "blocked")
+        self.assertIn("provider request budget exhausted", result.diagnostics)
+        send.assert_not_called()
+
     def test_provider_limits_cap_request_timeout_and_output(self):
         seen = {}
         def opener(http, timeout):

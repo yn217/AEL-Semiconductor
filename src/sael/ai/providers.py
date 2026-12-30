@@ -322,9 +322,15 @@ def _open_provider(request, timeout):
     return urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout)
 
 
+class RequestBudgetExhausted(RuntimeError):
+    """The configured provider attempt budget has been consumed."""
+
+
 class RequestBudget:
     """Thread-safe cap on provider HTTP attempts, retries included."""
     def __init__(self, max_requests):
+        if max_requests is not None and (type(max_requests) is not int or max_requests < 1):
+            raise ValueError("request budget must be a positive integer or None")
         self.max_requests = max_requests
         self.used = 0
         self._lock = threading.Lock()
@@ -332,7 +338,7 @@ class RequestBudget:
     def acquire(self):
         with self._lock:
             if self.max_requests is not None and self.used >= self.max_requests:
-                raise RuntimeError("provider request budget exhausted")
+                raise RequestBudgetExhausted("provider request budget exhausted")
             self.used += 1
 
 
@@ -521,6 +527,8 @@ class ResponsesAdapter:
             if isinstance(exc.reason, TimeoutError):
                 return done("timeout", ["provider request timed out"])
             return done("transport_error", ["provider request failed"])
+        except RequestBudgetExhausted:
+            return done("blocked", ["provider request budget exhausted"])
         except (RuntimeError, OSError):
             return done("transport_error", ["provider request failed"])
         if len(raw) > MAX_OUTPUT_BYTES:
