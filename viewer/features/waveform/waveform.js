@@ -304,6 +304,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           input.setCustomValidity('')
           if(slice)slices.set(id,slice);else slices.delete(id)
           if(rawWave){
+            // The initial response may still be projecting its older slice
+            // selection. Prevent it from replacing this newer selection.
+            activeRequests.get('wave')?.abort()
             projectionController?.abort()
             const controller=projectionController=new AbortController(), source=rawWave
             $('view-status').textContent='ビット範囲を計算中…'
