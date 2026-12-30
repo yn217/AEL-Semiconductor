@@ -16,6 +16,15 @@ test('RTL source windows cover every half-open range and navigate back',()=>{
   assert.equal(fourth.next,null)
 })
 
+test('identifier pages preserve source coordinates beyond the first 256 occurrences',()=>{
+  const text=Array.from({length:600},(_,i)=>'sig'+i).join('\n')
+  const span={startLine:9,startColumn:4,endLine:609,endColumn:1}
+  const page=identifierLocations(text,span,{offset:256,limit:257})
+  assert.equal(page.length,257)
+  assert.deepEqual(page[0],{word:'sig256',span:{startLine:265,startColumn:1,endLine:265,endColumn:7}})
+  assert.equal(identifierLocations(text,span,{offset:512,limit:257}).at(-1).word,'sig599')
+})
+
 test('identifier locations retain Unicode columns and omit comments and strings',()=>{
   const rows=identifierLocations('é foo // hidden\nassign bar = "ignored"; /* x */ baz',
     {startLine:8,startColumn:4})

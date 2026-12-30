@@ -37,12 +37,12 @@ export function candidateIdentifiers(text){
 
 // Keep offsets intact while masking comments and strings. Locations refer to
 // the actual source text, and remain candidates until a user verifies scope.
-export function identifierLocations(text,span){
+export function identifierLocations(text,span,{offset:skip=0,limit=256}={}){
   const source=String(text||'')
   const clean=source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b\d+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+/g,
     match=>match.replace(/[^\n]/g,' '))
   const result=[]
-  let offset=0,line=span.startLine,column=span.startColumn
+  let offset=0,ordinal=0,line=span.startLine,column=span.startColumn
   function advance(to){
     // Source coordinates count code points, while RegExp offsets are UTF-16.
     // Walk each source character once, including masked comments and strings.
@@ -55,14 +55,15 @@ export function identifierLocations(text,span){
   for(const match of clean.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
     const word=match[0]
     if(word.length>128||KEYWORDS.has(word))continue
+    if(ordinal++<skip)continue
     advance(match.index)
     result.push({word,span:{startLine:line,startColumn:column,endLine:line,endColumn:column+word.length}})
-    if(result.length>=256)break
+    if(result.length>=limit)break
   }
   return result
 }
 
-export async function collectCandidateSources(anchors,files,read,signal,readBatch=null){
+export async function collectCandidateSources(anchors,files,read,signal,readBatch=null,locationPage={}){
   const byId=new Map(files.map(file=>[file.id,file])),seen=new Set()
   const tasks=anchors.slice(0,12).flatMap(a=>{
     const file=byId.get(a.artifactId), span=a.span
@@ -81,7 +82,7 @@ export async function collectCandidateSources(anchors,files,read,signal,readBatc
       const task=tasks[item.index]
       if(!task||item.status!=='ok'||typeof item.text!=='string')return []
       const {file,span}=task
-      return identifierLocations(item.text,span).map(location=>({...location,artifact:file.id,hash:file.hash,path:file.path}))
+      return identifierLocations(item.text,span,locationPage).map(location=>({...location,artifact:file.id,hash:file.hash,path:file.path}))
     })
   }
   const rows=new Array(tasks.length)
@@ -91,7 +92,7 @@ export async function collectCandidateSources(anchors,files,read,signal,readBatc
       const i=next++, {file,span,path}=tasks[i]
       try{
         const response=await read('/api/range/'+path,{signal})
-        if(response.ok)rows[i]=identifierLocations((await response.json()).text,span)
+        if(response.ok)rows[i]=identifierLocations((await response.json()).text,span,locationPage)
           .map(location=>({...location,artifact:file.id,hash:file.hash,path:file.path}))
       }catch(error){if(signal.aborted)return}
     }
@@ -132,6 +133,8 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   const waves=el('select'), names=el('select'), search=el('button','候補を検索'), more=el('button','次の候補')
   const previousRange=el('button','前の RTL 範囲'),nextRange=el('button','次の RTL 範囲'),rangeLabel=el('span')
   previousRange.type=nextRange.type='button'
+  const previousWords=el('button','前の識別子群'),nextWords=el('button','次の識別子群'),wordLabel=el('span')
+  previousWords.type=nextWords.type='button'
   waves.setAttribute('aria-label','VCD ファイル');names.setAttribute('aria-label','RTL 識別子')
   for(const f of files.filter(f=>/\.vcd$/i.test(f.path)))waves.add(new Option(f.path,f.id))
   search.type=more.type='button';more.hidden=true;search.disabled=true;waves.disabled=names.disabled=true
@@ -139,14 +142,16 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   const locations=el('select'), jump=el('button','選択識別子の RTL 原文へ')
   locations.setAttribute('aria-label','RTL 識別子の位置');jump.type='button';jump.disabled=true
   root.append(title,el('p','原文の識別子と VCD 名の一致は候補です。instance と bit 範囲を確認してください。'),
-    previousRange,rangeLabel,nextRange,waves,names,search,more,status,list,locations,jump);host.append(root)
+    previousRange,rangeLabel,nextRange,previousWords,wordLabel,nextWords,waves,names,search,more,status,list,locations,jump);host.append(root)
   let controller=null,timer=null,disposed=false,after=null,serial=0
   let sourceRows=[],position={index:0,line:null}
   const byId=new Map(files.map(f=>[f.id,f]))
   const sourceAnchors=anchors.filter(a=>byId.get(a.artifactId)?.artifactKind==='rtl'&&a.span)
-  let rangePage=null
+  let rangePage=null,wordOffset=0
   previousRange.onclick=()=>{if(rangePage?.previous){position=rangePage.previous;identifiers()}}
   nextRange.onclick=()=>{if(rangePage?.next){position=rangePage.next;identifiers()}}
+  previousWords.onclick=()=>identifiers(Math.max(0,wordOffset-256))
+  nextWords.onclick=()=>identifiers(wordOffset+256)
   function updateLocations(){
     const matching=sourceRows.filter(row=>row.word===names.value)
     locations.replaceChildren(...matching.map((row,i)=>new Option(
@@ -159,8 +164,10 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   }
   const headers={'X-SAEL-Session':snapshot.session||''}
   function begin(){controller?.abort();clearTimeout(timer);controller=new AbortController();serial++;return controller.signal}
-  async function identifiers(){
+  async function identifiers(offset=0){
     const signal=begin()
+    wordOffset=offset;previousWords.disabled=nextWords.disabled=true
+    wordLabel.textContent='識別子 '+(offset+1)+'–'+(offset+256)
     rangePage=candidateSourceWindow(sourceAnchors,position)
     previousRange.disabled=!rangePage?.previous;nextRange.disabled=!rangePage?.next
     rangeLabel.textContent=rangePage?rangePage.anchor.artifactId+' · L'+rangePage.anchor.span.startLine+
@@ -179,10 +186,13 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
           const data=await response.json()
           if(data.snapshotId!==snapshot.snapshotId||!Array.isArray(data.items))throw Error('RTL 原文の版が一致しません。')
           return data.items
-        })
+        },{offset,limit:257})
     }catch(error){if(!signal.aborted)status.textContent=error.message;return}
     if(signal.aborted||disposed)return
-    sourceRows=rows
+    const hasMore=rows.length>256
+    sourceRows=rows.slice(0,256)
+    previousWords.disabled=offset===0;nextWords.disabled=!hasMore
+    wordLabel.textContent='識別子 '+(sourceRows.length?offset+1:0)+'–'+(offset+sourceRows.length)
     const words=sourceRows.map(row=>row.word)
     names.replaceChildren(...[...new Set(words)].map(w=>new Option(w,w)))
     status.textContent=!waves.value?'登録済み VCD がありません。':!names.value?'RTL 識別子を取得できません。':
