@@ -8837,6 +8837,35 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   const scope=specDraftScope(detail.artifactId)
   const retained=sessionSpecDrafts.read(scope)
   let resumedRetained=false
+  // Older snapshots use separate keys. Recovery is explicit and only accepts
+  // anchors whose content still matches the current snapshot.
+  if(typeof detail.check?.prepareRebase==='function')for(const previous of sessionSpecDrafts.previous(scope)){
+    const recover=document.createElement('button'),message=document.createElement('p')
+    recover.textContent='旧版 Draft を再適用 · '+previous.snapshotId
+    message.setAttribute('role','status')
+    recover.onclick=async()=>{
+      if(editor.draft.operations.length||specEditorViewer?.hasPendingEdit?.()){
+        message.textContent='現在の編集を保持または終了してから再適用してください。';return
+      }
+      recover.disabled=true
+      try{
+        const candidate=await detail.check.prepareRebase(previous.draft,lifetime.signal)
+        if(lifetime.signal.aborted)return
+        if(!confirm('原文が同一のアンカー '+candidate.operations.length+' 件を現行版へ再適用しますか？'))return
+        if(specEditorViewer?.hasPendingEdit?.())throw Error('編集中の原文があります。')
+        if(editor.state==='read_only')editor.startEdit()
+        await restoreSpecDraft(editor,candidate,async draft=>{
+          const result=await detail.check(draft,{signal:lifetime.signal})
+          if(lifetime.signal.aborted||specEditorViewer?.hasPendingEdit?.())throw Error('編集状態が変わりました。')
+          return result
+        })
+        message.textContent='現行版で再検査して再開しました。旧版のコピーは保持しています。'
+        recover.remove();specEditorViewer?.redraw?.()
+      }catch(error){if(!lifetime.signal.aborted)message.textContent=error.message}
+      finally{recover.disabled=false}
+    }
+    choices.before(recover,message)
+  }
   if(retained&&typeof detail.check==='function'){
     const resume=document.createElement('button');resume.textContent='保持した Draft を再開'
     const forget=document.createElement('button');forget.textContent='保持した Draft を削除'

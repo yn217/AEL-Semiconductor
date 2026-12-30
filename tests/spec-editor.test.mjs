@@ -123,3 +123,17 @@ test('draft shortcuts respect text editing, IME and available history',()=>{
   editor.undo()
   assert.deepEqual(editor.historyAvailable,{undo:false,redo:true})
 })
+
+test('previous drafts are offered only within the same project, profile and instance',async()=>{
+  const {createSessionSpecDrafts}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const data=new Map(),storage={get length(){return data.size},key:i=>[...data.keys()][i],
+    getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const scope={projectId:'P',profileId:'F',snapshotId:'S1',instanceId:'I',artifactId:'A'}
+  const old=createSessionSpecDrafts({storage,scope})
+  assert.equal(old.write(scope,{artifactId:'A',baseSnapshotId:'S1',operations:[{replacement:'x'}]}),true)
+  const current={...scope,snapshotId:'S2'},store=createSessionSpecDrafts({storage,scope:current})
+  assert.equal(store.previous(current)[0].snapshotId,'S1')
+  for(const changed of [{projectId:'Q'},{profileId:'G'},{instanceId:'J'},{artifactId:'B'}])
+    assert.deepEqual(store.previous({...current,...changed}),[])
+  assert.deepEqual(store.previous(scope),[])
+})

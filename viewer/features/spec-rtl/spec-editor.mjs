@@ -347,6 +347,40 @@ export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000,storage
   }
   return {
     has(scope){return entries.has(key(scope))},
+    // Other snapshots have separate storage keys. Offer recovery only within
+    // the same project, profile and instance; callers must revalidate anchors.
+    previous(scope){
+      if(!storage||!scope?.artifactId)return []
+      const found=[]
+      try{
+        for(let i=0;i<Math.min(storage.length,1000)&&found.length<maxEntries;i++){
+          const id=storage.key(i)
+          if(!id?.startsWith(prefix))continue
+          let parts
+          try{parts=JSON.parse(id.slice(prefix.length))}catch{continue}
+          if(!Array.isArray(parts)||parts.length!==4||parts[0]!==scope.projectId||
+            parts[1]!==scope.profileId||parts[2]===scope.snapshotId||parts[3]!==(scope.instanceId??null))continue
+          const raw=storage.getItem(id)
+          if(!raw||raw.length>maxBytes*maxEntries+4096)continue
+          let rows
+          try{rows=JSON.parse(raw)}catch{continue}
+          if(!Array.isArray(rows))continue
+          for(const row of rows.slice(0,maxEntries)){
+            if(!Array.isArray(row)||row.length!==2)continue
+            const [entryKey,draft]=row
+            let entry
+            try{entry=JSON.parse(entryKey)}catch{continue}
+            if(!Array.isArray(entry)||entry.length!==5||entry[0]!==parts[0]||entry[1]!==parts[1]||
+              entry[2]!==parts[2]||entry[3]!==parts[3]||entry[4]!==scope.artifactId||
+              draft?.artifactId!==scope.artifactId||draft.baseSnapshotId!==parts[2]||
+              !Array.isArray(draft.operations)||size(encode(draft))>maxBytes)continue
+            found.push({snapshotId:parts[2],draft:structuredClone(draft)})
+            if(found.length>=maxEntries)break
+          }
+        }
+      }catch{}
+      return found
+    },
     list(){
       return [...entries].map(([id,draft])=>({artifactId:JSON.parse(id)[4],
         revision:draft.revision,operationCount:draft.operations.length}))
