@@ -39,10 +39,10 @@ test('review history restores location, branches, and bounds memory',()=>{
 test('status axes keep approval, result and AI candidate independent',()=>{
   const list=statusAxisList(doc,{result:'PASS',human_approval:'PENDING',semantic_match:'AI_CANDIDATE'})
   assert.equal(list.children.length,18)
-  assert.equal(list.children[5].children[0].textContent,'◇ AI_CANDIDATE')
-  assert.equal(list.children[13].children[0].textContent,'✓ PASS')
-  assert.equal(list.children[17].children[0].textContent,'○ PENDING')
-  assert.equal(statusBadge(doc,'NOT_APPLICABLE').textContent,'∅ NOT_APPLICABLE')
+  assert.equal(list.children[5].children[0].textContent,'◇ AI候補 (AI_CANDIDATE)')
+  assert.equal(list.children[13].children[0].textContent,'✓ 合格 (PASS)')
+  assert.equal(list.children[17].children[0].textContent,'○ 未判断 (PENDING)')
+  assert.equal(statusBadge(doc,'NOT_APPLICABLE').textContent,'∅ 対象外 (NOT_APPLICABLE)')
 })
 
 test('review API states receive the same visual encoding as uppercase states',()=>{
