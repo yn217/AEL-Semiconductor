@@ -2,6 +2,9 @@
 from bisect import bisect_left
 from collections import OrderedDict
 import re
+from threading import Lock
+
+_catalog_lock = Lock()
 
 
 def signal_page(index, module, prefix='', start=0, size=50):
@@ -10,12 +13,13 @@ def signal_page(index, module, prefix='', start=0, size=50):
         raise ValueError('Invalid signal page')
     if index.parseLevel not in ('L1', 'L1-selective'):
         return dict(status='unsupported', items=[], nextStart=None)
-    catalogs = getattr(index, '_suggestion_catalogs', None)
-    if catalogs is None:
-        catalogs = index._suggestion_catalogs = OrderedDict()
-    catalog = catalogs.get(module)
-    if catalog is not None:
-        catalogs.move_to_end(module)
+    with _catalog_lock:
+        catalogs = getattr(index, '_suggestion_catalogs', None)
+        if catalogs is None:
+            catalogs = index._suggestion_catalogs = OrderedDict()
+        catalog = catalogs.get(module)
+        if catalog is not None:
+            catalogs.move_to_end(module)
     if catalog is None:
         ports, error = index.module_ports(module)
         declarations = index.module_signal_widths.get(module)
@@ -33,9 +37,11 @@ def signal_page(index, module, prefix='', start=0, size=50):
         # Bound retained suggestions across hierarchy navigation. Large modules
         # remain pageable without evicting the entire working set.
         if len(catalog) <= 100_000:
-            while catalogs and (len(catalogs) >= 8 or sum(map(len, catalogs.values())) + len(catalog) > 100_000):
-                catalogs.popitem(last=False)
-            catalogs[module] = catalog
+            with _catalog_lock:
+                catalogs.pop(module, None)
+                while catalogs and (len(catalogs) >= 8 or sum(map(len, catalogs.values())) + len(catalog) > 100_000):
+                    catalogs.popitem(last=False)
+                catalogs[module] = catalog
     first = bisect_left(catalog, prefix, key=lambda row: row['name'])
     end = bisect_left(catalog, prefix + chr(0x10ffff), key=lambda row: row['name'])
     pos = min(first + start, end)
