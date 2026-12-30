@@ -155,6 +155,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   let finding={kind:'',evidence:'',reason:''}
   const threadDrafts=new Map()
   const editDrafts=new Map()
+  const editBases=new Map()
   const storageKey='sael:review-session:v1:'+JSON.stringify([snapshot.projectId,snapshot.profileId,snapshot.snapshotId])
   let persistEnabled=false,restoreThread=null
   try{
@@ -167,6 +168,11 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       }
       for(const [key,value] of saved.edits.slice(0,100))
         if(typeof key==='string'&&typeof value==='string'&&value.length<=8192)editDrafts.set(key,value)
+      for(const [key,value] of (Array.isArray(saved.editBases)?saved.editBases:[]).slice(0,100))
+        if(typeof key==='string'&&Number.isSafeInteger(value?.revision)&&
+          typeof value.body==='string'&&value.body.length<=8192)editBases.set(key,value)
+      for(const key of editDrafts.keys())
+        if(!editBases.has(key))editBases.set(key,{revision:-1,body:'旧版の内容は保持されていません。'})
       restoreThread=typeof saved.threadId==='string'&&saved.threadId.length<=128?saved.threadId:null
       persistEnabled=true
     }
@@ -194,8 +200,13 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   function persistDrafts(){
     if(!persistEnabled)return
     saveDraft()
-    const data=JSON.stringify({version:1,threads:[...threadDrafts],edits:[...editDrafts],threadId:selected?.id||null})
-    if(threadDrafts.size>100||editDrafts.size>100||data.length>262144){
+    const data=JSON.stringify({version:1,threads:[...threadDrafts],edits:[...editDrafts],
+      editBases:[...editBases].filter(([key])=>editDrafts.has(key)),threadId:selected?.id||null})
+    const oversized=[...threadDrafts.values()].some(v=>v.draft.length>8192||
+      Object.values(v.finding).some(text=>typeof text!=='string'||text.length>8192))||
+      [...editDrafts.values()].some(text=>text.length>8192)||
+      [...editBases].some(([key,base])=>editDrafts.has(key)&&base.body.length>8192)
+    if(threadDrafts.size>100||editDrafts.size>100||data.length>262144||oversized){
       sessionStatus.textContent='下書きが保存上限を超えています。画面内の入力は保持されています。';return
     }
     try{sessionStorage.setItem(storageKey,data);sessionStatus.textContent='このタブに下書きを保持しています。'}
@@ -456,11 +467,23 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
         controls.append(action(c.id+' を編集',()=>{
           if(c.actorId!==actor){status.textContent='編集できるのは投稿者本人のみです。';return}
           const key=selected.id+' / '+c.id
+          if(!editBases.has(key))editBases.set(key,{revision:c.revision,body:c.body})
           const editor=el('textarea');editor.value=editDrafts.get(key)??c.body;editor.setAttribute('aria-label','編集するコメント')
           editor.oninput=()=>editDrafts.set(key,editor.value)
-          const box=el('section');box.append(editor,action('編集を保存',()=>{
+          const box=el('section'),conflict=el('section')
+          const save=action('編集を保存',()=>{
             editDrafts.set(key,editor.value);void post('edit',{commentId:c.id,body:editor.value})
-          }),
+          })
+          if(editBases.get(key).revision!==c.revision){
+            save.disabled=true
+            conflict.append(el('p','編集中にコメントが更新されました。元の内容・現在の内容・編集欄を確認してください。'),
+              el('p','編集開始時'),el('pre',editBases.get(key).body),el('p','現在の内容'),el('pre',c.body),
+              action('現在の内容を確認して下書きを再適用',()=>{
+                editBases.set(key,{revision:c.revision,body:c.body})
+                conflict.replaceChildren();save.disabled=false;persistDrafts()
+              }))
+          }
+          box.append(conflict,editor,save,
             action('編集を取消',()=>box.remove()))
           controls.append(box);editor.focus()
         }))
@@ -497,6 +520,13 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       await load();status.textContent='対象が変わりました。内容を確認して再操作してください。';return
     }
     if(!actor.trim()){status.textContent='投稿者を入力してください。';return}
+    if(operation==='edit'){
+      const base=editBases.get(selected.id+' / '+extra.commentId)
+      const current=selected.comments.find(c=>c.id===extra.commentId)
+      if(!base||!current||base.revision!==current.revision){
+        status.textContent='コメントが更新されました。差分を確認して再適用してください。';return
+      }
+    }
     const ticket=++sequence
     try{
       const payload={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,actorId:actor,operation,
@@ -510,7 +540,10 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       if(ticket!==sequence||selectionKey(selection)!==selectionKey(getSelection?.()))return
       if(operation==='create'){pageOffset=0;queueFilter='all'}
       if(isFinding)finding={kind:'',evidence:'',reason:''}
-      else if(operation==='edit')editDrafts.delete(data.thread.id+' / '+extra.commentId)
+      else if(operation==='edit'){
+        const key=data.thread.id+' / '+extra.commentId
+        editDrafts.delete(key);editBases.delete(key)
+      }
       else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
       switchThread(data.thread)
       persistDrafts()
