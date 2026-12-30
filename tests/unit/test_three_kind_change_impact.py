@@ -48,6 +48,19 @@ CASES = (
 
 
 class ThreeKindChangeImpact(unittest.TestCase):
+    def test_review_scope_binds_changed_source_even_when_target_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project, baseline, _ = self.approved_project(directory)
+            path = project / 'rtl/sync_fifo.sv'
+            original = path.read_text(encoding='utf-8')
+            scopes = []
+            for replacement in ("wr_ptr <= '0;", "wr_ptr <= wr_ptr;"):
+                path.write_text(original.replace('wr_ptr <= next_ptr(wr_ptr);', replacement, 1), encoding='utf-8')
+                current = model_loader.load(project, previous=baseline)
+                rows = {row['id']: row for row in change_impact.compare(baseline, current)}
+                scopes.append(rows[TARGET]['scopeDigest'])
+            self.assertNotEqual(*scopes)
+
     def approved_project(self, directory):
         project = shutil.copytree(ROOT / "examples" / "sync_fifo", Path(directory) / "p", ignore=shutil.ignore_patterns(".sael-cache"))
         base = model_loader.load(project)

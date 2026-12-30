@@ -304,6 +304,12 @@ def compare(baseline, current):
             key = paths[key][1]
         return list(reversed(ids))
 
+    def version_binding(key):
+        # Bind review scope to actual versions along the dependency path,
+        # including unchanged targets reached from a changed source.
+        return [(model.record_digests.get(key), getattr(model.sources.get(key), "hash", None))
+                if key in side else None for model, side in ((baseline, before), (current, after))]
+
     rows = []
     for key in sorted(paths, key=lambda k: (k not in changed, records[k].get("kind", ""), k)):
         root, via, reason = paths[key]
@@ -326,6 +332,7 @@ def compare(baseline, current):
                             "undetermined" if row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
         row["scopeDigest"] = hashlib.sha256(json.dumps(
             dict(id=key, root=root, path=row["reasonPath"], profile=current.profile,
+                 versions=[version_binding(node) for node in row["reasonPath"]],
                  before=row["beforeDigest"], after=row["afterDigest"]), sort_keys=True).encode("utf8")).hexdigest()
         mask = edge_sides.get((via, key, reason), 0)
         row["edgeVersions"] = [name for bit, name in ((1, "before"), (2, "after")) if mask & bit]
