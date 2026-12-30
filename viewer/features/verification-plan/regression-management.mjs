@@ -240,6 +240,18 @@ export function navigationTargets(detail,isKnownRef=()=>true){
   return targets
 }
 
+export function regressionGroups(rows){
+  const groups=new Map([['すべて',rows]])
+  for(const row of rows){
+    let label=row.latestVerdict
+    if(label==='pass'&&comparisonAudit(row.attempts.at(-1)).checks.some(c=>c.state==='missing'))
+      label='pass（比較証跡不足）'
+    if(!groups.has(label))groups.set(label,[])
+    groups.get(label).push(row)
+  }
+  return groups
+}
+
 // Imported batches are inspected locally. Opening a batch never starts a runner.
 export function setupRegressionManagement(button,{request=fetch,snapshot,currentSnapshot=()=>snapshot.snapshotId,isKnownRef=null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
@@ -254,7 +266,7 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
   const $=k=>dialog.querySelector('[data-'+k+']')
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   let generation=0
-  let active=null,registered=[]
+  let active=null,registered=[],registeredSnapshot=null
   $('close').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{generation++;active?.abort()})
   function renderBatch(batch,asked){
@@ -265,13 +277,32 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
       if(batch.attempts.some(a=>a.snapshotId!=null&&a.snapshotId!==asked))throw Error('異なる snapshot の実行があります。')
       const view=buildBatchView(batch)
       $('status').textContent=`${batch.id??'batch'} / ${view.rows.length} targets / ${asked}`
+      const groups=regressionGroups(view.rows)
+      let selected='すべて'
       function showRows(start){
+      const rows=groups.get(selected)
       $('rows').replaceChildren()
-      for(const row of view.rows.slice(start,start+100)){
+      $('detail').replaceChildren()
+      for(const [label,items] of groups){
+        const filter=node('button',displayVerdict(label)+' ('+items.length+')')
+        filter.setAttribute('aria-pressed',String(label===selected))
+        filter.onclick=()=>{selected=label;showRows(0)}
+        $('rows').append(filter)
+      }
+      for(const row of rows.slice(start,start+100)){
         const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · 最新: ${attemptLabel(row.attempts.at(-1),row.latestVerdict)}`)
+        const [,compile,options]=JSON.parse(row.key)
+        const config='compile '+(compile??'未記録')+' / options '+(options??'未記録')
+        b.title=config
         b.style.display='block';b.onclick=()=>{
-          $('detail').replaceChildren(node('h3','Attempt 履歴'))
-          const latest=row.attempts.find(a=>a.attemptId===row.latestAttemptId)
+          const heading=node('h3',row.testRef+' · seed '+row.seed+' · Attempt 履歴')
+          heading.tabIndex=-1
+          $('detail').replaceChildren(heading,node('p',config))
+          heading.focus()
+          if(!row.attempts.length){$('detail').append(node('p','実行履歴なし'));return}
+          const latest=row.latestAttemptId==null?null:row.attempts.at(-1)
+          let latestEntry
+          if(!latest)$('detail').append(node('p','最新の実行を特定できません。開始時刻と実行 ID を確認してください。'))
           const baseline=document.createElement('select'),comparison=node('pre','基準 attempt を選択してください。')
           baseline.append(node('option','基準 attempt を選択'))
           for(const o of baselineOptions(latest,row.attempts)){const opt=node('option',o.label);opt.value=String(o.attemptId);baseline.append(opt)}
@@ -282,11 +313,14 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
             const base=row.attempts.find(a=>String(a.attemptId)===baseline.value)
             comparison.textContent=base&&latest?comparisonLines(latest,base).join('\n'):'基準 attempt を選択してください。'
           }
+          baseline.disabled=!latest
           baseline.onchange=render;render()
+          if(!latest)comparison.textContent='最新の実行が不明のため比較できません。'
           $('detail').append(baseline,comparison)
           for(const a of row.attempts){
-            const current=a.attemptId===row.latestAttemptId?'[最新] ':''
+            const current=a===latest?'[最新] ':''
             const entry=node('button',`${current}${a.attemptId} / ${a.runId??'run なし'} / ${attemptLabel(a,verdict(a))}`)
+            if(a===latest)latestEntry=entry
             entry.onclick=()=>{
               const details=checkpointDetail(a),command=reproCommand(a)
               const panel=node('pre',JSON.stringify({attemptId:a.attemptId,retryOf:a.retryOf??null,
@@ -333,14 +367,15 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
             }
             $('detail').append(entry)
           }
+          latestEntry?.click()
         };$('rows').append(b)
       }
-      if(view.rows.length>100){
+      if(rows.length>100){
         const prev=node('button','前の対象100件'),next=node('button','次の対象100件')
-        prev.disabled=start===0;next.disabled=start+100>=view.rows.length
+        prev.disabled=start===0;next.disabled=start+100>=rows.length
         prev.onclick=()=>showRows(Math.max(0,start-100))
         next.onclick=()=>showRows(start+100)
-        $('rows').append(prev,node('span',(start+1)+'–'+Math.min(start+100,view.rows.length)+' / '+view.rows.length),next)
+        $('rows').append(prev,node('span',(start+1)+'–'+Math.min(start+100,rows.length)+' / '+rows.length),next)
       }
       }
       showRows(0)
@@ -359,13 +394,17 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
       if(data.snapshotId!==asked||data.profileId!==snapshot.profileId)throw Error('snapshot / profile が一致しません。')
       if(data.status!=='ok'||!Array.isArray(data.batches)||!data.batches.length){$('status').textContent='登録済み実行は未確認です。';return}
       registered=data.batches
+      registeredSnapshot=asked
       registered.forEach((batch,i)=>{const option=node('option',String(batch.id??i));option.value=String(i);$('batches').append(option)})
-      renderBatch({...registered[0],snapshotId:asked,profileId:snapshot.profileId},asked)
+      renderBatch({snapshotId:asked,profileId:snapshot.profileId,...registered[0]},asked)
     }catch(error){if(id===generation&&error.name!=='AbortError')$('status').textContent=error.message}
   }
   $('reload').onclick=loadRegistered
   $('batches').onchange=()=>{
-    try{const batch=registered[Number($('batches').value)];if(batch)renderBatch({...batch,snapshotId:currentSnapshot(),profileId:snapshot.profileId},currentSnapshot())}
+    try{
+      const batch=registered[Number($('batches').value)]
+      if(batch)renderBatch({snapshotId:registeredSnapshot,profileId:snapshot.profileId,...batch},currentSnapshot())
+    }
     catch(error){$('status').textContent=error.message}
   }
   button.onclick=()=>{dialog.showModal();loadRegistered()}
