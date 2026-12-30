@@ -7,10 +7,22 @@ from setuptools.command.build_py import build_py
 class BuildWithRuntimeResources(build_py):
     def resource_paths(self):
         root = Path(__file__).resolve().parent
+        seen = set()
         for line in (root / "MANIFEST.in").read_text(encoding="utf-8").splitlines():
+            if line.startswith("recursive-include "):
+                _, directory, *patterns = line.split()
+                if directory not in {"viewer", "contracts", "examples"}:
+                    continue
+                for pattern in patterns:
+                    for source in sorted((root / directory).rglob(pattern)):
+                        relative = source.relative_to(root)
+                        if source.is_file() and relative not in seen:
+                            seen.add(relative)
+                            yield source, Path(self.build_lib) / relative
             if line.startswith("include "):
                 relative = Path(line.removeprefix("include "))
-                if relative.parts[0] in {"viewer", "contracts", "examples"}:
+                if relative.parts[0] in {"viewer", "contracts", "examples"} and relative not in seen:
+                    seen.add(relative)
                     yield root / relative, Path(self.build_lib) / relative
 
     def run(self):
