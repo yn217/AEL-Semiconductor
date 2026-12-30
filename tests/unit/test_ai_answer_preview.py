@@ -30,6 +30,17 @@ class AnswerPreviewTests(unittest.TestCase):
         self.assertEqual(result['findings'][0]['span'], self.model.anchor_spans[self.anchor])
         self.assertIn('自己申告', result['modelId'])
 
+    def test_counterevidence_is_bound_and_rejected_when_quote_changes(self):
+        citation = {k: self.answer['findings'][0][k] for k in ('anchorId', 'quote')}
+        answer = dict(self.answer, counterevidence=[citation])
+        result = preview_answer(self.model, answer)
+        self.assertEqual(result['counterevidence'][0]['quoteCheck'], 'exact_match')
+        self.assertEqual(check_citations(self.model, answer)['counterevidence'][0]['semanticSupport'], 'not_evaluated')
+        answer['counterevidence'][0] = dict(citation, quote='invented')
+        with self.assertRaises(ValueError):
+            preview_answer(self.model, answer)
+        self.assertEqual(check_citations(self.model, answer)['counterevidence'][0]['status'], 'quote_mismatch')
+
     def test_question_exports_only_registered_scope(self):
         request = {k: self.answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
         request['question'] = 'Check the condition'

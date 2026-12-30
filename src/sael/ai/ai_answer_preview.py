@@ -94,7 +94,7 @@ def answer_digest(answer):
 def preview_answer(model, answer):
     fields = {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'modelLabel',
               'verdict', 'summary', 'findings', 'limitations'}
-    if not isinstance(answer, dict) or set(answer) != fields:
+    if not isinstance(answer, dict) or not fields <= set(answer) or set(answer) - fields - {'counterevidence'}:
         raise ValueError('Invalid answer fields')
     if answer['snapshotId'] != model.snapshot_id or answer['profileId'] != model.profile:
         raise ValueError('Answer snapshot or profile differs')
@@ -114,6 +114,18 @@ def preview_answer(model, answer):
     if not all(text(ref, 128) for ref in answer['targetRefs']):
         raise ValueError('Invalid trace reference')
     allowed, _ = selected_targets(model, req, answer['targetRefs'])
+    counter = answer.get('counterevidence', [])
+    if not isinstance(counter, list) or len(counter) > 50:
+        raise ValueError('Invalid counterevidence')
+    checked_counter = []
+    for item in counter:
+        if not isinstance(item, dict) or set(item) != {'anchorId', 'quote'}:
+            raise ValueError('Invalid counterevidence citation')
+        status, span = _citation_status(model, item, allowed)
+        if status != 'exact_match':
+            raise ValueError('Counterevidence citation: ' + status)
+        anchor = model.records[item['anchorId']]
+        checked_counter.append(dict(item, artifactId=anchor['artifact'], span=span, quoteCheck=status))
     findings, seen = [], set()
     for item in answer['findings']:
         if (not isinstance(item, dict) or set(item) != {'anchorId', 'quote', 'category', 'severity', 'issue', 'impact'}
@@ -137,7 +149,7 @@ def preview_answer(model, answer):
                 targetRefs=answer['targetRefs'],
                 targetId=', '.join(answer['targetRefs']) or req['id'], inputDigest=answer_digest(answer),
                 modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'], summary=answer['summary'],
-                findings=findings, limitations=answer['limitations'], status='candidate_review')
+                findings=findings, counterevidence=checked_counter, limitations=answer['limitations'], status='candidate_review')
 
 
 CITATION_NOTE = 'Exact quote match shows source identity only; it does not establish truth, semantic support, or approval.'
@@ -194,9 +206,17 @@ def check_citations(model, answer):
             result.update(artifactId=artifact_id, contentHash=artifact.get('contentHash'),
                           sourceDigest=model.sources[artifact_id].hash)
         results.append(result)
+    counter_results = []
+    counter = answer.get('counterevidence', [])
+    if not isinstance(counter, list) or len(counter) > 50:
+        raise ValueError('Invalid counterevidence')
+    for item in counter:
+        status, span = ('stale_version', None) if stale else _citation_status(model, item, allowed)
+        anchor = item.get('anchorId') if isinstance(item, dict) else None
+        counter_results.append(dict(anchorId=anchor, status=status, span=span, semanticSupport='not_evaluated'))
     counts = {}
     for r in results:
         counts[r['status']] = counts.get(r['status'], 0) + 1
-    return dict(snapshotId=model.snapshot_id, profileId=model.profile, citations=results, counts=counts,
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, citations=results, counterevidence=counter_results, counts=counts,
                 allExact=bool(results) and all(r['status'] == 'exact_match' for r in results),
                 approved=False, truthAssured=False, note=CITATION_NOTE)

@@ -105,7 +105,7 @@ def build(model, body, send_enabled=False):
         fresh = freshness(record, current)
         item.update(state='candidate', modelId=preview['modelId'], verdict=preview['verdict'],
                     summary=preview['summary'], limitations=preview['limitations'],
-                    inputDigest=preview['inputDigest'], findings=preview['findings'],
+                    inputDigest=preview['inputDigest'], findings=preview['findings'], counterevidence=preview['counterevidence'],
                     citations=check_citations(model, entry['answer']), freshness=fresh,
                     reask=reask_candidate(record, current), axes=_axes(model, preview))
         items.append(item)

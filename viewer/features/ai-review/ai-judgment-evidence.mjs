@@ -18,7 +18,7 @@ export function evidenceClaims(result){
     conditions:list(c.conditions), evidence:list(c.anchors), counterevidence:list(c.counterevidence)
   }))
   const claims=[{id:'summary',alignment:'summary',statement:text(result?.summary),conditions:[],
-    evidence:[],counterevidence:[],unconfirmed:[]}]
+    evidence:[],counterevidence:list(result?.counterevidence),unconfirmed:[]}]
   for(const [index,f] of list(result?.findings).entries()){
     if(!f||typeof f!=='object')continue
     const location=locationKey(f)
@@ -164,7 +164,8 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
       card.append(make('p',value||'参照内容不明'))
       const sameAnchor=index.anchors.get(item?.anchorId)||[]
       const quoted=index.quotes.get(item?.anchorId)?.get(item?.quote)||0
-      const citation=item&&typeof item==='object'&&index.findings.has(item)&&item.quoteCheck?
+      const citation=item&&typeof item==='object'&&item.quoteCheck==='exact_match'&&located(item)?{status:item.quoteCheck}:
+        item&&typeof item==='object'&&index.findings.has(item)&&item.quoteCheck?
         {status:item.quoteCheck}:sameAnchor.length===1&&quoted===1?sameAnchor[0]:null
       const citationLabels={exact_match:'引用一致',quote_mismatch:'引用不一致',invalid_reference:'参照無効',
         out_of_scope:'対象範囲外',stale_version:'旧版',source_unavailable:'原文取得不可',
