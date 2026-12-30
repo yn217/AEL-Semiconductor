@@ -33,8 +33,10 @@ from workbench_scale import summarize
 AXES = 3
 BOUNDARIES = 50  # Boundary singletons plus the four endpoint values exceed one million combinations.
 PAGE = 50
-FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py",
-                 "viewer/features/verification-plan/verification-plan.mjs", "viewer/styles/style.css")
+FINGERPRINTED = ("tests/benchmark_million_candidates.py", "src/sael/combination/partition_space.py",
+                 "src/sael/analysis/exploration_plan.py", "src/sael/server/app.py",
+                 "src/sael/source/model_loader.py", "viewer/features/verification-plan/verification-plan.mjs",
+                 "viewer/styles/style.css")
 REPRODUCE = "python -B tests/benchmark_million_candidates.py --channel msedge --report <new-output.json>"
 
 

@@ -1,8 +1,14 @@
 import unittest
-from benchmark_million_candidates import expected_intervals, check_selections, pick_starts
+from benchmark_million_candidates import expected_intervals, check_selections, pick_starts, provenance, FINGERPRINTED
 
 
 class MillionCandidateOracleTest(unittest.TestCase):
+    def test_provenance_fingerprints_real_implementations(self):
+        result = provenance()
+        self.assertEqual(set(result['sourceSha256']), set(FINGERPRINTED))
+        self.assertIn('src/sael/combination/partition_space.py', result['sourceSha256'])
+        self.assertIn('src/sael/server/app.py', result['sourceSha256'])
+
     def test_boundaries_and_mixed_radix(self):
         intervals = expected_intervals([2, 5], upper=6)
         self.assertEqual(intervals, [(0, 0), (1, 1), (2, 2), (3, 4), (5, 5), (6, 6)])
