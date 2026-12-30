@@ -779,7 +779,8 @@ diagnosticsButton.before(clockResetButton)
 bindLazyButton(clockResetButton,async()=>{
   const {setupClockResetDomain}=await import('../features/contracts/clock-reset-domain.mjs')
   setupClockResetDomain(clockResetButton,{request:fetch,snapshot,jump:(kind,ref)=>{
-    const anchor=kind==='source'?byKind('Anchor').find(a=>a.id===ref&&a.valid):null
+    const candidate=kind==='source'?db.get(ref):null
+    const anchor=candidate?.kind==='Anchor'&&candidate.valid?candidate:null
     const file=kind==='source'?null:files.find(f=>f.id===ref||f.path===ref)
     if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
     window.dispatchEvent(new CustomEvent('sael:source-jump',{
@@ -958,7 +959,8 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
     setupChipletContract(chipletButton,{request:(url,options={})=>fetch(url,{...options,
       headers:{...options.headers,'X-SAEL-Session':snapshot.session||''}}),snapshot,profileId:snapshot.profileId,jump:(anchorId)=>{
-      const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
+      const candidate=db.get(anchorId)
+      const anchor=candidate?.kind==='Anchor'&&candidate.valid?candidate:null
       if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
       window.dispatchEvent(new CustomEvent('sael:source-jump',{
         detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
@@ -1562,7 +1564,13 @@ function chooseLinkedRequirement(target){
   if(fromSearch&&matchMedia('(max-width: 900px)').matches)setMobilePane('spec')
   if(fromSpec&&matchMedia('(max-width: 900px)').matches)setMobilePane('right')
 }
-const byKind = k => records.filter(r=>r.kind===k)
+// The published snapshot array is immutable. Reuse each kind's lookup across
+// pane updates instead of rescanning the entire catalog on every selection.
+const snapshotKinds=new Map()
+const byKind = k => {
+  if(!snapshotKinds.has(k))snapshotKinds.set(k,records.filter(r=>r.kind===k))
+  return snapshotKinds.get(k).slice()
+}
 const reqs = byKind('Requirement')
 const sourceOwners=new Map()
 for(const req of reqs)for(const id of req.sourceAnchors||[])append(sourceOwners,id,req)
