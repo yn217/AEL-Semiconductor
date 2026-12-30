@@ -18,6 +18,9 @@ class RunWorkbenchTest(unittest.TestCase):
             def act(task, op, payload=None):
                 return rw.action(root, 'snap', 'profile', task, op, 'worker', 'test', 'digest', payload)
             act('T1', 'initialize')
+            metrics = rw.queue_page(root, 'snap', 'profile', 'T1')['metrics']
+            self.assertEqual((metrics['expected'], metrics['committed'], metrics['remaining']), (2, 0, 2))
+            self.assertIsNone(metrics['approved'])
             preview = act('T2', 'priority-preview', dict(priority=-10))
             self.assertEqual((preview['oldPosition'], preview['newPosition']), (2, 1))
             act('T2', 'priority-apply', dict(priority=-10, digest=preview['digest']))

@@ -1458,7 +1458,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const states=[...new Set([...Object.keys(d.counts||{}),...(current?[current]:[])])].sort()
       filter.replaceChildren(new Option('すべて',''),...states.map(s=>new Option(s,s)));filter.value=current
       $('[data-queue-count]').textContent=d.initialized?
-        Object.entries(d.counts||{}).map(([s,n])=>s+' '+n).join(' · '):'台帳未作成'
+        Object.entries(d.counts||{}).map(([s,n])=>s+' '+n).join(' · ')+
+        (d.metrics?' · Task義務割当 期待 '+d.metrics.expected+' / 確定 '+d.metrics.committed+
+          ' / 残存 '+d.metrics.remaining+' / 人間承認 '+(d.metrics.approved??'未集計'):''):'台帳未作成'
       const rows=$('[data-queue-rows]'), focused=rows.contains(document.activeElement)?document.activeElement:null
       const focusKey=focused?.dataset.queueFocus
       const opened=new Set([...rows.querySelectorAll('details[open]')].map(n=>n.dataset.task))
