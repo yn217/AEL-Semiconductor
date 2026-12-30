@@ -324,8 +324,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
           samplePhase:f.samplePhase??'unknown',transactionId:f.transactionId??'unknown',comparisonMask:f.comparisonMask??null,
           expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
-          suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
-            r.start<=f.eventTime&&f.eventTime<=r.end)}))
+          suggestedWindows:f.suggestedWindow?[f.suggestedWindow]:[]}))
       button.setAttribute('aria-pressed',String(index===selectedIndex))
       button.addEventListener('click',()=>selectFailure(index))
     })

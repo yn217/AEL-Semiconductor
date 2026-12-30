@@ -237,6 +237,8 @@ class FailureViewTest(unittest.TestCase):
         v = build_view(S, [fail()], mm, [])
         self.assertEqual(v["firstObservedMismatch"]["mismatchRefs"], ["MM-A"])
         self.assertEqual(v["reportedFailures"][0]["eventTime"], 100)
+        self.assertEqual(v["reportedFailures"][0]["suggestedWindow"],
+                         dict(start=90, end=110, runId="RUN-2", margin=10))
         self.assertEqual(v["waveRanges"], [dict(start=90, end=110, runId="RUN-2", margin=10)])
 
     def test_first_observations_keep_evidence_and_tied_times(self):

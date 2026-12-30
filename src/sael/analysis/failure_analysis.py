@@ -505,7 +505,8 @@ def build_view(session, failures, mismatches, candidates, margin=10):
         if state == "confirmed" and not resolved:
             state = "unresolved"
         cands.append(dict(c, displayState=state, displayLabel="確定(承認済)" if state == "confirmed" else "仮説"))
-    reported_rows = [dict(_failure_row(e), navigation=navigation_links(e)) for e in reported]
+    reported_rows = [dict(_failure_row(e), navigation=navigation_links(e), suggestedWindow=wave_range(e, margin))
+                     for e in reported]
     return dict(sessionId=session["id"], snapshotId=session["snapshotId"], profileId=session["profileId"],
                 runId=run, firstObservedMismatch=first,
                 reportedFailures=reported_rows, failureClusters=failure_clusters(reported_rows), priorRunFailures=history,
