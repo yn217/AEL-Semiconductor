@@ -374,6 +374,37 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const body = add(table, 'tbody')
   let start=0, requested=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
   const size=100
+  const storageKey='sael:matrix:v1:'+JSON.stringify([snapshotId,profile])
+  let saved=null,restorePosition=null,saveTimer=0,revoked=false
+  try{
+    const value=JSON.parse(sessionStorage.getItem(storageKey)||'null')
+    if(value&&typeof value==='object'){
+      filter.selectedIndex=flagLabels.includes(value.flag)?flagLabels.indexOf(value.flag)+1:0
+      match.value=['all','any'].includes(value.match)?value.match:'all'
+      for(const check of checks)check.checked=Array.isArray(value.flags)&&value.flags.includes(check.value)
+      order.value=['source','requirement','gaps'].includes(value.order)?value.order:'source'
+      axis.value=['all','links','plan','runs'].includes(value.axis)?value.axis:'all'
+      table.dataset.axis=axis.value
+      if(Number.isSafeInteger(value.start)&&value.start>=0&&value.start%size===0)
+        saved={start:value.start,top:Math.max(0,Number(value.top)||0),left:Math.max(0,Number(value.left)||0),
+          row:typeof value.row==='string'?value.row:null}
+    }
+  }catch{}
+  function savePosition(){
+    if(revoked||body.inert||input.value.trim())return
+    try{sessionStorage.setItem(storageKey,JSON.stringify({flag:filter.selectedIndex?filter.value:'',
+      flags:checks.filter(c=>c.checked).map(c=>c.value),match:match.value,order:order.value,axis:axis.value,
+      start,top:scroll.scrollTop,left:scroll.scrollLeft,row:body.querySelector('tr.mx-selected')?.dataset.matrixRow||null}))}catch{}
+  }
+  function queuePosition(){clearTimeout(saveTimer);saveTimer=setTimeout(savePosition,200)}
+  scroll.addEventListener('scroll',queuePosition,{passive:true})
+  dialog.addEventListener('close',()=>{clearTimeout(saveTimer);savePosition()})
+  window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);savePosition()})
+  axis.addEventListener('change',queuePosition)
+  window.addEventListener('sael:permission-revoked',()=>{
+    revoked=true;clearTimeout(saveTimer)
+    try{sessionStorage.removeItem(storageKey)}catch{}
+  },{once:true})
   let rowTotal=0,focusAfterPage=null
   function updateSteps(){
     const selected=body.querySelector('tr.mx-selected')
@@ -385,6 +416,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     body.querySelector('tr.mx-selected')?.classList.remove('mx-selected')
     row.classList.add('mx-selected')
     updateSteps()
+    queuePosition()
   }
   function focusRow(row){
     if(!row||!dialog.open)return
@@ -453,17 +485,27 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     scroll.scrollTop=0
     const finished=await appendFrameBatches(data.items, rows=>{
       const fragment=document.createDocumentFragment()
-      for(const row of rows)rowElement(fragment,row,compare)
+      for(const row of rows){
+        rowElement(fragment,row,compare)
+        fragment.lastElementChild.dataset.matrixRow=JSON.stringify([row.req.id,row.ac.id,row.ob?.id||null])
+      }
       body.append(fragment)
     },()=>ticket===current)
     if(!finished||ticket!==current)return
     body.inert=false;body.setAttribute('aria-busy','false')
     rowTotal=data.total
+    if(restorePosition){
+      const position=restorePosition;restorePosition=null
+      const row=[...body.rows].find(r=>r.dataset.matrixRow===position.row)
+      if(row)markRow(row)
+      scroll.scrollTop=position.top;scroll.scrollLeft=position.left
+    }
     if(focusAfterPage)focusRow(focusAfterPage==='first'?body.firstElementChild:body.lastElementChild)
     updateSteps()
     count.textContent=data.total?(start+1)+'–'+Math.min(start+size,data.total)+' / '+data.total+' 行':'該当なし'
     prev.disabled=start===0
     next.disabled=start+size>=data.total
+    queuePosition()
     if(timed)requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(ticket===current&&dialog.open&&document.documentElement.hasAttribute('data-render-metrics'))phase('paint')
     }))
@@ -486,6 +528,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   retry.onclick=()=>render(requested)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)
-  render(0,'initial')
+  restorePosition=saved
+  render(saved?.start||0,'initial')
   loadCoverage(coverage, profile, snapshotId, coverageArtifacts, compare)
 }
