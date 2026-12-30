@@ -35,7 +35,7 @@ def approve_registered(model, action_id, expected_digest, expected_snapshot, act
     """Apply an existing canonical action under the same policy as the CLI.
 
     The caller must hold the project publication lock and supply a freshly
-    verified model. Rechecks and resolution require a separate evidence flow.
+    verified model. Recheck evidence is calculated from the current model.
     """
     from sael.source import model_loader as loader
     from sael.combination.gap_journal import GapJournal
@@ -47,11 +47,16 @@ def approve_registered(model, action_id, expected_digest, expected_snapshot, act
     action = model.records.get(action_id)
     if not action or action.get("kind") != "GapAction":
         raise ValueError("A registered GapAction is required")
-    if action["action"] in ("recheck", "resolve"):
-        raise ValueError("Recheck evidence must be supplied through the review workflow")
     gap = model.records.get(action["gapRef"])
     if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != model.profile:
         raise ValueError("A canonical gap in the selected profile is required")
+    rechecks = {}
+    if action["action"] in ("recheck", "resolve"):
+        from sael.review.gap_recheck import evaluate_registered
+        evaluation, present = evaluate_registered(model, gap)
+        if action.get("recheckSnapshotId") != model.snapshot_id or action.get("evaluationDigest") != evaluation:
+            raise GapConflict("Recheck basis changed")
+        rechecks[evaluation] = (model.snapshot_id, model.profile, expected_digest, present)
     for suffix in ("", "-journal", "-wal", "-shm"):
         loader.safe_path(model.root, ".sael-workbench/canonical-gap-actions.sqlite" + suffix)
     path = loader.safe_path(model.root, ".sael-workbench/canonical-gap-actions.sqlite")
@@ -61,7 +66,7 @@ def approve_registered(model, action_id, expected_digest, expected_snapshot, act
                    actor_id=actor, limited_scope_acknowledged=acknowledged, registered=True,
                    authorize=lambda actor, a: authorize_local(model.root, actor, a["action"]),
                    references={ref: model.records.get(ref, {}).get("kind") for ref in action["relatedRefs"]},
-                   snapshot_id=model.snapshot_id, rechecks={})
+                   snapshot_id=model.snapshot_id, rechecks=rechecks)
 
 
 def approve(journal: GapJournal, model, record, digest, action, *, actor_id, limited_scope_acknowledged,

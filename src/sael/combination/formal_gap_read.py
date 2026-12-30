@@ -107,10 +107,19 @@ def registered_gap_detail(model, gap_id, after=0):
     path = safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite')
     entries, next_seq = GapJournal(path).history_page(gap_id, after)
     state = heads.get(gap_id, dict(review='candidate', disposition='open', head=None))
+    evaluation = None
+    if not after:
+        from sael.review.gap_recheck import evaluate_registered
+        from sael.analysis.gap_review import GapConflict
+        try:
+            value, present = evaluate_registered(model, record)
+            evaluation = dict(digest=value, diagnosticPresent=present)
+        except GapConflict as exc:
+            evaluation = dict(unavailableReason=str(exc))
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, gapId=gap_id,
                 revision=record['revision'], digest=digest(record),
                 state=state, actions=registered_gap_actions(model, gap_id, state['head']) if not after else [],
-                history=entries, next=next_seq, formal=True)
+                history=entries, next=next_seq, formal=True, evaluation=evaluation)
 
 
 def registered_gap_actions(model, gap_id, head):
@@ -127,7 +136,16 @@ def registered_gap_actions(model, gap_id, head):
     actions = []
     for action in index.get((gap_id, head), ()):
         if action.get('action') in ('recheck', 'resolve'):
-            continue
+            from sael.review.gap_recheck import evaluate_registered
+            from sael.analysis.gap_review import GapConflict
+            try:
+                value, present = evaluate_registered(model, record)
+            except GapConflict:
+                continue
+            if (action.get('recheckSnapshotId') != model.snapshot_id
+                    or action.get('evaluationDigest') != value
+                    or action['action'] == 'resolve' and present):
+                continue
         if not gap_action_issues(model, action, record, expected, registered=True):
             actions.append({key: action[key] for key in ('id', 'action', 'reason')})
     return sorted(actions, key=lambda item: item['id'])[:100]
