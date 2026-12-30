@@ -775,6 +775,8 @@ class TaskRequest:
                     scope.update(encode(key) + b"\n")
             fields["heavyRangesDigest"] = scope.hexdigest()
         digest = sha256(b"{")
+        artifact_bytes = {} if self.kind == "propose_rtl_links" else None
+        source_bytes = 0
         for index, key in enumerate(sorted((*fields, "slices"))):
             if index:
                 digest.update(b",")
@@ -789,8 +791,17 @@ class TaskRequest:
                 if position:
                     digest.update(b",")
                 digest.update(_slice_identity_bytes(s))
+                size = s.size_bytes
+                source_bytes += size
+                if artifact_bytes is not None:
+                    artifact_bytes[s.artifact_id] = artifact_bytes.get(s.artifact_id, 0) + size
             digest.update(b"]")
         digest.update(b"}")
+        # Publish only after the complete digest pass. Planning can reuse these
+        # totals without recreating every lazy source window a second time.
+        self.__dict__["context_bytes"] = len(self.preamble) + source_bytes
+        if artifact_bytes is not None:
+            self.__dict__["_artifact_bytes"] = artifact_bytes
         return digest.hexdigest()
 
     def prepare_digest(self, cancel_event=None):
@@ -1081,12 +1092,9 @@ class TaskRouter:
                                  ("invalid source size metadata; rebuild the task before routing",), task.digest)
         # Pattern batches are independently validated and never share a model
         # context. Their aggregate size does not require a large-context model.
-        rtl_sizes = {}
-        if task.kind == "propose_rtl_links":
-            for index, ref in enumerate(task.slices):
-                if index % 1024 == 0:
-                    check_cancelled()
-                rtl_sizes[ref.artifact_id] = rtl_sizes.get(ref.artifact_id, 0) + ref.size_bytes
+        # prepare_digest above also records per-artifact sizes during its
+        # existing scan, including for lazily generated RTL windows.
+        rtl_sizes = task.__dict__.get("_artifact_bytes", {})
         is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links", "extract_requirement"}
                              and task.context_bytes > self.large_context_threshold)
                             or (task.kind in {"propose_checkpoint_links", "review_change_impact"}
