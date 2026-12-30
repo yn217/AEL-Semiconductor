@@ -7490,6 +7490,11 @@ class Handler(BaseHTTPRequestHandler):
                             return self.error(400, "Invalid decision receipt query")
                         result = human_review_store.decision_receipt(self.state.project, scope, p["metric"],
                             p["target"], p["key"], p["previewDigest"])
+                    elif body["operation"] == "bulk-receipt":
+                        if set(p) != {"metric", "members", "actor", "reason", "key", "previewDigest"}:
+                            return self.error(400, "Invalid bulk receipt query")
+                        result = human_review_store.bulk_decision_receipt(self.state.project, scope, p["metric"],
+                            p["members"], p["actor"], p["reason"], p["key"], p["previewDigest"])
                     elif body["operation"] in ("preview", "commit"):
                         result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
                             p["actor"], p["decision"], p["reason"], p["version"], p["key"],

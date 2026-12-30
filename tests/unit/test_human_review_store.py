@@ -101,6 +101,13 @@ class HumanReviewStoreTest(unittest.TestCase):
                 result = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])
+                receipt = reviews.bulk_decision_receipt(root, scope, "m", members, "alice", "checked",
+                                                        "batch", p["previewDigest"])
+                self.assertTrue(receipt["found"])
+                self.assertEqual(receipt["targets"], ["T", "U"])
+                with self.assertRaises(ValueError):
+                    reviews.bulk_decision_receipt(root, scope, "m", members, "bob", "checked",
+                                                  "batch", p["previewDigest"])
                 self.assertEqual([r["state"] for r in reviews.audit_sample_read(root, scope, "m", sample["id"])["results"]],
                                  ["APPROVED", "APPROVED"])
                 single = reviews.audit_sample_create(root, scope, "m", "alice", 1, "seed-1")

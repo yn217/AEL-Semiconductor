@@ -511,6 +511,47 @@ def review_summary(root, scope, sid):
         src.close()
 
 
+def bulk_decision_receipt(root, scope, sid, members, actor, reason, key, preview):
+    """Resolve an interrupted bulk commit only when every member was recorded."""
+    if (not isinstance(members, list) or not 2 <= len(members) <= 100
+            or any(not isinstance(m, dict) or set(m) != {"target", "version"}
+                   or not isinstance(m["target"], str) or type(m["version"]) is not int for m in members)
+            or not isinstance(key, str) or not 0 < len(key) <= 256):
+        raise ValueError("invalid bulk receipt")
+    members = sorted(members, key=lambda m: m["target"])
+    ids = [m["target"] for m in members]
+    if len(set(ids)) != len(ids):
+        raise ValueError("invalid bulk receipt")
+    pol, pd = policy(root)
+    binding = scope_binding(scope)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED":
+        raise ValueError("metric is stale or unpublished")
+    classifications = {t: bulk_classification(pol, binding, sid, snap["family"], t) for t in ids}
+    attrs = [[classifications[t][k] for k in review.GROUP_KEY] for t in ids]
+    token = digest([binding, sid, pd, members, actor, reason, key, attrs[0],
+                    [classifications[t]["evidenceRefs"] for t in ids]])
+    if preview != token or any(a != attrs[0] for a in attrs[1:]):
+        raise ValueError("bulk receipt does not match preview")
+    db = store(root)
+    try:
+        for entry in members:
+            target = entry["target"]
+            member = digest([binding, sid, target, pd])
+            item_key = digest(["bulk", key, target])
+            row = db.execute("SELECT body FROM decisions WHERE binding=? AND metric=? AND member=? AND key=?",
+                             (binding, sid, member, item_key)).fetchone()
+            if not row:
+                return dict(found=False)
+            expected = digest([member, actor, "APPROVE", reason, entry["version"], item_key, pd])
+            if json.loads(row[0]).get("preview") != expected:
+                raise ValueError("bulk receipt member does not match preview")
+        return dict(found=True, recovered=True, applied=True, targets=ids,
+                    evidence={t: classifications[t]["evidenceRefs"] for t in ids})
+    finally:
+        db.close()
+
+
 def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, commit=False,
                  confirmed_targets=(), common_confirmed=False):
     """Approve only explicitly classified, equivalent members in one local transaction."""

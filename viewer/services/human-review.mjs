@@ -593,7 +593,17 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const origin=d.contains(document.activeElement)?document.activeElement:null
     bulkBusy=true;d.inert=true
     try{
-      const result=await post('bulk-commit',p)
+      let result
+      try{result=await post('bulk-commit',p)}
+      catch(error){
+        let receipt=null
+        try{
+          const {metric,members,actor,reason,key,previewDigest}=p
+          receipt=await post('bulk-receipt',{metric,members,actor,reason,key,previewDigest})
+        }catch{}
+        if(!receipt?.found)throw error
+        result=receipt;needsRefresh=true
+      }
       if(result.applied===true&&Array.isArray(result.targets)){
         const receipt=$('[data-receipt]');receipt.hidden=false
         $('[data-receipt-state]').textContent='一括承認 · '+result.targets.length+' 件 · '+result.targets.join(', ')
