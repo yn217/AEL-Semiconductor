@@ -1,4 +1,5 @@
 import {statusBadge} from '../components/status-badge.mjs'
+import {informationSection} from '../components/information-priority.mjs'
 import {setInlineFeedback} from '../components/inline-feedback.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 import {createReviewDraftHistory,createScopedReviewDraftStore} from './review-draft-history.mjs'
@@ -373,7 +374,10 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     $('[data-target-heading]').textContent=row.target+' · 版 '+row.version+' · '+row.state
     const warnings=$('[data-target-warnings]');warnings.replaceChildren()
-    function note(text){const p=document.createElement('p');p.className='inline-feedback';p.dataset.feedbackKind='warning';p.textContent=text;warnings.append(p)}
+    function note(text){
+      const p=document.createElement('p');p.className='inline-feedback';p.dataset.feedbackKind='warning';p.textContent=text
+      warnings.append(informationSection(document,{level:'L1',critical:true,label:'判断前の確認事項',content:p}))
+    }
     if(Array.isArray(row.missingEvidence)&&row.missingEvidence.length)
       note('必須根拠の不足 · '+row.missingEvidence.join(', '))
     if(row.queue?.blocked){

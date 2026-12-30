@@ -1052,6 +1052,8 @@ body[data-density=comfortable] :is(.navigator-row,#trace-dock th,#trace-dock td,
 body[data-density=comfortable] :is(button,select){min-height:var(--control-height)}
 .status-badge{border:1px solid var(--badge-border);color:var(--badge-text);font-size:var(--badge-font);padding:var(--badge-padding);border-radius:var(--badge-radius);font-weight:600}
 .inline-feedback{border-inline-start:3px solid var(--status-unknown);padding-inline-start:var(--space-2)}
+[data-critical=true][data-information-level]{border-inline-start:3px solid var(--status-warning);padding:var(--space-2);margin-block:var(--space-2);color:var(--text-primary)}
+[data-critical=true][data-information-level]>strong{color:var(--status-warning)}
 .inline-feedback[data-feedback-kind=success]{border-color:var(--status-pass)}
 .inline-feedback[data-feedback-kind=warning],.inline-feedback[data-feedback-kind=conflict]{border-color:var(--status-warning)}
 .inline-feedback[data-feedback-kind=error]{border-color:var(--status-fail)}

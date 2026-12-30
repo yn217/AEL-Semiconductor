@@ -6,6 +6,12 @@ export function informationSection(doc,{level,critical=false,label,content,expan
   section.dataset.informationLevel=level
   if(fixed){
     section.setAttribute('aria-label',label)
+    if(critical){
+      section.dataset.critical='true'
+      const heading=doc.createElement('strong')
+      heading.textContent='! '+label
+      section.append(heading)
+    }
   }else{
     const summary=doc.createElement('summary')
     summary.textContent=label

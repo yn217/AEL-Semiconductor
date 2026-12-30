@@ -14,7 +14,11 @@ const doc={createElement:tag=>new Element(tag)}
 test('critical information remains visible and history is progressive',()=>{
   const content=new Element('p')
   assert.equal(informationSection(doc,{level:'L0',label:'context',content}).tag,'section')
-  assert.equal(informationSection(doc,{level:'L2',critical:true,label:'warning',content}).tag,'section')
+  const warning=informationSection(doc,{level:'L2',critical:true,label:'warning',content})
+  assert.equal(warning.tag,'section')
+  assert.equal(warning.dataset.critical,'true')
+  assert.equal(warning.children[0].textContent,'! warning')
+  assert.equal(warning.children[1],content)
   const history=informationSection(doc,{level:'L3',label:'history',content})
   assert.equal(history.tag,'details')
   assert.equal(history.children[0].tag,'summary')
