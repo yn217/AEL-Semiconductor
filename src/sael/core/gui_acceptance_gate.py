@@ -190,6 +190,38 @@ def obligation_set_digest(obligations):
     return digest.hexdigest()
 
 
+def gate_review_digest(gid, spec, obligations, runs, baseline):
+    """Bind a human decision to the exact gate scope and submitted executions."""
+    ids = set(spec.get('obligationIds') or [])
+    relevant = [r for r in runs if ids.intersection(r.get('obligationIds') or [])]
+    payload = dict(gateId=gid, spec=spec,
+        baseline={k: baseline.get(k) for k in ('commitSha', 'specRevision', 'fixtureDigest')},
+        obligations=sorted((o for o in obligations if o['obligationId'] in ids), key=lambda o: o['obligationId']),
+        runs=sorted(relevant, key=lambda r: r['runId']))
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                     separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+
+
+def verified_review_evidence(review, root):
+    from pathlib import Path
+    evidence = review.get('reviewEvidence') or {}
+    if not isinstance(evidence, dict):
+        return False
+    name, digest = evidence.get('path'), evidence.get('digest')
+    if root is None or not isinstance(name, str) or not isinstance(digest, str) or not DIGEST.fullmatch(digest):
+        return False
+    try:
+        base = Path(root).resolve(strict=True)
+        path = (base / name).resolve(strict=True)
+        if Path(name).is_absolute() or not path.is_relative_to(base) or not path.is_file():
+            return False
+        with path.open('rb') as stream:
+            data = stream.read(8 * 1024 * 1024 + 1)
+        return len(data) <= 8 * 1024 * 1024 and hashlib.sha256(data).hexdigest() == digest
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True, evidence_root=None, test_inventory=None):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
@@ -325,8 +357,10 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
         if gid in ("G7", "G8"):
             reviews = [r for r in human_reviews if r.get("gateId") == gid and
                        all(r.get(k) == baseline[k] for k in binding)]
-            valid = any(independent_reviewer(r, baseline) if gid == "G8" else
-                        identified_human_approval(r) for r in reviews)
+            review_digest = gate_review_digest(gid, specs[gid], obligations, current_runs, baseline)
+            valid = any(r.get('gateReviewDigest') == review_digest and verified_review_evidence(r, evidence_root)
+                        and (independent_reviewer(r, baseline) if gid == "G8" else identified_human_approval(r))
+                        for r in reviews)
             if not valid:
                 reasons.append("INDEPENDENT_REVIEW_REQUIRED" if gid == "G8" else "HUMAN_EVALUATION_REQUIRED")
         blocked = [d for d in deps[gid] if results[d]["status"] != "PASS"]

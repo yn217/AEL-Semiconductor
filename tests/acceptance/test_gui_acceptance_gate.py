@@ -66,9 +66,20 @@ class GateTest(unittest.TestCase):
             report_path.write_text(json.dumps(report), encoding="utf8")
             manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
             manifests[0]["evidenceFiles"]["executionReportDigest"] = "results.json"
+            review_file = Path(directory) / 'review.txt'
+            review_file.write_text('Independent review fixture', encoding='utf8')
+            for review in reviews:
+                gid = review['gateId']
+                review['gateReviewDigest'] = gate.gate_review_digest(gid, specs[gid], [ob('O1')], manifests, baseline)
+                review['reviewEvidence'] = dict(path='review.txt', digest=hashlib.sha256(review_file.read_bytes()).hexdigest())
             self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                 provisional=False, evidence_root=directory,
                 test_inventory={"before": {"T1": {}}, "after": {"T1": {}}})["status"], "PASS")
+            review_file.write_text('Changed review', encoding='utf8')
+            self.assertIn('INDEPENDENT_REVIEW_REQUIRED', gate.evaluate_gui_gates(
+                [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False,
+                evidence_root=directory)['gates']['G8']['reasons'])
+            review_file.write_text('Independent review fixture', encoding='utf8')
             report["results"][0]["assertions"][0]["actual"] = True
             report_path.write_text(json.dumps(report), encoding="utf8")
             manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
