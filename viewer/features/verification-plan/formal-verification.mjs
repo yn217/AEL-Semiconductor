@@ -34,6 +34,15 @@ export function formalResultSummary(result,obligation={}){
   return {meaning,scope,applicability,status:result?.result||'NOT_RUN'}
 }
 
+export function sensitivityComparison(report,obligation={}){
+  const original=formalResultSummary(report.original,obligation)
+  const without=formalResultSummary(report.without,obligation)
+  return {assumption:report.removedAssumption||'不明',scope:original.scope,
+    original,without,changed:original.status!==without.status||
+      report.original?.interpretation!==report.without?.interpretation,
+    notice:'仮定を除いた結果は未承認です。元モデルの証明・承認には適用しません。'}
+}
+
 // A solver core is one conflicting subset, not a minimal explanation.
 export function assumptionReviewRows(assumptions=[],audit=null,evidence={}){
   const core=new Set(audit?.core||[])
@@ -66,14 +75,16 @@ export function renderBmcWitness(doc,host,result){
   const changedLabel=make('label','変化した信号のみ ');changedLabel.append(changedOnly)
   const rowPrev=make('button','前の信号'),rowNext=make('button','次の信号'),rowStatus=make('span','')
   rowPrev.type=rowNext.type='button'
-  const symbols=[...new Set(frames.flatMap(f=>Object.keys(f||{})))].sort()
-  const changedSymbols=new Set()
-  for(let i=1;i<frames.length;i++)for(const symbol of symbols){
+  const symbolSet=new Set(),changedSymbols=new Set()
+  for(let i=0;i<frames.length;i++){
     const a=frames[i-1]||{},b=frames[i]||{}
-    if(Object.hasOwn(a,symbol)&&Object.hasOwn(b,symbol)&&a[symbol]!=null&&b[symbol]!=null&&
-      JSON.stringify(a[symbol])!==JSON.stringify(b[symbol]))
-      changedSymbols.add(symbol)
+    for(const symbol of Object.keys(b)){
+      symbolSet.add(symbol)
+      if(i>0&&Object.hasOwn(a,symbol)&&a[symbol]!=null&&b[symbol]!=null&&
+        JSON.stringify(a[symbol])!==JSON.stringify(b[symbol]))changedSymbols.add(symbol)
+    }
   }
+  const symbols=[...symbolSet].sort()
   let rowOffset=0
   function drawTimeline(){
     const names=symbols.filter(s=>s.toLowerCase().includes(filter.value.trim().toLowerCase())&&
@@ -535,8 +546,13 @@ export function setupLocalFormal({request,snapshot}){
   action('what-cancel',async()=>clearWhat())
   action('what-run',async()=>{const p=whatPreview
     if(!p||p.dg!==model?.modelDigest||p.i!==selected||p.aid!==$('without').value)throw Error('比較を再確認してください。')
+    const version=editVersion,obligation=inspectedDetail?.obligation
     clearWhat();const r=await scoped('formal-sensitivity',{modelDigest:p.dg,index:p.i,assumptionId:p.aid,previewDigest:p.token},true)
-    $('what-result').textContent='未承認の仮定変更による比較\n'+pretty(r)})
+    if(version!==editVersion||p.dg!==model?.modelDigest||p.i!==selected||p.aid!==$('without').value)return
+    const c=sensitivityComparison(r,obligation)
+    $('what-result').textContent='除外仮定 '+c.assumption+' · '+c.scope+'\n元: '+c.original.status+' · '+c.original.meaning+
+      '\n除外後: '+c.without.status+' · '+c.without.meaning+'\n結果 '+(c.changed?'変化あり':'変化なし')+
+      '\n'+c.notice+'\n\n'+pretty(r)})
   action('retry',()=>selected===null?undefined:checkPlan('retry',selected))
   action('check-cancel',async()=>clearCheck())
   action('check-execute',async()=>{
