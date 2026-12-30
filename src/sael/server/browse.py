@@ -1365,6 +1365,7 @@ class BrowseIndex:
                         queue.append(child)
             counts = dict.fromkeys(("all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected", "invalid"), 0)
             range_counts = {name: dict(resolved=0, unresolved=0) for name in counts}
+            role_counts = {name: {} for name in counts} if not role else None
             points = {name: [] for name in counts}
             matches = {} if query or role else None
             for owner_index, owner in enumerate(queue):
@@ -1404,6 +1405,10 @@ class BrowseIndex:
                         matches.get((owner_index, trace_index), ()) is None else
                         matches.get((owner_index, trace_index), ()))
                     for ref_index in selected_refs:
+                        if role_counts is not None:
+                            ref_role = refs[ref_index].get("role") or ""
+                            for selected in ("all", trace["reviewState"]):
+                                role_counts[selected][ref_role] = role_counts[selected].get(ref_role, 0) + 1
                         anchor = self.anchors.get(refs[ref_index].get("anchorId")) or {}
                         span = (anchor.get("snapshot") or {}).get("span")
                         valid = (anchor.get("valid") and isinstance(span, dict) and
@@ -1413,7 +1418,8 @@ class BrowseIndex:
                         range_counts["all"][field] += 1
                         if trace["reviewState"] != "all":
                             range_counts[trace["reviewState"]][field] += 1
-            return {"counts": counts, "rangeCounts": range_counts, "owners": tuple(queue), "points": points, "matches": matches}
+            return {"counts": counts, "rangeCounts": range_counts, "roleCounts": role_counts,
+                    "owners": tuple(queue), "points": points, "matches": matches}
 
         index = self._cached_impact(("trace-dock-count", rid, query, role), count)
         total = index["counts"][state]
@@ -1451,7 +1457,7 @@ class BrowseIndex:
             if page is None:
                 if start >= total:
                     return dict(items=[], total=total, offset=start, counts=dict(index["counts"]),
-                                rangeCounts=index["rangeCounts"])
+                                rangeCounts=index["rangeCounts"], roleCounts=index["roleCounts"])
                 if cursor["iterator"] is None or start < cursor["position"] or start - cursor["position"] >= DOCK_CHECKPOINT_STRIDE:
                     checkpoint = start // DOCK_CHECKPOINT_STRIDE
                     cursor.update(iterator=entries(index["points"][state][checkpoint]),
@@ -1479,7 +1485,8 @@ class BrowseIndex:
                 artifact={k: artifact.get(k) for k in ("id", "path", "revision")} if artifact else None,
                 trace={k: trace.get(k) for k in
                        ("id", "reviewState", "rationale", "relation", "origin", "revision", "scope", "from", "to")}))
-        return dict(items=items, total=total, offset=start, counts=dict(index["counts"]), rangeCounts=index["rangeCounts"])
+        return dict(items=items, total=total, offset=start, counts=dict(index["counts"]),
+                    rangeCounts=index["rangeCounts"], roleCounts=index["roleCounts"])
 
     def _iter_reason_refs(self, rid, anchor):
         queue, visited = [rid], {rid}

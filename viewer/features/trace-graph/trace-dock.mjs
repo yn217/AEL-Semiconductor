@@ -70,6 +70,24 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   statusLinks.setAttribute('role','group')
   statusLinks.setAttribute('aria-label','関連付けの状態別件数と一覧')
   dock.querySelector('[data-trace-count]').closest('.trace-toolbar').append(statusLinks)
+  const roleLinks=document.createElement('div')
+  roleLinks.className='trace-status-links'
+  roleLinks.setAttribute('role','group');roleLinks.setAttribute('aria-label','役割別件数と一覧')
+  statusLinks.after(roleLinks)
+  function showRoleLinks(counts){
+    roleLinks.replaceChildren()
+    if(role){
+      const reset=document.createElement('button');reset.type='button';reset.textContent='全役割に戻す · '+role
+      reset.onclick=()=>{role='';roleInput.value='';page(0)};roleLinks.append(reset);return
+    }
+    const values=counts?.[filter.value]||{}
+    for(const [name,count] of Object.entries(values).sort(([a],[b])=>a.localeCompare(b))){
+      const item=document.createElement(name?'button':'span')
+      item.textContent=(name||'役割未登録')+' '+count
+      if(name){item.type='button';item.onclick=()=>{role=name;roleInput.value=name;page(0)}}
+      roleLinks.append(item)
+    }
+  }
   const selectionTools=document.createElement('div')
   selectionTools.className='trace-selection-tools'
   selectionTools.setAttribute('role','group')
@@ -349,6 +367,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       }
       if(signal.aborted)return
       offset=start;total=result.total;items=result.items;counts=result.counts||null;rangeCounts=result.rangeCounts||null;countsQuery=countKey;selected=null
+      showRoleLinks(result.roleCounts)
       detail.textContent='関連付けを選択してください。';renderRows()
       if(ordinal!==null&&items[ordinal-start]){
         const index=ordinal-start

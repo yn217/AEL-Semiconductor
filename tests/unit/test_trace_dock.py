@@ -27,10 +27,13 @@ class TraceDockTest(unittest.TestCase):
         page = index.trace_dock_page('REQ')
         self.assertEqual(page['rangeCounts']['all'], dict(resolved=4, unresolved=2))
         self.assertEqual(page['rangeCounts']['stale'], dict(resolved=0, unresolved=2))
+        self.assertEqual(page['roleCounts']['all'], {'guard': 4, 'check': 2})
+        self.assertEqual(page['roleCounts']['stale'], {'check': 2})
         self.assertEqual([(r['anchor']['artifact'], r['anchor']['snapshot']['span']) for r in page['items'][:4]],
                          [('RTL' if i < 3 else 'SVA', span) for i, span in enumerate(spans)])
         filtered = index.trace_dock_page('REQ', query='check', role='check')
         self.assertEqual(filtered['rangeCounts']['all'], dict(resolved=0, unresolved=2))
+        self.assertIsNone(filtered['roleCounts'])
 
     def setUp(self):
         rows = [dict(id="REQ", kind="Requirement", sourceAnchors=[]),

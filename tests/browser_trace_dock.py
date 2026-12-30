@@ -43,6 +43,19 @@ def main():
             expect(page.locator("#dock-links-tab")).to_be_focused()
             expect(page.locator("#trace-dock-body")).to_be_visible()
             expect(page.locator("[data-trace-count]")).to_contain_text("承認済み")
+            roles = page.get_by_role('group', name='役割別件数と一覧')
+            role = roles.get_by_role('button').first
+            expect(role).to_be_visible()
+            role.click()
+            expect(roles.get_by_role('button', name='全役割に戻す', exact=False)).to_be_visible()
+            if os.environ.get('SAEL_ROLE_EVIDENCE'):
+                out = Path(os.environ['SAEL_ROLE_EVIDENCE']); out.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out / 'dark.png'))
+                page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
+                page.locator('#theme').click()
+                page.screenshot(path=str(out / 'light.png'))
+                page.locator('#theme').evaluate('e => e.click()')
+            roles.get_by_role('button', name='全役割に戻す', exact=False).click()
             status = page.locator('.trace-status-links button:not(:disabled)').first
             status.click()
             expect(status).to_have_attribute('aria-pressed', 'true')
