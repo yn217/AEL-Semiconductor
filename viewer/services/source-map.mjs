@@ -15,10 +15,10 @@ export function setupSourceMap(button,{request,snapshot}){
     '<p role="status" data-status></p><div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:1rem">'+
     '<section><div style="max-height:52vh;overflow:auto"><table><thead><tr><th>要素</th><th>位置</th><th>状態</th></tr></thead>'+
     '<tbody data-rows></tbody></table></div><nav><button data-prev>前へ</button> <button data-next>次へ</button></nav></section>'+
-    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div data-requirements></div>'+
+    '<section data-inspector><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div data-requirements></div>'+
     '<h3>観点別の処理と承認</h3><p data-obligation-summary role="status"></p>'+
     '<label>観点 <select data-perspective></select></label><pre data-obligation style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'+
-    '<h3>原文</h3><div data-original style="max-height:30vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
+    '<h3>原文</h3><div data-original style="max-height:60vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
   let token='',offset=0,next=null,serial=0,abort,selectionSerial=0,pendingEntry=null
@@ -102,6 +102,42 @@ export function setupSourceMap(button,{request,snapshot}){
         const cleanup=setInterval(()=>{if(tab.closed){clearInterval(cleanup);URL.revokeObjectURL(url)}},5000)
       }).catch(e=>{tab.close();original.textContent=e.message})
   }
+  function showPdfPreview(original,preview){
+    const controls=node('div'), viewport=node('div'), frame=node('div'), image=node('img')
+    const zoom=node('input'), label=node('span'), focus=node('button','選択領域へ'), expand=node('button','原文を広く表示')
+    zoom.type='range';zoom.min='100';zoom.max='400';zoom.step='25';zoom.value='100'
+    zoom.setAttribute('aria-label','PDF拡大率')
+    focus.type=expand.type='button';focus.disabled=!preview.overlay
+    viewport.style.cssText='overflow:auto;max-height:45vh;border:1px solid var(--border,#777)'
+    frame.style.cssText='position:relative;width:100%;line-height:0'
+    image.style.cssText='width:100%;height:auto;display:block;max-width:none'
+    image.alt='原本PDF p.'+preview.page
+    image.src='data:image/png;base64,'+preview.image
+    frame.append(image)
+    let mark
+    if(preview.overlay){
+      const [x0,y0,x1,y1]=preview.overlay;mark=node('div')
+      mark.style.cssText=`position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid #e59a22;background:#f4b54435;left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%`
+      frame.append(mark)
+    }else original.append(node('p','領域座標は未確定です。ページのみ表示します。'))
+    const center=()=>{
+      if(!mark)return
+      const m=mark.getBoundingClientRect(), v=viewport.getBoundingClientRect()
+      viewport.scrollLeft+=m.left-v.left+(m.width-v.width)/2
+      viewport.scrollTop+=m.top-v.top+(m.height-v.height)/2
+    }
+    image.addEventListener('load',center,{once:true})
+    zoom.oninput=()=>{frame.style.width=zoom.value+'%';label.textContent=zoom.value+'%';center()}
+    label.textContent='100%';focus.onclick=center
+    let wide=false
+    expand.onclick=()=>{
+      wide=!wide
+      const inspector=$('[data-inspector]'), table=inspector.previousElementSibling
+      table.hidden=wide;inspector.parentElement.style.gridTemplateColumns=wide?'minmax(0,1fr)':'minmax(0,2fr) minmax(180px,1fr)'
+      expand.textContent=wide?'分割表示に戻す':'原文を広く表示';center()
+    }
+    controls.append(zoom,label,focus,expand);viewport.append(frame);original.append(controls,viewport)
+  }
   async function load(reset=false){
     if(reset){token='';offset=0;docOffset=0;docNext=null;docQuery='';docSerial++;docAbort?.abort();$('[data-doc-query]').value=''}
     const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();$('[data-detail]').textContent=''
@@ -160,18 +196,7 @@ export function setupSourceMap(button,{request,snapshot}){
               const preview=await read({scope:sc.value,map:token,preview:r.id},abort.signal)
               if(selected!==selectionSerial)return
               original.lastChild.remove()
-              const frame=node('div'), image=node('img')
-              frame.style.cssText='position:relative;max-width:100%;line-height:0'
-              image.style.cssText='width:100%;height:auto;display:block'
-              image.alt='原本PDF p.'+preview.page
-              image.src='data:image/png;base64,'+preview.image
-              frame.append(image)
-              if(preview.overlay){
-                const [x0,y0,x1,y1]=preview.overlay, mark=node('div')
-                mark.style.cssText=`position:absolute;pointer-events:none;box-sizing:border-box;border:2px solid #e59a22;background:#f4b54435;left:${x0*100}%;top:${y0*100}%;width:${(x1-x0)*100}%;height:${(y1-y0)*100}%`
-                frame.append(mark)
-              }else original.append(node('p','領域座標は未確定です。ページのみ表示します。'))
-              original.append(frame);return
+              showPdfPreview(original,preview);return
             }
             if(!data.available){original.textContent='原文表示を利用できません。位置情報を確認してください。';return}
             for(const [i,line] of data.lines.entries()){

@@ -83,6 +83,11 @@ def main():
                         expect(dialog.locator("[data-obligation-summary]")).to_contain_text("処理 1/30")
                         expect(dialog.locator("[data-obligation]")).to_contain_text("R1")
                         expect(dialog.locator("[data-original] img")).to_have_attribute("alt", "原本PDF p.1")
+                        dialog.get_by_label("PDF拡大率").fill("200")
+                        expect(dialog.locator("[data-original]")).to_contain_text("200%")
+                        dialog.get_by_role("button", name="原文を広く表示").click()
+                        expect(dialog.get_by_role("button", name="分割表示に戻す")).to_be_visible()
+                        dialog.get_by_role("button", name="分割表示に戻す").click()
                         if os.environ.get("SAEL_PDF_MAP_EVIDENCE"):
                             evidence = Path(os.environ["SAEL_PDF_MAP_EVIDENCE"])
                             evidence.mkdir(parents=True, exist_ok=True)
