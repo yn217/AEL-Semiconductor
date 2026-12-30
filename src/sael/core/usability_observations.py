@@ -178,6 +178,7 @@ def analyze(document):
                             operationMeasuredAttempts=sum(bool(events[k]) for k in keys),
                             operations=evaluation.operation_metrics(measured_events) if measured_events else None))
     comparison = None
+    quality = None
     if "comparison" in document:
         settings = document["comparison"]
         _fields(settings, ("baseline", "candidate"))
@@ -191,7 +192,39 @@ def analyze(document):
         comparison = evaluation.paired_comparison(measurements, baseline, candidate)
         comparison["assignedAttempts"] = len(eligible)
         comparison["unmeasuredOrIncompleteAttempts"] = len(eligible) - len(measurements)
+        # Score all assignments, including missing and aborted attempts. A faster
+        # subset of completed work cannot establish a quality improvement.
+        by_condition = {}
+        for condition in (baseline, candidate):
+            keys = [k for k in eligible if k[2] == condition]
+            rows = [dict(attempts.get(k, {"status": "NOT_RUN"}), task=k[1]) for k in keys]
+            by_condition[condition] = evaluation.aggregate(list(tasks.values()), rows)
+        task_rows = defaultdict(list)
+        for k in eligible:
+            task_rows[k[1], k[2]].append(dict(attempts.get(k, {"status": "NOT_RUN"}), task=k[1]))
+        by_task = {}
+        for tid in sorted({k[1] for k in eligible}):
+            by_task[tid] = {}
+            for condition in (baseline, candidate):
+                by_task[tid][condition] = evaluation.aggregate([tasks[tid]], task_rows[tid, condition])
+        pairs = defaultdict(set)
+        for participant, task, condition in eligible:
+            pairs[participant, task].add(condition)
+        unpaired = sum(len(conditions) != 2 for conditions in pairs.values())
+        missing_evidence = sum(k not in attempts or attempts[k]["status"] != "COMPLETED" or
+                               "evidence_viewed" not in attempts[k] for k in eligible)
+        if (document["measurementType"] != "observed" or not eligible or unpaired or missing_evidence):
+            outcome = "NOT_EVALUABLE"
+        elif (evaluation.improvement_accepted(by_condition[baseline], by_condition[candidate]) and
+              all(evaluation.improvement_accepted(scores[baseline], scores[candidate])
+                  for scores in by_task.values())):
+            outcome = "NO_REGRESSION_OBSERVED"
+        else:
+            outcome = "QUALITY_REGRESSION_OR_CRITICAL_ERROR"
+        quality = dict(outcome=outcome, conditions=by_condition, tasks=by_task, unpairedAssignments=unpaired,
+                       missingOrIncompleteEvidence=missing_evidence,
+                       note="Descriptive quality check only; independent human acceptance is required.")
     gaze = _gaze_summary(document["gaze"], assigned, attempts) if "gaze" in document else None
     return dict(measurementType=document["measurementType"], context=context, groups=results, gaze=gaze,
-                pairedTimeComparison=comparison,
+                pairedTimeComparison=comparison, qualityComparison=quality,
                 interpretation="Declared observations only; no human acceptance or causal improvement is established.")

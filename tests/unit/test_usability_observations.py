@@ -61,6 +61,19 @@ class UsabilityObservations(unittest.TestCase):
         self.assertEqual(report["pairedTimeComparison"]["unmeasuredOrIncompleteAttempts"], 1)
         self.assertNotIn("P01", json.dumps(report))
 
+    def test_quality_comparison_requires_observed_balanced_complete_evidence(self):
+        data = study()
+        self.assertEqual(analyze(data)["qualityComparison"]["outcome"], "NOT_EVALUABLE")
+        data["measurementType"] = "observed"
+        self.assertEqual(analyze(data)["qualityComparison"]["unpairedAssignments"], 1)
+        data["assignments"].pop()
+        result = analyze(data)["qualityComparison"]
+        self.assertEqual(result["outcome"], "QUALITY_REGRESSION_OR_CRITICAL_ERROR")
+        data["attempts"][1].update(decision="HOLD", evidence_viewed=True)
+        self.assertEqual(analyze(data)["qualityComparison"]["outcome"], "NO_REGRESSION_OBSERVED")
+        del data["attempts"][1]["evidence_viewed"]
+        self.assertEqual(analyze(data)["qualityComparison"]["outcome"], "NOT_EVALUABLE")
+
     def test_sensitive_or_unknown_fields_rejected(self):
         for field in ("input_text", "password", "payload", "keystrokes"):
             data = study()
