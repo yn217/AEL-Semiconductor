@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
-import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent,sourceTabViewState,sourceTabPosition,workspacePinnedId}
+import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus}
   from '../viewer/state/workspace-layout.mjs'
 
 const context={projectId:'P1',profileId:'default',snapshotId:'S2'}
+assert.deepEqual(restoreWorkspaceState({...defaultWorkspaceState('P1'),context,
+  paneFocus:{pane:'rtl',id:'rtl-search'}},context,['S2']).state.paneFocus,{pane:'rtl',id:'rtl-search'})
+assert.equal(workspacePaneFocus({pane:'rtl',id:'<script>'}),null)
+assert.equal(workspacePaneFocus({pane:'unknown',id:'rtl-search'}),null)
 const raw={...defaultWorkspaceState('P1'),context:{...context,snapshotId:'S1'},
   paneRatios:[30,70],navigatorState:{open:false,width:900},drawerState:{open:true,height:900},
   panes:[{id:'left',activeTab:'A1',tabs:[

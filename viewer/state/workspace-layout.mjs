@@ -83,6 +83,12 @@ const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
 const metadata=(value,keys)=>!object(value)?{}:Object.fromEntries(Object.entries(value)
   .filter(([key,v])=>keys.includes(key)&&(v===null||typeof v==='boolean'||identifier(v))))
 
+// Store a focus destination only when it identifies a supported source pane.
+export function workspacePaneFocus(value){
+  return object(value)&&['spec','rtl','verification'].includes(value.pane)&&identifier(value.id)
+    ? {pane:value.pane,id:value.id}:null
+}
+
 // Source text and arbitrary search queries never enter persisted navigation state.
 export function workspaceViewState(view){
   if(!object(view))return {}
@@ -172,6 +178,7 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
   }else field('drawerState')
   state.filters=metadata(raw.filters,['kind','status','profileId','scopeId','includeUnresolved',
     'rightKind','selectionId','follow','selectionSync','pinned','pinnedId'])
+  state.paneFocus=workspacePaneFocus(raw.paneFocus)
   state.history=Array.isArray(raw.history)?raw.history.filter(v=>identifier(v)||object(v))
     .map(v=>identifier(v)?v:metadata(v,['id','artifactId','anchorId','snapshotId','profileId','instanceId','selectionId'])):[]
   state.updatedAt=typeof raw.updatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(raw.updatedAt)?raw.updatedAt:null

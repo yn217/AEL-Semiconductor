@@ -1,6 +1,6 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
 import {showOriginalPdf} from '../components/original-pdf.mjs'
-import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId} from '../state/workspace-layout.mjs'
+import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -7563,6 +7563,8 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   if(stored.diagnostics?.some(d=>d.code==='field'))
     $('notice').textContent='保存設定の一部が破損していたため、既定値を適用しました。'
   let workspaceScrollTimer=0
+  let lastWorkspaceFocus=stored.state?.context?.snapshotId===context.snapshotId
+    ?workspacePaneFocus(stored.state?.paneFocus):null
   persistWorkspace=()=>{
     clearTimeout(workspaceScrollTimer);workspaceScrollTimer=0
     if(restoringWorkspace||!workspaceAccess)return
@@ -7579,7 +7581,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     }
     if(historyChanged)showSavedHistory()
     const candidate={formatVersion:1,projectId:context.projectId,context,
-      paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
+      paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,paneFocus:lastWorkspaceFocus,
       filters:{rightKind,selectionId:current?.id,follow,selectionSync,pinned:!!pinned,...(pinned?{pinnedId:pinned.id}:{})},
       navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:workNav?.getWidth()??240},
       drawerState:{open:!$('trace-dock-body').hidden},history:savedHistory,updatedAt:new Date().toISOString()}
@@ -7596,6 +7598,12 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   window.addEventListener('sael:split-settled',persistWorkspace)
   window.addEventListener('sael:workspace-navigation-changed',persistWorkspace)
   for(const id of ['spec','rtl','verification'])$(id).addEventListener('scroll',queueWorkspaceScroll,{passive:true})
+  for(const id of ['spec','rtl','verification'])$(id).addEventListener('focusin',event=>{
+    const focus=workspacePaneFocus({pane:id,id:event.target.id})
+    if(focus&&JSON.stringify(focus)!==JSON.stringify(lastWorkspaceFocus)){
+      lastWorkspaceFocus=focus;persistWorkspace()
+    }
+  })
   new MutationObserver(persistWorkspace).observe($('trace-dock-body'),{attributes:true,attributeFilter:['hidden']})
   for(const id of ['spec-tabs','artifact-tabs'])new MutationObserver(persistWorkspace)
     .observe($(id),{childList:true,subtree:true})
@@ -7674,6 +7682,10 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           const pin=known.get(pinId)||db.get(pinId)
           pinned=pin?.kind==='Requirement'?pin:null
           render()
+          const focus=sameSnapshot?workspacePaneFocus(state.paneFocus):null
+          const focusTarget=focus&&document.getElementById(focus.id)
+          if(focusTarget&&$(focus.pane).contains(focusTarget)&&document.activeElement===document.body)
+            focusTarget.focus({preventScroll:true})
           // Manual tabs restore their source line and relative offset when
           // their content mounts. A second absolute scroll would overwrite it.
         }
