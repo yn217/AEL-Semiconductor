@@ -36,6 +36,8 @@ class Budget(unittest.TestCase):
         self.assertIn('UNKNOWN_TOOL', m['diagnostics'])
         sep = dict(PROFILE, reasoningAccounting='SEPARATE')
         self.assertIn('UNKNOWN_REASONING', man(sep)['diagnostics'])
+        self.assertEqual(man(primary=None)['status'], 'UNKNOWN')
+        self.assertIn('UNKNOWN_PRIMARY', man(primary=None)['diagnostics'])
 
     def test_input_limit_and_output_reserve(self):
         m = man(dict(PROFILE, inputLimit=8000), 100000)

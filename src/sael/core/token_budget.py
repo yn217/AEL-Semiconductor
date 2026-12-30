@@ -117,7 +117,7 @@ def build_manifest(profile, task_id, workload, estimated, quality_primary_limit,
             raise ValueError('invalid correction factor: ' + key)
     base = dict(estimated)
     diag, est = [], _scaled(base, correction)
-    unknown = [k for k in FIXED + ('output', 'safety') if est.get(k) is None]
+    unknown = [k for k in FIXED + ('primary', 'output', 'safety') if est.get(k) is None]
     acct = profile['reasoningAccounting']
     reasoning = 0 if acct == 'IN_OUTPUT' else est.get('reasoning')
     if reasoning is None:
