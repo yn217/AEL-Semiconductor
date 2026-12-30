@@ -35,6 +35,66 @@ def _ref(value, label):
     return value
 
 
+def resolve_resource_relations(case):
+    occurrences = _unique(case["occurrences"], "occurrence")
+    bindings = case.get("resourceBindings", [])
+    labels = {_ref(binding["label"], "resource label") for binding in bindings}
+    if len(labels) != len(bindings):
+        raise ValueError("Duplicate resource label")
+    if any(label not in labels for o in occurrences.values()
+           for label in (o.get("resourceLabels", []) + ([o["resourceLabel"]] if o.get("resourceLabel") else []))):
+        raise ValueError("Unknown resource label")
+    parent = {label: label for label in labels}
+    rank = dict.fromkeys(labels, 0)
+    def root(label):
+        if label not in parent:
+            raise ValueError("Unknown resource label")
+        while parent[label] != label:
+            parent[label] = parent[parent[label]]
+            label = parent[label]
+        return label
+    # A complete explicit coordinate identifies the same resource instance.
+    # Missing coordinates remain unknown; resource names alone do not identify an instance.
+    by_coordinate = {}
+    binding_by_label = {b["label"]: b for b in bindings}
+    for binding in bindings:
+        ref, coords = binding.get("resourceRef"), binding.get("coordinates")
+        if not ref or not isinstance(coords, dict) or not coords:
+            continue
+        identity = (ref, tuple(sorted(coords.items())))
+        label = binding["label"]
+        if identity in by_coordinate:
+            parent[root(label)] = root(by_coordinate[identity])
+        else:
+            by_coordinate[identity] = label
+    for relation in case.get("resourceRelations", []):
+        if relation["kind"] not in ("same", "distinct", "unknown"):
+            raise ValueError("Unsupported resource relation")
+        a, b = root(relation["leftLabel"]), root(relation["rightLabel"])
+        if relation["kind"] == "same" and a != b:
+            if rank[a] < rank[b]:
+                a, b = b, a
+            parent[b] = a
+            if rank[a] == rank[b]:
+                rank[a] += 1
+    for relation in case.get("resourceRelations", []):
+        if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
+            raise ValueError("Conflicting resource relations")
+    known = {}
+    for label, binding in binding_by_label.items():
+        ref, coords = binding.get("resourceRef"), binding.get("coordinates")
+        if not ref or not isinstance(coords, dict) or not coords:
+            continue
+        key = (root(label), ref)
+        value = tuple(sorted(coords.items()))
+        if key in known and known[key] != value:
+            raise ValueError("Same resource has conflicting coordinates")
+        known[key] = value
+    distinct = {frozenset((root(r["leftLabel"]), root(r["rightLabel"])))
+                for r in case.get("resourceRelations", []) if r["kind"] == "distinct"}
+    return root, distinct
+
+
 def validate_interaction(case, operations):
     steps = _unique(case["steps"], "step")
     occurrences = _unique(case["occurrences"], "occurrence")
@@ -118,59 +178,7 @@ def validate_interaction(case, operations):
                 raise ValueError("Intervals do not overlap")
         else:
             raise ValueError("Unsupported temporal relation")
-    bindings = case.get("resourceBindings", [])
-    labels = {_ref(binding["label"], "resource label") for binding in bindings}
-    if len(labels) != len(bindings):
-        raise ValueError("Duplicate resource label")
-    if any(label not in labels for o in occurrences.values()
-           for label in (o.get("resourceLabels", []) + ([o["resourceLabel"]] if o.get("resourceLabel") else []))):
-        raise ValueError("Unknown resource label")
-    parent = {label: label for label in labels}
-    rank = dict.fromkeys(labels, 0)
-    def root(label):
-        if label not in parent:
-            raise ValueError("Unknown resource label")
-        while parent[label] != label:
-            parent[label] = parent[parent[label]]
-            label = parent[label]
-        return label
-    # A complete explicit coordinate identifies the same resource instance.
-    # Missing coordinates remain unknown; resource names alone do not identify an instance.
-    by_coordinate = {}
-    binding_by_label = {b["label"]: b for b in bindings}
-    for binding in bindings:
-        ref, coords = binding.get("resourceRef"), binding.get("coordinates")
-        if not ref or not isinstance(coords, dict) or not coords:
-            continue
-        identity = (ref, tuple(sorted(coords.items())))
-        label = binding["label"]
-        if identity in by_coordinate:
-            parent[root(label)] = root(by_coordinate[identity])
-        else:
-            by_coordinate[identity] = label
-    for relation in case["resourceRelations"]:
-        if relation["kind"] not in ("same", "distinct", "unknown"):
-            raise ValueError("Unsupported resource relation")
-        a, b = root(relation["leftLabel"]), root(relation["rightLabel"])
-        if relation["kind"] == "same" and a != b:
-            if rank[a] < rank[b]:
-                a, b = b, a
-            parent[b] = a
-            if rank[a] == rank[b]:
-                rank[a] += 1
-    for relation in case["resourceRelations"]:
-        if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
-            raise ValueError("Conflicting resource relations")
-    known = {}
-    for label, binding in binding_by_label.items():
-        ref, coords = binding.get("resourceRef"), binding.get("coordinates")
-        if not ref or not isinstance(coords, dict) or not coords:
-            continue
-        key = (root(label), ref)
-        value = tuple(sorted(coords.items()))
-        if key in known and known[key] != value:
-            raise ValueError("Same resource has conflicting coordinates")
-        known[key] = value
+    resolve_resource_relations(case)
     for expectation in _unique(case["expectations"], "expectation").values():
         if not isinstance(expectation["stepRef"], str) or expectation["stepRef"] not in steps:
             raise ValueError("Unknown expectation step")
@@ -191,17 +199,7 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
     validate_interaction(case, operations)
     steps = {step["id"]: step for step in case["steps"]}
     occurrences = sorted(case["occurrences"], key=lambda o: o["id"])
-    group = {}
-    for relation in case["resourceRelations"]:
-        if relation["kind"] == "same":
-            left, right = relation["leftLabel"], relation["rightLabel"]
-            merged = group.get(left, {left}) | group.get(right, {right})
-            for label in merged:
-                group[label] = merged
-    def root(label):
-        return min(group.get(label, {label}))
-    distinct = {frozenset((root(r["leftLabel"]), root(r["rightLabel"])))
-                for r in case["resourceRelations"] if r["kind"] == "distinct"}
+    root, distinct = resolve_resource_relations(case)
     pairs = []
     total = len(occurrences) * (len(occurrences) - 1) // 2
     if start > total:

@@ -8,7 +8,7 @@ from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
                                occurrence_labels, resource_pair_state, transaction_label, opc_diagnostics,
-                               classify_interaction_pairs, OPC_NOT_DERIVED)
+                               classify_interaction_pairs, resolve_resource_relations, OPC_NOT_DERIVED)
 from combination_preview import related_links, related_patterns, related_execution_evidence
 from gap_review import GapConflict, candidate_id
 
@@ -17,14 +17,15 @@ _status_cache_lock = Lock()
 SYMMETRIC_KINDS = ('same_edge', 'transaction_resource')
 
 
-def _transaction_conflict(left, right):
+def _transaction_conflict(left, right, root=lambda label: label):
     """Known different transactions, or a shared resource unless both are the same known transaction."""
     lt, rt = transaction_label(left), transaction_label(right)
     if lt is not None and lt == rt:
         return False
     if lt is not None and rt is not None:
         return True
-    return bool(set(occurrence_labels(left)) & set(occurrence_labels(right)))
+    return bool({root(label) for label in occurrence_labels(left)} &
+                {root(label) for label in occurrence_labels(right)})
 
 
 def _gap_index(model, cases, pairs, digest):
@@ -141,13 +142,14 @@ def _compile(raw):
             if not isinstance(expectation['sourceAnchorRefs'], list):
                 raise ValueError('Invalid source references')
         occurrences = {o['id']: o for o in case['occurrences']}
+        root, _ = resolve_resource_relations(case)
         for relation in case['relations']:
             left_occ, right_occ = (occurrences[relation[k]] for k in ('from', 'to'))
             left, right = left_occ['operationId'], right_occ['operationId']
             if relation['kind'] == 'same_edge':
                 left, right = sorted((left, right))
             pairs[(relation['kind'], left, right)].add(case['id'])
-            if _transaction_conflict(left_occ, right_occ):
+            if _transaction_conflict(left_occ, right_occ, root):
                 first, second = sorted((left_occ['operationId'], right_occ['operationId']))
                 pairs[('transaction_resource', first, second)].add(case['id'])
         cases[case['id']] = case
@@ -164,16 +166,7 @@ def relation_pairs(case, kind=None, left=None, right=None):
     """
     occurrences = {o['id']: o for o in case['occurrences']}
     step_indexes = {step['id']: i for i, step in enumerate(case.get('steps', []))}
-    parent = {}
-    def root(label):
-        while parent.setdefault(label, label) != label:
-            label = parent[label]
-        return label
-    for r in case.get('resourceRelations', []):
-        if r['kind'] == 'same':
-            parent[root(r['leftLabel'])] = root(r['rightLabel'])
-    distinct = {frozenset((root(r['leftLabel']), root(r['rightLabel'])))
-                for r in case.get('resourceRelations', []) if r['kind'] == 'distinct'}
+    root, distinct = resolve_resource_relations(case)
     result, grouped = [], {}
     for relation_index, relation in enumerate(case['relations']):
         def endpoint(occurrence):
@@ -186,7 +179,7 @@ def relation_pairs(case, kind=None, left=None, right=None):
         if resource == 'unbound':
             resource = None
         kinds = [relation['kind']]
-        if _transaction_conflict(left_occ, right_occ):
+        if _transaction_conflict(left_occ, right_occ, root):
             kinds.append('transaction_resource')
         for current in kinds:
             ends = [endpoint(left_occ), endpoint(right_occ)]
