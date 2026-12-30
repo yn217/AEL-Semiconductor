@@ -65,15 +65,20 @@ def load(root, snapshot, profile, task_id):
     return dg, shard
 
 
-def open_shard(root, dg, shard, create=False):
+def open_shard(root, dg, shard, create=False, *, readonly=False):
+    if create and readonly:
+        raise ValueError('cannot initialize a read-only ledger')
     name = '.sael/coverage/runs/' + dg + '.sqlite3'
     path = check_relative_path(root, name)
     for suffix in ('-wal', '-shm'):
         check_relative_path(root, name + suffix)
     if not create and not path.exists():
         return None
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ledger = RunLedger(path)
+    if readonly:
+        ledger = RunLedger.open_readonly(path)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ledger = RunLedger(path)
     plan = shard['plan']
     pid = plan['planId'] + '-' + dg
     try:
@@ -113,7 +118,7 @@ def open_shard(root, dg, shard, create=False):
 def page(root, snapshot, profile, task_id):
     dg, shard = load(root, snapshot, profile, task_id)
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
-    ledger = open_shard(root, dg, shard)
+    ledger = open_shard(root, dg, shard, readonly=True)
     if not ledger:
         return dict(initialized=False, plannerStatus=task['status'], shardDigest=dg)
     try:
@@ -172,7 +177,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
     if state is not None and state not in TASK_TRANSITIONS:
         raise ValueError('invalid queue state')
     dg, shard = load(root, snapshot, profile, task_id)
-    ledger = open_shard(root, dg, shard)
+    ledger = open_shard(root, dg, shard, readonly=True)
     if ledger is None:
         return dict(initialized=False, items=[], total=0, nextOffset=None)
     try:
