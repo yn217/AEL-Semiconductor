@@ -32,6 +32,17 @@ def bind(cands, source_raw):
 
 
 class MeasureCandidatesCliTest(unittest.TestCase):
+    def test_structured_roles_and_independent_evidence_are_separate(self):
+        gold = dict(kind='GoldSet', split='evaluation', reviewerRefs=['reviewer'], cases=[
+            dict(id='C', authorRef='author', normalControl=False, label='defined', disagreements=[],
+                 requiredAnchors=[dict(anchorRef='A', role='condition'), dict(anchorRef='A', role='expectation')])])
+        candidates = dict(cases=[dict(id='C', status='ok', candidates=[
+            dict(key='A', role='condition', anchor='source', sourceDigest='digest')])])
+        metrics = m.role_measurement(gold, candidates, 'source text', 'digest')
+        self.assertEqual(metrics['roleRecall']['value'], 0.5)
+        self.assertEqual(m.acceptance_evidence(gold, 'not_checked', {})['status'], 'incomplete')
+        self.assertEqual(m.role_measurement(gold, candidates, 'source text', 'wrong')['roleRecall']['value'], 0)
+
     def run_cli(self, gold, cands, source_raw=FIXTURE_SOURCE, manifest=False, input_pack=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

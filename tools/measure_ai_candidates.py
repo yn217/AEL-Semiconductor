@@ -86,6 +86,42 @@ def _gold_needles(gold, raw):
     return dict(goldIds=sorted(set(ids + keys)), goldDigest=_digest(raw))
 
 
+def role_measurement(raw_gold, candidates, source_text, source_digest):
+    """Measure structured GoldSet roles separately from key-based accuracy."""
+    if raw_gold.get('kind') != 'GoldSet':
+        return None
+    gold = [dict(id=c['id'], required=[dict(id=a['anchorRef'], role=a['role'])
+                                       for a in c['requiredAnchors']],
+                 control=c['normalControl'], undefinedExpected=c['label'] == 'undefined')
+            for c in raw_gold['cases']]
+    results = [dict(caseId=c['id'], status={'ok': 'ok', 'partial': 'partial',
+                                            'failed': 'failed'}.get(c.get('status'), 'unprocessed'),
+                    candidates=[dict(anchor=x.get('key'), role=x.get('role'),
+                                     flaggedUndefined=x.get('flaggedUndefined', False))
+                                for x in c.get('candidates', [])
+                                if all(acq.verify_provenance(x, source_text, source_digest).values())])
+               for c in candidates['cases']]
+    return q.score(gold, results)['metrics']
+
+
+def acceptance_evidence(raw_gold, leak, run):
+    """Identify review prerequisites without claiming independent acceptance."""
+    missing = []
+    if raw_gold.get('kind') != 'GoldSet' or raw_gold.get('split') != 'evaluation':
+        missing.append('evaluation_gold_set')
+    reviewers = set(raw_gold.get('reviewerRefs') or [])
+    authors = {c.get('authorRef') for c in raw_gold.get('cases', [])}
+    if not reviewers or reviewers & authors:
+        missing.append('independent_reviewer_references')
+    if not isinstance(leak, dict) or leak.get('leaked') is not False:
+        missing.append('clean_input_leak_check')
+    if any(run.get(k) in (None, '', 'not_recorded') for k in RUN_FIELDS):
+        missing.append('run_metadata')
+    if raw_gold.get('kind') == 'GoldSet' and any(c.get('disagreements') for c in raw_gold['cases']):
+        missing.append('reviewer_disagreements')
+    return dict(status='incomplete' if missing else 'awaiting_independent_acceptance', missing=missing)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--gold', required=True, type=Path)
@@ -126,6 +162,8 @@ def main(argv=None):
         sourceDigest=source_digest,
         inputPackDigest=pack_digest,
         inputLeak=leak,
+        roleMetrics=role_measurement(raw_gold, candidates, source_raw.decode('utf-8'), source_digest),
+        acceptanceEvidence=acceptance_evidence(raw_gold, leak, run),
         reproCommand=repro_command(args),
         **measured,
     )
