@@ -112,6 +112,8 @@ def prepare(root, scope, spec):
         if o.get("mode", "STATIC") not in ("STATIC", "BMC"):
             raise ValueError("invalid mode")
         if o.get("mode") == "BMC":
+            if o.get("checkScope", "ALL_PREFIXES") not in ("ALL_PREFIXES", "FINAL"):
+                raise ValueError("invalid BMC check scope")
             if type(o.get("bound")) is not int or not 0 <= o["bound"] <= 64 or not o.get("state") or \
                     any(n not in types for n in o["state"]) or not all(k in o for k in ("initial", "transition", "bad", "clockDomain")):
                 raise ValueError("bounded model and clock domain required")
@@ -150,10 +152,11 @@ def execute(spec, obligation):
         if initial["result"] != "SAT":
             return dict(result="BLOCKED", reason="initial condition not satisfiable", initial=initial)
         request = dict(base, kind="bmc", **{k: o[k] for k in ("bound", "state", "initial", "transition", "bad")})
+        request["checkScope"] = o.get("checkScope", "ALL_PREFIXES")
         result = solve(request)
         if result["result"] == "SAT":
             result["replay"] = replay_trace(request, result["witness"])
-        result["interpretation"] = bounded_interpretation(o["kind"], result["result"])
+        result["interpretation"] = bounded_interpretation(o["kind"], result["result"], request["checkScope"])
         reconcile_replay(result)
     else:
         expression = query(o["kind"], o["terms"])
@@ -215,10 +218,15 @@ def interpretation(kind, status):
     return "DIFFERENCE_OR_GAP_CANDIDATE" if status == "SAT" else "NO_DIFFERENCE_IN_MODEL"
 
 
-def bounded_interpretation(kind, status):
+def bounded_interpretation(kind, status, check_scope="ALL_PREFIXES"):
     """A reachable target is a witness, and a bounded absence is not an unbounded proof."""
     if status not in ("SAT", "UNSAT"):
         return "UNDECIDED"
+    if check_scope == "FINAL" and status == "UNSAT":
+        if kind in ("STATE_REACH", "TRANSITION_REACH", "SEQUENCE", "INITIAL", "SAT", "VACUITY", "ASSUMPTIONS"):
+            return "TARGET_NOT_REACHED_AT_BOUND"
+        if kind in ("INVARIANT", "IMPLICATION", "FORBIDDEN", "BOUNDARY", "OVERFLOW"):
+            return "NO_COUNTEREXAMPLE_AT_BOUND"
     if kind in ("STATE_REACH", "TRANSITION_REACH", "SEQUENCE", "INITIAL", "SAT", "VACUITY", "ASSUMPTIONS"):
         return "BOUNDED_TARGET_REACHED" if status == "SAT" else "TARGET_NOT_REACHED_WITHIN_BOUND"
     if kind in ("INVARIANT", "IMPLICATION", "FORBIDDEN", "BOUNDARY", "OVERFLOW"):

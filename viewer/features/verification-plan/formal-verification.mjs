@@ -8,7 +8,7 @@ export function formalResultSummary(result,obligation={}){
     MODEL_SATISFIABLE:'モデル内で充足可能',MODEL_UNSATISFIABLE:'モデル内で充足不能',
     OVERLAP_CANDIDATE:'重複候補あり',NO_OVERLAP_IN_MODEL:'モデル内で重複なし',
     DIFFERENCE_OR_GAP_CANDIDATE:'差分・不足の候補あり',NO_DIFFERENCE_IN_MODEL:'モデル内で差分なし',
-    MODEL_COUNTEREXAMPLE:'モデル反例あり',NO_COUNTEREXAMPLE_WITHIN_BOUND:'指定 bound 内で反例なし',
+    MODEL_COUNTEREXAMPLE:'モデル反例あり',NO_COUNTEREXAMPLE_AT_BOUND:'指定深さで反例なし',TARGET_NOT_REACHED_AT_BOUND:'指定深さで対象に未到達',NO_COUNTEREXAMPLE_WITHIN_BOUND:'指定 bound 内で反例なし',
     BOUNDED_TARGET_REACHED:'指定 bound 内で対象に到達',TARGET_NOT_REACHED_WITHIN_BOUND:'指定 bound 内で対象に未到達',
     BOUNDED_QUERY_WITNESS:'指定 bound 内で検査式の充足例あり',BOUNDED_QUERY_UNSAT:'指定 bound 内で検査式は充足不能',
     MODEL_DIFFERENCE:'モデル内で差分あり',EQUIVALENT_IN_MODEL:'対象モデル内で等価',
@@ -22,7 +22,7 @@ export function formalResultSummary(result,obligation={}){
     UNDECIDED:'未判定'
   }
   const meaning=labels[result?.interpretation]||'意味は未判定です'
-  const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明'):'静的モデル'
+  const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明')+' · '+(obligation.checkScope==='FINAL'?'最終深さ':'全接頭辞'):'静的モデル'
   const usageLabels={
     UNDECIDED:'適用未判定',MODEL_ONLY:'モデル内の結果のみ',WHAT_IF_UNAPPROVED:'仮定変更の未承認比較・証明への適用不可',
     DECLARED_PROOF_CANDIDATE:'宣言された変換に基づく証明候補',

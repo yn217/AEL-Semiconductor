@@ -58,6 +58,16 @@ class FormalSolverTests(unittest.TestCase):
         self.assertEqual(replay_trace(req, r["witness"]), "CONFIRMED")
         self.assertEqual(solve(dict(req, bound=0))["result"], "UNSAT")
 
+    def test_final_depth_scope(self):
+        req = dict(kind="bmc", types=dict(s=U8), state=["s"], bound=1,
+                   initial=op("eq", var("s"), lit(U8, 0)),
+                   transition=op("eq", var("next.s"), lit(U8, 1)),
+                   bad=op("eq", var("s"), lit(U8, 0)))
+        self.assertEqual(solve(req)["result"], "SAT")
+        self.assertEqual(solve(dict(req, checkScope="FINAL"))["result"], "UNSAT")
+        self.assertEqual(solve(dict(req, checkScope="FINAL", transition=lit(BOOL, False)))["result"], "BLOCKED")
+        self.assertEqual(solve(dict(req, checkScope="INVALID"))["result"], "BLOCKED")
+
     def test_unsupported_and_missing_witness(self):
         r = solve(dict(kind="static", types=dict(x=BOOL), query=op("four_state", var("x"))))
         self.assertEqual(r["result"], "BLOCKED")

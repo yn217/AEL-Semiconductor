@@ -235,6 +235,9 @@ def _solve_query(request, deadline=None, started_at=None):
     if kind == "bmc":
         if type(bound) is not int or not 0 <= bound <= 64:
             raise Unsupported("bound must be 0..64")
+        check_scope = request.get("checkScope", "ALL_PREFIXES")
+        if check_scope not in ("ALL_PREFIXES", "FINAL"):
+            raise Unsupported("invalid BMC check scope")
         names = request.get("state", [])
         if not names or len(set(names)) != len(names) or any(n not in c.types for n in names):
             raise Unsupported("explicit state symbols required")
@@ -258,35 +261,36 @@ def _solve_query(request, deadline=None, started_at=None):
                 if feasible != z3.unsat:
                     return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN",
                                 reason=s.reason_unknown(), exploredThrough=i-1)
-                return dict(result="BLOCKED" if i == 0 else "UNSAT", bound=bound,
+                return dict(result="BLOCKED" if i == 0 or check_scope == "FINAL" else "UNSAT", bound=bound, checkScope=check_scope,
                             reason="initial frontier unsatisfiable" if i == 0 else "reachable frontier ends",
                             firstUnreachableDepth=i, exploredThrough=i-1, solver=z3.get_version_string(),
                             inputDigest=digest(request), smtlib=s.sexpr(), smtQueries=queries,
                             frontierCheck=dict(depth=i, result='UNSAT', smtlib=s.sexpr(),
                                                digest=hashlib.sha256(s.sexpr().encode('utf-8')).hexdigest()))
-            s.push()
-            s.add(c.boolean(request["bad"], frames[i]))
-            smt = s.sexpr()
-            artifact_bytes += len(smt.encode("utf-8"))
-            if artifact_bytes > 8 * 1024 * 1024:
-                raise Unsupported("bounded query artifact budget exceeded")
-            r = s.check()
-            queries.append(dict(depth=i, result=str(r).upper(), smtlib=smt,
-                                digest=hashlib.sha256(smt.encode("utf-8")).hexdigest()))
-            if r == z3.sat:
-                m = s.model()
-                witness, completed = [], []
-                for time_index, frame in enumerate(frames[:i+1]):
-                    names_completed = []
-                    witness.append(c.values(m, frame, names_completed))
-                    completed.extend(dict(time=time_index, symbol=n) for n in names_completed)
-                return dict(result="SAT", depth=i, witness=witness, modelCompletion=completed,
-                            witnessComplete=all(v is not None for frame in witness for v in frame.values()),
-                            solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
-                            smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
-            s.pop()
-            if r != z3.unsat:
-                return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
+            if check_scope == "ALL_PREFIXES" or i == bound:
+                s.push()
+                s.add(c.boolean(request["bad"], frames[i]))
+                smt = s.sexpr()
+                artifact_bytes += len(smt.encode("utf-8"))
+                if artifact_bytes > 8 * 1024 * 1024:
+                    raise Unsupported("bounded query artifact budget exceeded")
+                r = s.check()
+                queries.append(dict(depth=i, result=str(r).upper(), smtlib=smt,
+                                    digest=hashlib.sha256(smt.encode("utf-8")).hexdigest()))
+                if r == z3.sat:
+                    m = s.model()
+                    witness, completed = [], []
+                    for time_index, frame in enumerate(frames[:i+1]):
+                        names_completed = []
+                        witness.append(c.values(m, frame, names_completed))
+                        completed.extend(dict(time=time_index, symbol=n) for n in names_completed)
+                    return dict(result="SAT", depth=i, checkScope=check_scope, witness=witness, modelCompletion=completed,
+                                witnessComplete=all(v is not None for frame in witness for v in frame.values()),
+                                solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
+                                smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
+                s.pop()
+                if r != z3.unsat:
+                    return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
             if i < bound:
                 # next names refer to the following frame; other names use the current frame.
                 transition_env = dict(frames[i])
@@ -303,7 +307,7 @@ def _solve_query(request, deadline=None, started_at=None):
                     c.types = types_before
                 for a in request.get("assumptions", []):
                     s.add(c.boolean(a, frames[i+1]))
-        return dict(result="UNSAT", bound=bound, solver=z3.get_version_string(),
+        return dict(result="UNSAT", bound=bound, checkScope=check_scope, solver=z3.get_version_string(),
                     inputDigest=digest(request), smtlib=queries[-1]["smtlib"], smtQueries=queries,
                     elapsedMs=int((time.monotonic()-started)*1000))
     s.add(c.boolean(request["query"], env))
