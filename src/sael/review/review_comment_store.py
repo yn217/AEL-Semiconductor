@@ -1,5 +1,7 @@
 """Local, revision-checked comment threads. Review approvals remain independent."""
 import json
+import hashlib
+import re
 import sqlite3
 import uuid
 import unicodedata
@@ -17,7 +19,39 @@ def _connect(project):
     db.execute('CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, profile TEXT NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL)')
     db.execute('CREATE INDEX IF NOT EXISTS threads_profile ON threads(profile)')
     db.execute('CREATE TABLE IF NOT EXISTS thread_search (id TEXT PRIMARY KEY, text TEXT NOT NULL)')
+    db.execute('''CREATE TABLE IF NOT EXISTS thread_receipts (
+        profile TEXT NOT NULL, request_id TEXT NOT NULL, digest TEXT NOT NULL, result TEXT NOT NULL,
+        PRIMARY KEY(profile, request_id))''')
     return db
+
+
+def _request_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,128}', value):
+        raise ValueError('Invalid request ID')
+    return value
+
+
+def submission_receipt(project, model, request_id):
+    request_id = _request_id(request_id)
+    with closing(_connect(project)) as db:
+        row = db.execute('SELECT result FROM thread_receipts WHERE profile=? AND request_id=?',
+                         (model.profile, request_id)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def cancel_submission(project, model, request_id):
+    """Prevent a delayed request from committing after the user abandons it."""
+    request_id = _request_id(request_id)
+    with closing(_connect(project)) as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT result FROM thread_receipts WHERE profile=? AND request_id=?',
+                         (model.profile, request_id)).fetchone()
+        if row:
+            db.commit()
+            return json.loads(row[0])
+        db.execute('INSERT INTO thread_receipts VALUES (?,?,?,?)', (model.profile, request_id, '', 'null'))
+        db.commit()
+    return None
 
 
 def _public(thread):
@@ -125,9 +159,22 @@ def update(project, model, request):
     actor, op = request.get('actorId'), request.get('operation')
     if not isinstance(actor, str) or not actor.strip() or len(actor) > 200:
         raise ValueError('Actor required')
+    request_id = _request_id(request['requestId']) if 'requestId' in request else None
+    digest = (hashlib.sha256(json.dumps(request, sort_keys=True, separators=(',', ':'),
+              ensure_ascii=False, allow_nan=False).encode()).hexdigest() if request_id else None)
     with closing(_connect(project)) as db:
         db.execute('BEGIN IMMEDIATE')
         try:
+            if request_id:
+                receipt = db.execute('SELECT digest,result FROM thread_receipts WHERE profile=? AND request_id=?',
+                                     (model.profile, request_id)).fetchone()
+                if receipt:
+                    if not receipt[0]:
+                        raise Conflict('Submission was canceled')
+                    if receipt[0] != digest:
+                        raise Conflict('Request ID was already used for a different submission')
+                    db.commit()
+                    return json.loads(receipt[1])
             if op == 'create':
                 anchors = request.get('anchorRefs')
                 targets = request.get('targetRefs')
@@ -181,6 +228,9 @@ def update(project, model, request):
                        (thread['id'], model.profile, thread['revision'], json.dumps(thread, ensure_ascii=False)))
             db.execute('INSERT OR REPLACE INTO thread_search VALUES (?,?)',
                        (thread['id'], '\n'.join(_search_fields(thread))))
+            if request_id:
+                db.execute('INSERT INTO thread_receipts VALUES (?,?,?,?)',
+                           (model.profile, request_id, digest, json.dumps(_public(thread), ensure_ascii=False)))
             db.commit()
             return _public(thread)
         except Exception:

@@ -157,8 +157,12 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const editDrafts=new Map()
   const editBases=new Map()
   const storageKey='sael:review-session:v1:'+JSON.stringify([snapshot.projectId,snapshot.profileId,snapshot.snapshotId])
+  const receiptKey=storageKey+':receipt'
+  let pendingSubmission=null,receiptAbsent=false,submissionBusy=false
   let persistEnabled=false,restoreThread=null
   try{
+    const requestId=sessionStorage.getItem(receiptKey)
+    if(requestId&&/^[A-Za-z0-9_-]{16,128}$/.test(requestId))pendingSubmission={requestId}
     const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null')
     if(saved?.version===1&&Array.isArray(saved.threads)&&Array.isArray(saved.edits)){
       for(const [key,value] of saved.threads.slice(0,100)){
@@ -174,6 +178,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       for(const key of editDrafts.keys())
         if(!editBases.has(key))editBases.set(key,{revision:-1,body:'旧版の内容は保持されていません。'})
       restoreThread=typeof saved.threadId==='string'&&saved.threadId.length<=128?saved.threadId:null
+      if(saved.pending?.requestId===requestId&&saved.pending?.payload?.snapshotId===snapshot.snapshotId&&
+        saved.pending.payload.profileId===snapshot.profileId)pendingSubmission=saved.pending
       persistEnabled=true
     }
   }catch{}
@@ -194,6 +200,30 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     }else selected=next
   }
   const status=el('p');status.setAttribute('role','status')
+  const pendingPanel=el('section');pendingPanel.setAttribute('role','status')
+  function renderPending(){
+    pendingPanel.hidden=!pendingSubmission
+    pendingPanel.replaceChildren()
+    if(!pendingSubmission)return
+    pendingPanel.append(el('p','保存結果が未確認です。再送前に結果を確認してください。'),
+      action('保存結果を確認',()=>void checkPending()))
+    if(receiptAbsent){
+      pendingPanel.append(el('p','登録記録はまだ見つかりません。'))
+      if(pendingSubmission.payload)pendingPanel.append(action('同じ操作を再送',()=>void sendPending()))
+      pendingPanel.append(action('未登録の操作を取り消す',()=>void checkPending(true)))
+    }
+    for(const button of pendingPanel.querySelectorAll('button'))button.disabled=submissionBusy
+  }
+  function clearPending(){
+    pendingSubmission=null;receiptAbsent=false
+    try{sessionStorage.removeItem(receiptKey)}catch{}
+    persistDrafts();renderPending()
+  }
+  function rememberPending(value){
+    pendingSubmission=value;receiptAbsent=false
+    try{sessionStorage.setItem(receiptKey,value.requestId)}catch{}
+    persistDrafts();renderPending()
+  }
   const sessionOption=el('input');sessionOption.type='checkbox';sessionOption.checked=persistEnabled
   const sessionLabel=el('label');sessionLabel.append(sessionOption,' このタブの再読み込み時に下書きを復元')
   const sessionStatus=el('span');sessionStatus.setAttribute('role','status')
@@ -201,7 +231,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     if(!persistEnabled)return
     saveDraft()
     const data=JSON.stringify({version:1,threads:[...threadDrafts],edits:[...editDrafts],
-      editBases:[...editBases].filter(([key])=>editDrafts.has(key)),threadId:selected?.id||null})
+      editBases:[...editBases].filter(([key])=>editDrafts.has(key)),threadId:selected?.id||null,
+      pending:pendingSubmission?.payload?pendingSubmission:null})
     const oversized=[...threadDrafts.values()].some(v=>v.draft.length>8192||
       Object.values(v.finding).some(text=>typeof text!=='string'||text.length>8192))||
       [...editDrafts.values()].some(text=>text.length>8192)||
@@ -262,7 +293,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     searchTerm=scopeTerms.get(scope)||'';searchInput.value=searchTerm;locatedThread=null
     switchThread(null);pageOffset=0;void load(0)
   }
-  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,sessionLabel,sessionStatus,notice,status,body,controls)
+  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,searchForm,sessionLabel,sessionStatus,notice,pendingPanel,status,body,controls)
+  renderPending()
   drawer.addEventListener('input',()=>queueMicrotask(persistDrafts))
   globalThis.addEventListener('pagehide',persistDrafts)
   function toggle(open){
@@ -527,29 +559,70 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
         status.textContent='コメントが更新されました。差分を確認して再適用してください。';return
       }
     }
-    const ticket=++sequence
-    try{
-      const payload={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,actorId:actor,operation,
-        ...(operation==='create'?{anchorRefs:selection.anchorRefs,targetRefs:selection.targetRefs}:
-          {threadId:selected.id,expectedRevision:selected.revision}),...extra}
-      const r=await request('/api/v1/review-threads',{method:'POST',headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},body:JSON.stringify(payload)})
-      if(r.status===409){if(ticket===sequence){await load();status.textContent='競合しました。未送信文を保持しています。'}return}
-      if(!r.ok)throw Error('投稿できません。入力を保持しています。')
-      const data=await r.json()
-      notifications.publish(data.thread)
-      if(ticket!==sequence||selectionKey(selection)!==selectionKey(getSelection?.()))return
-      if(operation==='create'){pageOffset=0;queueFilter='all'}
-      if(isFinding)finding={kind:'',evidence:'',reason:''}
-      else if(operation==='edit'){
-        const key=data.thread.id+' / '+extra.commentId
-        editDrafts.delete(key);editBases.delete(key)
-      }
-      else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
-      switchThread(data.thread)
-      persistDrafts()
-      await load()
-    }catch(e){if(ticket===sequence)status.textContent=e.message}
+    if(pendingSubmission){renderPending();status.textContent='先に保存結果を確認してください。';return}
+    const payload={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,actorId:actor,operation,
+      ...(operation==='create'?{anchorRefs:selection.anchorRefs,targetRefs:selection.targetRefs}:
+        {threadId:selected.id,expectedRevision:selected.revision}),...extra}
+    const bytes=crypto.getRandomValues(new Uint8Array(16))
+    payload.requestId=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+    rememberPending({requestId:payload.requestId,payload,isFinding,contextKey:selectionKey(selection),
+      threadId:selected?.id||null,draftKey:JSON.stringify([draft,finding,replyTo])})
+    await sendPending()
   }
+  async function finishSubmission(p,thread){
+    notifications.publish(thread)
+    const same=p.payload&&p.contextKey===selectionKey(getSelection?.())&&p.threadId===(selected?.id||null)
+    const unchanged=same&&p.draftKey===JSON.stringify([draft,finding,replyTo])
+    if(p.payload?.operation==='edit'){
+      const key=thread.id+' / '+p.payload.commentId
+      if(editDrafts.get(key)===p.payload.body){editDrafts.delete(key);editBases.delete(key)}
+    }
+    if(unchanged){
+      if(p.isFinding)finding={kind:'',evidence:'',reason:''}
+      else if(['create','reply','resolve'].includes(p.payload.operation)){draft='';replyTo=null}
+      if(p.payload.operation==='create'){pageOffset=0;queueFilter='all'}
+      switchThread(thread)
+    }
+    clearPending();persistDrafts()
+    if(!drawer.hidden){await load();status.textContent='保存結果を確認しました。'}
+  }
+  async function sendPending(){
+    const p=pendingSubmission
+    if(!p?.payload||submissionBusy)return
+    submissionBusy=true;renderPending()
+    try{
+      const r=await request('/api/v1/review-threads',{method:'POST',
+        headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},body:JSON.stringify(p.payload)})
+      if(r.status===409||r.status===400||r.status===403){
+        clearPending()
+        if(r.status===409&&!drawer.hidden)await load()
+        status.textContent='保存できませんでした。入力を保持しています。内容と版を確認してください。'
+        return
+      }
+      if(!r.ok)throw Error('保存結果を確認できません。')
+      const data=await r.json()
+      await finishSubmission(p,data.thread)
+    }catch(error){status.textContent='保存結果が不明です。結果を確認してください。'}
+    finally{submissionBusy=false;renderPending()}
+  }
+  async function checkPending(cancel=false){
+    const p=pendingSubmission
+    if(!p||submissionBusy)return
+    submissionBusy=true;renderPending()
+    try{
+      const r=await request('/api/v1/review-thread-receipt',{method:'POST',
+        headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+          requestId:p.requestId,...(cancel?{action:'cancel'}:{})})})
+      if(!r.ok)throw Error('保存記録を確認できません。')
+      const result=await r.json()
+      if(result.found){await finishSubmission(p,result.thread);return}
+      if(result.canceled){clearPending();status.textContent='未登録の操作を取り消しました。';return}
+      receiptAbsent=true
+    }catch(error){status.textContent=error.message}
+    finally{submissionBusy=false;renderPending()}
+  }
+
   return {
     refresh:()=>{if(!drawer.hidden)load()},
     close:()=>toggle(false),
