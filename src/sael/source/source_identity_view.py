@@ -73,6 +73,21 @@ def page(root, document=None, old=None, new=None, side='new', after=0, limit=50,
             placeholders = ','.join('?' for _ in ids)
             target_select = ',lt.revision_id AS target_rev,lt.manifest_digest AS target_manifest' if has_targets else ',NULL AS target_rev,NULL AS target_manifest'
             target_join = 'LEFT JOIN lineage_targets lt ON lt.lineage_id=l.lineage_id ' if has_targets else ''
+            # Restrict the comparison before LIMIT. Other revision edges must
+            # not consume the page's evidence budget.
+            edge_filter = ''
+            edge_args = list(ids)
+            if has_targets:
+                edge_filter += ' AND (lt.revision_id IS NULL OR (lt.revision_id=? AND lt.manifest_digest=?))'
+                edge_args.extend(new)
+            if side == 'old':
+                edge_filter += ' AND (t.revision_id IS NULL OR (t.revision_id=? AND t.manifest_digest=?))'
+                edge_args.extend(new)
+                edge_filter += (' AND (t.revision_id IS NOT NULL OR lt.revision_id IS NOT NULL)'
+                                if has_targets else ' AND t.revision_id IS NOT NULL')
+            else:
+                edge_filter += ' AND (f.revision_id IS NULL OR (f.revision_id=? AND f.manifest_digest=?))'
+                edge_args.extend(old)
             edges = db.execute(f'SELECT l.*, f.source_id AS from_source,f.revision_id AS from_rev,f.manifest_digest AS from_manifest,'
                                'f.locator AS from_locator,substr(f.text,1,4001) AS from_text,'
                                't.revision_id AS to_rev,t.manifest_digest AS to_manifest,t.locator AS to_locator,'
@@ -80,7 +95,8 @@ def page(root, document=None, old=None, new=None, side='new', after=0, limit=50,
                                'LEFT JOIN occurrences f ON f.occurrence_id=l.from_occurrence '
                                'LEFT JOIN occurrences t ON t.occurrence_id=l.to_occurrence ' + target_join +
                                f'WHERE l.{field} IN ({placeholders}) AND NOT EXISTS '
-                               '(SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) ORDER BY l.lineage_id LIMIT 1001', ids).fetchall()
+                               '(SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id)' + edge_filter +
+                               ' ORDER BY l.lineage_id LIMIT 1001', edge_args).fetchall()
             by_id = {r['occurrence_id']: r for r in items}
             for item in items:
                 item['edges'] = []
