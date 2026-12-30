@@ -286,6 +286,17 @@ class CombinationSkeletonTests(unittest.TestCase):
             self.assertEqual((state["items"], state["enumerated"]), ({"stale": 2}, "2"))
             self.assertEqual(conn.execute("SELECT state FROM exploration_run WHERE run_id='R'").fetchone()[0], "stale")
 
+    def test_removed_operation_stales_run_before_selection_validation(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        with closing(queue.open_queue(':memory:')) as conn:
+            register_page(model, entries, 'ordered_pair', ['OP-RD', 'OP-WR'], conn, 'R', 2)
+            removed = [entry for entry in entries if entry['id'] != 'OP-WR']
+            with self.assertRaises(queue.QueueError):
+                register_page(model, removed, 'ordered_pair', ['OP-RD', 'OP-WR'], conn, 'R', 2)
+            state = queue.progress(conn, 'R')
+            self.assertEqual((state['enumerated'], state['items']), ('2', {'stale': 2}))
+
     def test_plan_fields_and_budget_are_frozen_with_the_run(self):
         model, entries, _, _ = fixture()
         model.config = {'projectId': 'P'}

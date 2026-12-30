@@ -51,6 +51,11 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
         if existing["snapshot_id"] != model.snapshot_id or existing["profile_id"] != model.profile:
             queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile]), now)
             raise queue.QueueError("Run snapshot or profile changed; use a new run ID")
+        # A changed catalog may no longer contain the selected operations.
+        # Invalidate the old run before attempting to validate that selection.
+        if _stored_scope(conn, run_id)["catalogDigest"] != digest([entries]):
+            queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile, entries]), now)
+            raise queue.QueueError("Run catalog changed; use a new run ID")
     first = explore(model, entries, kind, operations, size=1)
     plan = first["plan"]
     if existing:
