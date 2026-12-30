@@ -100,6 +100,25 @@ def main():
                     dialog = page.locator("dialog[open]").filter(has=page.locator("pre"))
                     expect(dialog.locator("mark")).to_have_text(statement)
                     assert int(dialog.locator("input").input_value()) > 4096
+                    # Reindex the actual changed source without rewriting its
+                    # anchors. The unique range must relocate by one CRLF line.
+                    rtl.write_bytes("// 再索引🙂\r\n".encode("utf8") + content)
+                    server.state.refresh(verify=True)
+                    updated = server.state.versions[0]
+                    anchor_id = "ANC-RTL-RD-DATA"
+                    assert updated.snapshot_id != model.snapshot_id
+                    assert anchor_id in updated.resolved
+                    moved = updated.anchor_spans[anchor_id]
+                    assert moved["startLine"] == 51
+                    assert moved["startColumn"] == span["startColumn"]
+                    assert updated.sources["ART-RTL"].range_text(
+                        moved["startLine"], moved["startColumn"],
+                        moved["endLine"], moved["endColumn"]) == statement
+                    page.reload()
+                    page.locator("#jump").select_option("REQ-FIFO-001")
+                    expect(page.locator('#links button').filter(has_text="2/4")).to_be_enabled()
+                    page.locator('#links button').filter(has_text="2/4").click()
+                    expect(page.locator("#rtl [data-source-line='51']")).to_be_attached()
                     browser.close()
             finally:
                 server.shutdown()
