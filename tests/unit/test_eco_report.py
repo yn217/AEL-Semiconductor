@@ -129,7 +129,7 @@ class EcoReportTests(unittest.TestCase):
         self.assertEqual(len(by_id['ART-A']['scopeDigest']), 64)
         self.assertEqual([r['scopeDigest'] for r in first['impacted']],
                          [r['scopeDigest'] for r in second['impacted']])
-        self.assertEqual(first['limits']['notEvaluated'], ['scc', 'blackbox', 'unresolved_hierarchy', 'budget'])
+        self.assertEqual(first['limits']['notEvaluated'], ['blackbox', 'unresolved_hierarchy', 'budget'])
 
     def test_removed_requirement_with_former_source_is_recorded(self):
         base, cur = self.models()

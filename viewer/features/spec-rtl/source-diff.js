@@ -486,6 +486,45 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
         explanation.classList.add('diff-explanation')
+        if(item.dependencyCycle){
+          const cycle=document.createElement('p')
+          cycle.textContent='探索範囲内の循環 · '+item.dependencyCycle.id+' · '+item.dependencyCycle.size+' ノード'
+          explanation.append(cycle)
+        }
+        if(item.incomingDependencies?.total){
+          const incoming=document.createElement('details'),title=document.createElement('summary')
+          title.textContent='入力依存 '+item.incomingDependencies.total+' 件';incoming.append(title)
+          const renderIncoming=dep=>{
+            const line=document.createElement('p')
+            line.textContent=dep.source+' · '+(reasons[dep.reason]||dep.reason)+' · '+
+              dep.versions.map(v=>v==='before'?'比較元':'比較先').join(' / ')
+            incoming.append(line)
+          }
+          for(const dep of item.incomingDependencies.items)renderIncoming(dep)
+          if(item.incomingDependencies.total>item.incomingDependencies.items.length){
+            const more=document.createElement('button'),message=document.createElement('span')
+            more.type='button';more.textContent='入力依存を追加取得'
+            let offset=item.incomingDependencies.items.length
+            more.onclick=async()=>{
+              more.disabled=true;message.textContent='取得中…'
+              try{
+                const params=new URLSearchParams({snapshot:snapshot.snapshotId,baseline:data.baselineSnapshotId,
+                  view:'incoming',target:item.id,start:String(offset)})
+                const response=await fetch('/api/v1/change-impact?'+params,{
+                  headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+                const page=await response.json()
+                if(request.signal.aborted)return
+                if(!response.ok||page.snapshotId!==snapshot.snapshotId||page.baselineSnapshotId!==data.baselineSnapshotId||
+                  page.target!==item.id)throw Error('入力依存を取得できません。')
+                for(const dep of page.items)renderIncoming(dep)
+                offset=page.nextOffset;more.hidden=offset==null;message.textContent=''
+              }catch(error){if(!request.signal.aborted)message.textContent=error.message}
+              finally{more.disabled=false}
+            }
+            incoming.append(more,message)
+          }
+          explanation.append(incoming)
+        }
         if(cp?.evidenceSummary){
           const s=cp.evidenceSummary, note=document.createElement('p')
           note.textContent='対象 CP '+s.checkpoints+' · 現行結果あり '+s.withCurrentResult+

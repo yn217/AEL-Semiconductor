@@ -1,10 +1,22 @@
 from types import SimpleNamespace
 import unittest
 
-from sael.analysis.change_impact import compare, dependency_path_page
+from sael.analysis.change_impact import compare, dependency_path_page, incoming_page
 
 
 class DeepImpactPathTest(unittest.TestCase):
+    def test_cycle_and_incoming_edges_remain_visible(self):
+        records = {'A': dict(kind='Requirement', parent='C'),
+                   'B': dict(kind='Requirement', parent='A'),
+                   'C': dict(kind='Requirement', parent='B')}
+        def snapshot(name, revision):
+            return SimpleNamespace(root='project', profile='p', snapshot_id=name, records=records,
+                record_digests=dict(A=revision, B='b', C='c'), sources={}, resolved=set())
+        rows = compare(snapshot('old', 'a1'), snapshot('new', 'a2'))
+        self.assertEqual(rows.by_id['B']['dependencyCycle'], dict(id='A', size=3))
+        self.assertEqual(incoming_page(rows, 'A')['items'][0]['source'], 'C')
+        self.assertEqual(incoming_page(rows, 'A')['items'][0]['versions'], ['before', 'after'])
+
     def test_summary_is_bounded_but_full_path_remains_pageable(self):
         records = {f'R{i:03}': dict(kind='Requirement', **({'parent': f'R{i-1:03}'} if i else {}))
                    for i in range(80)}

@@ -15,7 +15,48 @@ DEPENDENCY_KINDS = {
     "verification_obligation": "verification", "execution_evidence": "verification",
     "evidence_artifact": "verification",
 }
-NOT_EVALUATED = ["scc", "blackbox", "unresolved_hierarchy", "budget"]
+NOT_EVALUATED = ["blackbox", "unresolved_hierarchy", "budget"]
+
+
+def dependency_components(nodes, edges):
+    """Iterative Kosaraju SCCs for the traversed graph, including long chains."""
+    forward, reverse = defaultdict(list), defaultdict(list)
+    for source, target in edges:
+        forward[source].append(target)
+        reverse[target].append(source)
+    visited, order = set(), []
+    for node in nodes:
+        if node in visited:
+            continue
+        visited.add(node)
+        stack = [(node, iter(forward[node]))]
+        while stack:
+            current, children = stack[-1]
+            child = next(children, None)
+            if child is None:
+                order.append(current)
+                stack.pop()
+            elif child not in visited:
+                visited.add(child)
+                stack.append((child, iter(forward[child])))
+    visited, result = set(), {}
+    for node in reversed(order):
+        if node in visited:
+            continue
+        visited.add(node)
+        component, stack = [], [node]
+        while stack:
+            current = stack.pop()
+            component.append(current)
+            for child in reverse[current]:
+                if child not in visited:
+                    visited.add(child)
+                    stack.append(child)
+        if len(component) > 1:
+            identity = min(component)
+            for member in component:
+                result[member] = (identity, len(component))
+    return result
 
 
 class ImpactRows(list):
@@ -78,6 +119,14 @@ def dependency_path_page(rows, target, offset=0, limit=50):
                           versions=current["edgeVersions"]))
         current = rows.by_id[current["via"]]
     return dict(steps=list(reversed(steps)), nextOffset=offset + len(steps) if current["via"] is not None else None)
+
+
+def incoming_page(rows, target, offset=0, limit=50):
+    if target not in rows.by_id or type(offset) is not int or offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("Invalid incoming dependency page")
+    items = rows.incoming.get(target, ())
+    return dict(items=items[offset:offset+limit], total=len(items),
+                nextOffset=offset+limit if offset+limit < len(items) else None)
 
 
 def review_action(kind, present, anchor_state, change="review_candidate"):
@@ -235,6 +284,7 @@ def compare(baseline, current):
         return True
     paths = {key: (key, None, None) for key in sorted(changed)}
     queue = deque(paths)
+    traversed = set()
     while queue:
         key = queue.popleft()
         if not expands(key):
@@ -244,9 +294,17 @@ def compare(baseline, current):
                     and paths[key][2] not in {"requirement_source", "child_requirement", "spec_heading"}
                     and reason not in verification_edges):
                 continue
+            traversed.add((key, target, reason))
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)
                 queue.append(target)
+
+    components = dependency_components(paths, ((a, b) for a, b, _ in traversed))
+    incoming = defaultdict(list)
+    for source, target, reason in sorted(traversed):
+        mask = edge_sides.get((source, target, reason), 0)
+        incoming[target].append(dict(source=source, reason=reason,
+            versions=[name for bit, name in ((1, "before"), (2, "after")) if mask & bit]))
 
     def checkpoint_review(key, record):
         # A pattern can cover several requirements. Narrow only through explicit
@@ -339,17 +397,23 @@ def compare(baseline, current):
         row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
         row["dependencyKind"] = DEPENDENCY_KINDS.get(reason)
         row["reasonPath"], row["reasonPathTruncated"] = reason_path(key)
+        component = components.get(key)
+        row["dependencyCycle"] = dict(id=component[0], size=component[1]) if component else None
+        row["incomingDependencies"] = dict(total=len(incoming[key]), items=incoming[key][:10])
         row["certainty"] = ("changed" if key in changed else
                             "undetermined" if row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
         row["scopeDigest"] = hashlib.sha256(json.dumps(
             dict(id=key, root=root, pathDigest=path_digests[key], profile=current.profile,
+                 incoming=[(dep, path_digests[dep["source"]]) for dep in incoming[key]],
                  before=row["beforeDigest"], after=row["afterDigest"]), sort_keys=True).encode("utf8")).hexdigest()
         mask = edge_sides.get((via, key, reason), 0)
         row["edgeVersions"] = [name for bit, name in ((1, "before"), (2, "after")) if mask & bit]
         if record.get("kind") == "VerificationPattern":
             row["checkpointReview"] = checkpoint_review(key, record)
         rows.append(row)
-    return ImpactRows(rows, baseline, current)
+    result = ImpactRows(rows, baseline, current)
+    result.incoming = incoming
+    return result
 
 
 def eco_report(baseline, current):
