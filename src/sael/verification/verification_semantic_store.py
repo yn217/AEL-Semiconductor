@@ -62,15 +62,36 @@ def _db(root):
         check_relative_path(root, name + suffix)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=15, isolation_level=None)
-    db.execute("""CREATE TABLE IF NOT EXISTS judgment (
+    db.executescript("""
+      CREATE TABLE IF NOT EXISTS judgment (
         trace TEXT, aspect TEXT, version INTEGER, request_key TEXT UNIQUE, digest TEXT NOT NULL,
-        body TEXT NOT NULL, PRIMARY KEY(trace,aspect,version))""")
+        body TEXT NOT NULL, PRIMARY KEY(trace,aspect,version));
+      CREATE TABLE IF NOT EXISTS scoped_judgment (
+        profile TEXT NOT NULL, trace TEXT NOT NULL, aspect TEXT NOT NULL, version INTEGER NOT NULL,
+        request_key TEXT UNIQUE, digest TEXT NOT NULL, body TEXT NOT NULL,
+        PRIMARY KEY(profile,trace,aspect,version));
+    """)
+    if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                for row in db.execute("SELECT trace,aspect,version,request_key,digest,body FROM judgment"):
+                    profile = json.loads(row[5]).get("profileId")
+                    if isinstance(profile, str) and profile:
+                        db.execute("INSERT OR IGNORE INTO scoped_judgment VALUES (?,?,?,?,?,?,?)", (profile, *row))
+                db.execute("PRAGMA user_version=1")
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            db.close()
+            raise
     return db
 
 
 def _current(db, ctx, aspect):
-    row = db.execute("SELECT version,body FROM judgment WHERE trace=? AND aspect=? ORDER BY version DESC LIMIT 1",
-                     (ctx["traceId"], aspect)).fetchone()
+    row = db.execute("SELECT version,body FROM scoped_judgment WHERE profile=? AND trace=? AND aspect=? ORDER BY version DESC LIMIT 1",
+                     (ctx["profileId"], ctx["traceId"], aspect)).fetchone()
     if not row:
         return dict(version=0, state="UNKNOWN", freshness="NONE")
     body = json.loads(row[1])
@@ -105,7 +126,7 @@ def write(model, payload, actor):
     with closing(_db(model.root)) as db:
         db.execute("BEGIN IMMEDIATE")
         try:
-            prior = db.execute("SELECT digest,body FROM judgment WHERE request_key=?", (key,)).fetchone()
+            prior = db.execute("SELECT digest,body FROM scoped_judgment WHERE request_key=?", (key,)).fetchone()
             if prior:
                 if prior[0] != digest:
                     raise ValueError("Idempotency key reused")
@@ -115,8 +136,8 @@ def write(model, payload, actor):
                 raise ValueError("Judgment version conflict")
             result = dict(payload, actor=actor, version=version+1, freshness="CURRENT",
                           at=datetime.now(timezone.utc).isoformat())
-            db.execute("INSERT INTO judgment VALUES (?,?,?,?,?,?)",
-                       (ctx["traceId"], aspect, version+1, key, digest, json.dumps(result, ensure_ascii=False)))
+            db.execute("INSERT INTO scoped_judgment VALUES (?,?,?,?,?,?,?)",
+                       (ctx["profileId"], ctx["traceId"], aspect, version+1, key, digest, json.dumps(result, ensure_ascii=False)))
             db.execute("COMMIT")
             return result
         except BaseException:

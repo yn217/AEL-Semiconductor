@@ -57,6 +57,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
     with connection as db:
         if db is not None:
             db.execute("BEGIN")
+            scoped = db.execute("PRAGMA user_version").fetchone()[0] >= 1
             candidates = []
             for tid in trace_ids:
                 trace = model.records[tid]
@@ -71,10 +72,15 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
                 batch = candidates[start:start+250]
                 placeholders = ",".join("?" for _ in batch)
                 latest = {}
+                table = "scoped_judgment" if scoped else "judgment"
+                profile_clause = " AND profile=?" if scoped else ""
+                args = [item[0] for item in batch] + ([model.profile] if scoped else [])
                 for tid, aspect, body in db.execute(
-                    "SELECT j.trace,j.aspect,j.body FROM judgment j JOIN "
-                    "(SELECT trace,aspect,MAX(version) version FROM judgment WHERE trace IN (" + placeholders +
-                    ") GROUP BY trace,aspect) USING(trace,aspect,version)", [item[0] for item in batch]):
+                    "SELECT j.trace,j.aspect,j.body FROM " + table + " j JOIN "
+                    "(SELECT trace,aspect,MAX(version) version FROM " + table + " WHERE trace IN (" + placeholders +
+                    ")" + profile_clause + " GROUP BY trace,aspect) latest USING(trace,aspect,version)"
+                    + (" WHERE j.profile=?" if scoped else ""),
+                    args + ([model.profile] if scoped else [])):
                     bucket = latest.setdefault(tid, {})
                     if aspect not in bucket:
                         bucket[aspect] = json.loads(body)
