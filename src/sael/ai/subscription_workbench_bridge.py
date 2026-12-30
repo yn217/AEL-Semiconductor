@@ -71,8 +71,37 @@ def inspect_staged(root, snapshot, profile_id, task_id, attempt, *, actor, reaso
         raise ValueError('attempt has no successful staged output')
     raw, metadata = journal.raw_result(attempt)
     package = workbench.package(root, snapshot, profile_id, task_id)
-    if (package.get('attempt') != attempt or package.get('generation') != metadata.get('generation')
-            or package.get('packageDigest') != metadata.get('packageDigest')):
+    matches = (package.get('attempt') == attempt and package.get('generation') == metadata.get('generation')
+               and package.get('packageDigest') == metadata.get('packageDigest'))
+    # A crash can occur after the ledger commits but before the journal
+    # records its receipt. Recover only from the matching durable ledger
+    # receipt and the exact validated output, scoped to this task and version.
+    ledger = None
+    if not matches:
+        try:
+            dg, shard = workbench.load(root, snapshot, profile_id, task_id)
+            ledger = workbench.open_shard(root, dg, shard)
+        except (ValueError, OSError, KeyError) as exc:
+            raise ValueError('staged output does not match current task package') from exc
+    if ledger is not None:
+        try:
+            have_checks = ledger.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='structured_checks'").fetchone()
+            recovered = ledger.db.execute("""SELECT r.summary FROM commit_receipts r
+                JOIN attempts a ON a.attempt_id=r.attempt_id
+                JOIN structured_checks c ON c.attempt=r.attempt_id
+                WHERE r.attempt_id=? AND a.task_id=? AND a.state='COMMITTED'
+                  AND r.generation=? AND c.generation=? AND c.digest=?""",
+                (attempt, task_id, metadata['generation'], metadata['generation'], 'sha256-' + metadata['rawDigest'])
+            ).fetchone() if have_checks else None
+            if recovered:
+                import json
+                result = dict(registration=dict(summary=json.loads(recovered[0]), replayed=True))
+                return journal.record_submission(attempt, context, result) if submit else dict(
+                    headerValid=True, recovered=True, **result)
+        finally:
+            ledger.close()
+    if not matches:
         raise ValueError('staged output does not match current task package')
     result = workbench.action(root, snapshot, profile_id, task_id,
                               'submit-contract' if submit else 'preview-contract', actor, reason,

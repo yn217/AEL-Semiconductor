@@ -25,7 +25,7 @@ class BridgeTests(unittest.TestCase):
 
     def test_staged_output_uses_normal_validator_and_requires_current_package(self):
         package = dict(attempt='A', generation=2, shardDigest='D', packageDigest='P')
-        journal = SimpleNamespace(status=lambda _: dict(state='pending_validation'),
+        journal = SimpleNamespace(submission=lambda *_: None, status=lambda _: dict(state='pending_validation'),
             raw_result=lambda _: (b'{}', dict(generation=2, packageDigest='P')))
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / '.sael/verification/subscription-execution.sqlite3'
