@@ -92,7 +92,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   function message(value){summary.textContent=value}
   function header(){return {'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'',
     'X-SAEL-Confirm':'yes'}}
-  function reset(){resultPage=null;resultRequest++;resultCursors.clear();plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;rtlRetryable=false;patternRetryable=false;
+  function reset(){generation++;resultPage=null;resultRequest++;resultCursors.clear();plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;rtlRetryable=false;patternRetryable=false;
     candidateDrafts.clear()
     candidatesStale=false;candidatesComplete=false;candidateSignature=''
     assignments.replaceChildren();candidates.replaceChildren();
@@ -662,7 +662,9 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     }
   }
   window.addEventListener('sael:draft-saved',()=>{
+    generation++;resultRequest++ // Ignore responses bound to the previous snapshot.
     candidatesStale=true
+    run.disabled=true
     el('plan').disabled=true
     for(const inspect of candidates.querySelectorAll('button'))inspect.disabled=true
     if(activeJobId)message('候補を保存しました。残りの候補は旧snapshotの結果です。最新版へ再読込してください。')
@@ -673,7 +675,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     if(taskKind!=='extract_requirement'&&taskKind!=='review_conflict'&&taskKind!=='propose_checkpoint_links'&&taskKind!=='review_change_impact'&&(!requirement?.id||requirement.kind!=='Requirement')){message('要求を選択してください。');return}
     if(taskKind==='propose_checkpoint_links'&&(!patternPicker.value()||!artifactPicker.value())){message('VerificationPatternと検証ファイルを選択してください。');return}
     if(taskKind==='review_conflict'&&!tracePicker.value()){message('レビュー対象のRTLリンクを選択してください。');return}
-    reset();el('plan').disabled=true;el('kind').disabled=true;artifactPicker.disable(true)
+    reset();const ticket=generation;el('plan').disabled=true;el('kind').disabled=true;artifactPicker.disable(true)
     message(taskKind==='propose_pattern'?'要求・検証義務の文脈を準備しています…':taskKind==='propose_checkpoint_links'?'checkpointとbounded検証ソースを準備しています…':taskKind==='review_change_impact'?'直近snapshot差分と関連traceを準備しています…':taskKind==='extract_requirement'?'仕様をbounded sliceに分割しています…':taskKind==='review_conflict'?'自己評価を除いた仕様とRTL根拠を準備しています…':'AST/module範囲を準備しています…')
     try{
       const path=taskKind==='propose_pattern'?'patterns':taskKind==='propose_checkpoint_links'?'checkpoints':taskKind==='review_change_impact'?'impacts':taskKind==='extract_requirement'?'requirements':taskKind==='review_conflict'?'reviews':'rtl'
@@ -690,8 +692,9 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       const asyncPlan=['propose_rtl_links','extract_requirement','propose_pattern'].includes(taskKind)
       const response=await fetch(asyncPlan?`/api/v1/tasks/${planningKind()}/plan-jobs`:`/api/v1/tasks/${path}/plan`,{method:'POST',headers:header(),
         body:JSON.stringify(request)})
-      patternBatchStart=0
       let result=await response.json()
+      if(ticket!==generation)return
+      patternBatchStart=0
       if(!response.ok)throw Error(result.message||'計画を作成できません。')
       if(asyncPlan){
         planningJob=result.data.jobId
@@ -701,6 +704,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           const poll=await fetch(`/api/v1/tasks/${planningKind()}/plan-jobs/${encodeURIComponent(planningJob)}?snapshot=${encodeURIComponent(snapshot.snapshotId)}`,
             {headers:{'X-SAEL-Session':snapshot.session||''}})
           const status=await poll.json()
+          if(ticket!==generation)return
           if(!poll.ok)throw Error(status.message||'計画状態を取得できません。')
           if(status.data.state==='completed'){result={data:status.data.result};break}
           if(status.data.state==='canceled'){message('計画をキャンセルしました。');return}
@@ -709,8 +713,8 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         }
       }
       plan={...result.data,taskKind};renderPlan(plan)
-    }catch(error){message(error.message||'計画を作成できません。')}
-    finally{planningJob=null;el('plan-cancel').hidden=true;el('kind').disabled=false;artifactPicker.disable(false);el('plan').disabled=false}
+    }catch(error){if(ticket===generation)message(error.message||'計画を作成できません。')}
+    finally{if(ticket===generation){planningJob=null;el('plan-cancel').hidden=true;el('kind').disabled=false;artifactPicker.disable(false);el('plan').disabled=false}}
   }
   run.onclick=async()=>{
     if(!plan)return
@@ -725,6 +729,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         body:JSON.stringify(resuming?{snapshotId:plan.snapshotId}:
           {taskId:plan.taskId,snapshotId:plan.snapshotId})})
       const result=await response.json()
+      if(ticket!==generation)return
       if(!response.ok)throw Error(result.message||'実行を開始できません。')
       const jobId=result.data.jobId||activeJobId
       activeJobId=jobId;activeJobState=result.data.state
@@ -736,6 +741,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           const progressResponse=await fetch(`/api/v1/tasks/rtl/jobs/${encodeURIComponent(jobId)}?snapshot=${encodeURIComponent(plan.snapshotId)}&progress=1`,
             {headers:{'X-SAEL-Session':snapshot.session||''}})
           const progress=await progressResponse.json()
+          if(ticket!==generation)return
           if(!progressResponse.ok)throw Error(progress.message||'実行状態を取得できません。')
           const signature=JSON.stringify(progress.data)
           if(signature===progressSignature){await new Promise(resolve=>setTimeout(resolve,600));continue}
@@ -744,6 +750,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         const poll=await fetch(`/api/v1/tasks/${taskPath}/jobs/`+encodeURIComponent(jobId)+'?snapshot='+encodeURIComponent(plan.snapshotId)+(['propose_rtl_links','extract_requirement'].includes(taskKind)?'&compact=1':''),
           {headers:{'X-SAEL-Session':snapshot.session||''}})
         const status=await poll.json()
+        if(ticket!==generation)return
         if(!poll.ok)throw Error(status.message||'実行状態を取得できません。')
         const job=status.data
         activeJobState=job.state
@@ -765,6 +772,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         }
         if(job.state==='completed'){
           if(taskKind==='propose_rtl_links'&&job.data?.resultStoreVersion)await loadResultPage('proposals',0)
+          if(ticket!==generation)return
           if(taskKind==='propose_pattern')patternCoverage=job.data?.obligationCoverage||null
           proposalRows=(taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals)||[];proposalOffset=0;candidatesComplete=true
           if(['propose_checkpoint_links','extract_requirement'].includes(taskKind))plan.unresolved=job.data?.unresolved||[]
@@ -777,12 +785,13 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           if(job.data?.proposals){proposalRows=job.data.proposals;renderCandidates()}
           if(taskKind==='propose_rtl_links'&&job.data?.resultStoreVersion&&job.state==='canceled')
             await loadResultPage('proposals',0)
+          if(ticket!==generation)return
           run.textContent=job.state==='canceled'?'残りの割当を再開':'最新版で再計画'
           message(taskKind==='propose_pattern'?`${job.message} · ${patternProgressText(job)}`:job.message);break
         }
         await new Promise(resolve=>setTimeout(resolve,600))
       }
-    }catch(error){message(error.message||'実行に失敗しました。');if(activeJobState==='stale')run.textContent='最新版で再計画'}
+    }catch(error){if(ticket===generation){message(error.message||'実行に失敗しました。');if(activeJobState==='stale')run.textContent='最新版で再計画'}}
     finally{if(ticket===generation){run.disabled=false;run.hidden=activeJobState==='stale'||activeJobState==='completed'&&!(rtlRetryable||patternRetryable);cancel.hidden=!resumableKinds.has(taskKind)||!['running','queued'].includes(activeJobState);el('plan').disabled=activeJobState==='running'||activeJobState==='queued'||activeJobState==='stale'}}
   }
   try{

@@ -75,6 +75,16 @@ def main():
             dialog.locator("[data-candidates]").get_by_role("button", name="次へ", exact=True).click()
             expect(dialog.get_by_text("Candidate 20", exact=True)).to_be_visible()
             expect(dialog.locator("[data-run]")).to_be_visible()
+            pending = []
+            page.route("**/api/v1/tasks/rtl/jobs/*/resume", lambda route: pending.append(route))
+            dialog.locator("[data-run]").click()
+            page.wait_for_function("document.querySelector('[data-run]').disabled")
+            assert pending
+            page.evaluate("window.dispatchEvent(new Event('sael:draft-saved'))")
+            expect(dialog.locator("[data-summary]")).to_contain_text("旧snapshot")
+            pending[0].fulfill(json={"data": {"jobId": "JOB-TEST", "state": "completed"}})
+            expect(dialog.locator("[data-summary]")).to_contain_text("旧snapshot")
+            expect(dialog.locator("[data-run]")).to_be_disabled()
         finally:
             browser.close()
             server.shutdown()
