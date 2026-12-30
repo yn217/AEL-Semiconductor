@@ -5,6 +5,7 @@
   --neutral-800:#29394B;--neutral-900:#172433;--neutral-950:#101925;--neutral-1000:#090F18;
   --neutral-1000-text:#182738;--neutral-100-text:#E1EBF5;--neutral-400-dark:#9BAFC3;
   --blue-100:#E8F1FF;--blue-300:#80B5FF;--blue-700:#245C9C;--blue-900:#203B59;
+  --teal-700:#007488;--green-700:#08744D;--amber-700:#945600;
   --green-300:#6BE2B0;--green-800:#166534;--green-100:#e4f4eb;--green-950:#1c382f;
   --amber-300:#FFC671;--amber-800:#854D0E;--red-300:#F18D98;--red-800:#B42318;
   --red-100:#fbe8e8;--red-950:#3a242e;--purple-300:#BBA6FF;--purple-700:#6543B2;
@@ -13,6 +14,7 @@
   --text-primary:var(--neutral-100-text);--text-secondary:var(--neutral-400-dark);
   --border-default:var(--neutral-800);--border-strong:var(--neutral-500);
   --selection-bg:var(--blue-900);--selection-fg:var(--blue-300);
+  --accent:var(--blue-300);
   --status-pass:var(--green-300);--status-warning:var(--amber-300);--status-fail:var(--red-300);
   --status-unknown:var(--neutral-400-dark);--status-ai:var(--purple-300);
   --diff-added:var(--green-950);--diff-removed:var(--red-950);
@@ -21,6 +23,8 @@
   --badge-radius:var(--radius-sm);
   --badge-border:var(--border-default);--badge-text:var(--status-unknown);
   --badge-font:var(--font-caption);--badge-padding:1px 5px;
+  --button-bg:var(--surface-subtle);--button-border:var(--border-default);
+  --button-radius:var(--radius-sm);--button-focus:var(--accent);
 }
 :root,.light{--bg:var(--surface-canvas);--panel:var(--surface-panel);--bar:var(--surface-subtle);--line:var(--border-default);--text:var(--text-primary);--dim:var(--text-secondary);--a:var(--selection-fg);--b:var(--status-ai);--c:var(--status-pass);--warn:var(--status-warning);--focus:var(--selection-fg);--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--radius-sm:4px;--radius-md:6px;--control-height:32px;--row-height:32px;--focus-width:2px}
 #ai-review-dock{background:var(--panel);border-top:1px solid var(--line);min-height:0;overflow:auto;flex:0 0 min(var(--ai-dock-size,240px),45vh);padding:6px 12px}
@@ -66,11 +70,15 @@
   --text-primary:var(--neutral-1000-text);--text-secondary:var(--neutral-600);
   --border-default:var(--neutral-200);--border-strong:var(--neutral-400);
   --selection-bg:var(--blue-100);--selection-fg:var(--blue-700);
+  --accent:var(--teal-700);
   --status-pass:var(--green-800);--status-warning:var(--amber-800);--status-fail:var(--red-800);
   --status-unknown:var(--neutral-600);--status-ai:var(--purple-700);
   --diff-added:var(--green-100);--diff-removed:var(--red-100);
 }
-.light{color-scheme:light;--bg:#edf2f6;--panel:#ffffff;--bar:#f5f8fb;--line:#cad6e0;--text:#182738;--dim:#506379;--a:#007488;--b:#6543b2;--c:#08744d;--warn:#945600;--diff-added:#e4f4eb;--diff-removed:#fbe8e8}
+.light{color-scheme:light;--bg:var(--surface-canvas);--panel:var(--surface-panel);--bar:var(--surface-subtle);
+  --line:var(--border-default);--text:var(--text-primary);--dim:var(--text-secondary);--a:var(--accent);
+  --b:var(--status-ai);--c:var(--green-700);--warn:var(--amber-700);
+  --button-bg:var(--surface-subtle);--button-border:var(--border-default);--button-focus:var(--accent)}
 :root{--d0:#5cdeeb;--d1:#bba6ff;--d2:#6be2b0;--d3:#ffc671;--d4:#ff8fa3;--d5:#8ab4ff;--d6:#e6e07a;--d7:#c1c7d0}
 .light{--d0:#007488;--d1:#6543b2;--d2:#08744d;--d3:#945600;--d4:#b3263f;--d5:#2456b8;--d6:#6b6a00;--d7:#4a525c}
 [data-domain-color]{color:var(--dc);box-shadow:inset 3px 0 var(--dc)}
@@ -129,10 +137,10 @@ em,#notice{color:var(--warn);font:12px monospace}
 #notice:not(:empty){padding:8px 18px}
 #connection-warning:not([hidden]){display:flex;align-items:center;gap:10px;padding:6px 12px;
   color:var(--warn);border-bottom:1px solid var(--line);flex-shrink:0}
-button,select{font:inherit;color:inherit;background:var(--bar);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer}
+button,select{font:inherit;color:inherit;background:var(--button-bg);border:1px solid var(--button-border);border-radius:var(--button-radius);padding:4px 10px;cursor:pointer}
 select,footer small,#follow,h2 small,#fixed{margin-left:auto}
 select{width:31%}
-button:hover,.on,button:focus-visible{color:var(--a);border-color:var(--a)}
+button:hover,.on,button:focus-visible{color:var(--button-focus);border-color:var(--button-focus)}
 article[role="button"]:focus-visible,.mapped[role="button"]:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
 button:disabled{opacity:.4}
 nav{margin:12px 14px;padding:14px;border:1px solid var(--line);border-radius:8px;background:radial-gradient(var(--line) .8px,transparent 1px) 0 0/15px 15px}
