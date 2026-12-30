@@ -6,7 +6,7 @@ export function setupSourceMap(button,{request,snapshot}){
   d.innerHTML='<header><strong>原文 Coverage Map</strong> <button data-close>閉じる</button></header>'+
     '<p>原文台帳に記録された位置と判定を表示します。位置が未確定の箇所は推測しません。</p>'+
     '<label>範囲 <select data-scope></select></label> <label>文書 <select data-source></select></label> '+
-    '<label>レイヤー <select data-layer></select></label> <button data-refresh>最新版を取得</button>'+
+    '<label>レイヤー <select data-layer></select></label> <label>状態 <select data-state></select></label> <button data-refresh>最新版を取得</button>'+
     '<form data-doc-find><label>文書ID <input data-doc-query maxlength="128"></label><button>文書を検索</button> '+
     '<button type="button" data-doc-prev>前の文書</button> <span data-doc-count></span> <button type="button" data-doc-next>次の文書</button></form>'+
     '<form data-find><label>原文・要素・要求ID <input data-ref required></label> <button>関連原文を検索</button></form>'+
@@ -27,6 +27,9 @@ export function setupSourceMap(button,{request,snapshot}){
   let obligationRows=[]
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
+  options($('[data-state]'),[['','すべて'],...['PENDING','QUEUED','RUNNING','PARTIAL','COMPLETE','FAILED','CANCELLED','STALE',
+    'UNKNOWN','UNPARSED','LINKED','EXTRACTED','NO_REQUIREMENT','NOT_APPLICABLE','UNCERTAIN','CONFLICT',
+    'IN_REVIEW','APPROVED','REJECTED','STRUCTURE_AVAILABLE'].map(s=>[s,s])])
   function showDocuments(data){
     const selected=src.value,docs=data.documents.map(x=>[x.id,x.id])
     if(selected&&!docs.some(([id])=>id===selected))docs.unshift([selected,selected])
@@ -59,7 +62,7 @@ export function setupSourceMap(button,{request,snapshot}){
     return body.data
   }
   function jump(location){
-    src.value='';layer.value='L02';offset=location.offset;pendingEntry=location.entryId
+    src.value='';layer.value='L02';$('[data-state]').value='';offset=location.offset;pendingEntry=location.entryId
     load()
   }
   async function find(reference,start=0){
@@ -116,6 +119,7 @@ export function setupSourceMap(button,{request,snapshot}){
       else p.docLimit='100'
       if(src.value)p.source=src.value
       if(layer.value)p.layer=layer.value
+      if($('[data-state]').value)p.state=$('[data-state]').value
       const data=await read(p,abort.signal);if(id!==serial)return
       token=data.mapSnapshotId
       const oldSource=src.value,oldLayer=layer.value
@@ -177,7 +181,8 @@ export function setupSourceMap(button,{request,snapshot}){
   $('[data-doc-next]').onclick=()=>{if(docNext!=null)documentPage(docNext)}
   sc.onchange=()=>{clearLookup();options(src,[]);load(true)}
   src.onchange=()=>{offset=0;load()}
-  layer.onchange=()=>{offset=0;load()}
+  layer.onchange=()=>{offset=0;$('[data-state]').value='';load()}
+  $('[data-state]').onchange=()=>{offset=0;load()}
   $('[data-refresh]').onclick=()=>load(true)
   $('[data-find]').onsubmit=e=>{e.preventDefault();if(sc.value&&token)find($('[data-ref]').value.trim())}
   $('[data-location-prev]').onclick=()=>find(lookupRef,Math.max(0,lookupOffset-50))

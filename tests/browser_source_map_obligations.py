@@ -57,6 +57,19 @@ def main():
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         open_command(page, "原文 Coverage Map")
                         dialog = page.get_by_role("dialog", name="原文 Coverage Map")
+                        with page.expect_response(lambda r: "state=PARTIAL" in r.url) as filtered:
+                            dialog.locator("[data-state]").select_option("PARTIAL")
+                        assert filtered.value.status == 200
+                        expect(dialog.locator("[data-status]")).to_contain_text("0 件")
+                        with page.expect_response(lambda r: "state=" not in r.url and "source-coverage-map?" in r.url):
+                            dialog.locator("[data-state]").select_option("")
+                        expect(dialog.locator("[data-rows] button").first).to_be_visible()
+                        if os.environ.get("SAEL_SOURCE_MAP_EVIDENCE"):
+                            evidence = Path(os.environ["SAEL_SOURCE_MAP_EVIDENCE"])
+                            evidence.mkdir(parents=True, exist_ok=True)
+                            for theme in ("light", "dark"):
+                                page.emulate_media(color_scheme=theme)
+                                dialog.screenshot(path=str(evidence / (theme + ".png")))
                         with page.expect_response(lambda r: "obligations=E1" in r.url) as response:
                             dialog.locator("[data-rows] button").first.click()
                         assert response.value.status == 200, response.value.text()
