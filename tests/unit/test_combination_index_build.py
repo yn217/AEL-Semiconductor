@@ -49,6 +49,9 @@ class CombinationIndexBuildTest(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
             target = project / ".sael/m2-index.db"
             self.assertEqual(migration.classify(target), "m2_typed")
+            with closing(sqlite3.connect(target)) as db:
+                for table in ("artifact", "anchor", "trace", "search_fts"):
+                    self.assertGreater(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0, table)
             before = target.read_bytes()
             second = subprocess.run(command, capture_output=True, text=True, encoding="utf8")
             self.assertNotEqual(second.returncode, 0)
