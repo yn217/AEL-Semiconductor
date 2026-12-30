@@ -24,6 +24,8 @@ test('a later recorded pass never confirms the cause or hides changed conditions
   assert.equal(result.causeConfirmed,false)
   assert.equal(result.conditions.inputs,'different')
   assert.equal(result.conditions.seed,'different')
+  assert.ok(result.reproduction.differences.includes('seed'))
+  assert.ok(result.reproduction.missing.includes('inputs.testDigest'))
   assert.ok(result.reasons.length>=3)
   assert.equal(compareCheckpointResults(after,before).state,'unresolved')
   assert.equal(compareCheckpointResults(before,before).state,'unknown')

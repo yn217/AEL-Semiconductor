@@ -1,4 +1,4 @@
-import {checkpointAuditLabel,renderEvidenceAudit} from '../verification-plan/result-evidence-audit.mjs'
+import {checkpointAuditLabel,renderEvidenceAudit,assessRetestConditions} from '../verification-plan/result-evidence-audit.mjs'
 // FAIL analysis display (docs/62 9.3). Core (failure_analysis.build_view) decides every state; this module only
 // draws the three columns and never recomputes confirmation, order or unknown. Missing values show as 'unknown'.
 export const UNKNOWN='unknown'
@@ -62,6 +62,7 @@ export function compareCheckpointResults(before,after){
   if(identity.some(k=>before[k]!==after[k]))
     return {state:'different_target',reasons:['異なるパタンまたはチェックポイントです。']}
   const conditions=compareRunConditions(before,after)
+  const reproduction=assessRetestConditions(before,after)
   const reasons=[]
   for(const [key,state] of Object.entries(conditions)){
     if(state!=='same')reasons.push(key+' · '+(state==='different'?'条件差あり':'条件不明'))
@@ -72,12 +73,14 @@ export function compareCheckpointResults(before,after){
     if(run.resultAudit?.status==='SUSPECT'||run.resultAudit?.status==='UNVERIFIED')
       reasons.push(label+'判定根拠の確認が必要')
   }
+  if(reproduction.differences.length)reasons.push('再現条件の相違: '+reproduction.differences.join(', '))
+  if(reproduction.missing.length)reasons.push('再現条件の未記録: '+reproduction.missing.join(', '))
   let state='unresolved'
   if(before.status==='fail'&&after.status==='fail')state='fail_recorded'
   else if(before.status==='fail'&&after.status==='pass')state='pass_recorded'
   else if(before.status!=='fail')reasons.push('旧結果がFAILではありません')
   else reasons.push('新結果で解消を確認できません')
-  return {state,conditions,reasons,causeConfirmed:false}
+  return {state,conditions,reproduction,reasons,causeConfirmed:false}
 }
 
 // Match only explicit checkpoint obligations on the recorded run.
