@@ -69,3 +69,5 @@ if(process.argv.includes('--benchmark')){
 }
 const windowSpans=[...sourceWindowSpans(spans.map(span=>({valid:true,snapshot:{span}})),3,4)]
 assert.deepEqual(windowSpans,[[],[spans[1]],[spans[1]],[spans[1]]])
+assert.deepEqual([...sourceWindowSpans([{valid:true,snapshot:{span:{startLine:1.5,endLine:3}}}],1,3)],
+  [[],[],[]])

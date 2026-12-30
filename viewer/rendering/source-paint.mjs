@@ -13,7 +13,8 @@ export function* sourceWindowSpans(active,first,count){
   let ordinal=0
   for(const anchor of active){
     const span=anchor?.snapshot?.span
-    if(!anchor?.valid||!span)continue
+    if(!anchor?.valid||!span||!Number.isSafeInteger(span.startLine)||
+      !Number.isSafeInteger(span.endLine))continue
     const from=Math.max(first,span.startLine),to=Math.min(last,span.endLine)
     if(from>to)continue
     starts[from-first].push([ordinal,span]);ends[to-first+1].push(ordinal++)
