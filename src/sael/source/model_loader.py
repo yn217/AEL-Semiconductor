@@ -2245,10 +2245,15 @@ class Model:
                     size = min(4096, 65536 - len(self._range_search_results))
                     batch = anchors[start:start + size]
                     results = search_single_line(self.sources[art], batch, cancel_event)
-                    results.update(search_multiline_hashes(self.sources[art], batch, cancel_event))
                 except ValueError:
                     # Preserve per-anchor diagnostics for unsupported windows.
-                    continue
+                    results = {}
+                try:
+                    results.update(search_multiline_hashes(self.sources[art], batch, cancel_event))
+                except ValueError:
+                    # An unsupported multiline window must not discard valid
+                    # single-line results from the same batch.
+                    pass
                 self._range_search_results.update(results)
 
     def check_trace(self, r):
