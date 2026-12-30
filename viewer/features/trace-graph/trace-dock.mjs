@@ -5,6 +5,11 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   const search=dock.querySelector('[data-trace-search]'), clear=dock.querySelector('[data-trace-clear]')
   let query=''
   const next=dock.querySelector('[data-trace-next]'), toggle=dock.querySelector('[data-trace-toggle]')
+  const rangeForm=dock.querySelector('[data-trace-range]'), position=dock.querySelector('[data-range-index]')
+  const back=dock.querySelector('[data-range-prev]'),forward=dock.querySelector('[data-range-next]')
+  const open=dock.querySelector('[data-range-open]'), rangeStatus=dock.querySelector('[data-range-status]')
+  const rangeTotal=dock.querySelector('[data-range-total]')
+  const pageSize=100
   const tabs=[...dock.querySelectorAll('[role="tab"]')]
   const panels=tabs.map(tab=>document.getElementById(tab.getAttribute('aria-controls')))
   const target=dock.querySelector('[data-dock-target]'), observation=dock.querySelector('[data-dock-observation]')
@@ -38,7 +43,9 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
         tab.tabIndex=i===index?0:-1
         panels[i].hidden=i!==index
       }
-      if(active===0&&needsPage)page(0)
+      if(active===0&&needsPage)page(resumeOffset)
+      else if(active===0)resumeSources?.()
+      if(active!==0)cancelSources()
       if(active!==0&&controller){controller.abort();controller=null;needsPage=true}
       syncEvidence()
     }
@@ -66,8 +73,66 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     button.onclick=()=>{filter.value=filter.value===key?'all':key;page(0)}
     statusLinks.append(button);statusButtons.set(key,button)
   }
-  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null
-  function cancelSources(){sourceController?.abort();sourceController=null}
+  let owner=null, offset=0, total=0, controller=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null
+  let resumeOffset=0,sourceRequest=null,resumeSources=null,sourceTicket=0
+  const sourceCache=new Map()
+  function cancelSources(){
+    sourceTicket++
+    sourceRequest?.controller.abort()
+    sourceRequest=null
+  }
+  function sourceWindow(id,start){
+    const key=JSON.stringify([id,start])
+    if(sourceRequest?.key===key)return sourceRequest.promise
+    sourceRequest?.controller.abort()
+    sourceRequest=null
+    if(sourceCache.has(key))return sourceCache.get(key)
+    const request={key,controller:new AbortController()}
+    sourceRequest=request
+    request.promise=Promise.resolve(loadSources(id,start,request.controller.signal)).then(result=>{
+      if(!request.controller.signal.aborted){
+        sourceCache.set(key,result)
+        if(sourceCache.size>4)sourceCache.delete(sourceCache.keys().next().value)
+      }
+      return result
+    }).finally(()=>{if(sourceRequest===request)sourceRequest=null})
+    return request.promise
+  }
+  function positionControls(){
+    const index=selected===null?null:offset+selected
+    const empty=!items.length
+    position.disabled=open.disabled=empty
+    position.max=String(total)
+    position.placeholder=empty?'':String(offset+1)
+    position.value=index===null?'':String(index+1)
+    rangeTotal.textContent='/ '+total
+    back.disabled=empty||(index??offset)===0
+    forward.disabled=empty||(index!==null&&index+1>=total)
+    rangeStatus.textContent=''
+  }
+  function reveal(index){
+    const item=items[index]
+    if(!item)return
+    inspect(item,index)
+    const button=rowButtons[index]
+    position.value=String(offset+index+1)
+    button.scrollIntoView?.({block:'nearest',inline:'nearest'})
+    if(!item.anchor?.valid||!item.anchor.snapshot?.span){
+      rangeStatus.textContent='未解決 · 原文への移動を停止'
+      return
+    }
+    // Keep the selected parent and its filtered list when stepping through inherited ranges.
+    rangeStatus.textContent=(item.artifact?.path||item.anchor.artifact)+' · L'+item.anchor.snapshot.span.startLine
+    jump(item.anchor,{id:owner.id})
+  }
+  function moveTo(ordinal){
+    if(!Number.isSafeInteger(ordinal)||ordinal<0||ordinal>=total||!items.length)return
+    if(ordinal>=offset&&ordinal<offset+items.length)reveal(ordinal-offset)
+    else return page(Math.floor(ordinal/pageSize)*pageSize,ordinal)
+  }
+  back.onclick=()=>moveTo(offset+(selected??0)-1)
+  forward.onclick=()=>moveTo(offset+(selected??-1)+1)
+  rangeForm.onsubmit=e=>{e.preventDefault();moveTo(position.valueAsNumber-1)}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
     // Re-selecting the current row should retain its detail and pending source
@@ -75,8 +140,9 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     if(selected===index)return
     if(selected!==null)rowButtons[selected]?.setAttribute('aria-pressed','false')
     rowButtons[index]?.setAttribute('aria-pressed','true')
-    cancelSources()
     selected=index
+    positionControls()
+    detail.closest('.trace-inspector').scrollTop=0
     detail.replaceChildren(node('strong',item.trace.id+' · '+(label[item.trace.reviewState]||item.trace.reviewState)))
     const span=item.anchor?.snapshot?.span
     const target=node('button','対応範囲 · '+(item.artifact?.path||item.anchor?.artifact||'未登録')+
@@ -103,12 +169,13 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     const sources=node('section',''), heading=node('strong','要求の仕様範囲')
     sources.append(heading);detail.append(sources)
     async function sourcePage(start){
-      cancelSources()
-      const active=sourceController=new AbortController()
+      const ticket=++sourceTicket
+      resumeSources=()=>sourcePage(start)
       sources.replaceChildren(heading,node('p','仕様範囲を取得中…'))
       try{
-        const result=await loadSources(item.owner,start,active.signal)
-        if(active.signal.aborted)return
+        const result=await sourceWindow(item.owner,start)
+        if(ticket!==sourceTicket)return
+        resumeSources=null
         sources.replaceChildren(heading)
         if(!result.total)sources.append(node('p','仕様範囲は未登録です。'))
         for(const ref of result.items){
@@ -125,7 +192,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
         prev.onclick=()=>sourcePage(Math.max(0,start-100));next.onclick=()=>sourcePage(start+result.items.length)
         sources.append(prev,node('span',result.total?start+1+'–'+(start+result.items.length)+' / '+result.total:'0'),next)
       }catch(error){
-        if(!active.signal.aborted){
+        if(ticket===sourceTicket){
+          resumeSources=null
           const retry=node('button','仕様範囲を再取得');retry.onclick=()=>sourcePage(start)
           sources.replaceChildren(heading,node('p',error.message),retry)
         }
@@ -141,9 +209,26 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       select.setAttribute('aria-pressed',String(index===selected))
       rowButtons.push(select)
       select.onclick=()=>inspect(item,index);name.append(select)
+      select.onkeydown=e=>{
+        if(e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
+        const delta=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0
+        if(!delta)return
+        e.preventDefault()
+        const ordinal=offset+index+delta
+        if(ordinal<0||ordinal>=total)return
+        if(rowButtons[index+delta]){
+          inspect(items[index+delta],index+delta);rowButtons[index+delta].focus()
+        }else page(Math.floor(ordinal/pageSize)*pageSize,ordinal,true)
+      }
       if(item.owner&&item.owner!==owner?.id)name.append(node('small','下位要求 · '+item.owner))
-      const loc=node('td',''), go=node('button',item.anchor?.valid?'L'+item.anchor.snapshot.span.startLine:'未解決')
-      go.disabled=!item.anchor?.valid;go.onclick=()=>jump(item.anchor,{id:item.owner});loc.append(go)
+      const span=item.anchor?.valid&&item.anchor.snapshot?.span
+      const loc=node('td',''), go=node('button',span?'L'+span.startLine:'未解決')
+      go.disabled=!span
+      go.onclick=()=>{inspect(item,index);jump(item.anchor,{id:item.owner})};loc.append(go)
+      if(item.artifact?.path){
+        const file=node('small',item.artifact.path.split(/[\\/]/).pop())
+        file.title=item.artifact.path;loc.append(file)
+      }
       const reason=node('td',item.trace.rationale?.trim()||'未登録')
       reason.className='trace-reason-cell'
       reason.title=reason.textContent
@@ -152,7 +237,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     }
     if(!items.length){const tr=node('tr',''), td=node('td','該当する関連付けはありません。')
       td.colSpan=5;tr.append(td);tbody.append(tr)}
-    dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 項目'+
+    const count=dock.querySelector('[data-trace-count]')
+    count.title=count.textContent=(owner?.id||'')+' · '+total+' 項目'+
       (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+(counts[key]??0)).join(' / '):'')
     statusLinks.hidden=!counts
     for(const [key,button] of statusButtons){
@@ -160,12 +246,15 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       button.disabled=!counts?.[key]&&filter.value!==key
       button.setAttribute('aria-pressed',String(filter.value===key))
     }
-    dock.querySelector('[data-trace-page]').textContent=total?(offset+1)+'–'+Math.min(offset+100,total)+' / '+total:'0'
-    prev.disabled=offset===0;next.disabled=offset+100>=total
+    dock.querySelector('[data-trace-page]').textContent=total?(offset+1)+'–'+Math.min(offset+pageSize,total)+' / '+total:'0'
+    prev.disabled=offset===0;next.disabled=offset+pageSize>=total
+    positionControls()
   }
-  async function page(start){
+  async function page(start,ordinal=null,focusOnly=false){
     if(!owner||start<0||body.hidden||active!==0)return
-    cancelSources()
+    const trigger=document.activeElement
+    const retain=ordinal!==null&&rangeForm.contains?.(trigger)
+    cancelSources();resumeSources=null;resumeOffset=start
     needsPage=false
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
@@ -180,9 +269,18 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       if(signal.aborted)return
       offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=query;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
+      if(ordinal!==null&&items[ordinal-start]){
+        const index=ordinal-start
+        if(focusOnly){inspect(items[index],index);rowButtons[index].focus()}
+        else{
+          reveal(index)
+          if(retain&&document.activeElement===document.body)
+            (trigger.disabled?position:trigger).focus({preventScroll:true})
+        }
+      }
     }catch(error){
       if(!signal.aborted){
-        const retry=node('button','関連付けを再取得');retry.onclick=()=>page(start)
+        const retry=node('button','関連付けを再取得');retry.onclick=()=>page(start,ordinal,focusOnly)
         detail.replaceChildren(node('p',error.message),retry)
       }
     }
@@ -195,20 +293,21 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     page(0)
   }
   clear.onclick=()=>{search.elements.q.value='';query='';page(0)}
-  prev.onclick=()=>page(offset-100);next.onclick=()=>page(offset+100)
+  prev.onclick=()=>page(offset-pageSize);next.onclick=()=>page(offset+pageSize)
   toggle.onclick=()=>{
     body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden))
     toggle.textContent=body.hidden?'確認ドックを開く':'確認ドックを閉じる'
     if(body.hidden){cancelSources()}
     if(body.hidden&&controller){controller.abort();controller=null;needsPage=true}
-    else if(!body.hidden&&active===0&&needsPage)page(0)
+    else if(!body.hidden&&active===0&&needsPage)page(resumeOffset)
+    else if(!body.hidden&&active===0)resumeSources?.()
     syncEvidence()
   }
   return (requirement,target)=>{
     evidence=target
     syncEvidence()
     if(owner?.id===requirement?.id)return
-    cancelSources()
+    cancelSources();resumeSources=null;sourceCache.clear();resumeOffset=0
     controller?.abort();controller=null
     owner=requirement;offset=0;total=0;items=[];selected=null;counts=null;countsQuery=null;needsPage=true
     detail.textContent='関連付けを選択してください。';renderRows()

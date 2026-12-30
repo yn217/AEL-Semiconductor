@@ -44,12 +44,20 @@
 <button type="button" role="tab" id="dock-evidence-tab" aria-controls="dock-evidence" aria-selected="false" tabindex="-1">実行証跡</button>
 </div>
 <section id="dock-links" role="tabpanel" aria-labelledby="dock-links-tab">
-<div class="trace-toolbar"><span data-trace-count></span>
-<label>状態 <select data-trace-filter><option value="all">すべて</option><option value="approved">承認済み</option><option value="proposed">候補</option><option value="reproposed">再候補</option><option value="deferred">保留</option><option value="stale">失効</option><option value="rejected">却下</option><option value="invalid">無効</option></select></label></div>
-<form data-trace-search class="trace-toolbar"><label>関連箇所を検索 <input name="q" maxlength="128" placeholder="ファイル・役割・ID"></label><button type="submit">検索</button><button type="button" data-trace-clear>解除</button></form>
+<form data-trace-search class="trace-toolbar"><span data-trace-count></span>
+<label>状態 <select data-trace-filter><option value="all">すべて</option><option value="approved">承認済み</option><option value="proposed">候補</option><option value="reproposed">再候補</option><option value="deferred">保留</option><option value="stale">失効</option><option value="rejected">却下</option><option value="invalid">無効</option></select></label>
+<input name="q" aria-label="関連箇所を検索" maxlength="128" placeholder="ファイル・役割・ID"><button type="submit">検索</button><button type="button" data-trace-clear>解除</button></form>
 <div class="trace-table"><table><thead><tr><th>関連付け</th><th>対応範囲</th><th>役割</th><th>関連付け理由</th><th>状態</th></tr></thead><tbody></tbody></table></div>
 <div class="trace-inspector"><strong>関連付けの詳細</strong><div data-trace-detail>関連付けを選択してください。</div></div>
-<div class="trace-pages"><button data-trace-prev>前へ</button><span data-trace-page></span><button data-trace-next>次へ</button></div></section>
+<div class="trace-pages">
+<button data-trace-prev title="前のページ">前へ</button><span data-trace-page></span><button data-trace-next title="次のページ">次へ</button>
+<form data-trace-range aria-label="選択要求の対応範囲を移動">
+<button type="button" data-range-prev>前の範囲</button>
+<label>位置 <input data-range-index type="number" min="1" step="1" required inputmode="numeric" aria-label="対応範囲の番号"></label>
+<span data-range-total></span><button type="submit" data-range-open>表示</button>
+<button type="button" data-range-next>次の範囲</button>
+<output data-range-status aria-live="polite"></output>
+</form></div></section>
 <section id="dock-evidence" role="tabpanel" aria-labelledby="dock-evidence-tab" tabindex="0" hidden>
 <p data-dock-target></p><p data-dock-observation></p><p data-dock-state role="status"></p>
 </section></div></aside>
