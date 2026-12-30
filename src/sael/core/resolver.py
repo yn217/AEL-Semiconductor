@@ -10,7 +10,7 @@ from io import TextIOWrapper
 import re
 from threading import Lock
 
-from source_index import LIMIT, PAGE, advance_fence, markdown_table_cells
+from source_index import LIMIT, PAGE, IndexCancelled, advance_fence, markdown_table_cells
 
 
 _known = OrderedDict()
@@ -140,8 +140,10 @@ def _windows(source, count):
         source.check(stream)
 
 
-def resolve(source, anchor, search=True, *, verify_span=False):
+def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None):
     """Return an internal status. 'changed' never authorizes an automatic jump."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise IndexCancelled("Anchor relocation canceled")
     if anchor["locator"]["type"] != "range":
         return _result("unsupported")
     snapshot = anchor["snapshot"]
@@ -175,6 +177,8 @@ def resolve(source, anchor, search=True, *, verify_span=False):
     changed = False
     in_comment = False
     for n, rows in _windows(source, count):
+        if n % 256 == 1 and cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("Anchor relocation canceled")
         row = rows[0]
         if sv:
             row, in_comment = _code(row, in_comment)

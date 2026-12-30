@@ -2064,7 +2064,7 @@ class Model:
                 return index
         return self.sv_index(art, cancel_event)
 
-    def check_anchor(self, r):
+    def check_anchor(self, r, cancel_event=None):
         rid, art = r["id"], r["artifact"]
         if not self.ref(rid, art, "Artifact") or art not in self.sources:
             return
@@ -2100,9 +2100,9 @@ class Model:
             cached = getattr(self, "_range_search_results", {}).get(rid)
             if cached is not None:
                 source.check_cached_path()
-            result = cached if relocate and cached is not None else resolve(source, r, search=relocate, verify_span=verify_span)
+            result = cached if relocate and cached is not None else resolve(source, r, search=relocate, verify_span=verify_span, cancel_event=cancel_event)
             if verify_span and result["status"] != "resolved":
-                result = cached if cached is not None else resolve(source, r, search=True)
+                result = cached if cached is not None else resolve(source, r, search=True, cancel_event=cancel_event)
             if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
@@ -2737,7 +2737,7 @@ class Model:
             if r.get("parent") and self.ref(rid, r["parent"], r["kind"]):
                 parents[rid] = r["parent"]
             if r["kind"] == "Anchor" and rid not in self.resolved and rid not in self.sv_checked:
-                self.check_anchor(r)
+                self.check_anchor(r, cancel_event)
             for aid in r.get("sourceAnchors", []):
                 anchor = self.ref(rid, aid, "Anchor")
                 if anchor and r["kind"] == "Requirement" and r["authority"] == "source_document":
