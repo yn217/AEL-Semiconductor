@@ -1,3 +1,20 @@
+// Selection notifications exclude pane rendering changes and preserve an
+// event identity across derived handling. A→B→A still creates three events.
+export function createSelectionChangePublisher(){
+  const session=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2)
+  let previous=null,sequence=0
+  return (context,{originPaneId=null,interactionKind='derived'}={})=>{
+    const primary=context.primary
+    const target=primary?Object.freeze({kind:primary.kind,id:primary.id,scope:primary.scope??null,revisionId:primary.revisionId??null}):null
+    const key=JSON.stringify([context.project,context.snapshotId,context.profile,context.instance,
+      target,context.related,context.temporal,context.condition])
+    if(key===previous)return null
+    previous=key
+    return Object.freeze({eventId:session+':'+(++sequence),contextRevision:context.revision,
+      originPaneId:originPaneId??primary?.originPaneId??null,interactionKind,target})
+  }
+}
+
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheEntryBytes=512*1024}={}){
   let base=Object.freeze({...project})

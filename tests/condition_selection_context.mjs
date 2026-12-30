@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSelectionContext} from '../viewer/state/selection-context.mjs'
+import {createSelectionContext,createSelectionChangePublisher} from '../viewer/state/selection-context.mjs'
 
 const context=createSelectionContext({project:'P',profile:'F',snapshotId:'S',revisionId:'S',instance:'u0'})
 context.select('Requirement','REQ-A')
@@ -31,3 +31,16 @@ for(const key of Object.keys(scope)){
   assert.equal(context.value().primary.id,'REQ-A')
   assert.equal(context.restore({...before,primary:{...before.primary,scope:{...scope,[key]:'other'}}}),false)
 }
+
+// Derived pane paints do not create selection events. Returning to A does.
+const publish=createSelectionChangePublisher()
+const a=publish(context.value(),{originPaneId:'spec',interactionKind:'user'})
+assert.equal(a.originPaneId,'spec')
+assert.equal(a.interactionKind,'user')
+assert.equal(publish(context.pane('rtl','Artifact','RTL-1')),null)
+const b=publish(context.select('Requirement','REQ-B',{scope}),{interactionKind:'user'})
+const again=publish(context.select('Requirement','REQ-A',{scope}),{interactionKind:'restore'})
+assert.notEqual(a.eventId,b.eventId)
+assert.notEqual(a.eventId,again.eventId)
+assert.ok(again.contextRevision>b.contextRevision)
+assert.equal(again.interactionKind,'restore')

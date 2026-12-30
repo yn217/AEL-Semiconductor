@@ -22,9 +22,22 @@ def main():
                 browser = pw.chromium.launch(channel='msedge', headless=True)
                 try:
                     page = browser.new_page()
+                    page.add_init_script("""(() => {
+                      window.selectionEvents=[]
+                      window.addEventListener('sael:selection-changed',e=>window.selectionEvents.push(e.detail))
+                    })()""")
                     page.goto(f'http://127.0.0.1:{server.server_port}/#rev=OLD&req=REQ-FIFO-002')
                     expect(page.locator('#notice')).to_contain_text('スナップショットと異なります')
                     expect(page.locator('#selection-context')).not_to_contain_text('REQ-FIFO-002')
+                    page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state='attached')
+                    page.locator('#jump').select_option('REQ-FIFO-002')
+                    page.locator('#jump').select_option('REQ-FIFO-003-A')
+                    events = page.evaluate('window.selectionEvents')
+                    user = [event for event in events if event['interactionKind'] == 'user']
+                    assert len(user) >= 2
+                    assert user[-2]['target']['id'] == 'REQ-FIFO-002'
+                    assert user[-1]['target']['id'] == 'REQ-FIFO-003-A'
+                    assert user[-2]['eventId'] != user[-1]['eventId']
                 finally:
                     browser.close()
         finally:

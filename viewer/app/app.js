@@ -9,7 +9,7 @@ import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
 import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
-import {createSelectionContext,describeSelection} from '../state/selection-context.mjs'
+import {createSelectionContext,createSelectionChangePublisher,describeSelection} from '../state/selection-context.mjs'
 import {readWorkspaceDeepLink} from '../state/workspace-deep-link.mjs'
 import {createNavigationIntents} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
@@ -818,7 +818,7 @@ bindLazyButton(timelineButton,async()=>{
   setupTransactionTimeline(timelineButton,{request:fetch,snapshot,
     getSelection:()=>selectionContext.value().temporal,
     onSelection:value=>{
-      publishSelectionContext(selectionContext.setTemporal(value))
+      publishSelectionContext(selectionContext.setTemporal(value),{originPaneId:'timeline',interactionKind:'user'})
       recordView(lastJump)
     },jump:async(kind,ref)=>{
     try{
@@ -2085,14 +2085,15 @@ window.addEventListener('sael:permission-revoked',()=>{
   sourcePrefetch.cancel()
 },{once:true})
 let lastPublishedSelection=null
+const selectionChanges=createSelectionChangePublisher()
 window.addEventListener('sael:condition-selection',event=>{
   const prior=selectionContext.value().revision
   const context=selectionContext.setCondition(event.detail)
   if(context.revision===prior)return
-  publishSelectionContext(context)
+  publishSelectionContext(context,{originPaneId:'condition',interactionKind:'user'})
   recordView(lastJump)
 })
-function publishSelectionContext(context){
+function publishSelectionContext(context,interaction={}){
   const output=$('selection-context')
   output.textContent=describeSelection(context)
   output.title=[context.project,context.profile,context.revisionId].filter(Boolean).join(' · ')
@@ -2102,7 +2103,9 @@ function publishSelectionContext(context){
     context.revision,context.primary,context.related,context.temporal,context.condition,context.panes,context.mode,context.comparison])
   if(key===lastPublishedSelection)return
   lastPublishedSelection=key
+  const change=selectionChanges(context,interaction)
   window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))
+  if(change)window.dispatchEvent(new CustomEvent('sael:selection-changed',{detail:change}))
 }
 let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
 let workNav=null
@@ -2146,7 +2149,7 @@ if(linked?.kind==='Requirement'){
   }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
 }
 // Publish only after resolving the initial URL selection, including deep links.
-publishSelectionContext(selectWorkspaceTarget(current,'initial'))
+publishSelectionContext(selectWorkspaceTarget(current,'initial'),{originPaneId:'initial',interactionKind:'restore'})
 let evidencePatternRequest=null
 function cancelEvidencePatternPage(){
   evidencePatternRequest?.abort()
@@ -2588,7 +2591,7 @@ async function restore(index){
     selectWorkspaceTarget(current,'history')
     selectionContext.mode(rightKind)
   }
-  publishSelectionContext(selectionContext.value())
+  publishSelectionContext(selectionContext.value(),{originPaneId:'history',interactionKind:'restore'})
   leftRtlPreviewOwner=null;leftRtlJumpId=null;leftRtlRanges=[]
   if(threePane)setThreePane(false,false)
   const bounds=$('workspace').getBoundingClientRect()
@@ -2769,7 +2772,7 @@ function cycle(){
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
-function choose(r,keepIntent=null,originPaneId='workspace'){
+function choose(r,keepIntent=null,originPaneId='workspace',interactionKind='user'){
   candidateFocus=null
   workGuide.start()
   workGuide.discard()
@@ -2790,7 +2793,7 @@ function choose(r,keepIntent=null,originPaneId='workspace'){
   if(current?.id!==r?.id){selectedPattern=null;selectedCheckpoint=null}
   matrixGap=null
   current=r
-  publishSelectionContext(selectWorkspaceTarget(r,originPaneId))
+  publishSelectionContext(selectWorkspaceTarget(r,originPaneId),{originPaneId,interactionKind})
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id,epoch:++metricSelectionEpoch}}))
   window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
@@ -7785,7 +7788,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
         access.abort()
         const item=known.get(selectionId)||db.get(selectionId)
         if(item?.kind==='Requirement'){
-          choose(item)
+          choose(item,null,'workspaceRestore','restore')
           if(['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(state.filters?.rightKind))
             rightKind=state.filters.rightKind
           follow=state.filters?.follow===true
