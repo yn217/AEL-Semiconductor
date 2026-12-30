@@ -1,5 +1,6 @@
 """Exercise exact specification range navigation in the FIFO Workbench."""
 from pathlib import Path
+import argparse
 import json
 import shutil
 from tempfile import TemporaryDirectory
@@ -11,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', type=Path)
+    args = parser.parse_args()
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         project = Path(temp) / 'fifo'
         shutil.copytree(ROOT / 'examples/sync_fifo', project,
@@ -18,7 +24,7 @@ def main():
         # A synthetic multi-range requirement in the isolated browser fixture.
         requirement = project / '.sael/requirements/REQ-FIFO-003.json'
         record = json.loads(requirement.read_text(encoding='utf-8'))
-        record['sourceAnchors'].append('ANC-SPEC-002')
+        record['sourceAnchors'].extend(['ANC-SPEC-001', 'ANC-SPEC-002'])
         requirement.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
         with local_server(project) as url, sync_playwright() as pw:
             browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -43,6 +49,14 @@ def main():
                 expect(nav.get_by_role('button', name='前の仕様範囲')).to_be_enabled()
                 nav.get_by_role('button', name='前の仕様範囲').click()
                 expect(nav.locator('small')).to_have_text(first_position)
+                # Two clicks before the first request completes must both move.
+                next_range.evaluate('button => { button.click(); button.click() }')
+                expect(nav.locator('small')).to_contain_text('範囲 3 / 3')
+                if args.out:
+                    page.screenshot(path=str(args.out / 'ranges-dark.png'))
+                    page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
+                    page.locator('#theme').click()
+                    page.screenshot(path=str(args.out / 'ranges-light.png'))
             finally:
                 browser.close()
 

@@ -1,3 +1,5 @@
+import {createRelatedStepQueue} from '../../state/related-step-queue.mjs'
+
 // Browse the artifacts referenced by one requirement without loading all anchors.
 // A range selection must retain its exact anchor when switching files. A file
 // selection alone has no range and uses the file's first registered line.
@@ -48,7 +50,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   navigation.append(previous,position,next);button.after(navigation)
   const syncNavigation=()=>{navigation.hidden=!cursor||button.hidden}
   new MutationObserver(syncNavigation).observe(button,{attributes:true,attributeFilter:['hidden']})
-  function clearCursor(){neighborRequest?.abort();neighborRequest=null;cursor=null;navigation.hidden=true}
+  function clearCursor(){steps.reset();neighborRequest=null;cursor=null;navigation.hidden=true}
   function setCursor(value){
     cursor=value;syncNavigation()
     if(!value)return
@@ -58,8 +60,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
     next.disabled=value.fileIndex===value.fileTotal-1&&value.rangeIndex===value.rangeTotal-1
   }
   async function move(direction){
-    if(!cursor||getOwner()!==cursor.owner)return
-    neighborRequest?.abort()
+    if(!cursor||getOwner()!==cursor.owner)return false
     const requestController=neighborRequest=new AbortController(), signal=requestController.signal, current=cursor
     const page=async(url)=>{const response=await request(url,{signal});if(!response.ok)throw Error('仕様範囲を取得できません。');return response.json()}
     try{
@@ -71,12 +72,18 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
           const data=await page(locationsEndpoint+current.owner+'?'+new URLSearchParams({artifact:file,start:String(offset)}))
           return data.items[index-offset]}
       })
-      if(signal.aborted||getOwner()!==current.owner||cursor!==current)return
-      if(!target){position.textContent=(direction>0?'次':'前')+'の仕様範囲を取得できません。';return}
+      if(signal.aborted||getOwner()!==current.owner||cursor!==current)return false
+      if(!target)return false
       setCursor(target);choose(current.owner,target.file,target.anchor)
-    }catch(error){if(!signal.aborted&&cursor===current)position.textContent=error.message}
+      return true
+    }catch(error){if(!signal.aborted&&cursor===current)throw error;return false}
+    finally{if(neighborRequest===requestController)neighborRequest=null}
   }
-  previous.onclick=()=>move(-1);next.onclick=()=>move(1)
+  const steps=createRelatedStepQueue({context:()=>cursor?.owner||'',move,
+    cancel:()=>neighborRequest?.abort(),
+    boundary:direction=>{position.textContent=(direction>0?'次':'前')+'の仕様範囲を取得できません。'},
+    error:error=>{position.textContent=error.message}})
+  previous.onclick=()=>steps.enqueue(-1);next.onclick=()=>steps.enqueue(1)
   window.addEventListener('sael:requirement-change',clearCursor)
   const stop=()=>{controller?.abort();controller=null}
   async function load(offset=0){
@@ -129,7 +136,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
         link.onclick=()=>{
           const jump=specFileJump(file,anchor)
           if(getOwner()===owner&&jump){
-            neighborRequest?.abort()
+            steps.reset()
             setCursor({...position,owner,file,anchor:jump,rangeIndex:offset+index,rangeTotal:page.total})
             dialog.close();choose(owner,file,jump)
           }
