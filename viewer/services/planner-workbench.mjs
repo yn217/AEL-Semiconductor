@@ -1595,7 +1595,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
                 const data=await runControlAction('subscription-preview',{attempt:attempt.attempt})
                 if(task===selected){
                   result.textContent=JSON.stringify(data,null,2)
-                  submit.disabled=data.headerValid!==true
+                  submit.disabled=data.headerValid!==true||!!data.registration
                 }
               }catch(error){result.textContent=error.message}
               finally{preview.disabled=false}

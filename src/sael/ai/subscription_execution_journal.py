@@ -46,10 +46,13 @@ class SubscriptionJournal:
             raise ValueError('invalid history limit')
         uri = path.resolve().as_uri() + '?mode=ro'
         with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db:
-            rows = db.execute('SELECT id,identity,state FROM attempts WHERE work_digest=? ORDER BY rowid DESC LIMIT ?',
+            rows = db.execute('''SELECT a.id,a.identity,a.state,
+                EXISTS(SELECT 1 FROM submissions s WHERE s.attempt=a.id)
+                FROM attempts a WHERE a.work_digest=? ORDER BY a.rowid DESC LIMIT ?''',
                               (work_digest, limit)).fetchall()
-        return [dict(attempt=ident, generation=json.loads(identity)['generation'], state=state)
-                for ident, identity, state in rows]
+        return [dict(attempt=ident, generation=json.loads(identity)['generation'],
+                     state='submitted' if submitted else state)
+                for ident, identity, state, submitted in rows]
 
     def __init__(self, path):
         self.path = str(path)
