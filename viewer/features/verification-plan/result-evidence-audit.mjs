@@ -28,11 +28,12 @@ export function checkpointAuditLabel(audit){
 
 function flatten(manifest) {
   const result = new Map()
-  for (const key of ['runId','profileId','seed','startedAt','endedAt','provenance','commandArtifactId',
+  for (const key of ['id','revision','runId','profileId','seed','startedAt','endedAt','provenance','commandArtifactId',
     'snapshotId','instanceId','specDigest','rtlDigest','tbDigest','timebase','clockDomain',
     'compileConfiguration','elaborationConfiguration','test','exitStatus','artifactDigest','collectionScope',
     'synthetic'])
     result.set(key, manifest?.[key])
+  result.set('artifacts', Array.isArray(manifest?.artifacts) ? [...manifest.artifacts].sort() : undefined)
   for (const key of ['name','version']) result.set('tool.' + key, manifest?.tool?.[key])
   for (const key of Object.keys(manifest?.inputs || {}).sort())
     result.set('inputs.' + key, manifest.inputs[key])

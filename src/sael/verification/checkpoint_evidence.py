@@ -20,7 +20,7 @@ class CheckpointEvidence:
                 continue
             state = ("other_profile" if run["profileId"] != model.profile else
                      getattr(model, "runs", {}).get(run["id"], "blocked"))
-            manifest = {key: run.get(key) for key in ("runId", "profileId", "seed", "startedAt", "endedAt", "inputs",
+            manifest = {key: run.get(key) for key in ("id", "revision", "runId", "profileId", "seed", "startedAt", "endedAt", "inputs",
                                                        "tool", "provenance", "artifacts", "commandArtifactId")}
             for result in run["results"]:
                 key = result["patternId"], result["checkpointId"]

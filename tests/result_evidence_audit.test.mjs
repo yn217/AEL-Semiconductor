@@ -26,3 +26,13 @@ test('compare all recorded inputs and retain missing values as unknown', () => {
   assert.equal(state('provenance'), 'changed')
   assert.equal(displayEvidenceValue(0), '0')
 })
+
+test('compare recorded revisions and artifact references independent of ordering', () => {
+  const rows = compareEvidenceRuns(
+    {manifest:{revision:1, artifacts:['LOG-B','LOG-A']}},
+    {manifest:{revision:2, artifacts:['LOG-A','LOG-B']}})
+  assert.equal(rows.find(row=>row.key==='revision').state, 'changed')
+  assert.equal(rows.find(row=>row.key==='artifacts').state, 'same')
+  assert.equal(compareEvidenceRuns({manifest:{}}, {manifest:{artifacts:[]}})
+    .find(row=>row.key==='artifacts').state, 'unknown')
+})
