@@ -3789,7 +3789,7 @@ class Handler(BaseHTTPRequestHandler):
         if static_path == "/api/v1/coverage-dashboard":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=9)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "mode", "sid", "offset", "limit", "view", "group", "document"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "mode", "sid", "offset", "limit", "view", "group", "document", "dimension", "value"}:
                 return self.error(400, "Invalid dashboard query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3808,7 +3808,8 @@ class Handler(BaseHTTPRequestHandler):
                         int(params.get("offset", "0")), int(params.get("limit", "50")))
                 elif mode == "page":
                     data = coverage_dashboard.page(self.state.project, scope, params["sid"], params.get("view", "remaining"),
-                        int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("group"), params.get("document"))
+                        int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("group"), params.get("document"),
+                        params.get("dimension"), params.get("value"))
                 elif mode == "gates":
                     data = coverage_dashboard.gates(self.state.project, scope)
                 elif mode == "quality":

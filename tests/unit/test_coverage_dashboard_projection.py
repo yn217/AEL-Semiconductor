@@ -41,6 +41,14 @@ class DashboardTest(unittest.TestCase):
                 self.assertEqual(remaining["stateCounts"]["review"]["unrecorded"], 4)
                 self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "failed")["items"]], ["1"])
                 self.assertEqual(dashboard.page(root, scope, "metric", "notRun")["filteredCount"], 2)
+                filtered = dashboard.page(root, scope, "metric", "dimension", document="doc",
+                                          dimension="execution", value="NOT_RUN", limit=1)
+                self.assertEqual((filtered["denominator"], filtered["filteredCount"], filtered["nextOffset"]), (4, 2, 1))
+                self.assertEqual(filtered["items"][0]["id"], "2")
+                missing = dashboard.page(root, scope, "metric", "dimension", dimension="review", value="unrecorded")
+                self.assertEqual(missing["filteredCount"], 4)
+                with self.assertRaises(ValueError):
+                    dashboard.page(root, scope, "metric", "dimension", dimension="invalid", value="PASS")
                 with self.assertRaises(ValueError):
                     dashboard.page(root, scope, "metric", "invalid")
 

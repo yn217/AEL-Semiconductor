@@ -81,7 +81,8 @@ def matrix(root, scope, sid, offset=0, limit=50):
         db.close()
 
 
-def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, document=None):
+def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, document=None,
+         dimension=None, value=None):
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("invalid detail page")
     snap, fresh = selected(root, scope, sid)
@@ -97,9 +98,18 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
                   "notRun": "json_extract(m.states,'$.execution')='NOT_RUN'",
                   "semanticUnknown": "json_extract(m.states,'$.semantic')='UNKNOWN'",
                   "unapproved": "m.approved=0"}.get(view)
+        if view == "dimension":
+            if dimension not in ("processing", "semantic", "review", "reachability", "execution") or not isinstance(value, str) or len(value) > 80:
+                raise ValueError("invalid state dimension")
+            clause = ("COALESCE(json_type(m.states, ?) = 'text', 0) = 0" if value == "unrecorded"
+                      else "json_extract(m.states, ?) = ? AND json_type(m.states, ?) = 'text'")
         if clause is None: raise ValueError("invalid view")
         view_clause = clause
-        args = [scope_binding(scope), sid]
+        clause_args = []
+        if view == "dimension":
+            path = "$." + dimension
+            clause_args = [path] if value == "unrecorded" else [path, value, path]
+        args = [scope_binding(scope), sid, *clause_args]
         if group:
             clause += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
             args.append(group)
@@ -116,7 +126,7 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
           SELECT COUNT(*),COALESCE(SUM(m.processed),0),COALESCE(SUM(m.approved),0),
           COALESCE(SUM(m.excluded),0),COALESCE(SUM(m.approved*m.excluded),0),
           COALESCE(SUM(m.{field}),0),COALESCE(SUM(CASE WHEN {view_clause} THEN 1 ELSE 0 END),0)
-          FROM members m WHERE {base}""", base_args).fetchone()
+          FROM members m WHERE {base}""", [*clause_args, *base_args]).fetchone()
         # Dimensions overlap. Report each independently against the original
         # member set instead of adding their counts into a single denominator.
         state_counts = {}

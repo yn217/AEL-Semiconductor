@@ -259,7 +259,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         return
       }
       const data=await api(state.mode==='detail'?'page':state.mode,
-        state.mode==='detail'?{sid:state.sid,view:state.view||'remaining',offset:String(state.offset||0),...(state.group?{group:state.group}:{}),...(state.document?{document:state.document}:{})}:
+        state.mode==='detail'?{sid:state.sid,view:state.view||'remaining',offset:String(state.offset||0),...(state.group?{group:state.group}:{}),...(state.document?{document:state.document}:{}),...(state.view==='dimension'?{dimension:state.dimension,value:state.value}:{})}:
         state.mode==='matrix'?{sid:state.sid,offset:String(state.offset||0)}:{},signal)
       if(id!==generation)return
       status.textContent=''
@@ -309,7 +309,14 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         if(data.stateCounts){
           const labels={processing:'処理',semantic:'仕様定義',review:'レビュー',reachability:'到達性',execution:'実行'}
           content.append(table(['区分','状態別件数'],Object.entries(data.stateCounts).map(([key,counts])=>
-            [labels[key]||key,Object.entries(counts).map(([value,n])=>value+' '+n).join(' · ')])))
+            [labels[key]||key,(()=>{
+              const links=el('div')
+              for(const [value,n] of Object.entries(counts)){
+                const b=action(value+' '+n,()=>navigate({...state,view:'dimension',dimension:key,value,offset:0}))
+                b.disabled=n===0;links.append(b)
+              }
+              return links
+            })()])))
         }
         content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
         const select=el('select')
@@ -318,6 +325,9 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
           numerator:'指標達成',unmet:'指標未達',unprocessed:'未処理',excluded:'承認済み除外',unapproved:'未承認',
           failed:'実行 FAIL',notRun:'未実行',semanticUnknown:'仕様定義不明'})){
           const o=el('option',label);o.value=v;select.append(o)
+        }
+        if(state.view==='dimension'){
+          const o=el('option',state.dimension+' · '+state.value);o.value='dimension';select.append(o)
         }
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
         content.append(select)
