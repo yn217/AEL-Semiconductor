@@ -2099,11 +2099,13 @@ class Model:
             verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
             if cached is not None and not batch_verified:
                 source.check_cached_path()
-            result = (cached if cached is not None and (relocate or verify_span) else
+            batch_relocation = (batch_verified and cached is not None and art in self.stale
+                                and self.records[art].get("artifactKind") in ("spec", "rtl"))
+            result = (cached if cached is not None and (relocate or verify_span or batch_relocation) else
                       resolve(source, r, search=relocate, verify_span=verify_span, cancel_event=cancel_event))
             if verify_span and result["status"] != "resolved":
                 result = cached if cached is not None else resolve(source, r, search=True, cancel_event=cancel_event)
-            if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
+            if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span or batch_relocation)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
                 status = result["status"]
@@ -2223,8 +2225,8 @@ class Model:
                         self.resolved.add(anchor["id"])
                         self.anchor_spans[anchor["id"]] = result["span"]
 
-        # Only the same stale artifacts that check_anchor permits searching
-        # enter this pass. Multiline and oversized batches retain its fallback.
+        # Search stale specifications and RTL in bounded batches. Unsupported
+        # RTL ranges retain the existing bounded per-anchor fallback.
         searches = defaultdict(list)
         for r in self.by_kind["Anchor"]:
             art = r["artifact"]
@@ -2232,8 +2234,7 @@ class Model:
                     r["locator"]["type"] != "range" or art not in self.stale or art not in self.sources):
                 continue
             kind = self.records.get(art, {}).get("artifactKind")
-            if kind == "spec" or (kind == "rtl" and self.sources[art].stamp[2] <= 1024 * 1024
-                                  and self.range_anchor_counts.get(art, 0) <= 256):
+            if kind in ("spec", "rtl"):
                 searches[art].append(r)
         for art, anchors in searches.items():
             for start in range(0, len(anchors), 4096):
