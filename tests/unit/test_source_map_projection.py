@@ -11,6 +11,20 @@ from unit.test_source_coverage_ledger import scope, entry, unit
 
 
 class SourceMapProjectionTest(unittest.TestCase):
+    def test_filtered_pages_reuse_snapshot_positions(self):
+        s = scope([unit("P1", count=3)], [entry("E1"), entry("E2"), entry("E3")],
+                  storeVersion=1, generation=1)
+        s["coverageScopeId"] = "filtered-position-pages"
+        full = page(s)
+        state = full["items"][0]["layers"]["L02"]
+        expected = [r for r in full["items"] if r["layers"].get("L02", "UNKNOWN") == state]
+        first = page(s, token=full["mapSnapshotId"], state=state, limit=1)
+        rest = page(s, token=full["mapSnapshotId"], state=state, offset=1, limit=100)
+        self.assertEqual(first["items"] + rest["items"], expected)
+        self.assertEqual(rest["total"], len(expected))
+        scoped = page(s, token=full["mapSnapshotId"], source=expected[0]["sourceId"], state=state)
+        self.assertEqual(scoped["items"], [r for r in expected if r["sourceId"] == expected[0]["sourceId"]])
+
     def test_document_catalog_is_filtered_and_paged(self):
         s = scope([unit("P1")], [entry("E1")], storeVersion=1, generation=1)
         s["coverageScopeId"] = "document-catalog"

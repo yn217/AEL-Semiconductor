@@ -1,5 +1,6 @@
 """Read-only source coverage map over the effective source ledger."""
 from collections import OrderedDict
+from array import array
 from concurrent.futures import Future
 import threading
 
@@ -14,6 +15,7 @@ LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否�
 _cache = OrderedDict()
 _lock = threading.Lock()
 _pending = {}
+FILTER_CACHE_BYTES = 16 * 1024 * 1024
 
 
 def index(scope):
@@ -292,22 +294,27 @@ def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limi
     key = (source, layer, state)
     with _lock:
         cached = _cache.get(current)
-        filtered = cached[4].get(key) if cached else None
+        filtered = cached[4].get(key) if cached and state else None
         if filtered is not None:
             cached[4].move_to_end(key)
         candidates = cached[3].get(source, []) if cached and source else rows
     if source and cached is None:
         candidates = [r for r in rows if r["sourceId"] == source]
-    if filtered is None:
-        filtered = [r for r in candidates if not state or r["layers"].get(layer, "UNKNOWN") == state] if state else candidates
+    if state and filtered is None:
+        # Cache compact positions rather than another list of full row references
+        # for each layer/filter. Pages still resolve against this snapshot's rows.
+        filtered = array('Q', (i for i, r in enumerate(candidates) if r["layers"].get(layer, "UNKNOWN") == state))
         with _lock:
             cached = _cache.get(current)
-            if cached:
+            if cached and filtered.itemsize * len(filtered) <= FILTER_CACHE_BYTES:
                 cached[4][key] = filtered
-                while len(cached[4]) > 8:
+                cached[4].move_to_end(key)
+                while (len(cached[4]) > 8 or
+                       sum(v.itemsize * len(v) for v in cached[4].values()) > FILTER_CACHE_BYTES):
                     cached[4].popitem(last=False)
-    total = len(filtered)
-    items = filtered[offset:offset + limit]
+    total = len(filtered) if state else len(candidates)
+    items = ([candidates[i] for i in filtered[offset:offset + limit]] if state
+             else candidates[offset:offset + limit])
     result = dict(mapSnapshotId=current, scopeId=scope["coverageScopeId"], generation=scope["generation"],
                   items=items, total=total, nextOffset=offset+limit if offset+limit < total else None)
     if include_catalog:
