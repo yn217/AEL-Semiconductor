@@ -4,6 +4,9 @@
 
 Python implementations live in `src/sael/`. Historical import aliases live
 in [compat/python](compat/README.md); root launchers remain available.
+The root `setup.py` handles distribution resources. Add implementations under
+`src/sael/` and legacy aliases under `compat/python/`. Package build outputs
+such as `build/`, `dist/` and `*.egg-info/` are ignored.
 
 A local-first traceability workbench for semiconductor design and verification. Connect design intent and specifications to SystemVerilog RTL, UVM test patterns, SVA properties, and verification evidence.
 

@@ -2,3 +2,9 @@ __pycache__/
 .sael-cache/
 .sael-workbench/
 /.sael/impact/evidence-reuse.sqlite3*
+
+# Python package build outputs
+/build/
+/dist/
+/*.egg-info/
+/sael-0.0.0/

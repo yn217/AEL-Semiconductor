@@ -5,6 +5,9 @@
 Python の実装は `src/sael/`、旧モジュール名の互換ファイルは
 [`compat/python/`](compat/README.md) に配置しています。
 ルートの `sael.py`、`serve.py`、`sael_mcp.py` は起動用です。
+`setup.py` は配布時のリソース収集に使用します。実装や互換モジュールの追加先は
+それぞれ `src/sael/` と `compat/python/` です。`build/`、`dist/`、
+`*.egg-info/` は生成物として管理対象から除外しています。
 
 半導体チップ設計向けの設計意図・仕様・RTL・検証パタン・検証結果を結び付ける、ローカルファーストのトレーサビリティ基盤。
 
