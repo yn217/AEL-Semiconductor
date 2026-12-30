@@ -54,6 +54,26 @@ class SubscriptionJournal:
                      state='submitted' if submitted else state)
                 for ident, identity, state, submitted in rows]
 
+    @staticmethod
+    def work_history_page(path, work_digest, offset=0, limit=100):
+        """Read all attempts in stable newest-first pages without creating a journal."""
+        from pathlib import Path
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError('invalid history page')
+        path = Path(path)
+        if not path.is_file():
+            return dict(items=[], total=0, offset=offset, nextOffset=None)
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
+            total = db.execute('SELECT COUNT(*) FROM attempts WHERE work_digest=?', (work_digest,)).fetchone()[0]
+            rows = db.execute('''SELECT a.id,a.identity,a.state,
+                EXISTS(SELECT 1 FROM submissions s WHERE s.attempt=a.id)
+                FROM attempts a WHERE a.work_digest=? ORDER BY a.rowid DESC LIMIT ? OFFSET ?''',
+                              (work_digest, limit, offset)).fetchall()
+        items = [dict(attempt=ident, generation=json.loads(identity)['generation'],
+                      state='submitted' if submitted else state) for ident, identity, state, submitted in rows]
+        return dict(items=items, total=total, offset=offset,
+                    nextOffset=offset+limit if offset+limit < total else None)
+
     def __init__(self, path):
         self.path = str(path)
         with closing(self._connect()) as db, db:

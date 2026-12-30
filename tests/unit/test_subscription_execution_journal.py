@@ -39,6 +39,20 @@ class JournalTests(unittest.TestCase):
     def run_attempt(self, p):
         return self.journal.run(p, self.profile, self.policy, self.manifest, None, lease_current=lambda _: True)
 
+    def test_work_history_page_is_readonly_and_scoped(self):
+        import sqlite3
+        from contextlib import closing
+        self.register(package())
+        with closing(sqlite3.connect(self.path)) as db:
+            work = db.execute('SELECT work_digest FROM attempts WHERE id=?', ('A',)).fetchone()[0]
+        page = SubscriptionJournal.work_history_page(self.path, work, 0, 1)
+        self.assertEqual(page['total'], 1)
+        self.assertEqual(page['items'][0]['attempt'], 'A')
+        self.assertEqual(SubscriptionJournal.work_history_page(self.path, work, 1, 1)['items'], [])
+        self.assertEqual(SubscriptionJournal.work_history_page(self.path, 'other')['total'], 0)
+        with self.assertRaises(ValueError):
+            SubscriptionJournal.work_history_page(self.path, work, -1)
+
     def test_staged_output_survives_restart_and_cannot_redispatch(self):
         p = package()
         self.register(p)

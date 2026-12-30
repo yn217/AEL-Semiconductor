@@ -139,6 +139,16 @@ def detail_rows(ledger, task_id, section, offset=0, limit=100):
 
 def detail_page(root, snapshot, profile, task_id, section, offset=0, limit=100):
     dg, shard = load(root, snapshot, profile, task_id)
+    if section == 'subscription':
+        from sael.ai.subscription_execution_journal import SubscriptionJournal
+        task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
+        work_digest = planner.digest(dict(taskId=task_id, inputDigest=task['inputDigest'],
+            shardDigest=dg, passId=task['passId'], scopeDigest=shard['plan']['scopeDigest']))
+        name = '.sael/verification/subscription-execution.sqlite3'
+        path = check_relative_path(root, name)
+        for suffix in ('-wal', '-shm', '-journal'):
+            check_relative_path(root, name + suffix)
+        return SubscriptionJournal.work_history_page(path, work_digest, offset, limit)
     ledger = open_shard(root, dg, shard, readonly=True)
     if ledger is None:
         raise ValueError('ledger not initialized')
