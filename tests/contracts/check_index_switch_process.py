@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "compat/python")]
 from check_index_migration import build
 from sael.project import index_migration as im
+from sael.server import snapshot_index
 
 
 def worker(mode, phase, live, stage):
@@ -67,6 +68,8 @@ class IndexSwitchProcess(unittest.TestCase):
             try:
                 with self.assertRaisesRegex(im.MigrationRejected, "switch_busy"):
                     im.activate(live, stage)
+                with self.assertRaises(snapshot_index.IndexBusy):
+                    snapshot_index.build_index(live, {}, {})
             finally:
                 proc.kill()
                 proc.wait(timeout=10)
@@ -99,6 +102,24 @@ class IndexSwitchProcess(unittest.TestCase):
                         im.rollback(live)
                         self.assertEqual(live.read_bytes(), old)
                         im.rollback(live)
+
+    def test_build_holds_switch_lock_until_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+            build(live, False)
+            im.migrate_index(live, stage)
+            snap = dict(snapshot_id="S2", project_id="P", revision="r", dirty=0,
+                        profile_id="default", profile_digest="d", parser_version="1",
+                        schema_version=1, created_at="now")
+
+            def attempt_switch():
+                with self.assertRaisesRegex(im.MigrationRejected, "switch_busy"):
+                    im.activate(live, stage)
+                with self.assertRaisesRegex(im.MigrationRejected, "switch_busy"):
+                    im.rollback(live)
+
+            snapshot_index.build_index(live, snap, {}, before_publish=attempt_switch)
+            self.assertTrue(stage.exists())
 
 
 if __name__ == "__main__":

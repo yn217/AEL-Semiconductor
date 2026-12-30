@@ -195,6 +195,20 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
 
 
 def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, force_m2=False):
+    """Serialize builds with migration activation and rollback for this database."""
+    from sael.project.index_migration import MigrationRejected, _switch_lock
+
+    db_path = Path(db_path)
+    try:
+        with _switch_lock(db_path):
+            return _build_index(db_path, snapshot, tables, cancel, before_publish, force_m2=force_m2)
+    except MigrationRejected as exc:
+        if exc.code == "switch_busy":
+            raise IndexBusy("index migration or build is running") from exc
+        raise
+
+
+def _build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, force_m2=False):
     """Write a complete DB beside db_path and os.replace it in. On any failure the old DB stays."""
     db_path = Path(db_path)
     lock = db_path.with_name(db_path.name + ".lock")
