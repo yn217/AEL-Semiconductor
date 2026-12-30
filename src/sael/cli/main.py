@@ -51,6 +51,10 @@ def parse(argv):
                        help="build a new local derived snapshot index; never overwrite an existing file")
     recover = commands.add_parser("cache-recover", help="inspect the generated offset index; stop Workbench before applying")
     recover.add_argument("--apply", action="store_true", help="quarantine a corrupt offset index")
+    snapshot_recover = commands.add_parser("snapshot-recover", help="inspect interrupted snapshot build files")
+    snapshot_recover.add_argument("index", metavar="RELATIVE-PATH")
+    snapshot_recover.add_argument("--apply", action="store_true", help="quarantine interrupted build files")
+    snapshot_recover.add_argument("--workbench-stopped", action="store_true", help="confirm Workbench has stopped")
     evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct (reads no project: --project and --profile are ignored)")
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
@@ -416,6 +420,14 @@ def execute(args):
         result = solver_task_adapter.execute(task)
         return result, 0 if result["status"] in ("sat", "unsat") else 3
     project = project_dir(args.project)
+    if args.command == "snapshot-recover":
+        from sael.server.snapshot_index import IndexBuildError, recover_interrupted
+        from sael.source.model_loader import safe_path
+        try:
+            return recover_interrupted(safe_path(project, args.index), apply=args.apply,
+                                       workbench_stopped=args.workbench_stopped), 0
+        except IndexBuildError as exc:
+            raise ValueError(str(exc)) from exc
     if args.command == "gate-check":
         import sael.core.ai_change_gate as ai_change_gate
         result = ai_change_gate.gate_candidate(project, json.loads(args.manifest.read_text(encoding="utf8")))

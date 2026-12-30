@@ -12,6 +12,7 @@ import os
 import shutil
 from itertools import islice
 import sqlite3
+import uuid
 from pathlib import Path
 
 DDL_PATH = RESOURCE_ROOT / "contracts" / "db" / "index-v1.sql"
@@ -402,6 +403,49 @@ def status(db_path):
             "buildLockPresent": lock_present,
             "latestSucceeded": bool(not problems and not lock_present and last and last["outcome"] == "published"
                                     and current and current["snapshotId"] == last["snapshotId"])}
+
+
+def recover_interrupted(db_path, *, apply=False, workbench_stopped=False):
+    """Inspect or quarantine abandoned build files without replacing published indexes."""
+    from sael.project.index_migration import MigrationRejected, _switch_lock
+
+    db_path = Path(db_path)
+    marker = db_path.with_name(db_path.name + ".lock")
+    staging = db_path.with_name(db_path.name + ".staging")
+    candidates = [staging.with_name(staging.name + suffix) for suffix in ("", "-journal", "-wal", "-shm")]
+    candidates.append(marker)
+
+    def inspect():
+        for path in [db_path, _status(db_path), _status(db_path).with_suffix(".status.tmp"), *candidates]:
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise IndexBuildError("unsafe build file")
+        return [path for path in candidates if path.exists()]
+
+    if not apply:
+        return {"files": [p.name for p in inspect()], "applied": False, "status": status(db_path)}
+    if not workbench_stopped:
+        raise IndexBuildError("stop the Workbench before applying recovery")
+    try:
+        with _switch_lock(db_path):
+            files = inspect()
+            if not marker.exists():
+                if files:
+                    raise IndexBuildError("build marker missing; inspect staging manually")
+                return {"files": [], "applied": False, "status": status(db_path)}
+            last = status(db_path)["lastAttempt"] or {}
+            _record_attempt(db_path, "failed", last.get("snapshotId", "unknown"), "interrupted")
+            token = uuid.uuid4().hex
+            moved = []
+            # Move the marker last so an interrupted recovery cannot imply success.
+            for path in files:
+                destination = path.with_name(path.name + ".quarantine-" + token)
+                path.rename(destination)
+                moved.append(destination.name)
+            return {"files": moved, "applied": True, "status": status(db_path)}
+    except MigrationRejected as exc:
+        if exc.code == "switch_busy":
+            raise IndexBusy("index migration or build is running") from exc
+        raise
 
 
 def _sign(secret, payload):

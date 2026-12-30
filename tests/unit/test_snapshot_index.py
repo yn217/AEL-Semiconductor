@@ -37,6 +37,26 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_recover_interrupted_quarantines_only_unpublished_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "index.db"
+            si.build_index(path, snap("S1"), tables())
+            si.build_index(path, snap("S2"), tables())
+            marker = path.with_name(path.name + ".lock")
+            staging = path.with_name(path.name + ".staging")
+            marker.write_text("", encoding="utf8")
+            staging.write_bytes(b"unfinished")
+            self.assertEqual(len(si.recover_interrupted(path)["files"]), 2)
+            with self.assertRaises(si.IndexBuildError):
+                si.recover_interrupted(path, apply=True)
+            result = si.recover_interrupted(path, apply=True, workbench_stopped=True)
+            self.assertTrue(result["applied"])
+            self.assertFalse(result["status"]["latestSucceeded"])
+            self.assertFalse(marker.exists())
+            self.assertEqual(sids(path), ["S2"])
+            self.assertEqual(sids(si._prev(path)), ["S1"])
+            self.assertTrue(all((Path(root) / name).exists() for name in result["files"]))
+
     def test_damaged_status_does_not_hide_live_snapshot_or_report_success(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "index.db"
