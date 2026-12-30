@@ -967,6 +967,17 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
     setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
+      resolveAnchor:async ref=>{
+        let anchor=db.get(ref)
+        if(!anchor&&snapshot.lazyAnchors&&/^[A-Z][A-Z0-9_-]*$/.test(ref)){
+          const response=await fetch('/api/browse/'+snapshot.snapshotId+'/anchor/'+encodeURIComponent(ref),
+            {headers:{'X-SAEL-Session':snapshot.session||''}})
+          if(response.ok){anchor=await response.json();db.set(ref,anchor)}
+        }
+        if(anchor?.kind!=='Anchor'||!anchor.valid||!anchor.snapshot?.span)return null
+        const file=filesById.get(anchor.artifact)
+        return file?.hash?{artifact:anchor.artifact,hash:file.hash,span:anchor.snapshot.span}:null
+      },
       openSource:(artifact,span)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true}})),
       openWave:async (id,context)=>{
         const viewer=await ensureWaveform()

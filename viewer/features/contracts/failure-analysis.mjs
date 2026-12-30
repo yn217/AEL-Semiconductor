@@ -103,7 +103,7 @@ export function regressionHandoffs(data,{snapshotId,profileId,runId,pattern,chec
   return matches
 }
 
-export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource}){
+export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource,resolveAnchor}){
   const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
   dialog.id='failure-analysis-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','FAIL原因解析')
@@ -127,10 +127,11 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-fa-status]')
-  let activeRequest=null, dependencyRequest=null, generation=0
+  let activeRequest=null, dependencyRequest=null, sourceRequest=null, generation=0
   const log=[];dialog.dataset.faLog='[]'
   const record=e=>{log.push(e);dialog.dataset.faLog=JSON.stringify(log)}
   const clear=()=>{
+    sourceRequest?.abort()
     dependencyRequest?.abort();dependencyRequest=null
     for(const s of ['first','reported','candidates']){
       const col=q(`[data-fa-col="${s}"]`)
@@ -161,6 +162,36 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       summary.textContent='記録の詳細';pre.textContent=JSON.stringify(resolved??{},null,2)
       raw.append(summary,pre);detailHost.replaceChildren(fields,raw)
       const links=q('[data-fa-wave-links]');links.replaceChildren()
+      sourceRequest?.abort()
+      const sourceOwner=sourceRequest=new AbortController()
+      for(const ref of resolved?.logs||[]){
+        const detail=document.createElement('details'),summary=document.createElement('summary'),preview=document.createElement('pre')
+        summary.textContent='ログ原文 · '+ref;preview.style.cssText='overflow:auto;max-height:18rem;white-space:pre'
+        detail.append(summary,preview);links.append(detail)
+        let loaded=false
+        detail.ontoggle=async()=>{
+          if(!detail.open||loaded||sourceOwner.signal.aborted)return
+          loaded=true;preview.textContent='取得中…'
+          try{
+            const anchor=await resolveAnchor?.(ref)
+            if(sourceOwner.signal.aborted)return
+            if(!anchor?.artifact||!anchor.hash||!anchor.span)throw Error('有効なログ範囲を解決できません。')
+            const s=anchor.span, endLine=Math.min(s.endLine,s.startLine+31)
+            const span={...s,endLine,endColumn:endLine===s.endLine?s.endColumn:1}
+            const response=await request('/api/v1/source-range-batch',{method:'POST',signal:sourceOwner.signal,
+              headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+              body:JSON.stringify({snapshotId:snapshot.snapshotId,ranges:[{artifact:anchor.artifact,hash:anchor.hash,span}]})})
+            const data=await response.json()
+            if(sourceOwner.signal.aborted)return
+            if(!response.ok||data.snapshotId!==snapshot.snapshotId||data.items?.[0]?.status!=='ok')throw Error('ログ範囲を取得できません。')
+            preview.textContent=data.items[0].text
+            if(openSource){
+              const jump=document.createElement('button');jump.textContent='原文を開く'
+              jump.onclick=()=>{dialog.close();openSource(anchor.artifact,s)};detail.append(jump)
+            }
+          }catch(error){if(!sourceOwner.signal.aborted){loaded=false;preview.textContent=error.message}}
+        }
+      }
       for(const ref of resolved?.waves||[]){
         if(!openWave||!waveIds.has(ref))continue
         const link=document.createElement('button');link.textContent='登録VCDを開く · '+ref
@@ -530,7 +561,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
   q('[data-recorded-all]').onclick=()=>recordedFailures(0,null,false)
   q('[data-fa-load]').addEventListener('click',load)
   q('[data-close]').addEventListener('click',()=>dialog.close())
-  dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null;recordedRequest?.abort()})
+  dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null;recordedRequest?.abort();sourceRequest?.abort()})
   button.addEventListener('click',()=>dialog.showModal?.())
   return {load}
 }
