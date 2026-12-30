@@ -29,10 +29,16 @@ def obligation_assumptions(spec, obligation):
     return [a for a in assumptions if a["id"] in wanted]
 
 
-def audit_plan(spec, binding, model_digest):
-    return dict(modelDigest=model_digest, assumptions=spec.get("assumptions", []),
+def audit_plan(spec, binding, model_digest, index=None):
+    if index is not None and (type(index) is not int or not 0 <= index < len(spec["obligations"])):
+        raise ValueError("invalid obligation index")
+    assumptions = spec.get("assumptions", []) if index is None else obligation_assumptions(spec, spec["obligations"][index])
+    token = [binding, model_digest, "ASSUMPTION_AUDIT"]
+    if index is not None:
+        token.append(index)
+    return dict(modelDigest=model_digest, index=index, assumptions=assumptions,
                 timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
-                previewDigest=digest([binding, model_digest, "ASSUMPTION_AUDIT"]))
+                previewDigest=digest(token))
 
 
 def retry_plan(spec, binding, model_digest, index, result, attempt):
@@ -338,18 +344,22 @@ def action(root, scope, operation, actor, reason, payload):
             db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (binding, dg, actor, reason))
             return dict(approved=True)
         if operation == "formal-assumption-audit":
-            if "previewDigest" in payload and payload["previewDigest"] != audit_plan(spec, binding, dg)["previewDigest"]:
+            index = payload.get("index")
+            plan = audit_plan(spec, binding, dg, index)
+            if "previewDigest" in payload and payload["previewDigest"] != plan["previewDigest"]:
                 raise ValueError("formal assumption audit preview changed")
             from importlib.metadata import version, PackageNotFoundError
             try:
                 engine = VERSION + ":assumption-audit-2:" + version("z3-solver")
             except PackageNotFoundError:
                 engine = VERSION + ":assumption-audit-2:unavailable"
+            if index is not None:
+                engine += ":obligation:" + str(index)
             cached = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? AND engine=?",
                                 (binding, dg, engine)).fetchone()
             if cached:
                 return dict(json.loads(cached[0]), reused=True)
-            assumptions = spec.get("assumptions", [])
+            assumptions = plan["assumptions"]
             base = dict(types=spec["types"], assumptions=[a["expression"] for a in assumptions],
                         timeoutMs=spec.get("timeoutMs", 1000), kind="static", query=conjunction([]))
             result = solve(base)
@@ -369,7 +379,7 @@ def action(root, scope, operation, actor, reason, payload):
                           assumptionIds=[a["id"] for a in assumptions], core=core, coreIsMinimal=False,
                           sensitivity=sensitivity, sensitivityLimited=len(assumptions)>16,
                           diagnosticStatus=diagnostic_status,
-                          actor=actor, reason=reason, engine=engine, reused=False)
+                          index=index, actor=actor, reason=reason, engine=engine, reused=False)
             # Timeouts, missing solvers and incomplete diagnostics must be retryable.
             cacheable = ((audit_result == "SAT" and assumption_status == "consistent") or
                          (audit_result == "UNSAT" and diagnostic_status == "UNSAT" and

@@ -120,11 +120,11 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "assumption-audit-preview":
-                if set(args) != {"modelDigest"}:
+                if set(args) not in ({"modelDigest"}, {"modelDigest", "index"}):
                     raise ValueError("Invalid assumption audit preview parameters")
                 dg = args["modelDigest"]
                 spec, _ = _model(db, scope, dg)
-                return workbench.audit_plan(spec, scope_binding(scope), dg)
+                return workbench.audit_plan(spec, scope_binding(scope), dg, args.get("index"))
             if operation in ("retry-preview", "attempts"):
                 allowed = {"modelDigest", "index"} | ({"offset"} if operation == "attempts" else set())
                 if set(args) - allowed or not {"modelDigest", "index"} <= set(args):
@@ -204,8 +204,10 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                                     (scope_binding(scope), args["modelDigest"], index)).fetchone()
             audit = None
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assumption_audits'").fetchone():
-                row = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? ORDER BY rowid DESC LIMIT 1",
-                                 (scope_binding(scope), args["modelDigest"])).fetchone()
+                row = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? "
+                                 "AND (json_extract(body,'$.index')=? OR json_extract(body,'$.index') IS NULL) "
+                                 "ORDER BY (json_extract(body,'$.index')=?) DESC,rowid DESC LIMIT 1",
+                                 (scope_binding(scope), args["modelDigest"], index, index)).fetchone()
                 audit = json.loads(row[0]) if row else None
             scoped_assumptions = workbench.obligation_assumptions(spec, obligation)
             if audit and set(audit.get("assumptionIds", [])) != {a["id"] for a in scoped_assumptions}:

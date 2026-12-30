@@ -1,6 +1,6 @@
 import unittest
 
-from sael.verification.formal_workbench import execute_static_batch, obligation_assumptions, sensitivity_plan
+from sael.verification.formal_workbench import audit_plan, execute_static_batch, obligation_assumptions, sensitivity_plan
 
 
 class FormalAssumptionScopeTest(unittest.TestCase):
@@ -22,3 +22,15 @@ class FormalAssumptionScopeTest(unittest.TestCase):
                     obligations=[dict(kind='SAT', assumptionIds=['A'])])
         with self.assertRaisesRegex(ValueError, 'unknown assumption'):
             sensitivity_plan(spec, 'scope', 'digest', 0, 'B')
+
+    def test_audit_preview_binds_selected_assumptions_and_index(self):
+        spec = dict(approximation='EXACT', assumptions=[dict(id='A'), dict(id='B')],
+                    obligations=[dict(assumptionIds=['A']), dict(assumptionIds=[])])
+        global_plan = audit_plan(spec, 'scope', 'digest')
+        selected = audit_plan(spec, 'scope', 'digest', 0)
+        empty = audit_plan(spec, 'scope', 'digest', 1)
+        self.assertEqual([a['id'] for a in selected['assumptions']], ['A'])
+        self.assertEqual(empty['assumptions'], [])
+        self.assertEqual(len({p['previewDigest'] for p in (global_plan, selected, empty)}), 3)
+        with self.assertRaises(ValueError):
+            audit_plan(spec, 'scope', 'digest', 2)

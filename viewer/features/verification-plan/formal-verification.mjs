@@ -499,12 +499,12 @@ export function setupLocalFormal({request,snapshot}){
     if(!model)return
     clearCheck();const dg=model.modelDigest,version=editVersion
     const plan=await scoped(operation==='audit'?'assumption-audit-preview':'retry-preview',
-      {modelDigest:dg,...(operation==='retry'?{index}:{})})
-    if(version!==editVersion||dg!==model?.modelDigest||(operation==='retry'&&index!==selected))return
+      {modelDigest:dg,...(index!==null?{index}:{})})
+    if(version!==editVersion||dg!==model?.modelDigest||(index!==null&&index!==selected))return
     checkPreview={operation,dg,index,token:plan.previewDigest}
     $('check-plan').textContent=pretty(plan);$('check-confirm').hidden=false;$('check-execute').focus()
   }
-  action('assumption-check',()=>checkPlan('audit'))
+  action('assumption-check',()=>checkPlan('audit',selected))
   action('evidence',async()=>{const spec=JSON.parse($('spec').value)
     const r=await scoped('formal-evidence-preview',{evidence:spec.evidence},true);$('source').textContent=pretty(r.evidence)})
   action('preview',async()=>{invalidate();const version=editVersion,spec=JSON.parse($('spec').value)
@@ -557,11 +557,11 @@ export function setupLocalFormal({request,snapshot}){
   action('check-cancel',async()=>clearCheck())
   action('check-execute',async()=>{
     const p=checkPreview
-    if(!p||p.dg!==model?.modelDigest||(p.operation==='retry'&&p.index!==selected))throw Error('操作範囲を再確認してください。')
+    if(!p||p.dg!==model?.modelDigest||(p.index!==null&&p.index!==selected))throw Error('操作範囲を再確認してください。')
     clearCheck()
     const payload={modelDigest:p.dg,previewDigest:p.token}
     if(p.operation==='audit'){
-      const r=await scoped('formal-assumption-audit',payload,true)
+      const r=await scoped('formal-assumption-audit',{...payload,...(p.index!==null?{index:p.index}:{})},true)
       if(inspectedDetail)renderAssumptions(inspectedDetail,r)
       else{$('assumption-status').textContent='仮定集合 '+r.assumptionStatus;$('assumption-raw').textContent=pretty(r)}
     }else{
