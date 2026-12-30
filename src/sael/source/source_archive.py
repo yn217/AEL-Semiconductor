@@ -1,6 +1,6 @@
 """Private, content-verified copies of explicitly pinned source files."""
 from collections import OrderedDict
-from concurrent.futures import Future
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 import hashlib
 import json
 import os
@@ -94,20 +94,46 @@ class SourceArchive:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def pin(self, artifact, source):
+    def pin(self, artifact, source, cancel_event=None):
         # Multiple tabs may pin the same large file at once. Share the copy
         # and verification, including failures, for this exact content identity.
         self.path(artifact, source.hash)
         key = artifact, source.hash
-        with self._lock:
-            pending = self._pinning.get(key)
-            owner = pending is None
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("source archive copy canceled")
+
+        while True:
+            check_cancelled()
+            with self._lock:
+                pending = self._pinning.get(key)
+                owner = pending is None
+                if owner:
+                    pending = self._pinning[key] = Future()
             if owner:
-                pending = self._pinning[key] = Future()
-        if not owner:
-            return pending.result()
+                break
+            try:
+                while True:
+                    check_cancelled()
+                    try:
+                        result = pending.result(timeout=0.05)
+                        check_cancelled()
+                        return result
+                    except FutureTimeout:
+                        if pending.done():
+                            raise
+                        continue
+            except source_index.IndexCancelled:
+                check_cancelled()
+                # The owner canceled its copy. Wait for its cleanup before
+                # retrying so an independent caller can still pin the source.
+                with self._lock:
+                    if self._pinning.get(key) is pending:
+                        self._pinning.pop(key, None)
         try:
-            result = self._pin(artifact, source)
+            result = (self._pin(artifact, source, cancel_event) if cancel_event is not None
+                      else self._pin(artifact, source))
+            check_cancelled()
             self._write_lf_reference(artifact, source)
             pending.set_result(result)
             return result
@@ -116,7 +142,8 @@ class SourceArchive:
             raise
         finally:
             with self._lock:
-                self._pinning.pop(key, None)
+                if self._pinning.get(key) is pending:
+                    self._pinning.pop(key, None)
 
     def _write_lf_reference(self, artifact, source):
         """Persist the normalized identity for anchors created from Git LF."""
@@ -159,7 +186,12 @@ class SourceArchive:
         except (FileNotFoundError, UnicodeError):
             return None
 
-    def _pin(self, artifact, source):
+    def _pin(self, artifact, source, cancel_event=None):
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("source archive copy canceled")
+
+        check_cancelled()
         destination = self.path(artifact, source.hash)
         if self.get(artifact, source.hash) is not None:
             return
@@ -174,13 +206,16 @@ class SourceArchive:
                 temporary = Path(out.name)
                 source.check(original)
                 while chunk := original.read(source_index.LIMIT):
+                    check_cancelled()
                     digest.update(chunk)
                     out.write(chunk)
                 source.check(original)
+                check_cancelled()
                 out.flush()
                 os.fsync(out.fileno())
             if digest.hexdigest() != source.hash:
                 raise source_index.Changed
+            check_cancelled()
             os.replace(temporary, destination)
             temporary = None
             copy = source_index.Source.__new__(source_index.Source)

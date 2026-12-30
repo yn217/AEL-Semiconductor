@@ -13,6 +13,30 @@ from source_archive import SourceArchive
 
 
 class SourceArchiveTest(unittest.TestCase):
+    def test_cancel_during_copy_keeps_destination_unpublished(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / 'rtl.sv'
+            path.write_bytes(b'wire x;\n' * 100)
+            source = source_index.open_source(path)
+            cancel = Event()
+            original_check = source.check
+
+            def cancel_on_open(stream):
+                original_check(stream)
+                cancel.set()
+
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                with patch.object(source, "check", side_effect=cancel_on_open):
+                    with self.assertRaises(source_index.IndexCancelled):
+                        archive.pin("ART-RTL", source, cancel_event=cancel)
+                self.assertFalse(archive.path("ART-RTL", source.hash).exists())
+                self.assertEqual(list(archive.root.glob(".copy-*")), [])
+                cancel.clear()
+                archive.pin("ART-RTL", source, cancel_event=cancel)
+                self.assertEqual(archive.get("ART-RTL", source.hash).hash, source.hash)
+
     def test_archive_index_cache_evicts_by_weight(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

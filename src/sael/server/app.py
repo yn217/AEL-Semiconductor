@@ -1409,7 +1409,7 @@ class State:
                 self.archive.path(artifact, src.hash)
             except ValueError:
                 continue
-            self.archive.pin(artifact, src)
+            self.archive.pin(artifact, src, cancel_event=cancel_event)
         # Pinning may take substantial time for large projects. Sidecars can
         # change during that interval even when every pinned source is stable.
         # Never publish the older model with a newer filesystem signature.
