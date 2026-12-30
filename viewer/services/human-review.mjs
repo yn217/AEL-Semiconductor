@@ -8,6 +8,10 @@ import {changeNoticeKey,validChangeNotice} from './connection.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
+// Persisted decisions are corrected by a new REOPEN decision.
+export function requiresReviewReopen(state){
+  return state==='APPROVED'
+}
 export function nextReviewTarget(page,target,following=null){
   if(!page||!Array.isArray(page.items))return null
   const index=page.items.findIndex(row=>row.target===target)
@@ -84,6 +88,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
     '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section></section></div>'+
     '<section data-decision-band aria-label="判断操作">'+
+    '<button data-reopen hidden>保存済み判断を訂正する</button><p data-reopen-note hidden>訂正理由を入力し、REOPEN を確認して記録してください。履歴は保持されます。</p>'+
     '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>DEFER</option><option>REOPEN</option></select></label>'+
@@ -307,6 +312,16 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value,
     due:$('[data-due]').value,owner:$('[data-owner]').value}}
+  function updateReopen(){
+    const required=!!chosen&&requiresReviewReopen(chosen.state)
+    $('[data-reopen]').hidden=!required
+    $('[data-reopen-note]').hidden=!required
+  }
+  $('[data-reopen]').onclick=()=>{
+    if(!chosen||!requiresReviewReopen(chosen.state))return
+    $('[data-decision]').value='REOPEN';recordDraft()
+    $('[data-reason]').focus()
+  }
   function updateDefer(){ $('[data-defer]').hidden=$('[data-decision]').value!=='DEFER' }
   function restoreDraft(value){
     $('[data-decision]').value=value?.decision||'APPROVE';$('[data-reason]').value=value?.reason||''
@@ -344,7 +359,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   })
   function selectRow(row,button){
     if(!remember())return
-    chosen=row;chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
+    chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     $('[data-target-heading]').textContent=row.target+' · 版 '+row.version+' · '+row.state
     const warnings=$('[data-target-warnings]');warnings.replaceChildren()
     function note(text){const p=document.createElement('p');p.className='inline-feedback';p.dataset.feedbackKind='warning';p.textContent=text;warnings.append(p)}
@@ -403,7 +418,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
     const focused=previous&&list.contains(document.activeElement)
     if(!remember())return
-    const id=++seq;clear();clearExcerpt();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    const id=++seq;clear();clearExcerpt();chosen=null;chosenKey=null;itemIndex=-1;updateReopen();updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null;queueIdentity=null;$('[data-followup]').textContent=''
     $('[data-target-heading]').textContent='対象未選択';$('[data-target-warnings]').replaceChildren()
     $('[data-review-checklist]').replaceChildren()
@@ -474,6 +489,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     clear()
     if(needsRefresh){status.textContent='一覧を再取得してから判断を確認してください。';return}
     if(!chosen){status.textContent='対象を選択してください。';return}
+    if(requiresReviewReopen(chosen.state)&&$('[data-decision]').value!=='REOPEN'){
+      status.textContent='保存済み判断は先に REOPEN で訂正してください。';return
+    }
+    if($('[data-decision]').value==='REOPEN'&&!$('[data-reason]').value.trim()){
+      status.textContent='訂正理由を入力してください。';return
+    }
     const ticket=previewSeq
     const payload={metric:metric.value,target:chosen.target,version:chosen.version,actor:$('[data-actor]').value,
       decision:$('[data-decision]').value,reason:$('[data-reason]').value,key:crypto.randomUUID()}
@@ -516,11 +537,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       showReceipt(target,result,chosen.refs)
       $('[data-summary]').textContent=''
       summarySeq++
-      chosen.version=result.version;chosen.state=result.state
+      chosen.version=result.version;chosen.state=result.state;updateReopen()
       $('[data-target-heading]').textContent=target+' · 版 '+result.version+' · '+result.state
       const currentButton=[...$('[data-list]').querySelectorAll('button')][itemIndex]
       if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
-      drafts.delete(key);history.clear(key);chosenKey=null;restoreDraft(null);historyControls()
+      drafts.delete(key);history.clear(key)
+      chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,scope,m,target,result.version])
+      restoreDraft(null);history.seed(chosenKey,draftValue());historyControls()
       $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
       if(destination&&!needsRefresh){
         focusNext=true

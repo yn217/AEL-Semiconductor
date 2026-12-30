@@ -1,3 +1,4 @@
+import {requiresReviewReopen} from '../viewer/services/human-review.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {refreshedReviewIndex,reviewFollowupText} from '../viewer/services/human-review.mjs'
@@ -14,4 +15,11 @@ test('deferred follow-up identifies owner and deadline without changing the deci
   assert.equal(reviewFollowupText(null),'')
   assert.equal(reviewFollowupText({due:'2020-01-01',owner:'bob',overdue:true}),
     '期限超過 · 2020-01-01 · 担当 bob')
+})
+
+test('persisted decisions require a separate reopen',()=>{
+  assert.equal(requiresReviewReopen('APPROVED'),true)
+  assert.equal(requiresReviewReopen('REJECTED'),false)
+  assert.equal(requiresReviewReopen('REOPENED'),false)
+  assert.equal(requiresReviewReopen('PENDING'),false)
 })

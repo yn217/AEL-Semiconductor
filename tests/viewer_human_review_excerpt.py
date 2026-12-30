@@ -28,6 +28,7 @@ def main():
                     data = ({"cards": [{"family": "COV-004", "snapshots": [{"snapshotId": "metric", "axis": "PROCESSED", "status": "PUBLISHED"}]}]}
                             if "scope=scope" in query else {"scopes": [{"scopeId": "scope"}]})
                     route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": data}))
+                approved = False
                 def review(route):
                     request = route.request.post_data_json
                     if request['operation'] in ('sample-create', 'sample-read'):
@@ -35,7 +36,7 @@ def main():
                                       actor='alice', sample=['T'], results=[dict(target='T', state='PENDING')])
                         route.fulfill(status=200, content_type="application/json", body=json.dumps({"data": sample}))
                         return
-                    data = {"items": [{"target": "T", "state": "PENDING", "version": 0,
+                    data = {"items": [{"target": "T", "state": "APPROVED" if approved else "PENDING", "version": 1 if approved else 0,
                                        "refs": ["ANC-SVA-A-EMPTY-REJECT"], "missingEvidence": ["EXECUTION"],
                                        "roles": ["reviewer"], "queue": {"blocked": True, "dependencies": [
                                            {"target": "UPSTREAM", "state": "PENDING"}]}}],
@@ -89,6 +90,21 @@ def main():
                 dialog = page.get_by_role('dialog', name='人間レビュー')
                 dialog.locator('[data-list] button').first.click(timeout=30000)
                 expect(dialog.locator('[data-reason]')).to_have_value('local draft')
+                approved = True
+                page.reload()
+                button = page.locator('#human-review-open')
+                expect(button).to_be_attached(timeout=30000)
+                for menu in button.locator('xpath=ancestor::details').all():
+                    if not menu.evaluate('e => e.open'):
+                        menu.locator('summary').first.click()
+                button.click()
+                dialog = page.get_by_role('dialog', name='人間レビュー')
+                dialog.locator('[data-list] button').first.click(timeout=30000)
+                dialog.locator('[data-reopen]').click()
+                expect(dialog.locator('[data-decision]')).to_have_value('REOPEN')
+                dialog.locator('[data-reason]').fill('')
+                dialog.locator('[data-preview]').click()
+                expect(dialog.locator('[data-status]')).to_contain_text('訂正理由')
             finally:
                 browser.close()
                 server.shutdown()
