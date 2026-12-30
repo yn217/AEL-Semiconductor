@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import {createSelectionContext} from '../viewer/state/selection-context.mjs'
+
+const context=createSelectionContext({project:'P',profile:'F',snapshotId:'S',revisionId:'S',instance:'u0'})
+context.select('Requirement','REQ-A')
+const selection={projectId:'P',profileId:'F',snapshotId:'S',instanceId:'u0',
+  tableId:'TABLE-1',caseId:'CASE-1',previewDigest:'D1',assignments:{rd_en:'1',full:'1'}}
+const selected=context.setCondition(selection)
+selection.assignments.full='0'
+assert.equal(selected.condition.assignments.full,'1')
+assert.ok(Object.isFrozen(selected.condition.assignments))
+const checkpoint=context.checkpoint()
+for(const invalid of [{snapshotId:'other'},{profileId:'other'},{instanceId:'u1'},{projectId:'other'},
+  {assignments:{full:1}},{assignments:{}}]){
+  assert.equal(context.setCondition({...selection,...invalid}).revision,selected.revision)
+}
+context.select('Requirement','REQ-B')
+assert.equal(context.value().condition,null)
+assert.equal(context.restore(checkpoint),true)
+assert.equal(context.value().condition.assignments.full,'1')
+assert.equal(context.restore({...checkpoint,condition:{...checkpoint.condition,instanceId:'u1'}}),false)
+context.setCondition(null)
+assert.equal(context.value().condition,null)

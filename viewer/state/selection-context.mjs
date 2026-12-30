@@ -1,7 +1,7 @@
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheEntryBytes=512*1024}={}){
   let base=Object.freeze({...project})
-  let primary=null,temporal=null,related=Object.freeze([]),mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
+  let primary=null,temporal=null,condition=null,related=Object.freeze([]),mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
   const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set(), paneGenerations=new Map()
   let paneViews=Object.freeze({})
   const paneNames=['spec','rtl','verification']
@@ -103,7 +103,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     cache.set(key,{...value,bytes});cacheBytes+=bytes
     while(cache.size>limit||cacheBytes>byteLimit)removeCached(cache.keys().next().value)
   }
-  function value(){return Object.freeze({...base,primary,related,temporal,mode,revision,panes,comparison,paneViews})}
+  function value(){return Object.freeze({...base,primary,related,temporal,condition,mode,revision,panes,comparison,paneViews})}
   function relatedRecords(items){
     if(!Array.isArray(items)||items.length>256)return null
     const result=[],seen=new Set()
@@ -138,6 +138,18 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     }
     return Object.freeze(result)
   }
+  function conditionRecord(input){
+    if(!input||input.projectId!==base.project||input.snapshotId!==base.snapshotId||
+      input.profileId!==base.profile||(input.instanceId??null)!==(base.instance??null)||
+      ![input.tableId,input.caseId,input.previewDigest].every(stableId))return null
+    const assignments=input.assignments
+    if(!assignments||Object.getPrototypeOf(assignments)!==Object.prototype)return null
+    const entries=Object.entries(assignments)
+    if(!entries.length||entries.length>256||entries.some(([axis,v])=>!stableId(axis)||typeof v!=='string'||v.length>256))return null
+    return Object.freeze({projectId:input.projectId,snapshotId:input.snapshotId,profileId:input.profileId,
+      instanceId:input.instanceId??null,tableId:input.tableId,caseId:input.caseId,previewDigest:input.previewDigest,
+      assignments:Object.freeze(Object.fromEntries(entries.sort(([a],[b])=>a.localeCompare(b))))})
+  }
   function identity(){
     return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain','permissionRevision'].map(k=>base[k]??null))
   }
@@ -152,7 +164,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     // A checkpoint contains positions and identifiers only. Responses and
     // permission-scoped caches are never restored from history.
     checkpoint(){
-      return structuredClone({schema:1,identity:identity(),primary,related,temporal,mode,panes,comparison,paneViews})
+      return structuredClone({schema:1,identity:identity(),primary,related,temporal,condition,mode,panes,comparison,paneViews})
     },
     restore(saved){
       if(accessRevoked||!saved||saved.schema!==1||saved.identity!==identity())return false
@@ -161,6 +173,8 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       if(saved.primary!==null&&!selection(saved.primary))return false
       const restoredTemporal=saved.temporal==null?null:temporalRecord(saved.temporal)
       if(saved.temporal!=null&&!restoredTemporal)return false
+      const restoredCondition=saved.condition==null?null:conditionRecord(saved.condition)
+      if(saved.condition!=null&&!restoredCondition)return false
       const restoredRelated=relatedRecords(saved.related??[])
       if(!restoredRelated)return false
       if(typeof saved.mode!=='string'||!/^[a-z][a-z_-]{0,31}$/.test(saved.mode))return false
@@ -190,7 +204,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       }
       reset();clearCache();paneViews=Object.freeze(restoredViews)
       primary=saved.primary?selection(saved.primary):null
-      related=restoredRelated;temporal=restoredTemporal
+      related=restoredRelated;temporal=restoredTemporal;condition=restoredCondition
       mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
       return true
     },
@@ -217,10 +231,17 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
         if(next?.originPaneId&&primary?.originPaneId!==next.originPaneId)primary=next
         return value()
       }
-      primary=next;temporal=null
+      primary=next;temporal=null;condition=null
       related=Object.freeze([])
       panes=Object.freeze({})
       revision++;reset()
+      return value()
+    },
+    setCondition(input){
+      if(accessRevoked)return value()
+      const next=input==null?null:conditionRecord(input)
+      if(input!=null&&!next||JSON.stringify(next)===JSON.stringify(condition))return value()
+      condition=next;revision++;reset()
       return value()
     },
     setTemporal(input){
@@ -283,7 +304,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     },
     context(next){
       // A different backend identity invalidates every outstanding response and cached value.
-      reset();clearCache();base=Object.freeze({...next});primary=null;temporal=null;related=Object.freeze([]);panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
+      reset();clearCache();base=Object.freeze({...next});primary=null;temporal=null;condition=null;related=Object.freeze([]);panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
       return value()
     },
     begin(lane,options={}){
@@ -322,7 +343,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       // Revoke both pending requests and previously displayed/cached data.
       if(scope===undefined){
         accessRevoked=true
-        reset();clearCache();primary=null;temporal=null;related=Object.freeze([]);panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
+        reset();clearCache();primary=null;temporal=null;condition=null;related=Object.freeze([]);panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
         return value()
       }
       revoked.add(scope)
@@ -366,5 +387,7 @@ export function describeSelection(context){
   const time=context.temporal
   const event=time?[time.eventId,time.domainId,time.localEdge!=null?'cycle '+time.localEdge:null,
     time.phase,time.absoluteTime?time.absoluteTime.tick+' '+time.absoluteTime.unit+' / '+time.absoluteTime.base:null].filter(Boolean).join(' / '):null
-  return [context.profile||'profile 未指定',context.primary?.id||'対象未選択',event].filter(Boolean).join(' · ')
+  const condition=context.condition?context.condition.tableId+' / '+context.condition.caseId+
+    ' · '+Object.entries(context.condition.assignments).map(([axis,value])=>axis+'='+value).join(', '):null
+  return [context.profile||'profile 未指定',context.primary?.id||'対象未選択',event,condition].filter(Boolean).join(' · ')
 }

@@ -13,6 +13,26 @@ function scopeState(snapshot){
   return conditionScopes.get(key)
 }
 function changed(){conditionEvents.dispatchEvent(new Event('change'))}
+function publishCondition(snapshot,selection){
+  if(typeof window==='undefined')return
+  window.dispatchEvent(new CustomEvent('sael:condition-selection',{detail:selection?{
+    projectId:snapshot.projectId,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+    instanceId:snapshot.instanceId??null,...selection
+  }:null}))
+}
+globalThis.addEventListener?.('sael:selection-context',event=>{
+  const context=event.detail, selection=context?.condition
+  if(!context)return
+  const key=JSON.stringify([context.project,context.snapshotId,context.profile,context.instance??null])
+  const current=conditionScopes.get(key)
+  if(!current)return
+  const next=selection?{tableId:selection.tableId,caseId:selection.caseId,
+    previewDigest:selection.previewDigest,assignments:selection.assignments}:null
+  if(JSON.stringify(current.selection)===JSON.stringify(next))return
+  current.selection=next
+  if(next)current.enabled=true
+  changed()
+})
 globalThis.addEventListener?.('sael:permission-revoked',()=>{conditionScopes.clear();changed()})
 
 // The two analysis views share navigation while keeping their own filters.
@@ -57,7 +77,7 @@ export function setupCombinationNavigation(dialog, active, snapshot) {
     const current=scopeState(snapshot)
     if(!current)return
     current.enabled=toggle.checked
-    if(!current.enabled)current.selection=null
+    if(!current.enabled){current.selection=null;publishCondition(snapshot,null)}
     changed()
   }
   conditionEvents.addEventListener('change',display)
@@ -79,12 +99,13 @@ export function setupCombinationNavigation(dialog, active, snapshot) {
       if(!entries.length||entries.length>256||entries.some(([axis,value])=>
         !axis||axis.length>256||typeof value!=='string'||value.length>256))return
       current.selection={tableId:data.tableId,caseId:row.id,previewDigest:data.previewDigest,
-        assignments:Object.fromEntries(entries)}
+        assignments:Object.fromEntries(entries.sort(([a],[b])=>a.localeCompare(b)))}
+      publishCondition(snapshot,current.selection)
       changed()
     },
     clear(){
       const current=scopeState(snapshot)
-      if(current?.selection){current.selection=null;changed()}
+      if(current?.selection){current.selection=null;publishCondition(snapshot,null);changed()}
     }
   }
 }
