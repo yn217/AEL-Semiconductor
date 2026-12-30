@@ -1,15 +1,18 @@
 export function createReviewSessionDrafts(storage, scope) {
-  const key = 'sael:spec-review-drafts:v1:' + JSON.stringify([scope.snapshotId, scope.profileId])
-  let cached
+  const key = scope.projectId != null
+    ? 'sael:spec-review-drafts:v2:' + JSON.stringify([scope.projectId, scope.snapshotId, scope.profileId])
+    : 'sael:spec-review-drafts:v1:' + JSON.stringify([scope.snapshotId, scope.profileId])
   function readAll() {
-    if (cached) return cached
     try {
-      const value = JSON.parse(storage.getItem(key) || '{}')
-      return cached = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    } catch { return {} }
+      const raw=storage.getItem(key) || '{}'
+      if(raw.length>500000)return Object.create(null)
+      const value = JSON.parse(raw)
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.assign(Object.create(null),value) : Object.create(null)
+    } catch { return Object.create(null) }
   }
   function writeAll(value) {
-    try { storage.setItem(key, JSON.stringify(value)); cached = value; return true } catch { cached = undefined; return false }
+    try { storage.setItem(key, JSON.stringify(value)); return true } catch { return false }
   }
   return {
     save(ob, draft) {
@@ -29,7 +32,7 @@ export function createReviewSessionDrafts(storage, scope) {
       return item
     },
     remove(ob) { const all = readAll(); delete all[ob.id]; return writeAll(all) },
-    clear() { cached = undefined; try { storage.removeItem(key) } catch {} }
+    clear() { try { storage.removeItem(key) } catch {} }
   }
 }
 
@@ -38,7 +41,7 @@ export function clearReviewSessionDrafts(storage) {
     const keys = []
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
-      if (key?.startsWith('sael:spec-review-drafts:v1:')) keys.push(key)
+      if (key?.startsWith('sael:spec-review-drafts:v1:')||key?.startsWith('sael:spec-review-drafts:v2:')) keys.push(key)
     }
     for (const key of keys) storage.removeItem(key)
   } catch {}

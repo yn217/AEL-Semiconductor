@@ -1,4 +1,4 @@
-import {request as fetch} from '../../services/connection.mjs'
+import {request as fetch,readPermissionSignal} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
 import {formatStatement,parseStatement} from './statement-conversion.mjs'
@@ -457,7 +457,7 @@ export async function openManualRequirement(snapshot,file,range,store,{revisionI
   let timer=null, awaitingRecovery=false, composing=false
   function flush(){
     clearTimeout(timer);timer=null
-    if(awaitingRecovery||saved||restoring||composing||!initial)return false
+    if(readPermissionSignal().aborted||awaitingRecovery||saved||restoring||composing||!initial)return false
     const value=capture()
     if(JSON.stringify(value)===JSON.stringify(initial)){recovery.clear();recoveryStatus.textContent='';return true}
     const ok=recovery.write(value)
@@ -465,7 +465,7 @@ export async function openManualRequirement(snapshot,file,range,store,{revisionI
     return ok
   }
   function scheduleRecovery(){
-    if(!history||restoring||awaitingRecovery||saved||composing)return
+    if(readPermissionSignal().aborted||!history||restoring||awaitingRecovery||saved||composing)return
     clearTimeout(timer);timer=setTimeout(flush,300)
   }
   function capture(){
@@ -746,9 +746,11 @@ export async function openManualRequirement(snapshot,file,range,store,{revisionI
     find('[data-save]').disabled=true
     try{
       const body=payload(), fingerprint=await submissionFingerprint(body)
+      if(readPermissionSignal().aborted)return
       const firstAttempt=!pendingSubmission
       if(pendingSubmission){
         const state=await reconcile()
+        if(readPermissionSignal().aborted)return
         if(state==='committed')return
         if(state!=='not-found')return
         if(pendingSubmission.fingerprint!==fingerprint&&reviseSubmission&&body.id===pendingSubmission.target){
@@ -777,7 +779,7 @@ export async function openManualRequirement(snapshot,file,range,store,{revisionI
       committed()
     }catch(error){
       invalidate()
-      if(pendingSubmission){checkButton.hidden=false;await reconcile()}
+      if(pendingSubmission&&!readPermissionSignal().aborted){checkButton.hidden=false;await reconcile()}
       else find('[data-status]').textContent=error.message
     }
     finally{saving=false;form.inert=false;updateHistory()}

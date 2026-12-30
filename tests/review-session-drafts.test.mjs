@@ -17,4 +17,11 @@ test('session drafts require matching snapshot, digest and version', () => {
   assert.equal(createReviewSessionDrafts(storage,{...scope,snapshotId:'s2'}).read(ob),null)
   clearReviewSessionDrafts(storage)
   assert.equal(createReviewSessionDrafts(storage,scope).read(ob),null)
+  const projectA={...scope,projectId:'project-a'},projectB={...scope,projectId:'project-b'}
+  const scoped=createReviewSessionDrafts(storage,projectA)
+  assert.equal(scoped.save(ob,{action:'hold',reason:'private'}),true)
+  assert.equal(createReviewSessionDrafts(storage,projectB).read(ob),null)
+  assert.equal(createReviewSessionDrafts(storage,scope).read(ob),null)
+  clearReviewSessionDrafts(storage)
+  assert.equal(scoped.read(ob),null)
 })

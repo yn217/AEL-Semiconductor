@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {draftRecovery} from '../viewer/features/gap-review/session-draft.mjs'
+import {draftRecovery,clearManualSessionDrafts} from '../viewer/features/gap-review/session-draft.mjs'
 
 test('recovery is isolated by source version and rejects malformed drafts',()=>{
   const data=new Map()
@@ -23,4 +23,15 @@ test('unavailable browser storage does not prevent editing',()=>{
   assert.equal(store.read(),null)
   assert.equal(store.write({}),false)
   store.clear()
+})
+
+test('revocation clears all manual recovery data without removing unrelated settings',()=>{
+  const data=new Map([
+    ['sael:manual-requirement:v1:a','private'],['sael:manual-requirement:v2:b','private'],
+    ['sael:manual-requirement-submission:v2:c','receipt'],
+    ['sael:manual-requirement-continuation:v1','private'],['theme','dark']
+  ])
+  const storage={get length(){return data.size},key:i=>[...data.keys()][i],removeItem:k=>data.delete(k)}
+  clearManualSessionDrafts(storage)
+  assert.deepEqual([...data],[['theme','dark']])
 })

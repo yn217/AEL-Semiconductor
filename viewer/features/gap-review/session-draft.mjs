@@ -1,4 +1,18 @@
 // Tab-local recovery only. Snapshot and source identity are part of the key.
+export function clearManualSessionDrafts(storage){
+  const prefixes=['sael:manual-requirement:v1:','sael:manual-requirement:v2:',
+    'sael:manual-requirement-submission:v1:','sael:manual-requirement-submission:v2:']
+  try{
+    const keys=[]
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i)
+      if(key&&(prefixes.some(prefix=>key.startsWith(prefix))||
+        key==='sael:manual-requirement-continuation:v1'))keys.push(key)
+    }
+    for(const key of keys)storage.removeItem(key)
+  }catch{}
+}
+
 export function draftRecovery(storage, identity){
   const legacyKey='sael:manual-requirement:v1:'+JSON.stringify([
     identity.snapshotId,identity.profileId,identity.artifactId,identity.contentHash,identity.range])

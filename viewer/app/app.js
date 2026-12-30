@@ -1,4 +1,6 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
+import {clearManualSessionDrafts} from '../features/gap-review/session-draft.mjs'
+import {clearReviewSessionDrafts} from '../features/spec-rtl/review-session-drafts.mjs'
 import {showOriginalPdf} from '../components/original-pdf.mjs'
 import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
@@ -74,6 +76,7 @@ const hydrationController=new AbortController()
 window.addEventListener('sael:permission-revoked',()=>{
   accessRevoked=true
   hydrationController.abort()
+  try{clearManualSessionDrafts(sessionStorage);clearReviewSessionDrafts(sessionStorage)}catch{}
   try{sessionStorage.removeItem('sael.source-reload')}catch{}
   window.history.replaceState(null,'',location.pathname+location.search)
   const panel=document.createElement('main');panel.className='permission-revoked'
