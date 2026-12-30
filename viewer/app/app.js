@@ -7632,47 +7632,6 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   window.addEventListener('pagehide',()=>{if(workspaceScrollTimer)persistWorkspace();saver.flush()})
   if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.filters?.selectionId)){
     const state=stored.state
-    splitLayout.setOrientation(state.layoutMode==='stacked')
-    splitLayout.setRatio(state.paneRatios[0]);stackedView=splitLayout.isStacked()
-    restoredNavigatorOpen=state.navigatorState.open
-    restoredNavigatorWidth=state.navigatorState.width
-    const missing=[]
-    const managers=[specTabs,artifactTabs]
-    for(const [i,pane] of state.panes.entries()){
-      const ready=[]
-      for(const tab of pane.tabs||[]){
-        const file=files.find(f=>f.id===tab.id)
-        if(tab.status!=='ready'||!file){missing.push({i,tab,file});continue}
-        const position=sourceTabPosition(tab.viewState),id=JSON.stringify([context.snapshotId,context.profileId,file.id])
-        ready.push({id,file:{id:file.id,path:file.path,hash:file.hash,artifactKind:file.artifactKind,lines:file.lines},
-          ...position})
-      }
-      const active=ready.find(t=>t.file.id===pane.activeTab)?.id||null
-      managers[i].restore({active,tabs:ready,snapshot:context.snapshotId})
-    }
-    if(missing.length){
-      const banner=document.createElement('aside')
-      banner.setAttribute('aria-label','利用できないワークスペースのタブ')
-      $('workspace').before(banner)
-      for(const {i,tab,file} of missing){
-        if(!unavailable.has(i))unavailable.set(i,[])
-        unavailable.get(i).push(tab)
-        const row=document.createElement('p')
-        row.textContent=tab.id+' · 旧版または利用不可 '
-        const remove=()=>{unavailable.set(i,(unavailable.get(i)||[]).filter(t=>t!==tab));row.remove();persistWorkspace()}
-        if(file){
-          const open=document.createElement('button');open.textContent='現行版へ切替'
-          open.onclick=()=>{
-            const replacement=switchWorkspaceTabToCurrent({...tab,status:'unavailable'},context,true)
-            if(!replacement)return
-            managers[i].openFile(replacement.id);render();remove()
-          }
-          row.append(open)
-        }
-        const close=document.createElement('button');close.textContent='保存対象から外す';close.onclick=remove
-        row.append(close);banner.append(row)
-      }
-    }
     ;(async()=>{
       const access=new AbortController(), intent=navigation
       let released=false
@@ -7680,6 +7639,19 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       for(const event of ['pointerdown','keydown','wheel','touchstart'])
         document.addEventListener(event,()=>access.abort(),{capture:true,passive:true,signal:access.signal})
       try{
+        // A saved workspace may outlive the session that authorized it.
+        const params=new URLSearchParams({profile:context.profileId})
+        const response=await fetch('/api/v1/snapshots/current?'+params,{
+          signal:access.signal,cache:'no-store',headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(response.status===401||response.status===403){
+          window.dispatchEvent(new Event('sael:permission-revoked'));return
+        }
+        const verified=await response.json()
+        if(!response.ok||verified.data?.snapshotId!==context.snapshotId||
+            verified.data?.profileId!==context.profileId){
+          if(!access.signal.aborted)$('notice').textContent='保存したワークスペースの版を確認できません。'
+          return
+        }
         const sameSnapshot=state.context?.snapshotId===context.snapshotId
         const selectionId=sameSnapshot?state.filters?.selectionId:null
         const pinId=sameSnapshot?workspacePinnedId(state.filters):null
@@ -7690,6 +7662,47 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           }
         }
         if(!workspaceAccess||accessRevoked||access.signal.aborted||navigation!==intent)return
+        splitLayout.setOrientation(state.layoutMode==='stacked')
+        splitLayout.setRatio(state.paneRatios[0]);stackedView=splitLayout.isStacked()
+        restoredNavigatorOpen=state.navigatorState.open
+        restoredNavigatorWidth=state.navigatorState.width
+        const missing=[]
+        const managers=[specTabs,artifactTabs]
+        for(const [i,pane] of state.panes.entries()){
+          const ready=[]
+          for(const tab of pane.tabs||[]){
+            const file=files.find(f=>f.id===tab.id)
+            if(tab.status!=='ready'||!file){missing.push({i,tab,file});continue}
+            const position=sourceTabPosition(tab.viewState),id=JSON.stringify([context.snapshotId,context.profileId,file.id])
+            ready.push({id,file:{id:file.id,path:file.path,hash:file.hash,artifactKind:file.artifactKind,lines:file.lines},
+              ...position})
+          }
+          const active=ready.find(t=>t.file.id===pane.activeTab)?.id||null
+          managers[i].restore({active,tabs:ready,snapshot:context.snapshotId})
+        }
+        if(missing.length){
+          const banner=document.createElement('aside')
+          banner.setAttribute('aria-label','利用できないワークスペースのタブ')
+          $('workspace').before(banner)
+          for(const {i,tab,file} of missing){
+            if(!unavailable.has(i))unavailable.set(i,[])
+            unavailable.get(i).push(tab)
+            const row=document.createElement('p')
+            row.textContent=tab.id+' · 旧版または利用不可 '
+            const remove=()=>{unavailable.set(i,(unavailable.get(i)||[]).filter(t=>t!==tab));row.remove();persistWorkspace()}
+            if(file){
+              const open=document.createElement('button');open.textContent='現行版へ切替'
+              open.onclick=()=>{
+                const replacement=switchWorkspaceTabToCurrent({...tab,status:'unavailable'},context,true)
+                if(!replacement)return
+                managers[i].openFile(replacement.id);render();remove()
+              }
+              row.append(open)
+            }
+            const close=document.createElement('button');close.textContent='保存対象から外す';close.onclick=remove
+            row.append(close);banner.append(row)
+          }
+        }
         // Choosing the restored item cancels navigation. Release this guard first.
         if(restoreAccessController===access)restoreAccessController=null
         released=true
