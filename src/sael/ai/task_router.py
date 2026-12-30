@@ -936,7 +936,7 @@ class RoutePlan:
     snapshot_id: str
     status: str
     assignments: tuple[Assignment, ...]
-    unprocessed: tuple[ContextSlice, ...]
+    unprocessed: Sequence[ContextSlice]
     diagnostics: tuple[str, ...]
     task_digest: str
 
@@ -1143,6 +1143,8 @@ class TaskRouter:
         rtl_pending, rtl_batches = {}, []
         rtl_planned_bytes = {}
         compact_rtl = task.kind == "propose_rtl_links" and len(task.slices) >= 4096
+        if compact_rtl:
+            unprocessed = array('I' if len(task.slices) < 2**32 else 'Q')
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
@@ -1170,7 +1172,7 @@ class TaskRouter:
             if not candidates:
                 if task.kind != "propose_rtl_links":
                     close_batch()
-                unprocessed.append(item)
+                unprocessed.append(position if compact_rtl else item)
                 large_unprocessed |= large_file or large_slice
                 continue
             provider = current_provider if current_provider in candidates else candidates[0]
@@ -1223,7 +1225,8 @@ class TaskRouter:
         else:
             status = "queued"
             diagnostics = ()
-        return RoutePlan(task.task_id, task.snapshot_id, status, tuple(chosen), tuple(unprocessed), diagnostics,
+        remaining = (_OrderedSliceView(task.slices, unprocessed) if compact_rtl else tuple(unprocessed))
+        return RoutePlan(task.task_id, task.snapshot_id, status, tuple(chosen), remaining, diagnostics,
                          task.digest)
 
     @staticmethod
