@@ -1,5 +1,6 @@
 """#133: Follow, matrix history and profile switching on an isolated project."""
 import json
+import os
 from pathlib import Path
 import queue
 import re
@@ -113,6 +114,15 @@ def main():
                     assert page.locator('#spec').evaluate('e => e.scrollTop') == position
                     assert page.locator('#rtl').evaluate('e => e.scrollTop') == right_position
                     page.wait_for_function("new URLSearchParams(location.hash.slice(1)).get('req')==='REQ-FIFO-002'")
+                    if os.environ.get('SAEL_FOLLOW_EVIDENCE') == '1':
+                        evidence = ROOT / 'evidence/browser/follow-toggle'
+                        evidence.mkdir(parents=True, exist_ok=True)
+                        page.screenshot(path=str(evidence / 'follow-dark.png'))
+                        page.locator('.command-menu').filter(has=page.locator('#theme')).locator('summary').click()
+                        page.locator('#theme').click()
+                        page.screenshot(path=str(evidence / 'follow-light.png'))
+                        page.locator('.command-menu').filter(has=page.locator('#theme')).locator('summary').click()
+                        page.locator('#theme').click()
                     before = state(page)
                     assert before['profile'] == 'default', before
                     page.locator('.command-menu').filter(has=page.locator('#matrix-open')).locator('summary').click()

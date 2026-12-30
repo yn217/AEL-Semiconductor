@@ -7469,9 +7469,14 @@ $('candidate-preview').onclick=()=>{
 $('follow').onclick=()=>{
   selectionSync=false
   follow=!follow
+  // In-flight source loads may enqueue centering after the current queue was
+  // canceled. Invalidate their captured epochs on either toggle direction.
+  for(const id of ['spec','rtl','verification']){
+    paneCenterEpochs.set(id,(paneCenterEpochs.get(id)||0)+1)
+    centerPane.cancel($(id))
+  }
   if(!follow){
     pinned=null
-    for(const id of ['spec','rtl','verification'])centerPane.cancel($(id))
     preserveSpecScroll=true;preserveRTLScroll=true;preserveRightScroll=true
     render();return
   }
