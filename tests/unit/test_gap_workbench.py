@@ -347,6 +347,20 @@ class GapWorkbenchTest(unittest.TestCase):
 
 
 class GapSourceAnchorHashTest(unittest.TestCase):
+    def test_draft_context_excludes_rtl_and_other_profiles(self):
+        model = SimpleNamespace(snapshot_id='S', profile='P', resolved={'A', 'R', 'Q'},
+            records={'A': dict(kind='Anchor', artifact='S'), 'R': dict(kind='Anchor', artifact='Rtl'),
+                     'Q': dict(kind='Anchor', artifact='Other'),
+                     'S': dict(kind='Artifact', artifactKind='spec', profiles=['P']),
+                     'Rtl': dict(kind='Artifact', artifactKind='rtl', profiles=['P']),
+                     'Other': dict(kind='Artifact', artifactKind='spec', profiles=['Q'])},
+            anchor_spans={'A': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)},
+            sources={'S': SimpleNamespace(hash='hash', range_text=lambda *args: 'x')})
+        with patch.object(gap_drafts, 'interaction_observation',
+                          return_value=(dict(sourceAnchorRefs=['A', 'R', 'Q']), 'D')):
+            ctx = gap_drafts.context(model, 'C', 'E')
+        self.assertEqual(set(ctx['anchors']), {'A'})
+
     def test_resolved_anchor_includes_source_hash(self):
         from types import SimpleNamespace
         from sael.analysis.gap_workbench import _source_anchor

@@ -34,6 +34,10 @@ def context(model, case_id, expectation_id):
         record = model.records.get(key)
         if not record or record['kind'] != 'Anchor' or key not in model.resolved:
             continue
+        artifact = model.records.get(record.get('artifact'), {})
+        if (artifact.get('kind') != 'Artifact' or artifact.get('artifactKind') != 'spec'
+                or model.profile not in artifact.get('profiles', ())):
+            continue  # Implementation evidence cannot be edited as a specification draft.
         span = model.anchor_spans[key]
         source = model.sources[record['artifact']]
         text = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 16384)
