@@ -2064,7 +2064,7 @@ class Model:
                 return index
         return self.sv_index(art, cancel_event)
 
-    def check_anchor(self, r, cancel_event=None):
+    def check_anchor(self, r, cancel_event=None, cached=None, batch_verified=False):
         rid, art = r["id"], r["artifact"]
         if not self.ref(rid, art, "Artifact") or art not in self.sources:
             return
@@ -2097,10 +2097,10 @@ class Model:
             # coordinates even when another section of the file was edited.
             # If its lines moved, only a unique exact text match is accepted.
             verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
-            cached = getattr(self, "_range_search_results", {}).get(rid)
-            if cached is not None:
+            if cached is not None and not batch_verified:
                 source.check_cached_path()
-            result = cached if relocate and cached is not None else resolve(source, r, search=relocate, verify_span=verify_span, cancel_event=cancel_event)
+            result = (cached if cached is not None and (relocate or verify_span) else
+                      resolve(source, r, search=relocate, verify_span=verify_span, cancel_event=cancel_event))
             if verify_span and result["status"] != "resolved":
                 result = cached if cached is not None else resolve(source, r, search=True, cancel_event=cancel_event)
             if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
@@ -2190,7 +2190,7 @@ class Model:
         """
         from resolver import resolve
         from sael.core.range_search_batch import search_single_line, search_multiline_hashes, search_multiline_text
-        self._range_search_results = {}
+        self.range_checked = set()
         groups = defaultdict(list)
         for r in self.by_kind["Anchor"]:
             art = r["artifact"]
@@ -2239,11 +2239,8 @@ class Model:
             for start in range(0, len(anchors), 4096):
                 if cancel_event is not None and cancel_event.is_set():
                     raise source_index.IndexCancelled("project indexing canceled")
-                if len(self._range_search_results) >= 65536:
-                    break
+                batch = anchors[start:start + 4096]
                 try:
-                    size = min(4096, 65536 - len(self._range_search_results))
-                    batch = anchors[start:start + size]
                     results = search_single_line(self.sources[art], batch, cancel_event)
                 except ValueError:
                     # Preserve per-anchor diagnostics for unsupported windows.
@@ -2258,7 +2255,18 @@ class Model:
                     results.update(search_multiline_text(self.sources[art], batch, cancel_event))
                 except ValueError:
                     pass
-                self._range_search_results.update(results)
+                # Consume each batch immediately. Retaining a bounded result
+                # cache forced every anchor beyond the cap to rescan the file.
+                if results:
+                    self.sources[art].check_cached_path()
+                for anchor in batch:
+                    result = results.get(anchor["id"])
+                    if result is not None:
+                        self.check_anchor(anchor, cancel_event, cached=result, batch_verified=True)
+                        if anchor["id"] not in self.resolved:
+                            self.range_checked.add(anchor["id"])
+                if results:
+                    self.sources[art].check_cached_path()
 
     def check_trace(self, r):
         rid, rel = r["id"], r["relation"]
@@ -2740,7 +2748,8 @@ class Model:
                 self.report("ID-001", rid, "Duplicate field ID")
             if r.get("parent") and self.ref(rid, r["parent"], r["kind"]):
                 parents[rid] = r["parent"]
-            if r["kind"] == "Anchor" and rid not in self.resolved and rid not in self.sv_checked:
+            if (r["kind"] == "Anchor" and rid not in self.resolved
+                    and rid not in self.sv_checked and rid not in self.range_checked):
                 self.check_anchor(r, cancel_event)
             for aid in r.get("sourceAnchors", []):
                 anchor = self.ref(rid, aid, "Anchor")
