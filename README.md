@@ -5,7 +5,7 @@
 Python の実装は `src/sael/`、旧モジュール名の互換ファイルは
 [`compat/python/`](compat/README.md) に配置しています。
 ルートの `sael.py`、`serve.py`、`sael_mcp.py` は起動用です。
-`setup.py` は配布時のリソース収集に使用します。実装や互換モジュールの追加先は
+`setup.py` は配布の入口で、リソース収集は `src/sael/build_resources.py` にあります。開発用スクリプトは `tools/`、テストは `tests/` に配置します。実装や互換モジュールの追加先は
 それぞれ `src/sael/` と `compat/python/` です。`build/`、`dist/`、
 `*.egg-info/` は生成物として管理対象から除外しています。
 
