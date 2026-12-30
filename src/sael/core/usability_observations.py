@@ -9,6 +9,7 @@ from . import usability_eval as evaluation
 _KEY = ("participantId", "taskId", "condition")
 _STATUSES = {"COMPLETED", "TIMEOUT", "ABORTED_BY_MISOPERATION", "ABORTED", "NOT_RUN"}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
+_AOIS = {"target", "comparison", "condition", "evidence", "counterevidence", "decision", "warning", "feedback"}
 
 
 def _number(value):
@@ -29,13 +30,80 @@ def _key(row):
     return tuple(row[k] for k in _KEY)
 
 
+def _gaze_summary(rows, assigned, attempts):
+    """Aggregate supplied fixation intervals. Never return participant or interval records."""
+    if not isinstance(rows, list):
+        raise ValueError("Gaze observations must be a list")
+    seen = set()
+    groups = defaultdict(list)
+    for row in rows:
+        _fields(row, (*_KEY, "consent", "withdrawn", "durationMs", "calibration", "fixations"))
+        key = _key(row)
+        if key not in assigned or key in seen:
+            raise ValueError("Duplicate or unassigned gaze observation")
+        seen.add(key)
+        if type(row.get("consent")) is not bool or type(row.get("withdrawn")) is not bool:
+            raise ValueError("Explicit gaze consent and withdrawal status required")
+        if not row["consent"] or row["withdrawn"]:
+            groups[key[1:]].append(("excluded", None))
+            continue
+        if key not in attempts:
+            raise ValueError("Gaze observation requires an attempt")
+        duration = row.get("durationMs")
+        calibration = row.get("calibration")
+        _fields(calibration, ("status", "errorDegrees"))
+        if not _number(duration) or duration == 0 or calibration.get("status") not in ("VALID", "FAILED", "NOT_RECORDED"):
+            raise ValueError("Invalid gaze duration or calibration")
+        if "errorDegrees" in calibration and not _number(calibration["errorDegrees"]):
+            raise ValueError("Invalid calibration error")
+        fixations = row.get("fixations")
+        if not isinstance(fixations, list):
+            raise ValueError("Fixations must be a list")
+        previous_end = 0
+        dwell = Counter()
+        visits = Counter()
+        first = {}
+        previous_aoi = None
+        transitions = 0
+        for fixation in fixations:
+            _fields(fixation, ("aoi", "startMs", "endMs"))
+            aoi, start, end = (fixation.get(k) for k in ("aoi", "startMs", "endMs"))
+            if aoi not in _AOIS or not _number(start) or not _number(end) or not previous_end <= start < end <= duration:
+                raise ValueError("Invalid or overlapping AOI fixation")
+            dwell[aoi] += end - start
+            first.setdefault(aoi, start)
+            if aoi != previous_aoi:
+                visits[aoi] += 1
+                transitions += previous_aoi is not None
+            previous_aoi, previous_end = aoi, end
+        if calibration["status"] != "VALID":
+            groups[key[1:]].append((calibration["status"], None))
+        else:
+            groups[key[1:]].append(("VALID", dict(duration=duration, dwell=dwell, visits=visits,
+                                                 first=first, transitions=transitions)))
+    result = []
+    for (tid, condition), entries in sorted(groups.items()):
+        valid = [metrics for status, metrics in entries if status == "VALID"]
+        aoi_metrics = {}
+        for aoi in sorted(_AOIS):
+            aoi_metrics[aoi] = dict(dwellMs=sum(v["dwell"][aoi] for v in valid),
+                visits=sum(v["visits"][aoi] for v in valid),
+                revisits=sum(max(0, v["visits"][aoi] - 1) for v in valid),
+                firstFixationMs=evaluation.summarize([v["first"][aoi] for v in valid if aoi in v["first"]]))
+        result.append(dict(taskId=tid, condition=condition, statuses=dict(Counter(s for s, _ in entries)),
+                           durationMs=sum(v["duration"] for v in valid),
+                           missingMs=sum(v["duration"] - sum(v["dwell"].values()) for v in valid),
+                           transitions=sum(v["transitions"] for v in valid), aoi=aoi_metrics))
+    return result
+
+
 def analyze(document):
     """Score assigned attempts and summarize observed measurements without exporting event rows.
 
     Missing attempts remain in the accuracy denominator. Provenance is declared by
     the supplier and is never independently verified by this function.
     """
-    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison"))
+    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison", "gaze"))
     if document.get("measurementType") not in ("observed", "synthetic"):
         raise ValueError("measurementType must be observed or synthetic")
     context = document.get("context")
@@ -121,6 +189,7 @@ def analyze(document):
         comparison = evaluation.paired_comparison(measurements, baseline, candidate)
         comparison["assignedAttempts"] = len(eligible)
         comparison["unmeasuredOrIncompleteAttempts"] = len(eligible) - len(measurements)
-    return dict(measurementType=document["measurementType"], context=context, groups=results,
+    gaze = _gaze_summary(document["gaze"], assigned, attempts) if "gaze" in document else None
+    return dict(measurementType=document["measurementType"], context=context, groups=results, gaze=gaze,
                 pairedTimeComparison=comparison,
                 interpretation="Declared observations only; no human acceptance or causal improvement is established.")

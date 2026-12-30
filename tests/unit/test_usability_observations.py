@@ -28,6 +28,26 @@ def study():
 
 
 class UsabilityObservations(unittest.TestCase):
+    def test_gaze_aggregation_consent_and_calibration(self):
+        data = study()
+        key = dict(data["assignments"][0])
+        gaze = dict(**key, consent=True, withdrawn=False, durationMs=1000,
+                    calibration=dict(status="VALID", errorDegrees=0.5),
+                    fixations=[dict(aoi="target", startMs=0, endMs=200),
+                               dict(aoi="evidence", startMs=250, endMs=500),
+                               dict(aoi="target", startMs=600, endMs=800)])
+        data["gaze"] = [gaze, dict(**data["assignments"][1], consent=False, withdrawn=False)]
+        report = analyze(data)
+        a, b = report["gaze"]
+        self.assertEqual((a["missingMs"], a["transitions"], a["aoi"]["target"]["revisits"]), (350, 2, 1))
+        self.assertEqual(b["statuses"], {"excluded": 1})
+        self.assertNotIn("P01", json.dumps(report))
+        gaze["calibration"]["status"] = "FAILED"
+        self.assertEqual(analyze(data)["gaze"][0]["statuses"], {"FAILED": 1})
+        gaze["fixations"][1]["startMs"] = 100
+        with self.assertRaises(ValueError):
+            analyze(data)
+
     def test_scoring_missing_and_comparison(self):
         report = analyze(study())
         self.assertEqual(report["measurementType"], "synthetic")
