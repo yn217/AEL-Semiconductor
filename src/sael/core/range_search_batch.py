@@ -217,7 +217,7 @@ def search_multiline_hashes(source, anchors, cancel_event=None):
     for anchor in anchors:
         span = anchor["snapshot"]["span"]
         count = span["endLine"] - span["startLine"] + 1
-        if (anchor["locator"]["type"] != "range" or not 2 <= count <= 32
+        if (anchor["locator"]["type"] != "range" or not 2 <= count <= source_index.PAGE
                 or span["startLine"] < 1 or span["startColumn"] < 1
                 or span["endColumn"] < 1 or anchor["locator"]["textHash"] in known
                 or anchor["snapshot"]["contentHash"] in (source.hash, source.lf_hash)):
@@ -226,7 +226,8 @@ def search_multiline_hashes(source, anchors, cancel_event=None):
         groups.setdefault(key, []).append(anchor)
     counts = {key[0] for key in groups}
     if (not groups or len(counts) > 8 or source.lines * len(groups) > 2_000_000
-            or source.stamp[2] * len(counts) > 512 * 1024 * 1024):
+            or source.stamp[2] * len(counts) > 512 * 1024 * 1024
+            or (max(counts) > 32 and source.stamp[2] * sum(key[0] for key in groups) > 512 * 1024 * 1024)):
         return {}
     sv = source.path.suffix.lower() in (".sv", ".svh")
     results = {}
@@ -293,7 +294,7 @@ def search_multiline_text(source, anchors, cancel_event=None):
         span = anchor["snapshot"]["span"]
         count = span["endLine"] - span["startLine"] + 1
         old = remembered[anchor["locator"]["textHash"]]
-        if (anchor["locator"]["type"] != "range" or not 2 <= count <= 32 or not old
+        if (anchor["locator"]["type"] != "range" or not 2 <= count <= source_index.PAGE or not old
                 or old.count("\n") != count - 1 or span["startLine"] < 1
                 or anchor["snapshot"]["contentHash"] in (source.hash, source.lf_hash)):
             continue
