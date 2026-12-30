@@ -1,3 +1,4 @@
+import {waveSignalLabels} from './wave-signal-labels.mjs'
 import {request as fetch} from '../../services/connection.mjs'
 import {createWaveCursorReader,signalEventPreview,signalEventWindow,evaluateWaveEdge,withUnobservedCutoff,
   omittedAtCursor,cursorPoint,adjacentChange} from './waveform-values.mjs'
@@ -66,7 +67,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   let cursorGeometry=null, paintedViewport=null, scrollFrame=null, linksWave=null
   const renderSignal=createWaveRenderCache()
   let denseRedraw=null
-  const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap()
+  const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap(), signalLabels=new WeakMap()
   const cursorTick=document.createElement('span'), cursorValues=document.createElement('span')
   let cursorSummary=null, cursorWave=null, summarySignal=null, activeSignal=null, signalOptionsKey=''
   const confirmFailureTick=document.createElement('button')
@@ -487,6 +488,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       ctx.strokeStyle='#e8b85c';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,bottom);ctx.stroke()
       ctx.fillStyle='#e8b85c';ctx.fillText(name,Math.min(x,width-65),26)
     }
+    let names=signalLabels.get(wave)
+    if(!names){names=waveSignalLabels(wave.signals);signalLabels.set(wave,names)}
     const displayRadix=$('radix').value
     const signalEnd=Math.min(last,wave.signals.length)
     for(let i=first;i<signalEnd;i++){
@@ -500,7 +503,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         return label
       }
       const y=26+i*lane
-      ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
+      ctx.fillStyle='#dceaf2';ctx.fillText(names.get(signal.id)||signal.name.slice(-24),5,y+20)
       const drawingWave=wave
       const painted=renderSignal.tryRender(signal,start,end,width-label-12,failed=>{
         if(wave!==drawingWave||!panel.open)return
@@ -566,7 +569,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
     for(let i=Math.max(0,first-wave.signals.length);i<Math.min(expectedIds.length,last-wave.signals.length);i++){
       const id=expectedIds[i], y=26+(wave.signals.length+i)*lane
-      ctx.fillStyle='#e8b85c';ctx.fillText(('期待 '+chosen.get(id).name).slice(-24),5,y+20)
+      ctx.fillStyle='#e8b85c';ctx.fillText('期待 '+(names.get(id)||chosen.get(id).name.slice(-20)),5,y+20)
       for(const e of expectedBySignal.get(id).filter(e=>e.tick>=start&&e.tick<=end)){
         const x=px(e.tick);ctx.strokeStyle='#e8b85c';ctx.strokeRect(x-3,y+8,6,18)
         ctx.fillText(e.value,x+5,y+20,Math.max(1,width-x-6))
