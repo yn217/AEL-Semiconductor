@@ -486,7 +486,17 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       const destination=advance?nextReviewTarget(page,target,following):null
       if(advance&&!destination)throw Error('次の対象がありません。')
       if(scope!==sc.value||m!==metric.value||page!==queuePage)throw Error('対象範囲が変更されました。')
-      const result=await post('commit',p)
+      let result
+      try{result=await post('commit',p)}
+      catch(error){
+        // A lost response may follow a successful commit. Check the exact
+        // preview and key before allowing another submission.
+        let receipt=null
+        try{receipt=await post('receipt',{metric:m,target,key:p.key,previewDigest:p.previewDigest})}catch{}
+        if(!receipt?.found)throw error
+        result=receipt
+        needsRefresh=true
+      }
       committed=true
       if(selected.delete(target)){if(!selected.size)selectedGroup=null;syncBulkChoices()}
       showReceipt(target,result,chosen.refs)

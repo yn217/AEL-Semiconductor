@@ -156,6 +156,12 @@ class HumanReviewStoreTest(unittest.TestCase):
                 reviews.decide(root, scope, "m", "T", "alice", "APPROVE", "checked", 0, "a", p["previewDigest"], True)
                 p = reviews.decide(root, scope, "m", "T", "bob", "APPROVE", "checked", 1, "b")
                 result = reviews.decide(root, scope, "m", "T", "bob", "APPROVE", "checked", 1, "b", p["previewDigest"], True)
+                receipt = reviews.decision_receipt(root, scope, "m", "T", "b", p["previewDigest"])
+                self.assertTrue(receipt["found"])
+                self.assertEqual(receipt["version"], result["version"])
+                self.assertFalse(reviews.decision_receipt(root, scope, "m", "other", "b", p["previewDigest"])["found"])
+                with self.assertRaises(ValueError):
+                    reviews.decision_receipt(root, scope, "m", "T", "b", "0" * 64)
                 self.assertEqual(result["state"], "APPROVED")
                 with self.assertRaises(ValueError):
                     reviews.decide(root, scope, "m", "T", "unknown", "APPROVE", "x", 2, "c")

@@ -371,6 +371,29 @@ def read_page(root, scope, sid, offset=0, limit=50, target=None):
         db.close()
 
 
+def decision_receipt(root, scope, sid, target, key, preview):
+    """Read the exact committed decision after a response was lost."""
+    if (not all(isinstance(v, str) and 0 < len(v) <= 256 for v in (sid, target, key, preview))
+            or len(preview) != 64 or any(c not in "0123456789abcdef" for c in preview)):
+        raise ValueError("invalid decision receipt")
+    db = store(root)
+    try:
+        binding = scope_binding(scope)
+        _, policy_digest = policy(root)
+        member = digest([binding, sid, target, policy_digest])
+        row = db.execute("""SELECT version,body FROM decisions
+            WHERE binding=? AND metric=? AND member=? AND key=?""",
+            (binding, sid, member, key)).fetchone()
+        if row is None:
+            return dict(found=False)
+        body = json.loads(row[1])
+        if body.get("preview") != preview:
+            raise ValueError("decision receipt does not match preview")
+        return dict(found=True, recovered=True, version=row[0], state=body["state"])
+    finally:
+        db.close()
+
+
 def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False, *, due=None, owner=None, _db=None):
     if not isinstance(key, str) or not key or not isinstance(reason, str) or not reason.strip():
         raise ValueError("reason and idempotency key required")
