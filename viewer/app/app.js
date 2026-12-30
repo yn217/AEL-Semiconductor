@@ -46,7 +46,8 @@ import {bindResultListNavigation} from '../components/result-list-navigation.mjs
 import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget,createPaletteHistory,paletteResultContext} from '../state/palette-scope.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceViewportBounds,createSourceRowCache,createRowGeometry,createTextGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {clipTraceViewport} from '../rendering/trace-viewport.mjs'
 import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {readMigrationMode,writeMigrationMode} from '../state/gui-migration-mode.mjs'
@@ -113,24 +114,27 @@ function queueRemoteEdges(){
       }
     }
     if(!context||!view||view.art!==context.artifact||view.archiveFile){clearViewport();return}
-    function visibleWindow(id,source){
+    function visibleWindow(element,source){
       if(!source||source.archiveFile)return null
-      const element=$(id)
-      const {rows}=edgeWindowRows.get(source,element)
-      return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect(),192,true)
+      const {rows,groups}=edgeWindowRows.get(source,element)
+      const rect=element.getBoundingClientRect(),header=element.firstElementChild
+      const clipped=clipTraceViewport(rect,{left:0,top:0,right:innerWidth,bottom:innerHeight})
+      const bounds=sourceViewportBounds(clipped,header?.classList.contains('paging')?header.getBoundingClientRect():null)
+      const lines=visibleLineWindow(rows,source.first,source.first+source.rows.length-1,bounds,192,true,true)
+      return lines&&{...lines,groups,bounds,left:bounds.left-rect.left+element.scrollLeft}
     }
     const specView=mounted.get('spec'),specPane=$('spec')
     function viewport(){
       if(mounted.get('rtl')!==view||mounted.get('spec')!==specView)return null
-      const rtl=visibleWindow('rtl',view),spec=visibleWindow('spec',specView)
+      const rtl=visibleWindow(pane,view),spec=visibleWindow(specPane,specView)
       if(!rtl||!spec)return null
       const key=JSON.stringify([context.id,context.artifact,context.state,context.onlyAnchor,
         rtl.first,rtl.last,specView.art,spec.first,spec.last,
-        pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
+        rtl.left,spec.left,rtl.bounds.width,spec.bounds.width,
         rtl.clips,spec.clips])
       return {key,rtl,spec}
     }
-    const current=viewport()
+    let current=viewport()
     if(!current){clearViewport();return}
     const {key,rtl:{first,last},spec}=current
     if(key===remoteEdgeKey)return
@@ -141,7 +145,8 @@ function queueRemoteEdges(){
     let signal
     function stillCurrent(){
       if(controller.signal.aborted||remoteEdgeContext!==context)return false
-      if(viewport()?.key!==key){
+      current=viewport()
+      if(current?.key!==key){
         remoteEdgeDirty=true
         return false
       }
@@ -154,16 +159,15 @@ function queueRemoteEdges(){
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const excludedSource=new Set(),excludedDest=new Set()
-      const measure=createRowGeometry()
-      const panes=[[specPane,specView],[pane,view]].map(([element,source])=>({
-        rows:edgeWindowRows.get(source,element).groups,
-        bounds:element.getBoundingClientRect(),visibility:new Map()}))
+      const visibilityByPane=[new Map(),new Map()]
+      let measure,measureNode
       function visible(anchor,index){
-        const {rows,bounds,visibility}=panes[index]
+        const {groups:rows,bounds}=index?current.rtl:current.spec
+        const visibility=visibilityByPane[index]
         if(visibility.has(anchor.id))return visibility.get(anchor.id)
         let result=false
         for(const row of visibleSpanElements(rows.get(anchor.artifact)||[],anchor.snapshot.span,bounds,measure)){
-          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right')){result=true;break}
+          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right',measureNode)){result=true;break}
         }
         visibility.set(anchor.id,result)
         return result
@@ -186,8 +190,12 @@ function queueRemoteEdges(){
           if(controller.signal.aborted)return
           tracePageCache.set(url,edges,body.length)
           if(!stillCurrent())return
+          // A scroll during the fetch may translate all rows even when the
+          // same line window remains visible. Only reuse synchronous reads.
+          measure=null
         }
         if(!edges.overflow)break
+        if(!measure){measure=createRowGeometry();measureNode=createTextGeometry()}
         let added=0
         for(const group of edges.groups){
           for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
@@ -2778,6 +2786,7 @@ const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.g
   jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
 $('rtl').addEventListener('sv-fold-changed',()=>{
   edgeWindowRows.invalidate(mounted.get('rtl'))
+  remoteEdgeKey=''
   queueRemoteEdges()
 })
 const searchArtifacts=createArtifactCatalog(()=>snapshot.records)

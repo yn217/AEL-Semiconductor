@@ -649,13 +649,16 @@ function viewportIndices(rows,bounds,measure){
 export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect(),trackWrapped=false,trackClipped=false){
   const indices=viewportIndices(rows,bounds,measure)
   if(!indices)return null
-  const {first,end:lo}=indices
-  const window={first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
+  return lineBounds(rows,indices.first,indices.end-1,bounds,measure,trackWrapped,trackClipped)
+}
+
+function lineBounds(rows,first,last,bounds,measure,trackWrapped,trackClipped){
+  const window={first:Number(rows[first].dataset.sourceLine),last:Number(rows[last].dataset.sourceLine)}
   if(trackWrapped){
     // An anchor can enter or leave the viewport while its source row still
     // intersects it, including wrapped Markdown and partially clipped RTL.
     const clips=[]
-    for(const index of new Set([first,lo-1])){
+    for(const index of first===last?[first]:[first,last]){
       const row=rows[index]
       if(!trackClipped&&!row.matches?.('.raw'))continue
       const rect=measure(row)
@@ -696,7 +699,7 @@ export function visibleSpanRow(rows,span,bounds,measure=row=>row.getBoundingClie
 
 // The server accepts at most 192 lines per endpoint window. Avoid materializing
 // every visible row or reading geometry for the rest of a large source file.
-export function visibleLineWindow(rows,first,last,bounds,limit=192,trackWrapped=false){
+export function visibleLineWindow(rows,first,last,bounds,limit=192,trackWrapped=false,trackClipped=false){
   if(!rows.length||limit<1)return null
   const measure=createRowGeometry()
   const indices=viewportIndices(rows,bounds,measure)
@@ -721,9 +724,7 @@ export function visibleLineWindow(rows,first,last,bounds,limit=192,trackWrapped=
   const start=line(left)
   let right=lowerBound(left,indices.end,Math.min(last+1,start+limit))-1
   while(right>left&&!visible(right))right--
-  const end=line(right)
-  const clips=trackWrapped?visibleSourceLines(rows,bounds,measure,true)?.clips:null
-  return clips?{first:start,last:end,clips}:{first:start,last:end}
+  return lineBounds(rows,left,right,bounds,measure,trackWrapped,trackClipped)
 }
 
 // Source columns count Unicode code points. DOM Range offsets count UTF-16
@@ -874,7 +875,13 @@ function columnsFor(node){
   return entry.index
 }
 
-export function sourceRangePoint(row,span,bounds,side,measureNode=nodeBounds){
+function rangeRects(node,from,to){
+  const range=document.createRange()
+  range.setStart(node,from);range.setEnd(node,to)
+  return range.getClientRects()
+}
+
+export function sourceRangePoint(row,span,bounds,side,measureNode=nodeBounds,fragments=null){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
   const nodes=rowTextIndex(row)
@@ -917,9 +924,8 @@ export function sourceRangePoint(row,span,bounds,side,measureNode=nodeBounds){
     if(horizontal&&(reverse?measureNode(node).right<=bounds.left:measureNode(node).left>=bounds.right))break
     const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
     if(!slice)continue
-    const range=document.createRange()
-    range.setStart(node,slice.from);range.setEnd(node,slice.to)
-    for(const r of range.getClientRects()){
+    const rects=fragments?fragments(node,slice.from,slice.to,rangeRects):rangeRects(node,slice.from,slice.to)
+    for(const r of rects){
       const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
       const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
       if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}

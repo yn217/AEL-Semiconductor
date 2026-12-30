@@ -310,7 +310,7 @@ export function setupLinkOverlay(){
       if(!anchor?.valid)continue
       let source=null
       for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,sourceBoundsRect,measure)){
-        source=sourceRangePoint(row,anchor.snapshot.span,sourceBoundsRect,stacked||side?'right':'left',measureText)
+        source=sourceRangePoint(row,anchor.snapshot.span,sourceBoundsRect,stacked||side?'right':'left',measureText,measureGeometry.fragments)
         if(source)break
       }
       if(!source)continue
@@ -380,7 +380,7 @@ export function setupLinkOverlay(){
       const geometry=pane===left?leftGeometry:rightGeometry
       const measure=pane===left?measureLeft:measureRight
       for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
-        result=sourceRangePoint(row,span,bounds,direction,node=>geometry(node,textBounds))
+        result=sourceRangePoint(row,span,bounds,direction,node=>geometry(node,textBounds),geometry.fragments)
         if(result)break
       }
       ranges.set(key,result);return result
@@ -448,15 +448,15 @@ export function setupLinkOverlay(){
   })
   // Fixed overlay coordinates also change when the document scrolls, for
   // example when a related-range button is brought into view by the browser.
-  const invalidateLayout=()=>{scrollGeometry.invalidate();geometryEpoch++;schedule()}
+  const invalidateLayout=()=>{scrollGeometry.invalidate();clearResolutions();geometryEpoch++;schedule()}
   window.addEventListener('scroll',event=>{
     if(affectsTraceScroll(event.target,workspace,comparePanel)){
       // A nested scroller can move rows independently of their owning pane.
-      if(!panes.includes(event.target))scrollGeometry.invalidate()
+      if(!panes.includes(event.target)){scrollGeometry.invalidate();clearResolutions()}
       geometryEpoch++;schedule()
     }
   },true)
-  workspace.addEventListener('sv-fold-changed',()=>{scrollGeometry.invalidate();sourceCache.delete(panes[1]);schedule()})
+  workspace.addEventListener('sv-fold-changed',()=>{sourceCache.delete(panes[1]);invalidateLayout()})
   window.addEventListener('resize',invalidateLayout)
   window.addEventListener('sael:rtl-view',invalidateLayout)
   window.addEventListener('sael:source-jump',()=>{
