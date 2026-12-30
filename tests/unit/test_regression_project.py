@@ -65,6 +65,7 @@ class RegressionProjectTest(unittest.TestCase):
         del self.data['manifests'][0]['seed']
         attempt = self.view()['batches'][0]['attempts'][0]
         self.assertEqual(attempt['evidenceBinding'], 'incomplete')
+        self.assertEqual(attempt['incompleteBindingFields'], ['seed'])
         self.assertEqual(attempt['checkpoints'], [])
         self.assertIsNone(attempt['compileOk'])
 

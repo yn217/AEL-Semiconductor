@@ -419,6 +419,9 @@ export function setupRegressionManagement(button,{request=fetch,snapshot,current
               const panel=node('section','')
               panel.append(node('p','実行状態 '+executionStatus(a)+' · 出所 '+(a.provenance??'不明')+' · 再試行元 '+(a.retryOf??'なし')),
                 node('p','開始 '+(a.start??'未記録')+' · 終了 '+(a.end??'未記録')+' · 終了コード '+(a.exitCode??'未記録')))
+              if(a.evidenceBinding==='incomplete')panel.append(node('p',
+                '実行対象との照合が未完了 · 確認項目 '+(a.incompleteBindingFields||[]).join(' / ')+
+                ' · manifestを確認してください。チェックポイントは現行証跡に含めていません。'))
               for(const [kind,label,ref] of [['log','ログ',a.logRef],['wave','波形',a.waveRef]]){
                 const line=node('div',label+' · '+(ref??'未記録')+' ')
                 if(registeredSource&&openArtifact&&typeof ref==='string'&&ref){
