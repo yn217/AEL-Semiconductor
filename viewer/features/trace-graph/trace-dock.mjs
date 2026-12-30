@@ -3,7 +3,11 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
   const search=dock.querySelector('[data-trace-search]'), clear=dock.querySelector('[data-trace-clear]')
-  let query=''
+  let query='',role=''
+  const roleLabel=document.createElement('label'),roleInput=document.createElement('input')
+  roleLabel.append('役割（完全一致） ',roleInput)
+  roleInput.maxLength=64;roleInput.placeholder='例: state_update'
+  search.append(roleLabel)
   const next=dock.querySelector('[data-trace-next]'), toggle=dock.querySelector('[data-trace-toggle]')
   const rangeForm=dock.querySelector('[data-trace-range]'), position=dock.querySelector('[data-range-index]')
   const back=dock.querySelector('[data-range-prev]'),forward=dock.querySelector('[data-range-next]')
@@ -260,14 +264,15 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     const signal=controller.signal
     // Filtering changes the page, while the counts still cover the same query.
     // Keep the status controls mounted and focused until the response arrives.
-    if(countsQuery!==query){counts=null;countsQuery=null}
+    const countKey=JSON.stringify([query,role])
+    if(countsQuery!==countKey){counts=null;countsQuery=null}
     items=[];selected=null;renderRows()
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
-      const result=await loadPage(owner.id,start,filter.value,signal,query)
+      const result=await loadPage(owner.id,start,filter.value,signal,query,role)
       if(signal.aborted)return
-      offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=query;selected=null
+      offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=countKey;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
       if(ordinal!==null&&items[ordinal-start]){
         const index=ordinal-start
@@ -290,9 +295,10 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   search.onsubmit=event=>{
     event.preventDefault()
     query=search.elements.q.value.trim()
+    role=roleInput.value.trim()
     page(0)
   }
-  clear.onclick=()=>{search.elements.q.value='';query='';page(0)}
+  clear.onclick=()=>{search.elements.q.value='';roleInput.value='';query='';role='';page(0)}
   prev.onclick=()=>page(offset-pageSize);next.onclick=()=>page(offset+pageSize)
   toggle.onclick=()=>{
     body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden))

@@ -1339,11 +1339,12 @@ class BrowseIndex:
         return dict(items=[{k: a[k] for k in ("id", "valid", "artifact", "snapshot")}
                            for a in rows[start:start+50]], total=len(rows), offset=start)
 
-    def trace_dock_page(self, rid, start=0, state="all", query=""):
+    def trace_dock_page(self, rid, start=0, state="all", query="", role=""):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
-        if not isinstance(query, str) or len(query) > 128 or "\0" in query:
+        if (not isinstance(query, str) or len(query) > 128 or "\0" in query
+                or not isinstance(role, str) or len(role) > 64 or "\0" in role):
             raise ValueError("Invalid trace dock search")
         query = query.strip().casefold()
         if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
@@ -1364,24 +1365,28 @@ class BrowseIndex:
                         queue.append(child)
             counts = dict.fromkeys(("all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected", "invalid"), 0)
             points = {name: [] for name in counts}
-            matches = {} if query else None
+            matches = {} if query or role else None
             for owner_index, owner in enumerate(queue):
                 for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
                     refs = dock_refs(trace)
-                    if query:
+                    if query or role:
                         trace_fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"),
                                         trace.get("to", {}).get("id"))
-                        if any(query in str(field).casefold() for field in trace_fields if field is not None):
+                        if not role and any(query in str(field).casefold() for field in trace_fields if field is not None):
                             # A whole-trace match needs no per-anchor index array.
                             matches[owner_index, trace_index] = None
                             size = len(refs)
                         else:
                             selected_refs = array("Q")
+                            whole_trace = query and any(query in str(field).casefold()
+                                for field in trace_fields if field is not None)
                             for ref_index, ref in enumerate(refs):
+                                if role and ref.get("role") != role:
+                                    continue
                                 anchor = self.anchors.get(ref["anchorId"], {})
                                 artifact = self.records.get(anchor.get("artifact"), {})
                                 fields = (ref.get("role"), ref["anchorId"], artifact.get("id"), artifact.get("path"))
-                                if any(query in str(field).casefold() for field in fields if field is not None):
+                                if not query or whole_trace or any(query in str(field).casefold() for field in fields if field is not None):
                                     selected_refs.append(ref_index)
                             if selected_refs:
                                 matches[owner_index, trace_index] = selected_refs
@@ -1396,7 +1401,7 @@ class BrowseIndex:
                         counts[selected] += size
             return {"counts": counts, "owners": tuple(queue), "points": points, "matches": matches}
 
-        index = self._cached_impact(("trace-dock-count", rid, query), count)
+        index = self._cached_impact(("trace-dock-count", rid, query, role), count)
         total = index["counts"][state]
 
         def entries(point):
@@ -1411,14 +1416,14 @@ class BrowseIndex:
                     if state != "all" and trace["reviewState"] != state:
                         continue
                     ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
-                    refs = index["matches"].get((owner_index, trace_index), ()) if query else None
+                    refs = index["matches"].get((owner_index, trace_index), ()) if query or role else None
                     if refs is None:
                         refs = range(len(dock_refs(trace)))
                     for ref_position in range(ref_start, len(refs)):
                         yield owner, trace, dock_refs(trace)[refs[ref_position]]
 
         from itertools import islice
-        key = (rid, state, query) if query else (rid, state)
+        key = (rid, state, query, role)
         with self.impact_lock:
             cursor = self.dock_cursors.get(key)
             if cursor is None:

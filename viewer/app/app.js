@@ -1112,8 +1112,8 @@ const traceDock=setupTraceDock({
     if(!response.ok)throw Error('仕様範囲を取得できません。')
     return response.json()
   },
-  loadPage:async(id,start,state,signal,q)=>{
-    const query=new URLSearchParams({start:String(start),state,q})
+  loadPage:async(id,start,state,signal,q,role)=>{
+    const query=new URLSearchParams({start:String(start),state,q,role})
     const response=await fetch(browse+'trace-dock/'+id+'?'+query,{signal})
     if(!response.ok)throw Error('関連付けページを取得できません。')
     return response.json()
