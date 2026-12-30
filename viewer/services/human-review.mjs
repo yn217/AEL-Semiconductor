@@ -6,6 +6,13 @@ import {restoreDecisionFocus} from '../components/accessibility.mjs'
 import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
 import {changeNoticeKey,validChangeNotice} from './connection.mjs'
 
+// Preview is the only keyboard shortcut that can invoke a review action.
+// Composing text and browser/OS key combinations outside the dialog stay untouched.
+export function reviewPreviewShortcut(event){
+  return !event.defaultPrevented&&!event.isComposing&&event.keyCode!==229&&event.ctrlKey&&event.altKey&&
+    !event.metaKey&&!event.shiftKey&&event.key==='Enter'
+}
+
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
 // Persisted decisions are corrected by a new REOPEN decision.
@@ -98,7 +105,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button> '+
     '<button data-discard>この下書きを破棄</button></div>'+
     '<div data-decision-actions>'+
-    '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button> '+
+    '<button data-preview>判断を確認</button> <small>Ctrl+Alt+Enter で確認画面</small> <button data-commit disabled>記録</button> '+
     '<button data-commit-next disabled>記録して次へ</button></div></section>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<div data-bulk-basket></div><button type="button" data-bulk-clear>選択を解除</button>'+
@@ -351,6 +358,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-reason]').addEventListener('compositionstart',()=>{composing=true})
   $('[data-reason]').addEventListener('compositionend',()=>{composing=false;recordDraft()})
   d.addEventListener('keydown',e=>{
+    if(reviewPreviewShortcut(e)&&!composing&&chosen&&!needsRefresh&&!$('[data-preview]').disabled){
+      e.preventDefault();e.stopPropagation();$('[data-preview]').click();return
+    }
     if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey||
        !e.target.matches('[data-reason],[data-decision],[data-due],[data-owner],[data-undo],[data-redo]'))return
     const key=e.key.toLowerCase()
