@@ -77,12 +77,45 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const savedViews=new Map()
   const markers=new Map()
   const expected=new Map()
+  const waveNotesKey='sael:wave-notes:v1:'+snapshot.snapshotId+':'+snapshot.profileId
+  let notesAllowed=true
+  const allowedFiles=new Set(artifacts.map(file=>file.id))
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(waveNotesKey)||'{}')
+    for(const [file,items] of Object.entries(saved.markers||{})){
+      if(!allowedFiles.has(file)||!Array.isArray(items))continue
+      const valid=items.slice(0,100).filter(e=>Array.isArray(e)&&typeof e[0]==='string'&&e[0].length>0&&
+        e[0].length<=80&&/^\d{1,19}$/.test(e[1]))
+      markers.set(file,new Map(valid.map(([name,tick])=>[name,BigInt(tick)])))
+    }
+    for(const [file,items] of Object.entries(saved.expected||{})){
+      if(!allowedFiles.has(file)||!Array.isArray(items))continue
+      expected.set(file,items.slice(0,256).filter(e=>Number.isSafeInteger(e.id)&&e.id>0&&
+        typeof e.name==='string'&&e.name.length<=1024&&/^\d{1,19}$/.test(e.tick)&&
+        typeof e.value==='string'&&/^[01xz]{1,1024}$/.test(e.value))
+        .map(e=>({...e,tick:BigInt(e.tick)})))
+    }
+  }catch{}
+  function saveNotes(){
+    if(!notesAllowed)return
+    try{
+      const markerData=Object.fromEntries([...markers].map(([file,rows])=>[file,
+        [...rows].map(([name,tick])=>[name,String(tick)])]))
+      const expectedData=Object.fromEntries([...expected].map(([file,rows])=>[file,
+        rows.map(e=>({...e,tick:String(e.tick)}))]))
+      sessionStorage.setItem(waveNotesKey,JSON.stringify({markers:markerData,expected:expectedData}))
+    }catch{}
+  }
+  window.addEventListener('sael:permission-revoked',()=>{
+    notesAllowed=false;markers.clear();expected.clear()
+    try{sessionStorage.removeItem(waveNotesKey)}catch{}
+  },{once:true})
   function expectedRows(){return expected.get(select.value)||[]}
   function showExpected(){
     const list=$('expected-list');list.replaceChildren()
     for(const e of expectedRows()){
       const row=node('span',e.name+' · T'+e.tick+' = '+e.value+' '), remove=node('button','削除')
-      remove.onclick=()=>{expected.set(select.value,expectedRows().filter(v=>v!==e));showExpected();draw()}
+      remove.onclick=()=>{expected.set(select.value,expectedRows().filter(v=>v!==e));saveNotes();showExpected();draw()}
       row.append(remove);list.append(row)
     }
   }
@@ -92,7 +125,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       $('status').textContent='選択信号の幅と同じ長さの 0/1/X/Z を入力してください。';return
     }
     const rows=expectedRows().filter(e=>!(e.id===signal.id&&e.tick===cursor))
-    rows.push({id:signal.id,name:signal.name,tick:cursor,value});expected.set(select.value,rows)
+    if(rows.length>=256){$('status').textContent='期待値の保存上限に達しました。';return}
+    rows.push({id:signal.id,name:signal.name,tick:cursor,value});expected.set(select.value,rows);saveNotes()
     showExpected();draw()
   }
   function showMarkers(){
@@ -106,7 +140,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         const end=tick+span>last?last:tick+span
         applyWindow([tick,end]);pendingCursor=tick
       }
-      remove.onclick=()=>{markers.get(select.value)?.delete(name);showMarkers();draw()}
+      remove.onclick=()=>{markers.get(select.value)?.delete(name);saveNotes();showMarkers();draw()}
       const row=node('span');row.append(go,remove);list.append(row)
     }
   }
@@ -114,7 +148,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const name=$('marker-name').value.trim()
     if(cursor===null||!name||!select.value)return
     if(!markers.has(select.value))markers.set(select.value,new Map())
-    markers.get(select.value).set(name,cursor);showMarkers();draw()
+    if(!markers.get(select.value).has(name)&&markers.get(select.value).size>=100){
+      $('status').textContent='マーカーの保存上限に達しました。';return
+    }
+    markers.get(select.value).set(name,cursor);saveNotes();showMarkers();draw()
   }
   let seekGeneration=0, pendingCursor=null
   const activeRequests=new Map(), timers=new Map()
