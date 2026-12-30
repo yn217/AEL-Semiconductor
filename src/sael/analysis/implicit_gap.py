@@ -25,6 +25,26 @@ def _decided(value):
     return value is True or value is False
 
 
+def _finite_constraint_compatibility(rules):
+    """Return None for incomplete typed constraints, otherwise satisfiability."""
+    if not any("allowedValues" in r or "valueType" in r for r in rules):
+        return len({r["expected"] for r in rules}) <= 1
+    types = {"bool": bool, "integer": int, "symbol": str}
+    if any(not isinstance(r.get("valueType"), str) for r in rules):
+        return None
+    kinds = {r["valueType"] for r in rules}
+    if len(kinds) != 1 or next(iter(kinds)) not in types:
+        return None
+    value_type = types[next(iter(kinds))]
+    intersection = None
+    for r in rules:
+        values = r.get("allowedValues")
+        if not isinstance(values, list) or not values or any(type(v) is not value_type for v in values):
+            return None
+        intersection = set(values) if intersection is None else intersection.intersection(values)
+    return bool(intersection)
+
+
 def expand_probes(target_key, scope_digest, cases, required_sources):
     """One GapProbe per (case, observable, viewpoint). cases: {caseRef: {"phase": str, "observables": [str]}}."""
     return [dict(targetKey=target_key, scopeDigest=scope_digest, caseRef=case_ref, observableRef=obs,
@@ -111,7 +131,8 @@ def classify(probe, rules, inspected_refs, searched_version):
         defeated = set().union(*edges.values())
         applicable = [r for r in applicable if r['id'] not in defeated]
         expected = sorted({r['expected'] for r in applicable})
-    if missing or undecided or not probe["requiredSourceRefs"] or not searched_version:
+    compatible = _finite_constraint_compatibility(applicable)
+    if missing or undecided or not probe["requiredSourceRefs"] or not searched_version or compatible is None:
         cls = "incomplete_search"
     elif not all(probe[k] for k in ("targetKey", "caseRef", "observableRef", "phase")):
         cls = "incomplete_search"
@@ -119,7 +140,7 @@ def classify(probe, rules, inspected_refs, searched_version):
         cls = "missing_candidate"
     elif len({frozenset(v) for v in by_interpretation.values()}) > 1:
         cls = "ambiguous"
-    elif len(expected) > 1:
+    elif not compatible:
         cls = "conflict_candidate"
     else:
         cls = "defined_direct" if any(r["kind"] == "direct" for r in applicable) else "defined_derived"

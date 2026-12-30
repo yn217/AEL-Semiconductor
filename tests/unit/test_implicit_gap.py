@@ -64,6 +64,15 @@ class ImplicitGapTest(unittest.TestCase):
                          ("conflict_candidate", ["exclude", "include"]))
         self.assertEqual(self.cls([rule("R1"), rule("R2")])["classification"], "defined_direct")
 
+    def test_typed_constraints_require_common_value(self):
+        def constraint(rid, values):
+            return rule(rid, expected="allowed " + str(values), valueType="integer", allowedValues=values)
+        a, b, c = constraint("A", [0, 1]), constraint("B", [1, 2]), constraint("C", [0, 2])
+        self.assertEqual(self.cls([a, b])["classification"], "defined_direct")
+        self.assertEqual(self.cls([a, b, c])["classification"], "conflict_candidate")
+        self.assertEqual(self.cls([a, rule("B")])["classification"], "incomplete_search")
+        self.assertEqual(self.cls([constraint("A", [True])])["classification"], "incomplete_search")
+
     def test_ambiguous_interpretations(self):
         f = self.cls([rule("R1", interpretation="a"), rule("R2", expected="exclude", interpretation="b")])
         self.assertEqual(f["classification"], "ambiguous")
