@@ -1,0 +1,18 @@
+{
+  "issue": 163,
+  "commit": "de935dc718af9bfb8ccc037aefc59f2d1ea8a408",
+  "fixture": "examples/sync_fifo copy",
+  "browser": "msedge 159.0.4402.55",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "checks": [
+    "gaps filter",
+    "2-axis matrix",
+    "arrow keys",
+    "Enter",
+    "Escape",
+    "drilldown return"
+  ],
+  "result": "pass",
+  "independentReview": "pending"
+}

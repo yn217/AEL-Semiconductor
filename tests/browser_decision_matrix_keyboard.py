@@ -1,6 +1,9 @@
 """DT-AT-08: gaps-only filter and 2-axis matrix operated from the keyboard."""
 from pathlib import Path
+import json
+import platform
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -38,7 +41,7 @@ def main():
                         gaps.focus()
                         page.keyboard.press('Space')
                         expect(gaps).to_be_checked()
-                        expect(dialog.locator('[role=status]')).to_contain_text('走査', timeout=30000)
+                        expect(dialog.locator(':scope > p[role=status]')).to_contain_text('走査', timeout=30000)
                         for row in dialog.locator('tbody tr').all():
                             assert '記述あり' not in row.locator('td').nth(1).inner_text()
                         page.keyboard.press('Space')
@@ -82,6 +85,13 @@ def main():
                         dialog.get_by_role('button', name='集約マトリクスに戻る').click()
                         expect(toggle).to_be_checked()
                         expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+                        evidence = dict(issue=163, commit=subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT,
+                            capture_output=True, text=True, check=True).stdout.strip(), fixture='examples/sync_fifo copy',
+                            browser='msedge ' + browser.version, platform=platform.platform(), python=platform.python_version(),
+                            checks=['gaps filter', '2-axis matrix', 'arrow keys', 'Enter', 'Escape', 'drilldown return'],
+                            result='pass', independentReview='pending')
+                        (ROOT / 'evidence/browser/decision-matrix-keyboard-current.json').write_text(
+                            json.dumps(evidence, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
                     finally:
                         browser.close()
             finally:
