@@ -7818,14 +7818,20 @@ if(missingRequestedRequirement&&current){
   document.body.append(dialog);dialog.showModal();input.focus()
 }
 
-const compareMatrixRow=async(req,row)=>{
+const compareMatrixRow=async(req,row,checkpoint)=>{
   const target=db.get(req.id)||known.get(req.id)
-  if(!target)return
+  if(!target){$('notice').textContent='選択した要求を現在の版で取得できません。';return false}
   if(!row){choose(target);return}
+  if(checkpoint&&!row.cps.includes(checkpoint))return false
+  if(pinned){
+    if(!confirm('RTLペインは '+pinned.id+' に固定中です。固定を解除して検証パタンと比較しますか？'))return false
+    selectionContext.paneView('rtl',{pinned:false})
+  }
+  const selected=checkpoint??row.cps[0]
   rightKind='pattern';raw=true;assertions=false;follow=false;pinned=null
   preserveSpecScroll=false;preserveRightScroll=false
   choose(target)
-  const patternId=row.cps[0]?.pattern.id||null
+  const patternId=selected?.pattern.id||null
   if(snapshot.windowed&&patternId){
     relatedNavigation?.abort()
     const controller=relatedNavigation=new AbortController(), intent=navigation
@@ -7840,7 +7846,7 @@ const compareMatrixRow=async(req,row)=>{
     finally{if(relatedNavigation===controller)relatedNavigation=null}
   }
   selectedPattern=patternId
-  selectedCheckpoint=row.cps[0]?.cp.id||null
+  selectedCheckpoint=selected?.cp.id||null
   matrixGap=row.cps.length?null:(row.ob?'義務 '+row.ob.id+' に対応するcheckpointがありません。':'受入条件 '+row.ac.id+' の検証義務が登録されていません。')
   scheduleRender()
 }

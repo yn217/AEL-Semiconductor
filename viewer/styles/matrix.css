@@ -53,3 +53,19 @@
 #matrix details[open] { width: 340px; white-space: normal; overflow-wrap: anywhere }
 #matrix details div { padding-block: 4px; border-top: 1px dashed var(--line); color: var(--dim) }
 #matrix .mx-gaps { min-width: 140px; white-space: normal; color: var(--warn) }
+#matrix .mx-queue { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12px }
+#matrix .mx-queue select { width:auto; margin-left:auto; padding:4px 8px }
+#matrix .mx-queue button[aria-pressed=true] { color:var(--a); border-color:var(--a); background:color-mix(in srgb,var(--a) 12%,var(--panel)) }
+#matrix .mx-bar details[open] { max-height:24vh; overflow:auto; width:auto; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 12px }
+#matrix .mx-bar details[open] summary { grid-column:1/-1 }
+#matrix .mx-bar details[open] select { width:100% }
+#matrix .mx-scroll { flex:1; min-height:110px; overflow-anchor:none }
+#matrix .mx-scroll tbody[aria-busy=true] { opacity:.45 }
+#matrix .mx-scroll tr.mx-selected td { background:color-mix(in srgb,var(--a) 10%,var(--panel)) }
+#matrix .mx-scroll details button { white-space:normal; overflow-wrap:anywhere; text-align:left }
+#matrix .mx-compare { scroll-margin:44px 12px 12px 180px }
+#matrix .mx-compare:focus-visible { outline:2px solid var(--a); outline-offset:2px }
+#matrix table[data-axis=links] tr>:nth-child(n+6):nth-child(-n+12),
+#matrix table[data-axis=plan] tr>:is(:nth-child(4),:nth-child(5),:nth-child(10),:nth-child(11),:nth-child(12)),
+#matrix table[data-axis=runs] tr>:is(:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8),:nth-child(9),:nth-child(11)){display:none}
+.mx-return { position:fixed;z-index:85;right:18px;bottom:42px;background:var(--panel);border:1px solid var(--a);color:var(--a) }

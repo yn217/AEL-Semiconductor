@@ -9,6 +9,22 @@ function add(parent, tag, text, cls) {
   return el
 }
 
+// Keep long histories out of the initial table. Each disclosure materializes
+// only the next bounded slice and retains the user's position on return.
+function appendDetails(host,items,render,limit=20) {
+  let shown=0
+  const more=add(host,'button','')
+  function advance(){
+    const f=document.createDocumentFragment(),end=Math.min(items.length,shown+limit)
+    for(;shown<end;shown++)render(f,items[shown])
+    more.before(f)
+    more.hidden=shown===items.length
+    more.textContent='続きを表示 · '+shown+' / '+items.length
+  }
+  more.onclick=advance
+  advance()
+}
+
 function rowElement(body, row, compare) {
   const {req, ac, ob, applicable, counts, cps, observations, details, flags} = row
   const count = kind => counts instanceof Map ? counts.get(kind) : counts?.[kind]
@@ -22,18 +38,46 @@ function rowElement(body, row, compare) {
   const disclosure = add(obligation, 'details')
   add(disclosure, 'summary', ob ? ob.id + ' · ' + ob.viewpoint : ac.id + ' · 未登録')
   const compareButton=add(obligation,'button',cps.length?'仕様とパタンを比較':'仕様と不足を確認')
+  compareButton.className='mx-compare'
   compareButton.onclick=()=>compare(req,row)
   add(disclosure, 'p', ac.id + '　' + ac.expected)
   if (ob) add(disclosure, 'p', ob.condition + '　' + ob.reason)
-  for (const line of details) add(disclosure, 'div', line)
+  if(details.length>12){
+    disclosure.addEventListener('toggle',function load(){
+      if(!disclosure.open)return
+      disclosure.removeEventListener('toggle',load)
+      appendDetails(disclosure,details,(parent,line)=>add(parent,'div',line))
+    })
+  }else for(const line of details)add(disclosure,'div',line)
   const applicability = applicable ? '適用' : ob?.naApproved ? '対象外・承認済み' :
     ob?.applicability === 'NA' ? '対象外の申請' : '未決'
   add(tr, 'td', applicability)
   add(tr, 'td', count('rtl') || '—')
   const implementation = add(tr, 'td', implementationState(row.implementation || []))
-  if (row.implementation?.length) implementation.title = row.implementation.map(link =>
-    link.traceId + ' → ' + link.artifactId + ' · ' + link.state + ' · ' + link.reviewState).join('\n')
-  add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
+  if (row.implementation?.length) {
+    const info=add(implementation,'details')
+    add(info,'summary','根拠 '+row.implementation.length+' 件')
+    info.ontoggle=()=>{
+      if(!info.open)return
+      info.ontoggle=null
+      appendDetails(info,row.implementation,(parent,link)=>add(parent,'div',
+        link.traceId+' → '+link.artifactId+' · '+link.state+' · '+link.reviewState))
+    }
+  }
+  const patterns=add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
+  if(cps.length){
+    const picker=add(patterns,'details')
+    add(picker,'summary','照合先を選択')
+    picker.ontoggle=()=>{
+      if(!picker.open)return
+      picker.ontoggle=null
+      appendDetails(picker,cps,(parent,item)=>{
+        const jump=add(parent,'button',item.pattern.id+' · '+item.cp.id)
+        jump.onclick=()=>compare(req,row,item)
+        add(parent,'div',item.cp.expected||'期待値未記録')
+      })
+    }
+  }
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
   const measurement=add(tr,'td'), measured=row.measuredCoverage
   if(!measured?.count)measurement.textContent='現行実測なし'
@@ -53,14 +97,27 @@ function rowElement(body, row, compare) {
   else if (!row.executionEvidence?.length) execution.textContent = '期待なし'
   else {
     const detail = add(execution, 'details')
-    add(detail, 'summary', row.executionEvidence.map(item => item.checkpointId + ' ' + checkpointState(item.runs)).join(' · '))
+    const evidence=row.executionEvidence
+    add(detail, 'summary', evidence.slice(0,4).map(item => item.checkpointId + ' ' + checkpointState(item.runs)).join(' · ')+
+      (evidence.length>4?' · ほか '+(evidence.length-4)+' 件':''))
     const freshness = {current:'現行', stale:'旧版', demo:'DEMO', blocked:'無効', other_profile:'別Profile'}
-    for (const item of row.executionEvidence) {
-      add(detail, 'div', item.patternId + ' / ' + item.checkpointId + ' · ' + checkpointState(item.runs))
-      for (const run of item.runs) add(detail, 'div', run.runId + ' · ' +
+    const runLine=(parent,run)=>add(parent,'div',run.runId + ' · ' +
         (freshness[run.freshness] || run.freshness) +
         (run.provenance === 'synthetic' ? ' · DEMO' : '') +
         ' · ' + (run.profileId || 'Profile未記録') + ' · ' + run.status.toUpperCase())
+    const renderEvidence=(parent,item)=>{
+      const section=add(parent,'div')
+      add(section,'strong',item.patternId+' / '+item.checkpointId+' · '+checkpointState(item.runs))
+      if(item.runs.length>12)appendDetails(section,item.runs,runLine)
+      else for(const run of item.runs)runLine(section,run)
+    }
+    if(evidence.length>4||evidence.some(item=>item.runs.length>12)){
+      detail.ontoggle=()=>{
+        if(!detail.open)return
+        detail.ontoggle=null;appendDetails(detail,evidence,renderEvidence,6)
+      }
+    }else{
+      for(const item of evidence)renderEvidence(detail,item)
     }
   }
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')
@@ -75,18 +132,38 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
   button.id = 'matrix-open'
   button.setAttribute('aria-haspopup', 'dialog')
   const dialog = add(document.body, 'dialog')
+  const back=add(document.body,'button','検証表の選択行に戻る','mx-return')
+  back.hidden=true
+  let returnPoint=null
+  function resume(){
+    const point=returnPoint
+    back.hidden=true
+    if(!dialog.open)dialog.showModal()
+    if(!point)return
+    point.scroll.scrollLeft=point.left;point.scroll.scrollTop=point.top
+    if(point.focus?.isConnected)point.focus.focus({preventScroll:true})
+    returnPoint=null
+  }
+  back.onclick=resume
   dialog.id = 'matrix'
   dialog.setAttribute('aria-label', '検証マトリクス')
   let initialized = false
   button.onclick = () => {
     if (!initialized) {
-      build(dialog, worker, profile, snapshotId, (req, row) => {
+      build(dialog, worker, profile, snapshotId, async (req, row, checkpoint) => {
+        const scroll=dialog.querySelector('.mx-scroll'),focus=document.activeElement
+        const mark=focus.closest?.('tbody tr')
+        dialog.querySelector('tr.mx-selected')?.classList.remove('mx-selected')
+        mark?.classList.add('mx-selected')
+        const point=returnPoint={scroll,focus,top:scroll.scrollTop,left:scroll.scrollLeft}
+        back.title=req.id+' · '+(checkpoint?.cp.id||row?.ob?.id||row?.ac?.id||'')
         dialog.close()
-        choose(req, row)
+        back.hidden=false
+        if(await choose(req, row, checkpoint)===false&&returnPoint===point)resume()
       }, coverageArtifacts)
       initialized = true
     }
-    dialog.showModal()
+    resume()
   }
 }
 
@@ -206,13 +283,15 @@ function openFunctionalCoverage(snapshotId,profile,coverageArtifacts=[]){
 function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) {
   const top = add(dialog, 'div', undefined, 'mx-bar')
   add(top, 'strong', '検証マトリクス')
-  const subtitle=add(top,'small',profile+'　/　集計中…')
+  const scope=profile+(snapshotId?'　/　版 '+snapshotId.slice(0,10):'')
+  const subtitle=add(top,'small',scope+'　/　集計中…')
+  subtitle.title=snapshotId||profile
   add(top, 'button', '閉じる　Esc').onclick = () => dialog.close()
   const coverage = add(dialog, 'div', undefined, 'mx-metrics mx-coverage')
   coverage.setAttribute('role', 'status')
   const metrics = add(dialog, 'div', undefined, 'mx-metrics')
   function displayMetrics({requirements,n,a,missing,linked,rtl}){
-    subtitle.textContent=profile+'　/　末端要求 '+requirements+' 件'
+    subtitle.textContent=scope+'　/　末端要求 '+requirements+' 件'
     add(metrics,'span','登録義務 '+n)
     add(metrics,'span','義務未登録の受入条件 '+missing)
     for (const [name, value] of [['パターン関連承認', linked], ['RTL 関連承認', rtl]]) {
@@ -244,6 +323,38 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   })
   const clearFlags=add(multi,'button','複数条件を解除')
   const selectedFlags=()=>checks.filter(input=>input.checked).map(input=>input.value).join('|')
+  const presets=add(dialog,'div',undefined,'mx-queue')
+  presets.setAttribute('aria-label','確認する残件')
+  presets.setAttribute('role','group')
+  add(presets,'strong','残件')
+  const shortcuts=[
+    ['RTL 対応',['RTL 不足','RTL 候補のみ','範囲未解決']],
+    ['検証計画',['義務未登録','パターン未リンク','パターン候補のみ','期待未登録']],
+    ['観測・証跡',['観測未リンク','証跡不足']],
+    ['未実施',['未実施']],['失敗',['FAIL 記録']],['対象外',['対象外の申請','対象外・承認済み']]
+  ].map(([label,flags])=>{
+    const b=add(presets,'button',label)
+    b.title=flags.join(' または ')
+    b.onclick=()=>{
+      const clear=b.getAttribute('aria-pressed')==='true'
+      filter.selectedIndex=0;match.value='any'
+      for(const c of checks)c.checked=!clear&&flags.includes(c.value)
+      multi.open=false;render(0,'filter')
+    }
+    return {b,flags}
+  })
+  const earlier=add(presets,'button','前の行'),later=add(presets,'button','次の行')
+  earlier.title='前の行に移動（↑）';later.title='次の行に移動（↓）'
+  const axis=add(presets,'select');axis.setAttribute('aria-label','表示する列')
+  for(const [key,name] of [['all','すべての列'],['links','RTL・実装'],['plan','計画・観測'],['runs','実行結果・実測']]){
+    add(axis,'option',name).value=key
+  }
+  const reset=add(presets,'button','条件をリセット')
+  reset.onclick=()=>{
+    input.value='';filter.selectedIndex=0;match.value='all'
+    for(const c of checks)c.checked=false
+    multi.open=false;render(0,'filter')
+  }
   const count = add(tools, 'small')
   count.setAttribute('aria-live', 'polite')
   const retry=add(tools,'button','再試行')
@@ -251,26 +362,76 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const prev = add(tools, 'button', '前へ'), next = add(tools, 'button', '次へ')
   const scroll = add(dialog, 'div', undefined, 'mx-scroll')
   const table = add(scroll, 'table')
+  axis.onchange=()=>{table.dataset.axis=axis.value;scroll.scrollLeft=0}
   const head = add(add(table, 'thead'), 'tr')
   for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','実装関連確認','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
-  let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
+  let start=0, requested=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
   const size=100
-  function render(offset,kind='page',inputStarted){
+  let rowTotal=0,focusAfterPage=null
+  function updateSteps(){
+    const selected=body.querySelector('tr.mx-selected')
+    earlier.disabled=body.inert||!rowTotal||(!start&&(!selected||!selected.previousElementSibling))
+    later.disabled=body.inert||!rowTotal||!!(selected&&!selected.nextElementSibling&&start+body.rows.length>=rowTotal)
+  }
+  function markRow(row){
+    if(!row||row.classList.contains('mx-selected'))return
+    body.querySelector('tr.mx-selected')?.classList.remove('mx-selected')
+    row.classList.add('mx-selected')
+    updateSteps()
+  }
+  function focusRow(row){
+    if(!row||!dialog.open)return
+    markRow(row)
+    const button=row.querySelector('.mx-compare')
+    button.focus({preventScroll:true})
+    button.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  function step(delta){
+    if(body.inert||(delta<0?earlier:later).disabled)return
+    const selected=body.querySelector('tr.mx-selected')
+    const nextRow=delta<0?selected?.previousElementSibling:selected?selected.nextElementSibling:body.firstElementChild
+    if(nextRow)focusRow(nextRow)
+    else render(start+delta*size,'page',undefined,delta<0?'last':'first')
+  }
+  earlier.onclick=()=>step(-1)
+  later.onclick=()=>step(1)
+  body.addEventListener('focusin',e=>markRow(e.target.closest('tr')))
+  body.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['ArrowUp','ArrowDown'].includes(e.key))return
+    e.preventDefault();e.stopPropagation()
+    step(e.key==='ArrowDown'?1:-1)
+  })
+  function render(offset,kind='page',inputStarted,landing=null){
     clearTimeout(searchTimer)
+    focusAfterPage=landing
+    requested=offset
+    const flags=selectedFlags()
+    const selected=flags?flags.split('|'):[]
+    for(const item of shortcuts){
+      const active=!filter.selectedIndex&&selected.length===item.flags.length&&
+        (selected.length===1||match.value==='any')&&item.flags.every(f=>selected.includes(f))
+      item.b.setAttribute('aria-pressed',String(active))
+    }
+    multiTitle.textContent=selected.length?'複数状態 · '+selected.length+' 件（'+(match.value==='any'?'いずれか':'すべて')+'）':'複数状態で絞る'
+    body.inert=true;body.setAttribute('aria-busy','true')
+    earlier.disabled=later.disabled=true
+    count.textContent='検索中…'
     measure=document.documentElement.hasAttribute('data-render-metrics')
     requestStarted=measure?(inputStarted??performance.now()):0
     requestKind=kind
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
-      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags:selectedFlags(),match:match.value})
+      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags,match:match.value})
   }
   worker.addEventListener('message',async ({data})=>{
-    if(data?.type==='search')return
-    if(data.ticket!==ticket)return
+    // The shared graph worker also serves navigation and file searches.
+    // Their tickets are independent and can coincide with a matrix request.
+    if(!data||data.type!=null||data.ticket!==ticket)return
     if(data.error){
+      body.replaceChildren();body.inert=false;body.setAttribute('aria-busy','false')
       count.textContent=data.busy?'検索が混み合っています。':'集計できません。最新版を読み込んでください。'
       retry.hidden=!data.busy
       return
@@ -291,7 +452,10 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
       body.append(fragment)
     },()=>ticket===current)
     if(!finished||ticket!==current)return
-    body.setAttribute('aria-busy','false')
+    body.inert=false;body.setAttribute('aria-busy','false')
+    rowTotal=data.total
+    if(focusAfterPage)focusRow(focusAfterPage==='first'?body.firstElementChild:body.lastElementChild)
+    updateSteps()
     count.textContent=data.total?(start+1)+'–'+Math.min(start+size,data.total)+' / '+data.total+' 行':'該当なし'
     prev.disabled=start===0
     next.disabled=start+size>=data.total
@@ -300,9 +464,11 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     }))
   })
   input.oninput=()=>{
+    body.inert=true;body.setAttribute('aria-busy','true')
     clearTimeout(searchTimer)
     ++ticket
     worker.postMessage({type:'matrix-cancel'})
+    earlier.disabled=later.disabled=true
     prev.disabled=next.disabled=true
     count.textContent='検索中…'
     const inputStarted=performance.now()
@@ -312,7 +478,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   match.onchange=()=>render(0,'filter')
   for(const check of checks)check.onchange=()=>render(0,'filter')
   clearFlags.onclick=()=>{for(const check of checks)check.checked=false;filter.selectedIndex=0;render(0,'filter')}
-  retry.onclick=()=>render(0)
+  retry.onclick=()=>render(requested)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)
   render(0,'initial')
