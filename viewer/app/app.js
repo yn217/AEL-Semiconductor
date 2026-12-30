@@ -10,6 +10,7 @@ import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
 import {createSelectionContext,describeSelection} from '../state/selection-context.mjs'
+import {readWorkspaceDeepLink} from '../state/workspace-deep-link.mjs'
 import {createNavigationIntents} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
 import {waitForShared,createSharedReads} from '../services/wait-for-shared.mjs'
@@ -2112,11 +2113,12 @@ bindLazyButton($('export-open'),async()=>{
 let selectedPattern=null, selectedCheckpoint=null, matrixGap=null, leftPattern=false
 let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[], leftRtlJumpId=null, leftRtlPreviewOwner=null
 let formattedMarkdown=true
-const linkState=new URLSearchParams(location.hash.slice(1))
-if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
-   (linkState.has('profile')&&linkState.get('profile')!==snapshot.profileId)){
-  for(const key of [...linkState.keys()])linkState.delete(key)
+const deepLink=readWorkspaceDeepLink(location.hash,snapshot)
+const linkState=deepLink.params
+if(deepLink.status==='scope-mismatch'){
   $('notice').textContent='URLのプロジェクトまたはプロファイルが起動中の設定と異なります。'
+}else if(deepLink.status==='revision-mismatch'){
+  $('notice').textContent='URLの版が現在のスナップショットと異なります。元の版を開くか、現在の版で対象を選び直してください。'
 }
 const requestedRequirement=linkState.get('req')
 if(snapshot.windowed&&requestedRequirement&&!known.has(requestedRequirement)&&/^[A-Z][A-Z0-9_-]{0,199}$/.test(requestedRequirement)){
