@@ -70,6 +70,21 @@ def main():
                                 data['actions'] = [dict(id='GA-UI', action='confirm', reason='UI fixture')]
                                 route.fulfill(response=response, json=data)
                         page.route('**/api/v1/gap-review*', mock_review)
+                        pages = {}
+                        def mock_pages(route):
+                            from urllib.parse import parse_qs, urlparse
+                            start = int(parse_qs(urlparse(route.request.url).query)['start'][0])
+                            if start == 0:
+                                response = route.fetch()
+                                data = response.json()
+                                pages['data'] = data
+                                route.fulfill(response=response, json=dict(data, gaps=data['gaps'][:1], next=20))
+                            else:
+                                data = pages['data']
+                                route.fulfill(json=dict(data, gaps=data['gaps'][1:], next=None))
+                        page.route('**/api/v1/gaps?*', mock_pages)
+                        dialog.locator('[data-gap-group=undefined]').click()
+                        expect(dialog.locator('[data-gap-id]')).to_have_count(1)
                         dialog.get_by_role('button', name='missing_expected', exact=False).first.click()
                         dialog.get_by_text('正式承認の履歴').click()
                         dialog.get_by_placeholder('承認者 ID').fill('reviewer')

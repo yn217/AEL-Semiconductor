@@ -744,13 +744,25 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             const queue=[...el('gaplist').querySelectorAll('[data-gap-id]')]
             const index=queue.findIndex(item=>item.dataset.gapId===gap.id)
             const nextTarget=index>=0?queue[index+1]:null
+            const nextOffset=index>=0&&index===queue.length-1?gapPos.next:null
+            const queueGroup=gapPos.group
             const submit=action('正式操作を記録',()=>record(false))
             const saveNext=action('記録して次へ',()=>record(true))
-            saveNext.disabled=!nextTarget
+            saveNext.disabled=!nextTarget&&nextOffset===null
             async function record(advance){
               if(!actor.value.trim()){status.textContent='承認者 ID が必要です。';return}
               submit.disabled=true;saveNext.disabled=true
               try{
+                let following=null
+                if(advance&&!nextTarget&&nextOffset!==null){
+                  const response=await request('/api/v1/gaps?'+gapListQuery(queueGroup,nextOffset),
+                    {signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+                  if(!response.ok)throw Error('次の対象を取得できません。記録は行っていません。')
+                  const page=await response.json()
+                  if(page.snapshotId!==snapshot.snapshotId)throw Error('対象の版が変わりました。')
+                  following=page.gaps[0]
+                  if(!following)throw Error('次の対象がありません。記録は行っていません。')
+                }
                 const response=await request('/api/v1/gap-review',{method:'POST',signal,
                   headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
                   body:JSON.stringify({snapshotId:snapshot.snapshotId,gapId:gap.id,actionId:select.value,
@@ -765,12 +777,24 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
                   if(advance&&nextTarget?.isConnected&&!signal.aborted){
                     nextTarget.click();nextTarget.focus({preventScroll:true});return
                   }
+                  if(advance&&following&&!signal.aborted){
+                    const start=Math.max(0,nextOffset-(gapPos.state!=='all'&&gapPos.state!==result.state.review?1:0))
+                    gapPos.id=following.id
+                    const found=await gapList(queueGroup,start,following.id)
+                    if(!found&&!signal.aborted){
+                      gapPos.id=following.id
+                      if(following.formal)formalGapCompare(following)
+                      else if(following.group==='conflict')conflictCompare(following)
+                      else gapCompare(following)
+                    }
+                    return
+                  }
                   status.append(action('最新の履歴を表示',()=>formalGapCompare({...gap,
                     reviewState:result.state.review,disposition:result.state.disposition})))
                   return
                 }
               }catch(error){if(!signal.aborted)status.textContent=error.message}
-              finally{if(!select.disabled){submit.disabled=false;saveNext.disabled=!nextTarget}}
+              finally{if(!select.disabled){submit.disabled=false;saveNext.disabled=!nextTarget&&nextOffset===null}}
             }
             form.append(node('h4','登録済み正式操作'),select,actor,label,submit,saveNext,status);panel.append(form)
           }
@@ -803,19 +827,23 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapEvidence(gap,panel,sources)
     if(gap.caseRefs[0])panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
+  function gapListQuery(group,start){
+    return new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{}),
+      ...(gapPos.code?{code:gapPos.code}:{}),...(gapPos.q?{q:gapPos.q}:{}),
+      ...(gapPos.state!=='all'?{state:gapPos.state}:{}),...(gapPos.assignee?{assignee:gapPos.assignee}:{})})
+  }
   async function gapList(group,start=0,focusId=null){
     gapPos.group=group;gapPos.start=start
     gapController?.abort();gapController=new AbortController()
     const signal=gapController.signal, box=el('gaplist')
     try{
-      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{}),
-        ...(gapPos.code?{code:gapPos.code}:{}),...(gapPos.q?{q:gapPos.q}:{}),
-        ...(gapPos.state!=='all'?{state:gapPos.state}:{}),...(gapPos.assignee?{assignee:gapPos.assignee}:{})})
+      const query=gapListQuery(group,start)
       const res=await request('/api/v1/gaps?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!res.ok)throw Error('仕様不足の候補を取得できません。')
       const data=await res.json()
       if(signal.aborted)return
       if(data.snapshotId!==snapshot.snapshotId)throw Error('候補の版が変わりました。閉じて開き直してください。')
+      gapPos.next=data.next
       box.replaceChildren(node('p','候補 '+(data.candidate||0)+' · 未判定 '+(data.undecided||0)+
         ' · 確認済み '+data.confirmed+' · 解決済み '+data.resolved+
         ' · リスク受容 '+(data.acceptedRisk||0)+'。検証結果は別に管理します。'))
@@ -885,7 +913,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         back.focus();back.scrollIntoView({block:'nearest'})
       }
       else if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
-    }catch(error){fail(error,signal)}
+      return !!back
+    }catch(error){fail(error,signal);return false}
   }
   async function reviewGap(id){
     gapPos.view='review'
