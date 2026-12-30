@@ -123,6 +123,9 @@ def detail_rows(ledger, task_id, section, offset=0, limit=100):
         'committed': ('SELECT key,digest,attempt_id FROM results WHERE task_id=?', 'key'),
         'staged': ('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) '
                    'WHERE a.task_id=?', 's.attempt_id,s.key'),
+        'attempts': ('SELECT * FROM attempts WHERE task_id=?', 'generation DESC,attempt_id'),
+        'dependencies': ('SELECT depends_on FROM task_deps WHERE task_id=?', 'depends_on'),
+        'conflicts': ('SELECT * FROM conflicts WHERE task_id=?', 'id DESC'),
     }
     if section not in queries or type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
         raise ValueError('invalid task detail page')
@@ -180,7 +183,8 @@ def page(root, snapshot, profile, task_id):
                 r = json.loads(c['result'])
                 checks.append(dict(attempt=c['attempt'], **{k: r[k] for k in
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
-        details = {section: detail_rows(ledger, task_id, section) for section in ('remaining', 'committed', 'staged')}
+        details = {section: detail_rows(ledger, task_id, section) for section in
+                   ('remaining', 'committed', 'staged', 'attempts', 'dependencies', 'conflicts')}
         return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
             subscriptionHistory=subscription_history,
             plannerStatus=task['status'], shardDigest=dg,
@@ -191,11 +195,11 @@ def page(root, snapshot, profile, task_id):
             staged=details['staged']['items'],
             diagnostics=rows('SELECT * FROM output_diagnostics WHERE task_id=? ORDER BY attempt_id,diagnostic_id') if has_output else [],
             structuredChecks=checks,
-            dependencies=rows('SELECT depends_on FROM task_deps WHERE task_id=?'),
-            attempts=rows('SELECT * FROM attempts WHERE task_id=?'),
+            dependencies=details['dependencies']['items'],
+            attempts=details['attempts']['items'],
             checkpoints=rows('SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 20'),
             events=rows('SELECT * FROM events WHERE task_id=? ORDER BY seq DESC LIMIT 30'),
-            conflicts=rows('SELECT * FROM conflicts WHERE task_id=?'))
+            conflicts=details['conflicts']['items'])
     finally:
         ledger.close()
 

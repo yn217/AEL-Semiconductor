@@ -94,7 +94,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label>'+
     '<div data-run-diagnostics></div><div data-run-ledger></div><details data-run-details><summary>台帳・checkpoint 詳細</summary>'+
     '<label>義務一覧 <select data-run-section><option value="remaining">残存</option><option value="committed">確定</option>'+
-    '<option value="staged">受信済み</option></select></label> <button data-run-prev disabled>前へ</button> '+
+    '<option value="staged">受信済み</option><option value="attempts">Attempt</option>'+
+    '<option value="dependencies">依存</option><option value="conflicts">競合</option></select></label> <button data-run-prev disabled>前へ</button> '+
     '<button data-run-next disabled>次へ</button><span data-run-detail-count></span><pre data-run-detail></pre>'+
     '<pre data-run-state></pre></details></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
