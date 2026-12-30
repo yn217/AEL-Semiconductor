@@ -34,6 +34,30 @@ export function sliceWaveValue(value,width,slice){
 // Signals are immutable within an API response. Reuse projections when the
 // display order or another lane changes, and release them with the response.
 const sliceProjections=new WeakMap()
+const projectionLRU=new Map()
+const projectionLimit=250000
+const projectionByteLimit=16*1024*1024
+let cachedTransitions=0
+let cachedBytes=0
+
+function rememberProjection(recent,entry){
+  const weight=Math.max(1,entry.signal.changes.length)
+  const bytes=weight*(48+2*entry.signal.width)
+  // Very large projections remain usable without retaining another copy.
+  if(weight>projectionLimit||bytes>projectionByteLimit)return
+  while(projectionLRU.size&&(cachedTransitions+weight>projectionLimit||cachedBytes+bytes>projectionByteLimit||projectionLRU.size>=64)){
+    const [old,record]=projectionLRU.entries().next().value
+    projectionLRU.delete(old);cachedTransitions-=record.weight;cachedBytes-=record.bytes
+    const index=record.recent.indexOf(old)
+    if(index!==-1)record.recent.splice(index,1)
+  }
+  recent.unshift(entry)
+  projectionLRU.set(entry,{recent,weight,bytes});cachedTransitions+=weight;cachedBytes+=bytes
+  if(recent.length>2){
+    const old=recent.pop(), record=projectionLRU.get(old)
+    if(record){projectionLRU.delete(old);cachedTransitions-=record.weight;cachedBytes-=record.bytes}
+  }
+}
 
 function* projectionSteps(wave,slices){
   if(!wave||!slices.size)return wave
@@ -48,6 +72,8 @@ function* projectionSteps(wave,slices){
     if(hit!==-1){
       const [entry]=recent.splice(hit,1)
       recent.unshift(entry)
+      const record=projectionLRU.get(entry)
+      if(record){projectionLRU.delete(entry);projectionLRU.set(entry,record)}
       signals.push(entry.signal);continue
     }
     const value=v=>sliceWaveValue(v,signal.width,slice)
@@ -61,8 +87,7 @@ function* projectionSteps(wave,slices){
     }
     const projected={...signal,name:signal.name.replace(/\[-?\d+(?::-?\d+)?\]$/,'')+slice.label,
       width:slice.length,initial,changes}
-    recent.unshift({key,signal:projected})
-    if(recent.length>2)recent.pop()
+    rememberProjection(recent,{key,signal:projected})
     signals.push(projected)
   }
   return {...wave,signals}
