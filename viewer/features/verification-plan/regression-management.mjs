@@ -78,7 +78,7 @@ export function verdict(a){
     if(seen.size!==cps.length||a.requiredCheckpointIds.some(id=>!seen.has(id)))return 'incomplete'
   }
   if(a.timedOut===true)return 'timeout'
-  if(comparisonAudit(a).checks.some(c=>c.state==='warning'||c.state==='invalid'))return 'incomplete'
+  if(comparisonAudit(a).checks.some(c=>c.state!=='recorded'))return 'incomplete'
   return a.exitCode===0?'pass':'unknown'
 }
 

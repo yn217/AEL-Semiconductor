@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict,navigationEdges,navigationEnds,resolveNavigation,navigationTargets} from '../viewer/features/verification-plan/regression-management.mjs'
-const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
+const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,comparedCount:1,uncomparedAtEnd:0,checkersEvaluated:true,disabledChecks:false,timedOut:false,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
+for(const [count,expected] of [[1,'pass'],[0,'incomplete'],[undefined,'incomplete'],['1','incomplete']]){
+  const attempt=A({attemptId:'a',start:'2026-12-28T00:00Z',comparedCount:count})
+  assert.equal(verdict(attempt),expected)
+  assert.equal(resultHandoff(attempt,{snapshotId:'n',profileId:'p'}).package.derivedVerdict,expected)
+  assert.equal(buildBatchView({attempts:[attempt]}).rows[0].latestVerdict,expected)
+  assert.equal(attempt.checkpoints[0].status,'pass')
+}
+assert.equal(verdict(A({checkersEvaluated:undefined})),'incomplete')
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'2026-12-27T00:00Z',checkpoints:[{id:'c',status:'fail'}]}),
  A({attemptId:'a2',runId:'R2',retryOf:'a1',start:'2026-12-28T00:00Z'}),
