@@ -32,3 +32,22 @@ test('prefetch releases queue budget and rejects malformed jobs',()=>{
   assert.equal(q.queuedBytes,0)
   assert.equal(q.enqueue({generation:0,bytes:1}),false)
 })
+
+
+test('selection scopes and pane anchors cannot mutate after publication',()=>{
+  const context=createSelectionContext({project:'P',revisionId:'S',profile:'F'})
+  const scope={instance:{path:['top','fifo']}}
+  const anchor={startLine:1,startColumn:1,endLine:2,endColumn:3,extra:{labels:['a']}}
+  context.select('Requirement','REQ-A',{scope})
+  context.pane('rtl','Artifact','RTL-A',anchor,{scope})
+  const ticket=context.begin('rtl',{pane:'rtl'})
+  scope.instance.path[1]='changed';anchor.extra.labels[0]='changed'
+  const state=context.value()
+  assert.deepEqual(state.primary.scope.instance.path,['top','fifo'])
+  assert.deepEqual(state.panes.rtl.anchor.extra.labels,['a'])
+  assert.throws(()=>{state.panes.rtl.anchor.extra.labels[0]='changed'},TypeError)
+  const cyclic={};cyclic.self=cyclic
+  context.pane('rtl','Artifact','RTL-B',cyclic)
+  assert.equal(context.value().panes.rtl.id,'RTL-A')
+  assert.equal(context.accepts(ticket),true)
+})

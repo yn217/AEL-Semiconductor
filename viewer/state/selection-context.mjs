@@ -61,9 +61,9 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
   function canonicalRange(value,depth=0){
     if(depth>8)throw Error('Query range is too deep')
     if(value===null||typeof value==='string'||typeof value==='boolean'||Number.isFinite(value))return value
-    if(Array.isArray(value))return value.map(item=>canonicalRange(item,depth+1))
+    if(Array.isArray(value))return Object.freeze(value.map(item=>canonicalRange(item,depth+1)))
     if(value&&Object.getPrototypeOf(value)===Object.prototype)
-      return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalRange(value[key],depth+1)]))
+      return Object.freeze(Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalRange(value[key],depth+1)])))
     throw Error('Invalid query range')
   }
   // Artifact and elaborated-instance IDs may contain path separators or indices.
@@ -134,7 +134,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
         if(anchor!==null&&typeof anchor!=='string'){
           const fields=['startLine','startColumn','endLine','endColumn']
           if(!anchor||fields.some(k=>!Number.isSafeInteger(anchor[k])||anchor[k]<1))return false
-          anchor=Object.fromEntries(fields.map(k=>[k,anchor[k]]))
+          anchor=Object.freeze(Object.fromEntries(fields.map(k=>[k,anchor[k]])))
           if(anchor.endLine<anchor.startLine||anchor.endLine===anchor.startLine&&anchor.endColumn<anchor.startColumn)return false
         }else if(typeof anchor==='string'&&!id(anchor))return false
         next[name]=Object.freeze({...selection(p),anchor})
@@ -197,9 +197,19 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       if(!['spec','rtl','verification'].includes(pane))return value()
       const target=id?selectionRecord(kind,id,metadata):null
       if(id&&!target)return value()
+      let normalizedAnchor=anchor
+      try{
+        if(anchor!==null){
+          if(typeof anchor==='string'){if(!stableId(anchor))return value()}
+          else if(typeof anchor==='object'&&!Array.isArray(anchor)){
+            normalizedAnchor=canonicalRange(anchor)
+            if(JSON.stringify(normalizedAnchor).length>2048)return value()
+          }else return value()
+        }
+      }catch{return value()}
       const previous=panes[pane]
       if((previous?.id??null)===(id??null)&&(!id||(previous.kind===kind&&
-        JSON.stringify(previous.anchor)===JSON.stringify(anchor)&&
+        JSON.stringify(previous.anchor)===JSON.stringify(normalizedAnchor)&&
         JSON.stringify(previous.scope??null)===JSON.stringify(target.scope??null)&&
         (previous.revisionId??null)===(target.revisionId??null))))return value()
       paneGenerations.set(pane,(paneGenerations.get(pane)||0)+1)
@@ -208,7 +218,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       for(const [lane,entry] of [...lanes])if(entry.ticket.pane===pane)stop(lane)
       for(const [lane,view] of views)if(view.pane===pane)views.delete(lane)
       const next={...panes}
-      if(id)next[pane]=Object.freeze({...target,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
+      if(id)next[pane]=Object.freeze({...target,anchor:normalizedAnchor})
       else delete next[pane]
       panes=Object.freeze(next)
       return value()
