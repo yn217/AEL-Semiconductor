@@ -166,6 +166,7 @@ class MatrixIndex:
             self.summary["rtl"] += bool(row["applicable"] and row["counts"].get("rtl"))
         check_cancel(cancel)
         self._filters = OrderedDict()
+        self._ordered = OrderedDict()
         self._detail_text = OrderedDict()
         self._detail_chars = 0
         self._detail_char_limit = 8 * 1024 * 1024
@@ -385,15 +386,39 @@ class MatrixIndex:
                 self._detail_chars -= len(removed) + 1
         return value
 
-    def page(self, *, term="", flag="", flags="", match="all", start=0, size=100, ticket=0, cancel=None):
+    def page(self, *, term="", flag="", flags="", match="all", order="source", start=0, size=100, ticket=0, cancel=None):
         if not isinstance(start, int) or not isinstance(size, int) or not isinstance(ticket, int) or not 0 <= start <= 10**9 or not 1 <= size <= 100:
             raise ValueError("Invalid matrix page")
         term = term.strip().lower()
         selected = tuple(sorted(set(([flag] if flag else []) + (flags.split("|") if flags else []))))
-        if match not in ("all", "any") or len(selected) > 16 or any(not f or len(f) > 64 for f in selected):
+        if order not in ("source", "requirement", "gaps") or match not in ("all", "any") or len(selected) > 16 or any(not f or len(f) > 64 for f in selected):
             raise ValueError("Invalid matrix state filter")
         matches = self._matching(term, (match, selected), cancel)
         total = len(matches)
+        if order != "source":
+            if cancel and cancel.is_set():
+                raise MatrixCancelled()
+            key = (term, match, selected, order)
+            with self._lock:
+                ordered = self._ordered.get(key)
+                if ordered is not None:
+                    self._ordered.move_to_end(key)
+            if ordered is None:
+                def sort_key(i):
+                    row = self.rows[i]
+                    req = row["req"]["id"]
+                    return (-len(row["flags"]), req, i) if order == "gaps" else (req, i)
+                ordered = array("I", sorted(matches, key=sort_key))
+                if cancel and cancel.is_set():
+                    raise MatrixCancelled()
+                with self._lock:
+                    if len(ordered) <= 1_000_000:
+                        self._ordered[key] = ordered
+                        while len(self._ordered) > 2:
+                            self._ordered.popitem(last=False)
+            matches = ordered
+            if cancel and cancel.is_set():
+                raise MatrixCancelled()
         items = [self._public_row(self.rows[i]) for i in matches[start:start + size]]
         return {"summary": self.summary, "ticket": ticket, "start": start,
                 "total": total, "items": items}

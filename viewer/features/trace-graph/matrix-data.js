@@ -139,7 +139,7 @@ function inspect(records, profile) {
 // the thread boundary, with the request ID to discard superseded filters.
 export function matrixQuery(records,profile){
   let summary,rows,filtered,lastKey
-  return ({term,flag='',flags='',match='all',start,size,ticket})=>{
+  return ({term,flag='',flags='',match='all',order='source',start,size,ticket})=>{
     if(!summary){
       const data=inspect(records,profile)
       rows=data.rows
@@ -151,10 +151,14 @@ export function matrixQuery(records,profile){
       records=null
     }
     const selected=[...new Set([...(flag?[flag]:[]),...(flags?flags.split('|'):[])])].sort()
-    const key=JSON.stringify([term,selected,match])
+    const key=JSON.stringify([term,selected,match,order])
     if(key!==lastKey){
       filtered=rows.filter(row=>(!selected.length||(match==='any'?selected.some(f=>row.flags.has(f)):
         selected.every(f=>row.flags.has(f))))&&row.text.includes(term))
+      if(order==='requirement'||order==='gaps'){
+        const compare=(a,b)=>a<b?-1:a>b?1:0
+        filtered.sort((a,b)=>(order==='gaps'?b.flags.size-a.flags.size:0)||compare(a.req.id,b.req.id))
+      }
       lastKey=key
     }
     return {summary,ticket,start,total:filtered.length,items:filtered.slice(start,start+size)}

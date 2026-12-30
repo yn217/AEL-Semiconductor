@@ -349,9 +349,14 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   for(const [key,name] of [['all','すべての列'],['links','RTL・実装'],['plan','計画・観測'],['runs','実行結果・実測']]){
     add(axis,'option',name).value=key
   }
+  const order=add(presets,'select');order.setAttribute('aria-label','行の並び順')
+  for(const [key,name] of [['source','原文順'],['requirement','要求ID順'],['gaps','要確認の種類が多い順']])
+    add(order,'option',name).value=key
+  order.title='要確認の種類の数で並べます。重大度の判定は含みません。'
+  order.onchange=()=>render(0,'sort')
   const reset=add(presets,'button','条件をリセット')
   reset.onclick=()=>{
-    input.value='';filter.selectedIndex=0;match.value='all'
+    input.value='';filter.selectedIndex=0;match.value='all';order.value='source'
     for(const c of checks)c.checked=false
     multi.open=false;render(0,'filter')
   }
@@ -424,7 +429,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
-      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags,match:match.value})
+      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags,match:match.value,order:order.value})
   }
   worker.addEventListener('message',async ({data})=>{
     // The shared graph worker also serves navigation and file searches.

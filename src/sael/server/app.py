@@ -5620,14 +5620,15 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self.error(400, "Invalid source range")
             if action == "matrix" and key is None:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"term", "flag", "flags", "match", "start", "size", "ticket", "searchId"}:
+                if len(params) != len(pairs) or set(params) - {"term", "flag", "flags", "match", "order", "start", "size", "ticket", "searchId"}:
                     return self.error(400, "Invalid matrix arguments")
                 if "searchId" in params and not re.fullmatch(r"[a-f0-9]{32}", params["searchId"]):
                     return self.error(400, "Invalid search ID")
                 if (len(params.get("term", "")) > 512 or len(params.get("flag", "")) > 64 or
-                        len(params.get("flags", "")) > 1024 or params.get("match", "all") not in ("all", "any")):
+                        len(params.get("flags", "")) > 1024 or params.get("match", "all") not in ("all", "any") or
+                        params.get("order", "source") not in ("source", "requirement", "gaps")):
                     return self.error(400, "Matrix filter is too long")
                 for name, default in (("start", "0"), ("size", "100"), ("ticket", "0")):
                     value = params.get(name, default)
