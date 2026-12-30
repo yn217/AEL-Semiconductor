@@ -217,6 +217,15 @@ def page(root, snapshot, profile, task_id):
         ledger.close()
 
 
+
+def lease_observation(state, expires, now):
+    """Describe the recorded lease at read time without asserting worker liveness."""
+    if state not in ('LEASED', 'RUNNING', 'PAUSE_REQUESTED'):
+        return 'NOT_APPLICABLE'
+    if expires is None:
+        return 'UNKNOWN'
+    return 'EXPIRED' if expires < now else 'WITHIN_DEADLINE'
+
 def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None, locate=False):
     """Read the execution queue for the selected task's immutable shard."""
     from sael.verification.run_ledger import TASK_TRANSITIONS
@@ -251,12 +260,16 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
             center = 1 if prior else 0
             location = dict(position=prior + 1, previous=neighbors[0][0] if prior else None,
                             next=neighbors[center + 1][0] if center + 1 < len(neighbors) else None)
-        rows = db.execute('''SELECT t.task_id,t.state,t.lease_gen,t.attempt_id,t.expires,t.reason,
+        rows = db.execute('''SELECT t.task_id,t.state,t.lease_gen,t.attempt_id,t.expires,t.reason,t.retry_not_before,
             COALESCE(p.priority,0) AS priority,
             (SELECT COUNT(*) FROM attempts a WHERE a.task_id=t.task_id) AS attempts
             FROM tasks t LEFT JOIN task_priorities p ON p.task_id=t.task_id ''' + where +
             ' ORDER BY COALESCE(p.priority,0),t.task_id LIMIT ? OFFSET ?', (*args, limit, offset))
         items = [dict(r, blockers=[], blockerCount=0) for r in rows]
+        observed_at = time.time()
+        for item in items:
+            item['leaseObservation'] = lease_observation(item['state'], item['expires'], observed_at)
+
         if items:
             by_id = {item['task_id']: item for item in items}
             marks = ','.join('?' for _ in items)
@@ -279,7 +292,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
         metrics = dict(unit='TASK_OBLIGATION_ASSIGNMENT', expected=expected, committed=committed,
                        remaining=expected-committed, approved=None)
         return dict(initialized=True, items=items, counts=counts, total=total, offset=offset, location=location,
-                    metrics=metrics, nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
+                    metrics=metrics, observedAt=observed_at, nextOffset=offset+limit if offset+limit < total else None, shardDigest=dg)
     finally:
         ledger.close()
 

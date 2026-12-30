@@ -8,6 +8,12 @@ from run_ledger import LedgerError
 
 
 class RunWorkbenchTest(unittest.TestCase):
+    def test_lease_observation_does_not_claim_worker_liveness(self):
+        self.assertEqual(rw.lease_observation('RUNNING', 10, 11), 'EXPIRED')
+        self.assertEqual(rw.lease_observation('LEASED', 12, 11), 'WITHIN_DEADLINE')
+        self.assertEqual(rw.lease_observation('PAUSE_REQUESTED', None, 11), 'UNKNOWN')
+        self.assertEqual(rw.lease_observation('COMPLETE', 12, 11), 'NOT_APPLICABLE')
+
     def test_priority_preview_apply_requires_current_queue(self):
         entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
         tasks = [dict(taskId=t, status='PLANNED', inputDigest='input', primary=[entry],

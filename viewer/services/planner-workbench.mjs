@@ -1477,6 +1477,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           const td=document.createElement('td');td.textContent=String(value);tr.append(td)
         }
         const reason=document.createElement('td');reason.textContent=item.reason||'—'
+        if(item.leaseObservation&&item.leaseObservation!=='NOT_APPLICABLE'){
+          const lease=document.createElement('p')
+          const label={EXPIRED:'期限切れ',WITHIN_DEADLINE:'期限内（稼働確認とは別）',UNKNOWN:'期限不明'}
+          lease.textContent='リース世代 '+item.lease_gen+' · '+(label[item.leaseObservation]||'不明')+
+            (Number.isFinite(item.expires)?' · '+new Date(item.expires*1000).toLocaleString():'')
+          reason.append(lease)
+        }
+        if(Number.isFinite(item.retry_not_before)){
+          const retry=document.createElement('p')
+          retry.textContent='再試行可能時刻 · '+new Date(item.retry_not_before*1000).toLocaleString()
+          reason.append(retry)
+        }
         if(item.blockerCount){
           const details=document.createElement('details'),summary=document.createElement('summary')
           details.dataset.task=item.task_id;details.open=opened.has(item.task_id)
