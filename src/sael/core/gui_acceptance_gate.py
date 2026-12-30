@@ -209,6 +209,14 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     by_id = {o["obligationId"]: o for o in obligations}
     if len(by_id) != len(obligations):
         raise ValueError("duplicate obligation ID")
+    run_ids = [r.get('runId') for r in runs]
+    if any(not isinstance(rid, str) or not rid for rid in run_ids) or len(set(run_ids)) != len(run_ids):
+        raise ValueError('unique run IDs required')
+    for run in runs:
+        ids = run.get('obligationIds')
+        if (not isinstance(ids, list) or any(not isinstance(i, str) or i not in by_id for i in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError('run references unknown or duplicate obligations')
     binding = ("commitSha", "specRevision", "fixtureDigest")
     if any(not baseline.get(k) for k in binding):
         raise ValueError("complete GUI baseline required")
@@ -259,7 +267,9 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             continue
         newest = max(times)
         winners = [r for r, t in zip(candidates, times) if t == newest]
-        if len({(r.get("result"), r.get("specRevision"), r.get("flaky") is True) for r in winners}) > 1:
+        # Equal completion times cannot establish which execution supersedes
+        # another, even when both claim PASS with different evidence.
+        if len(winners) > 1:
             ambiguous_runs.add(oid)
         else:
             # Put the newest record last for coverage's latest-run selection.

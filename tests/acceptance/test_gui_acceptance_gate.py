@@ -19,7 +19,8 @@ def ob(i, severity="critical", rev="r1", expected="FIFO Full=1 write is rejected
 
 def run(ids, result="PASS", rev="r1", **extra):
     base = {**{f: "x" for f in gate.MANIFEST_FIELDS}, "obligationIds": ids, "result": result,
-            "specRevision": rev, "seed": 0, "logDigest": D}
+            "specRevision": rev, "seed": 0, "logDigest": D,
+            "startedAt": "2026-01-01T00:00:00Z", "finishedAt": "2026-01-01T00:01:00Z"}
     return {**base, **extra}
 
 
@@ -187,11 +188,19 @@ if __name__ == "__main__":
         baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
         specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
         failed = run(["O1"], result="FAIL", failureReason="mismatch",
-                     finishedAt="2026-12-01T02:00:00Z", **baseline)
-        passed = run(["O1"], finishedAt="2026-12-01T01:00:00Z", **baseline)
+                     runId="failed", finishedAt="2026-12-01T02:00:00Z", **baseline)
+        passed = run(["O1"], runId="passed", finishedAt="2026-12-01T01:00:00Z", **baseline)
         for rows in ([failed, passed], [passed, failed]):
             report = gate.evaluate_gui_gates([ob("O1")], rows, [], specs, baseline)
             self.assertIn("OBLIGATIONS_REMAIN", report["gates"]["G0"]["reasons"])
         passed["finishedAt"] = failed["finishedAt"]
         report = gate.evaluate_gui_gates([ob("O1")], [failed, passed], [], specs, baseline)
         self.assertIn("RUN_ORDER_AMBIGUOUS", report["gates"]["G0"]["reasons"])
+        with self.assertRaisesRegex(ValueError, 'unique run IDs'):
+            gate.evaluate_gui_gates([ob('O1')], [passed, passed], [], specs, baseline)
+        with self.assertRaisesRegex(ValueError, 'unknown or duplicate obligations'):
+            gate.evaluate_gui_gates([ob('O1')], [run(['missing'], **baseline)], [], specs, baseline)
+        passed['result'] = 'PASS'
+        other = dict(passed, runId='other')
+        report = gate.evaluate_gui_gates([ob('O1')], [passed, other], [], specs, baseline)
+        self.assertIn('RUN_ORDER_AMBIGUOUS', report['gates']['G0']['reasons'])
