@@ -17,6 +17,22 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_switch_preview_orders_rollback_and_preserves_drafts(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        a = dict(workId='A', dependencyIds=[], audience='pilot', schemaCompatibility='v1',
+                 expiresAt='2027-01-01T00:00:00Z', evidenceDigest=H)
+        a.update(dict.fromkeys(('sharedCanonicalStore', 'sharedCAS', 'sharedIdempotency', 'draftPreserved',
+                                'selectionPreserved', 'permissionsRechecked', 'snapshotBound'), True))
+        b = dict(a, workId='B', dependencyIds=['A'])
+        ws = dict(projectId='P', snapshotId='S', profileId='F', dirty=True, draftDigest=H)
+        plan = led.preview_flag_transition([b, a], [], ['B', 'A'], 'pilot', ws, now)
+        self.assertEqual((plan['status'], plan['enable']), ('REQUIRES_EVIDENCE_REVIEW', ['A', 'B']))
+        self.assertEqual(led.preview_flag_transition([a, b], ['A', 'B'], [], 'pilot', ws, now)['disable'], ['B', 'A'])
+        self.assertEqual(led.preview_flag_transition([a, b], [], ['B'], 'pilot', ws, now)['status'], 'BLOCKED')
+        self.assertEqual(led.preview_flag_transition([a, b], [], ['A'], 'other', ws, now)['status'], 'BLOCKED')
+        self.assertEqual(led.preview_flag_transition([a], [], ['A'], 'pilot', dict(ws, draftDigest=None), now)['status'], 'BLOCKED')
+
     def test_rollout_dependency_order_and_cycles(self):
         from datetime import datetime, timezone
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)

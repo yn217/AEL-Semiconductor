@@ -292,6 +292,40 @@ def evaluate_flag_rollout(flags, now, no_flags_reason=None):
     return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons, order=order)
 
 
+def preview_flag_transition(flags, enabled, desired, audience, workspace, now):
+    """Plan a scoped switch without enabling flags or modifying workspace data."""
+    rollout = evaluate_flag_rollout(flags, now)
+    reasons = list(rollout['reasons'])
+    if not flags:
+        reasons.append('flag inventory required')
+    if not isinstance(audience, str) or not audience.strip():
+        reasons.append('audience required')
+    indexed = {f['workId']: f for f in flags if isinstance(f, dict) and isinstance(f.get('workId'), str)} if isinstance(flags, list) else {}
+    for name, values in (('enabled', enabled), ('desired', desired)):
+        if (not isinstance(values, list) or any(not isinstance(v, str) or v not in indexed for v in values)
+                or len(values) != len(set(values))):
+            reasons.append(name + ' must contain unique known work IDs')
+    if reasons:
+        return dict(status='BLOCKED', reasons=reasons, enable=[], disable=[], canonicalChanged=False)
+    before, after = set(enabled), set(desired)
+    for work in sorted(before | after):
+        if indexed[work].get('audience') != audience:
+            reasons.append(work + ': audience mismatch')
+    for label, state in (('enabled', before), ('desired', after)):
+        for work in sorted(state):
+            if not set(indexed[work]['dependencyIds']) <= state:
+                reasons.append(label + ': missing dependency for ' + work)
+    if not isinstance(workspace, dict) or not all(workspace.get(k) for k in ('projectId', 'snapshotId', 'profileId')):
+        reasons.append('workspace context required')
+    elif (type(workspace.get('dirty')) is not bool or
+          (workspace['dirty'] and not re.fullmatch(r'[a-f0-9]{64}', str(workspace.get('draftDigest', ''))))):
+        reasons.append('dirty draft checkpoint required')
+    order = rollout['order']
+    return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons,
+                enable=[w for w in order if w in after - before],
+                disable=[w for w in reversed(order) if w in before - after], canonicalChanged=False)
+
+
 def evaluate_data_preview(before, after):
     """Validate a migration preview's preserved records before any commit.
 

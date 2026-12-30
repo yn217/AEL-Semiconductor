@@ -9,7 +9,8 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     '<button data-study-run>集計を表示</button><div data-study-result></div></details>'+
     '<details><summary>受入試験候補</summary><button data-candidates>候補を読み込む</button><div data-candidate-result></div></details>'+
     '<label>評価 manifest のプロジェクト相対 JSON パス <input data-manifest></label> '+
-    '<button data-preview>Gate 評価</button> <button data-save disabled>評価記録を保存</button>'+
+    '<button data-preview>Gate 評価</button> <button data-save disabled>評価記録を保存</button> '+
+    '<button data-switch-preview>切替・復旧順序を確認</button>'+
     '<hr><label>バックアップ対象 .sael/coverage/*.sqlite3（改行区切り）'+
     '<textarea data-paths rows="3"></textarea></label> '+
     '<button data-backup-preview>バックアップを確認</button> <button data-backup disabled>バックアップ作成</button>'+
@@ -134,8 +135,14 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     body.textContent=JSON.stringify({groups:data.report.groups.map(g=>({taskId:g.taskId,condition:g.condition,
       statuses:g.statuses,completedTimeSeconds:g.completedTimeSeconds,timePartsSeconds:g.timePartsSeconds,
       operationMeasuredAttempts:g.operationMeasuredAttempts,operations:g.operations,criticalKinds:g.critical_kinds})),
-      pairedTimeComparison:data.report.pairedTimeComparison,interpretation:data.report.interpretation},null,2)
+      pairedTimeComparison:data.report.pairedTimeComparison,qualityComparison:data.report.qualityComparison,
+      interpretation:data.report.interpretation},null,2)
     detail.append(summary,body);root.append(detail);q('status').textContent='利用評価の集計を表示しました'
+  })
+  bind('switch-preview',async stamp=>{
+    const result=await call('switch-preview',{manifestPath:q('manifest').value.trim()})
+    if(stamp!==revision)return
+    show(result);q('status').textContent='切替計画の確認結果です。設定や作業データは変更していません。'
   })
   bind('preview',async stamp=>{
     const payload={manifestPath:q('manifest').value.trim()}

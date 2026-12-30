@@ -340,6 +340,20 @@ def action(root, context, operation, payload=None, actor='', reason=''):
             db.close()
     if operation == 'usability-report':
         return usability_report(root, p.get('studyPath'))
+    if operation == 'switch-preview':
+        from datetime import datetime, timezone
+        manifest, source_digest = load_manifest(root, p.get('manifestPath'))
+        if any(manifest.get(k) != v for k, v in scope.items()):
+            raise ValueError('manifest scope mismatch')
+        transition = manifest.get('flagTransition')
+        if not isinstance(transition, dict):
+            raise ValueError('flag transition required')
+        workspace = transition.get('workspace')
+        if not isinstance(workspace, dict) or any(workspace.get(k) != v for k, v in scope.items()):
+            raise ValueError('workspace scope mismatch')
+        result = migration.preview_flag_transition(manifest.get('featureFlags'), transition.get('enabled'),
+            transition.get('desired'), transition.get('audience'), workspace, datetime.now(timezone.utc))
+        return dict(result=result, sourceDigest=source_digest, applied=False)
     if operation == 'acceptance-candidates':
         from sael.core.gui_acceptance_candidates import inventory
         return inventory()
