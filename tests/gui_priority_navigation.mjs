@@ -45,6 +45,16 @@ test('status axes keep approval, result and AI candidate independent',()=>{
   assert.equal(statusBadge(doc,'NOT_APPLICABLE').textContent,'∅ NOT_APPLICABLE')
 })
 
+test('review API states receive the same visual encoding as uppercase states',()=>{
+  for(const [state,kind] of [['approved','approved'],['rejected','failed'],['on_hold','warning'],
+    ['reproposed','candidate'],['pending','pending']]){
+    const badge=statusBadge(doc,state)
+    assert.equal(badge.className,'status-badge status-'+kind)
+    assert.equal(badge.textContent,statusBadge(doc,state.toUpperCase()).textContent)
+  }
+  assert.equal(statusBadge(doc,'unrecognized').textContent,'? UNRECOGNIZED')
+})
+
 test('requirement trace approval never implies semantic or verification approval',()=>{
   const axes=requirementStatusAxes({statement:'Read is inhibited'},{followAnchor:{id:'A'}})
   assert.equal(axes.spec_definition,'REGISTERED')

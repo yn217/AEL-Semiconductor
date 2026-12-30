@@ -4,7 +4,10 @@ const styles={
   STALE:['!','warning'],DEFERRED:['◷','warning'],DECISION_PROPOSED:['◇','candidate'],
   PENDING:['○','pending'],UNKNOWN:['?','pending'],NOT_RUN:['–','pending'],
   NOT_APPLICABLE:['∅','pending'],PARTIAL:['◐','warning'],LOADING:['◷','pending'],
-  PERMISSION_DENIED:['⊘','warning'],AI_CANDIDATE:['◇','candidate'],REGISTERED:['●','pending']
+  PERMISSION_DENIED:['⊘','warning'],AI_CANDIDATE:['◇','candidate'],REGISTERED:['●','pending'],
+  ON_HOLD:['◷','warning'],REVISION_REQUESTED:['!','warning'],PROPOSED:['◇','candidate'],
+  REPROPOSED:['◇','candidate'],CANDIDATE:['◇','candidate'],UNREVIEWED:['○','pending'],
+  RUNNING:['◷','pending'],CANCELLED:['⊘','pending'],ERROR:['✗','failed']
 }
 export const statusAxes=Object.freeze([
   ['spec_definition','仕様定義'],['rtl_mapping','RTL対応'],['semantic_match','意味一致'],
@@ -12,10 +15,12 @@ export const statusAxes=Object.freeze([
   ['evidence_freshness','証跡鮮度'],['human_approval','人間承認']
 ])
 export function statusBadge(doc,state){
-  const [symbol,kind]=Object.hasOwn(styles,state)?styles[state]:['?','pending']
+  // Review APIs use lowercase states while other workbenches use uppercase.
+  const label=typeof state==='string'&&state?state.toUpperCase():'UNKNOWN'
+  const [symbol,kind]=Object.hasOwn(styles,label)?styles[label]:['?','pending']
   const badge=doc.createElement('span')
   badge.className='status-badge status-'+kind
-  badge.textContent=symbol+' '+String(state||'UNKNOWN')
+  badge.textContent=symbol+' '+label
   return badge
 }
 
