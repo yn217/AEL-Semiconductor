@@ -628,6 +628,18 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
     return record["id"]
 
 
+def _group_equivalence_basis(model, target):
+    """Conservative equality of review content, including references and evidence.
+
+    Identity metadata may differ. Unknown content remains in the comparison,
+    so new semantic fields cannot silently bypass the equivalence check.
+    """
+    if target.get("kind") not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
+        raise ValueError("Equivalence is unproven for this target kind; review individually")
+    identity = {"id", "revision", "lifecycle", "owner"}
+    return loader.digest({key: value for key, value in target.items() if key not in identity})
+
+
 def _prepare_review_group(project, model, body):
     """Validate the complete group against a single snapshot without publishing."""
     if set(body) - {"expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit", "previewDigest"} or not {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"} <= set(body):
@@ -661,11 +673,11 @@ def _prepare_review_group(project, model, body):
         if set(m) != {"targetId", "targetDigest", "decision", "reason"} or m["decision"] != "approved" or not isinstance(m["reason"], str) or not m["reason"].strip():
             raise ValueError("Invalid group approval")
         target = model.records.get(m["targetId"], {})
-        current = (target.get("kind"), target.get("relation"), target.get("role"))
+        current = _group_equivalence_basis(model, target) if len(members) > 1 else m["targetId"]
         if signature is None:
             signature = current
         elif current != signature:
-            raise ValueError("Group targets must share kind, relation and role")
+            raise ValueError("Group equivalence is unproven; review differing targets individually")
         try:
             record = _review(model, m)
         except Conflict as exc:
