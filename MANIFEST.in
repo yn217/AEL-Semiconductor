@@ -1,4 +1,14 @@
 # Runtime resources included in both wheel and source distribution.
+include viewer/features/spec-rtl/decoration-window.mjs
+include viewer/features/spec-rtl/explicit-comparison.mjs
+include viewer/features/spec-rtl/file-picker-search.mjs
+include viewer/features/spec-rtl/three-way-diff.mjs
+include viewer/features/verification-plan/compare-sva.mjs
+include viewer/features/verification-plan/regression-checkpoints.mjs
+include viewer/features/waveform/registered-diagram.mjs
+include viewer/rendering/coalesce-frame.mjs
+include viewer/services/search-catalog.mjs
+include viewer/state/review-notifications.mjs
 include viewer/components/instance-comparison.mjs
 include viewer/components/original-pdf.mjs
 include viewer/features/spec-rtl/numeric-constraint-preview.mjs
