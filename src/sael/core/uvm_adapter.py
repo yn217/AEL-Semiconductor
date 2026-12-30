@@ -23,6 +23,84 @@ ROLES = {"uvm_component", "uvm_object", "uvm_test", "uvm_env", "uvm_agent", "uvm
          "uvm_monitor", "uvm_sequencer", "uvm_sequence", "uvm_sequence_item", "uvm_scoreboard",
          "uvm_subscriber", "uvm_reg", "uvm_reg_block"}
 
+_ASSIGNMENTS = {"AssignmentExpression", "NonblockingAssignmentExpression", "Declarator"}
+_COMPARISONS = {"EqualityExpression", "InequalityExpression", "CaseEqualityExpression",
+                "CaseInequalityExpression", "WildcardEqualityExpression", "WildcardInequalityExpression"}
+_REVIEW_NODES = _ASSIGNMENTS | _COMPARISONS | {"InvocationExpression"}
+_EXPECTED = {"exp", "expected", "expect", "golden", "pred", "predicted", "reference", "refmodel"}
+_OBSERVED = {"act", "actual", "dut", "observed", "observeddata", "received", "measured"}
+_IDS = {"id", "tid", "txid", "txnid", "tag", "transactionid"}
+_TRIVIA = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.S)
+_WORDS = re.compile(r'[a-zA-Z][a-zA-Z0-9]*')
+_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
+_REF = re.compile(r'[a-zA-Z_$][\w$]*(?:\s*(?:\.\s*[a-zA-Z_$][\w$]*|\[[^][]+\]))*')
+_MAX_REVIEW_SITES = 8192
+
+
+def _review_words(expr):
+    return set(_WORDS.findall(_CAMEL.sub(" ", expr).lower()))
+
+
+def _review_site(node, raw, start, stop):
+    """Only inspect parsed operators. Identifier hints are never an equivalence verdict."""
+    kind = node.kind.name
+    if kind == "Declarator" and node.initializer is None:
+        return None
+    if kind == "InvocationExpression":
+        left = node.left
+        if node.arguments is None:
+            return None
+        right = node.arguments
+    elif kind == "Declarator":
+        left, right = node.name, node.initializer.expr
+    else:
+        left, right = node.left, node.right
+
+    def text(part):
+        region = part.range if hasattr(part, "range") else part.sourceRange
+        a, b = region.start.offset, region.end.offset
+        if not start <= a < b <= stop:
+            return ""
+        return " ".join(_TRIVIA.sub(lambda m: '"…"' if m[0][0] == '"' else ' ',
+                                    raw[a:b].decode("utf-8", errors="replace")).split())
+
+    lhs, rhs = text(left), text(right)
+    if not lhs or not rhs:
+        return None
+    if kind == "InvocationExpression":
+        receiver, _, method = lhs.rpartition(".")
+        if method not in ("compare", "do_compare", "check_match", "predict", "get_transaction_id",
+                          "get_sequence_id", "push_back", "push_front", "pop_front", "pop_back", "size"):
+            return None
+        if method.startswith(("push_", "pop_")) or method == "size":
+            if not _review_words(receiver) & (_EXPECTED | _OBSERVED | {"pending", "outstanding", "unmatched"}):
+                return None
+            category = "pending"
+        elif method.startswith("get_"):
+            category = "identity"
+        elif method == "predict":
+            category = "prediction"
+        else:
+            category = "comparison"
+        return dict(kind=category, text=(lhs + rhs)[:256], operator=method)
+    # An array subscript such as data[expected.id] does not assign to expected.
+    target = _review_words(re.sub(r'\[[^][]*\]', '', lhs))
+    source = _review_words(rhs)
+    operator = "=" if kind == "Declarator" else node.operatorToken.valueText
+    if kind in _ASSIGNMENTS:
+        if not target & _EXPECTED:
+            return None
+        category = "prediction"
+        if source & _OBSERVED:
+            category = "actual_copy" if _REF.fullmatch(rhs) else "actual_dependency"
+    elif (target | source) & _IDS:
+        category = "identity"
+    elif (target | source) & (_EXPECTED | _OBSERVED):
+        category = "comparison"
+    else:
+        return None
+    return dict(kind=category, text=(lhs + " " + operator + " " + rhs)[:256], operator=operator)
+
 
 def mask(raw):
     """Blank directives and macro invocations while preserving UTF-8 byte offsets."""
@@ -125,16 +203,38 @@ def inspect(source):
             parent = parent.parent
         return ".".join(reversed(names))
     rows, classes, class_ranges = [], {}, []
+    methods, review_sites, site_count = [], {}, 0
     def visit(node):
-        if not isinstance(node, slang.syntax.SyntaxNode) or node.kind.name not in KINDS:
+        nonlocal site_count
+        if not isinstance(node, slang.syntax.SyntaxNode):
             return
-        kind = KINDS[node.kind.name]
-        if len(rows) >= MAX_NODES:
-            raise ValueError("UVM node budget exceeded")
+        syntax = node.kind.name
+        if syntax not in KINDS and (not methods or syntax not in _REVIEW_NODES):
+            return
         region = node.sourceRange
         a, b = region.start.offset, region.end.offset
         if not 0 <= a < b <= len(raw):
             return
+        while methods and a >= methods[-1][1]:
+            methods.pop()
+        if methods and syntax in _REVIEW_NODES and b <= methods[-1][1]:
+            owner = methods[-1][0]
+            if site_count >= _MAX_REVIEW_SITES or b - a > 2048:
+                owner["reviewLimited"] = True
+            elif site := _review_site(node, masked, a, b):
+                site["span"] = span(a, b)
+                sites = review_sites.setdefault(id(owner), [])
+                nested = (syntax == "InvocationExpression" and site["kind"] == "prediction"
+                          and sites and sites[-1]["kind"] in {"prediction", "actual_dependency"}
+                          and _point(site["span"], True) <= _point(sites[-1]["span"], True))
+                if not nested:
+                    sites.append(site)
+                    site_count += 1
+        if syntax not in KINDS:
+            return
+        kind = KINDS[syntax]
+        if len(rows) >= MAX_NODES:
+            raise ValueError("UVM node budget exceeded")
         row = dict(kind=kind, scope=scope(node), span=span(a, b))
         if kind == "class":
             row["name"] = token_name(node.name)
@@ -144,6 +244,7 @@ def inspect(source):
             class_ranges.append((a, b, ".".join(filter(None, (row["scope"], row["name"])))))
         elif kind in ("task", "function"):
             row["name"] = token_name(node.prototype.name)
+            methods.append((row, b))
         elif kind in ("covergroup", "property", "sequence"):
             row["name"] = token_name(getattr(node, "name", None))
         elif kind == "coverpoint":
@@ -220,8 +321,13 @@ def inspect(source):
                 break
             base = candidates[0]["base"].split("::")[-1]
     rows.sort(key=lambda r: (r["span"]["startLine"], r["span"]["startColumn"]))
-    return dict(items=rows, conditional=conditional, parseDiagnostics=len(tree.diagnostics),
-                level="syntax_only", macrosExpanded=False)
+    result = SyntaxResult(dict(items=rows, conditional=conditional, parseDiagnostics=len(tree.diagnostics),
+                               level="syntax_only", macrosExpanded=False))
+    # Keep method expressions out of the full file inventory and global search.
+    # Reuse the interval index when a reviewer selects a small anchor in a long task.
+    result.review_sites = {key: SyntaxResult(dict(items=items)) if len(items) > 24 else dict(items=items)
+                           for key, items in review_sites.items()}
+    return result
 
 
 def _point(span, end=False):
@@ -233,6 +339,7 @@ class SyntaxResult(dict):
     """Keep derived indexes out of JSON and expire them with the source job."""
     def __init__(self, result):
         super().__init__(result)
+        self.review_sites = getattr(result, "review_sites", {})
         self.ranges = OrderedDict()
         self.lock = threading.Lock()
         self.declarations = None
@@ -308,6 +415,15 @@ def anchor_evidence(result, anchor_span, limit=40, *, offset=0):
         raise ValueError("Invalid anchor offset")
     cap = max(1, min(100, limit))
     rows, total = syntax_range(result, anchor_span, offset, cap)
+    indexes = getattr(result, "review_sites", {})
+    if indexes:
+        for i, row in enumerate(rows):
+            index = indexes.get(id(row))
+            if index is None:
+                continue
+            sites, count = syntax_range(index, anchor_span, 0, 24)
+            if sites:
+                rows[i] = dict(row, reviewSites=sites, reviewSiteCount=count)
     return dict(items=rows, total=total, truncated=total > offset+cap,
                 offset=offset, nextOffset=offset+cap if total > offset+cap else None,
                 previousOffset=max(0, offset-cap) if offset else None,

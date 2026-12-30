@@ -56,6 +56,25 @@ export function svaAspectEvidence(property,aspect){
 // Parsed source rows are immutable for the lifetime of their source hash.
 // Reuse aspect projections while the reviewer switches comparison items.
 const uvmLeadCache=new WeakMap()
+const siteHints={
+  actual_copy:['期待値が実測値を直接参照する可能性 · 循環判定の疑い。信号の出所を確認',['oracle','observation']],
+  actual_dependency:['期待値が DUT または実測値に依存する可能性。仕様由来の入力か確認',['oracle','observation']],
+  prediction:['期待値の生成候補。参照モデルの入力と仕様上の期待値を照合',['oracle','stimulus']],
+  comparison:['比較候補。比較対象、マスク、失敗時の報告経路を確認',['oracle','observation','unknown_values','comparison_mask']],
+  identity:['取引 ID の取得・照合候補。順序違い、重複、取り違えを確認',['transaction_id','ordering','oracle','unknown_values']],
+  pending:['キュー操作候補。終了時の未比較件数と取り出し順を確認',['termination','ordering','oracle']]
+}
+function reviewHint(site,aspect){
+  const hint=siteHints[site.kind]
+  if(!hint||!hint[1].includes(aspect))return null
+  let note=hint[0]
+  if(aspect==='unknown_values'){
+    if(['===','!=='].includes(site.operator))note='ケース等価比較。X/Z 同士の一致が仕様上許されるか確認'
+    else if(['==?','!=?'].includes(site.operator))note='ワイルドカード比較。右辺の X/Z による比較除外を確認'
+    else if(['==','!='].includes(site.operator))note='論理等価比較。比較結果が X になる場合の失敗処理を確認'
+  }
+  return {span:site.span,text:site.text,kind:site.kind,note}
+}
 // Select syntactic review leads only. Calls cannot prove runtime delivery.
 export function uvmAspectEvidence(rows,aspect){
   let cached=uvmLeadCache.get(rows)
@@ -78,9 +97,15 @@ export function uvmAspectEvidence(rows,aspect){
     }
     return null
   }
-  const leads=[]
+  const leads=[],sites=[],warnings=[]
   for(const row of rows){
     if(!row.span)continue
+    for(const site of row.reviewSites||[]){
+      const lead=reviewHint(site,aspect)
+      if(!lead)continue
+      if(site.kind==='actual_copy'||site.kind==='actual_dependency')warnings.push(lead)
+      else sites.push(lead)
+    }
     const name=(row.name||'').split(/\.|::/).at(-1)
     let aspects=[],note=''
     if(row.kind==='coverpoint'){
@@ -132,6 +157,7 @@ export function uvmAspectEvidence(rows,aspect){
     if(aspects.includes(aspect))leads.push({span:row.span,note,
       text:[row.scope,row.name+(row.callArguments||row.arguments||'')].filter(Boolean).join(' · ')})
   }
-  cached.set(aspect,leads)
-  return leads
+  const result=[...warnings,...sites,...leads]
+  cached.set(aspect,result)
+  return result
 }

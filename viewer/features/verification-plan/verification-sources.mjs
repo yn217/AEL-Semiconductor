@@ -371,8 +371,9 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       }
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.className='verification-semantic-compare'
+      comparison.append(plan,source)
       host.append(comparison)
-      mountComparisonLayout(document,comparison,[plan,source],{layoutKey:'verification-sources',initial:split,onChange:value=>{split=value}})
+      const layout=mountComparisonLayout(document,comparison,[plan,source],{layoutKey:'verification-sources',initial:split,onChange:value=>{split=value}})
       plan.setAttribute('aria-label','検証計画');source.setAttribute('aria-label','実装原文')
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
       plan.append(node('strong',ctx.patternId+' · 検証計画'))
@@ -385,12 +386,14 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         node('p','原文 '+(ctx.sourceHash||'未解決')),node('p','関連 '+ctx.traceDigest))
       source.append(basis)
       let serial=0, syntaxSerial=0, selectedAnchor=null, selectedSva=null, renderAspectEvidence=()=>{}
+      let syntaxController,excerptController,previewSpan=null
+      signal.addEventListener('abort',()=>{syntaxController?.abort();excerptController?.abort()},{once:true})
       const anchorButtons=[], openSource=node('button','選択範囲を原文ビューアーで開く')
       openSource.disabled=!ctx.anchors.length
       openSource.onclick=()=>{
         const anchor=selectedAnchor||ctx.anchors[0]
         if(!anchor)return
-        jumpFromReview(ctx.artifactId,anchor.span,ctx.patternId)
+        jumpFromReview(ctx.artifactId,previewSpan||anchor.span,ctx.patternId)
       }
       const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
       syntax.setAttribute('aria-label','静的UVM構文')
@@ -402,6 +405,8 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       inspectSva.onclick=()=>inspectStatic('sva')
       async function inspectStatic(kind,start=0){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
+        syntaxController?.abort()
+        const controller=syntaxController=new AbortController()
         selectedSva=null;uvmRows=null;renderAspectEvidence()
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
@@ -411,7 +416,7 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
                 headers:{'X-SAEL-Session':snapshot.session||''}})
             if(!response.ok)throw Error('静的構文を取得できません。')
             return response.json()
-          },{signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
+          },{signal:controller.signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
             syntax.replaceChildren(node('p',(state==='busy'?'解析待機中':'解析中')+' · 再確認 '+attempt))
           }})
           if(!result||signal.aborted||ticket!==syntaxSerial)return
@@ -473,24 +478,36 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
         }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
       }
-      async function excerpt(anchor){
+      function excerpt(anchor){
+        syntaxController?.abort()
         selectedAnchor=anchor;selectedSva=null;uvmRows=null;renderAspectEvidence();syntaxSerial++;syntax.replaceChildren()
         for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
-        const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
+        showRange(anchor.span)
+      }
+      async function showRange(s,focus=false){
+        excerptController?.abort()
+        const controller=excerptController=new AbortController()
+        const ticket=++serial,end=Math.min(s.endLine,s.startLine+8)
+        previewSpan=s
         preview.textContent='取得中…'
+        if(focus)source.scrollTop=Math.max(0,preview.getBoundingClientRect().top-source.getBoundingClientRect().top+source.scrollTop-8)
         try{
-          const path=[ctx.artifactId,ctx.sourceHash,s.startLine,s.startColumn,end,end===s.endLine?s.endColumn:1].join('/')
-          const response=await request('/api/range/'+path,{signal})
+          const cut=s.endLine>s.startLine+7
+          const path=[ctx.artifactId,ctx.sourceHash,s.startLine,s.startColumn,end,cut?1:s.endColumn].join('/')
+          const response=await request('/api/range/'+path,{signal:controller.signal})
           if(!response.ok)throw Error('原文範囲を取得できません。')
           const result=await response.json()
-          if(ticket===serial&&!signal.aborted)preview.textContent=(end<s.endLine?'先頭8行までの抜粋\n':'')+result.text
+          if(ticket===serial&&!signal.aborted){
+            preview.textContent='L'+s.startLine+' · '+(cut?'先頭8行までの抜粋\n':'')+result.text
+            preview.scrollTop=0;preview.scrollLeft=0
+          }
         }catch(error){if(ticket===serial&&!signal.aborted)preview.textContent=error.message}
       }
       for(const a of ctx.anchors){
         const b=node('button',a.id+' · L'+a.span.startLine)
         b.disabled=!ctx.sourceHash;b.onclick=()=>excerpt(a);anchorButtons.push({id:a.id,button:b});source.append(b)
       }
-      source.append(preview,openSource,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
+      source.append(preview,openSource,inspectSyntax,inspectSva,syntax)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected){
         plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),
@@ -500,6 +517,9 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       if(!ctx.expected.length)plan.append(node('p','対象の期待値は未取得です。'))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
       const evidence=node('section',''), previous=node('button','前の確認項目'), next=node('button','次の確認項目')
+      const originalPlan=node('details','')
+      originalPlan.append(node('summary','検証計画の全項目'),...[...plan.children].slice(1))
+      plan.append(evidence,originalPlan)
       const progress=node('p',''), unresolved=node('button','次の未判断項目')
       progress.setAttribute('role','status')
       const pending=a=>data.judgments[a]?.state==='UNKNOWN'||data.judgments[a]?.freshness!=='CURRENT'
@@ -512,6 +532,10 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       }
       evidence.setAttribute('aria-label','計画の確認根拠')
       renderAspectEvidence=()=>{
+        const changed=evidence.dataset.aspect!==aspect.value
+        evidence.dataset.aspect=aspect.value
+        if(changed)plan.scrollTop=0
+        originalPlan.open=!uvmRows&&!selectedSva
         const facts=verificationAspectEvidence(ctx,aspect.value)
         evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
         for(const fact of facts)evidence.append(node('p',fact))
@@ -519,14 +543,38 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
         if(uvmRows){
           const leads=uvmAspectEvidence(uvmRows,aspect.value)
           evidence.append(node('strong','表示中の UVM 構文候補 · '+leads.length+' 件'))
+          if(uvmRows.some(r=>r.reviewLimited||r.reviewSiteCount>r.reviewSites?.length))
+            evidence.append(node('p','式候補を一部省略しました。原文ビューアーで残りを確認してください。'))
+          if(aspect.value==='oracle'){
+            const counts=new Map()
+            for(const {kind} of leads)if(kind)counts.set(kind,(counts.get(kind)||0)+1)
+            const copies=(counts.get('actual_copy')||0)+(counts.get('actual_dependency')||0)
+            const alert=node('p','期待値生成 '+((counts.get('prediction')||0)+copies)+' · 比較 '+(counts.get('comparison')||0)+
+              ' · 実測値への依存候補 '+copies+' 件')
+            if(copies)alert.className='verification-oracle-warning'
+            evidence.append(alert,node('small','表示範囲の識別子と構文に基づく候補です。独立性と実行結果は未確認です。'))
+          }
           const list=node('div',''),more=node('button','構文候補をさらに表示')
           let shown=0
           const appendLeads=()=>{
             const end=Math.min(leads.length,shown+30)
             for(;shown<end;shown++){
               const lead=leads[shown],jump=node('button','L'+lead.span.startLine+' · '+lead.text)
-              jump.onclick=()=>jumpFromReview(ctx.artifactId,lead.span,ctx.patternId)
-              list.append(jump,node('p',lead.note))
+              if(lead.kind){
+                const group=node('div','')
+                group.className='verification-expression'
+                jump.title='実装原文ペインで式を表示'
+                jump.onclick=()=>{
+                  for(const b of list.querySelectorAll('[aria-pressed=true]'))b.setAttribute('aria-pressed','false')
+                  jump.setAttribute('aria-pressed','true');showRange(lead.span,true)
+                }
+                jump.setAttribute('aria-pressed','false')
+                if(lead.kind.startsWith('actual_'))group.classList.add('verification-oracle-warning')
+                group.append(jump,node('small',lead.note));list.append(group)
+              }else{
+                jump.onclick=()=>jumpFromReview(ctx.artifactId,lead.span,ctx.patternId)
+                list.append(jump,node('p',lead.note))
+              }
             }
             more.hidden=shown>=leads.length
             more.textContent='構文候補をさらに表示 · '+shown+' / '+leads.length
@@ -775,7 +823,11 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
       const actions=node('section','');actions.className='verification-semantic-actions'
       actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
       host.append(recovery)
-      host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
+      const navigation=node('div','')
+      navigation.className='verification-semantic-navigation'
+      navigation.append(progress,aspect,previous,next,unresolved)
+      layout.controls.before(navigation)
+      host.append(actions);display()
       if(direction){
         const preferred=direction==='first'?followingButton:prior
         const focus=preferred.disabled?(direction==='first'?prior:followingButton):preferred

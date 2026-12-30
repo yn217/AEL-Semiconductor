@@ -981,6 +981,15 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 .verification-semantic-compare[data-split=vertical]>section{max-height:25vh}
 .verification-semantic-actions{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .verification-semantic-actions textarea{min-height:42px;flex:1 1 200px}
+.verification-semantic-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
+.verification-semantic-navigation>p{margin:0 auto 0 0}
+.verification-semantic-navigation>button,.verification-semantic-navigation>select{width:auto}
+.verification-semantic-compare [aria-label="計画の確認根拠"]{margin:6px 0;overflow-wrap:anywhere}
+.verification-semantic-compare [aria-label="計画の確認根拠"] p{margin:5px 0}
+.verification-expression{display:grid;gap:4px;min-width:0;padding:5px 8px;border-left:3px solid var(--line);margin:6px 0}
+.verification-expression button{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;font-family:var(--mono,monospace);height:auto;min-width:0}
+.verification-expression button[aria-pressed=true]{outline:2px solid var(--accent,#4385bb)}
+.verification-oracle-warning{border-left:3px solid var(--warn);padding:6px 8px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 @media(max-width:700px){.verification-semantic-compare[data-split=horizontal]{grid-template-columns:minmax(0,1fr)}}
 
 
