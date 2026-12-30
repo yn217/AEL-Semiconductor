@@ -158,6 +158,25 @@ class IndexJobTests(unittest.TestCase):
             self.assertIs(state.versions[0], initial)
             self.assertEqual(state.stamp, old_stamp)
 
+    def test_sidecar_change_during_attachment_blocks_publication(self):
+        with TemporaryDirectory() as temporary:
+            project, state, initial = self._published_state(temporary)
+            stamp = state.stamp
+            spec = project / 'specs/fifo.md'
+            spec.write_bytes(spec.read_bytes() + b'\ninitial edit\n')
+            sidecar = project / '.sael/requirements/REQ-FIFO-006.json'
+            attach = state._attach_task_models
+
+            def attach_and_edit(model):
+                attach(model)
+                sidecar.write_bytes(sidecar.read_bytes() + b'\n')
+
+            with patch.object(state, '_attach_task_models', side_effect=attach_and_edit):
+                with self.assertRaises(source_index.Changed):
+                    state.refresh()
+            self.assertIs(state.versions[0], initial)
+            self.assertEqual(state.stamp, stamp)
+
     def test_new_snapshot_is_published_only_after_success(self):
         with TemporaryDirectory() as temporary:
             project, state, initial = self._published_state(temporary)

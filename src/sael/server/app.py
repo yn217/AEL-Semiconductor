@@ -1424,6 +1424,10 @@ class State:
             # Job persistence can fail. Keep the previous snapshot published
             # until the dependent models have been attached successfully.
             self._attach_task_models(model)
+            # Attachment may perform durable writes. Reject a candidate if its
+            # inputs changed while those writes were in progress.
+            if self.signature(model, cancel_event=cancel_event) != stamp:
+                raise Changed("project changed during snapshot attachment")
             with INIT:
                 self.stamp = stamp
                 self.suppressed_signature = None
