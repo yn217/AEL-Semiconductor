@@ -8802,11 +8802,18 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   }
   const scope=specDraftScope(detail.artifactId)
   const retained=sessionSpecDrafts.read(scope)
+  let resumedRetained=false
   if(retained&&typeof detail.check==='function'){
     const resume=document.createElement('button');resume.textContent='保持した Draft を再開'
+    const forget=document.createElement('button');forget.textContent='保持した Draft を削除'
     const message=document.createElement('p');message.setAttribute('role','status')
+    forget.onclick=()=>{
+      if(!confirm('保持した Draft を削除しますか？'))return
+      if(sessionSpecDrafts.remove(scope)){resume.remove();forget.remove();message.textContent='保持した Draft を削除しました。'}
+      else message.textContent='保持領域から削除できませんでした。'
+    }
     resume.onclick=async()=>{
-      resume.disabled=true
+      resume.disabled=forget.disabled=true
       try{
         if(editor.state==='read_only')editor.startEdit()
         await restoreSpecDraft(editor,retained,async draft=>{
@@ -8816,13 +8823,14 @@ window.addEventListener('sael:open-spec-editor',async event=>{
           return result
         })
         if(lifetime.signal.aborted)return
-        const removed=sessionSpecDrafts.remove(scope)
-        resume.remove();message.textContent=removed?'Draft を再検査して再開しました。':
-          'Draft を再開しました。保存領域の保持分を削除できませんでした。'
+        // Keep the recovery copy until the user explicitly replaces or deletes
+        // it. A reload after resuming must not lose the only retained draft.
+        resumedRetained=true
+        resume.remove();forget.remove();message.textContent='Draft を再検査して再開しました。保持したコピーは残しています。'
         specEditorViewer?.redraw?.()
-      }catch(error){if(!lifetime.signal.aborted){message.textContent=error.message;resume.disabled=false}}
+      }catch(error){if(!lifetime.signal.aborted){message.textContent=error.message;resume.disabled=forget.disabled=false}}
     }
-    choices.before(resume,message)
+    choices.before(resume,forget,message)
   }
   let nextEditor=null
   const finish=()=>{
@@ -8852,7 +8860,11 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       const saved=encodeSpecDraft(editor.draft,snapshot.profileId)
       const url=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
-    }],['破棄',finish],['取消',()=>{nextEditor=null;choices.hidden=true}]]){
+    }],['破棄',()=>{
+      if(resumedRetained&&sessionSpecDrafts.has(scope)&&
+        (!confirm('再開元の保持した Draft も削除しますか？')||!sessionSpecDrafts.remove(scope)))return
+      finish()
+    }],['取消',()=>{nextEditor=null;choices.hidden=true}]]){
       const b=document.createElement('button');b.textContent=label;b.onclick=action;choices.append(b)
     }
   }
