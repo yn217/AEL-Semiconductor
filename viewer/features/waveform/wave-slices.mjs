@@ -1,3 +1,5 @@
+import {yieldToEventLoop} from '../../services/cooperative-yield.mjs'
+
 // VCD declarations list bits from left to right, including ascending ranges.
 export function declaredRange(name,width){
   if(!Number.isInteger(width)||width<1||width>65536)return null
@@ -33,11 +35,12 @@ export function sliceWaveValue(value,width,slice){
 // display order or another lane changes, and release them with the response.
 const sliceProjections=new WeakMap()
 
-export function projectWaveSlices(wave,slices){
+function* projectionSteps(wave,slices){
   if(!wave||!slices.size)return wave
-  return {...wave,signals:wave.signals.map(signal=>{
+  const signals=[]
+  for(const signal of wave.signals){
     const slice=slices.get(signal.id)
-    if(!slice)return signal
+    if(!slice){signals.push(signal);continue}
     let recent=sliceProjections.get(signal)
     if(!recent){recent=[];sliceProjections.set(signal,recent)}
     const key=JSON.stringify([slice.first,slice.length,slice.label])
@@ -45,12 +48,14 @@ export function projectWaveSlices(wave,slices){
     if(hit!==-1){
       const [entry]=recent.splice(hit,1)
       recent.unshift(entry)
-      return entry.signal
+      signals.push(entry.signal);continue
     }
     const value=v=>sliceWaveValue(v,signal.width,slice)
     const initial=value(signal.initial), changes=[]
     let previous=initial
+    let processed=0
     for(const [tick,raw] of signal.changes){
+      if(++processed===4096){processed=0;yield}
       const next=value(raw)
       if(next!==previous){changes.push([tick,next]);previous=next}
     }
@@ -58,8 +63,30 @@ export function projectWaveSlices(wave,slices){
       width:slice.length,initial,changes}
     recent.unshift({key,signal:projected})
     if(recent.length>2)recent.pop()
-    return projected
-  })}
+    signals.push(projected)
+  }
+  return {...wave,signals}
+}
+
+export function projectWaveSlices(wave,slices){
+  const steps=projectionSteps(wave,slices)
+  let step
+  do{step=steps.next()}while(!step.done)
+  return step.value
+}
+
+// Large buses can contain millions of transitions. Yield between bounded
+// chunks and discard unfinished projections when the view changes.
+export async function projectWaveSlicesAsync(wave,slices,signal){
+  const steps=projectionSteps(wave,slices)
+  await yieldToEventLoop()
+  while(!signal?.aborted){
+    const step=steps.next()
+    if(step.done)return step.value
+    await yieldToEventLoop()
+  }
+  steps.return()
+  return null
 }
 
 // Display order is independent of VCD declaration order and signal identity.

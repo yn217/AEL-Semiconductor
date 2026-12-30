@@ -6,7 +6,7 @@ import {formatWaveValue,waveValuePreview} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
-import {declaredRange,parseWaveSlice,projectWaveSlices,orderWaveSignals} from './wave-slices.mjs'
+import {declaredRange,parseWaveSlice,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals} from './wave-slices.mjs'
 import {buildHierarchy} from './waveform-analysis.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
@@ -71,6 +71,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
+  let projectionController=null
   let point=null,pointTimer=null,eventFrame=null,eventTable=null
   const pointCache=new Map()
   const slices=new Map()
@@ -229,7 +230,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           else{pendingSignalId=null;pendingSignalName=null;$('status').textContent='指定された信号は現在の索引にありません。'}
         }
       }else{
-        rawWave=orderWaveSignals(withUnobservedCutoff(data),chosen.keys());wave=projectWaveSlices(rawWave,slices);draw()
+        rawWave=orderWaveSignals(withUnobservedCutoff(data),chosen.keys())
+        const projected=await projectWaveSlicesAsync(rawWave,new Map(slices),controller.signal)
+        if(!projected||controller.signal.aborted||ticket!==generation||!panel.open)return
+        wave=orderWaveSignals(projected,chosen.keys());draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 表示上限を超えた区間は未描画です。カーソル位置の値は個別に取得します。':'')
       }
@@ -242,7 +246,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     ;[entries[index],entries[target]]=[entries[target],entries[index]]
     chosen.clear();for(const entry of entries)chosen.set(...entry)
     if(rawWave){
-      rawWave=orderWaveSignals(rawWave,chosen.keys());wave=projectWaveSlices(rawWave,slices)
+      rawWave=orderWaveSignals(rawWave,chosen.keys())
+      if(wave)wave=orderWaveSignals(wave,chosen.keys())
       draw();if(cursor!==null)setCursor(cursor)
     }
     renderChosen()
@@ -290,7 +295,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         input.setAttribute('aria-label',signal.name+' のビット範囲')
         input.value=slices.get(id)?.label||''
         input.maxLength=32
-        apply.onclick=()=>{
+        apply.onclick=async()=>{
           const slice=input.value.trim()?parseWaveSlice(input.value,range):null
           if(input.value.trim()&&!slice){
             input.setCustomValidity('宣言方向に沿った範囲を1024ビット以内で指定してください。')
@@ -298,7 +303,18 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           }
           input.setCustomValidity('')
           if(slice)slices.set(id,slice);else slices.delete(id)
-          if(rawWave){wave=projectWaveSlices(rawWave,slices);draw();if(cursor!==null)setCursor(cursor)}
+          if(rawWave){
+            projectionController?.abort()
+            const controller=projectionController=new AbortController(), source=rawWave
+            $('view-status').textContent='ビット範囲を計算中…'
+            try{
+              const projected=await projectWaveSlicesAsync(source,new Map(slices),controller.signal)
+              if(!projected||controller.signal.aborted||!rawWave)return
+              wave=orderWaveSignals(projected,chosen.keys());draw();if(cursor!==null)setCursor(cursor)
+              $('view-status').textContent='ビット範囲を表示しました。'
+            }catch(error){if(!controller.signal.aborted)$('view-status').textContent=error.message}
+            finally{if(projectionController===controller)projectionController=null}
+          }
         }
         input.oninput=()=>input.setCustomValidity('')
         row.append(input,apply)
@@ -307,6 +323,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
   }
   function loadWave(preserveCursor=false){
+    projectionController?.abort();projectionController=null
     clearPoint(true)
     const restore=preserveCursor?(cursor??pendingCursor):null
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
@@ -341,6 +358,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     updateWindowControls();loadWave(true)
   }
   function reset(initial=null){
+    projectionController?.abort();projectionController=null
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search='';activeSignal=null
     updateValueInspector()
     showMarkers();showExpected();$('expected-signal').replaceChildren()
@@ -843,6 +861,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     })
   },{passive:true})
   panel.onclose=()=>{
+    projectionController?.abort();projectionController=null
     if(scrollFrame!==null)cancelAnimationFrame(scrollFrame)
     if(denseRedraw!==null)cancelAnimationFrame(denseRedraw)
     denseRedraw=null;renderSignal.retainVisible([])

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices,orderWaveSignals} from '../viewer/features/waveform/wave-slices.mjs'
+import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals} from '../viewer/features/waveform/wave-slices.mjs'
 
 const descending=declaredRange('top.data[7:4]',4)
 const ascending=declaredRange('top.data[0:3]',4)
@@ -26,6 +26,9 @@ assert.equal(projected.signals[0].validBefore,'9')
 assert.equal(wave.signals[0].width,4)
 assert.equal(projectWaveSlices(wave,new Map([[1,high]])).signals[0],projected.signals[0])
 assert.notEqual(projectWaveSlices(wave,new Map([[1,{first:2,length:2,label:'[5:4]'}]])).signals[0],projected.signals[0])
+assert.equal((await projectWaveSlicesAsync(wave,new Map([[1,high]]))).signals[0],projected.signals[0])
+const cancelled=new AbortController();cancelled.abort()
+assert.equal(await projectWaveSlicesAsync(wave,new Map([[1,high]]),cancelled.signal),null)
 const ordered=orderWaveSignals({signals:[{id:1},{id:2},{id:3}]},[3,1,2])
 assert.deepEqual(ordered.signals.map(s=>s.id),[3,1,2])
 assert.deepEqual(orderWaveSignals(wave,[1]).signals[0],wave.signals[0])
