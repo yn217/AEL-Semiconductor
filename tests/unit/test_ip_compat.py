@@ -95,6 +95,16 @@ class IpCompatTest(unittest.TestCase):
         self.assertEqual(r["status"], "unknown")
         self.assertIn("not compared", r["reasons"][0])
 
+    def test_equal_unknown_interface_fields_do_not_establish_compatibility(self):
+        for axis, field in (("ports", "width"), ("ports", "direction"),
+                            ("domains", "clock"), ("domains", "reset")):
+            with self.subTest(axis=axis, field=field):
+                items = copy.deepcopy(A[axis])
+                items[0][field] = None
+                old = dict(A, **{axis: items})
+                new = variant(**{axis: items})
+                self.assertEqual(compare_releases(old, new)["status"], "unknown")
+
     def test_record_status_not_run_stale_and_current(self):
         record = ip_compat.compatibility_record(compare_releases(A, variant()))
         self.assertEqual(ip_compat.record_status(None, A, variant()), "not_run")

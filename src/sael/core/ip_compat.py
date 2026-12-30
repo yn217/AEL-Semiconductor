@@ -149,8 +149,25 @@ def _diff(old, new, fields):
     return diffs
 
 
-def _unresolved(items):
-    return [i.get("name") for i in items if i.get("type") is None or ("default" in i and i["default"] is None)]
+def _unresolved(items, axis):
+    """Equal unknown values do not establish compatibility."""
+    def known(value):
+        return value is not None and not (isinstance(value, str) and
+                                          value.strip().lower() in ("", "unknown", "unresolved", "?"))
+
+    missing = []
+    for item in items:
+        fields = {"ports": ("type", "direction", "width"),
+                  "parameters": ("type", "default"),
+                  "domains": ("kind", "clock", "reset")}[axis]
+        invalid = any(not known(item.get(field)) for field in fields)
+        if axis == "ports":
+            invalid |= item.get("direction") not in ("input", "output", "inout", "ref")
+            width = item.get("width")
+            invalid |= type(width) is int and width <= 0
+        if invalid:
+            missing.append(item["name"])
+    return missing
 
 
 def _breaking(diff):
@@ -217,8 +234,8 @@ def compare_releases(old, new, consumer=None):
     report["axes"] = axes
     report["notCompared"] = list(NOT_COMPARED_AXES)
     report["consumerChecks"] = {"stimulusAcceptance": "not_run", "observationContract": "not_run"}
-    unresolved = sorted({name for axis in ("ports", "parameters") if axis not in missing
-                         for name in _unresolved(old[axis]) + _unresolved(new[axis])})
+    unresolved = sorted({name for axis in AXES if axis not in missing
+                         for name in _unresolved(old[axis], axis) + _unresolved(new[axis], axis)})
     breaking = any(_breaking(d) for d in ports) or any(d["change"] != "added" for d in domains)
     param_changes = [d for d in params if d["change"] != "added"]
     if breaking:
@@ -229,7 +246,7 @@ def compare_releases(old, new, consumer=None):
         report["reasons"].append("axes not provided: " + ", ".join(missing))
     elif unresolved:
         report["status"] = "unknown"
-        report["reasons"].append("type or default not read from RTL; not compared: " + ", ".join(unresolved))
+        report["reasons"].append("interface fields unresolved; not compared: " + ", ".join(unresolved))
     elif param_changes:
         report["status"] = "unknown"
         report["reasons"].append("parameter default/type changed; consumer bindings must be re-checked")
