@@ -67,13 +67,14 @@ def read_records(decisions, requirements=None, anchors=None):
         diagnostics.append({"id": id_, "revision": rev, "status": "invalid", "errors": ["duplicate revision"]})
     valid = [d for d in valid if (d["id"], d["revision"]) not in dup]
     by_revision = {(d["id"], d["revision"]): d for d in valid}
-    invalid_links = set()
+    invalid_links, unresolved_links = set(), set()
     for key, d in by_revision.items():
         ref = d["supersedesRef"]
         if not ref:
             continue
         target = (ref["id"], ref["revision"])
         if target not in by_revision:
+            unresolved_links.add(key)
             diagnostics.append({"id": key[0], "revision": key[1], "status": "unresolved", "errors": ["supersedesRef unavailable"]})
         elif _scope(by_revision[target]) != _scope(d):
             invalid_links.add(key)
@@ -87,6 +88,19 @@ def read_records(decisions, requirements=None, anchors=None):
             if not link:
                 break
             cursor = (link["id"], link["revision"])
+    # An otherwise valid successor cannot establish a current chain through
+    # an unavailable or invalid predecessor.
+    for key in by_revision:
+        cursor, seen = key, set()
+        while cursor in by_revision and cursor not in seen:
+            if cursor in unresolved_links or cursor in invalid_links:
+                unresolved_links.add(key)
+                break
+            seen.add(cursor)
+            ref = by_revision[cursor]["supersedesRef"]
+            if not ref:
+                break
+            cursor = (ref["id"], ref["revision"])
     for key in sorted(invalid_links):
         diagnostics.append({"id": key[0], "revision": key[1], "status": "invalid", "errors": ["supersedesRef cycle or scope mismatch"]})
     valid = [d for d in valid if (d["id"], d["revision"]) not in invalid_links]
@@ -100,7 +114,9 @@ def read_records(decisions, requirements=None, anchors=None):
             "instancePath": d["instancePath"], "question": d["question"],
             "alternatives": [dict(a) for a in d["alternatives"]],
             "selectedAlternativeId": d["selectedAlternativeId"], "supersedesRef": d["supersedesRef"],
-            "version": "current" if d["revision"] == latest[d["id"]] and (d["id"], d["revision"]) not in replaced else "superseded",
+            "version": ("unknown" if (d["id"], d["revision"]) in unresolved_links
+                        else "current" if d["revision"] == latest[d["id"]] and (d["id"], d["revision"]) not in replaced
+                        else "superseded"),
             "decision": chosen["description"] if chosen else "undecided",
             "rejected": [{"id": a["id"], "reason": a["tradeoffs"]} for a in d["alternatives"] if a["disposition"] == "rejected"],
             "rationale": d["rationale"], "rationaleKnown": d["rationale"] != UNKNOWN,

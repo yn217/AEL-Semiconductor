@@ -29,6 +29,14 @@ def make(**kw):
 
 
 class DesignDecision(unittest.TestCase):
+    def test_missing_predecessor_cannot_establish_current_chain(self):
+        first = make(id='DD-A', supersedesRef={'id': 'DD-MISSING', 'revision': 1})
+        second = make(id='DD-B', supersedesRef={'id': 'DD-A', 'revision': 1})
+        result = dd.read_records([first, second])
+        self.assertEqual({r['id']: r['version'] for r in result['rows']},
+                         {'DD-A': 'unknown', 'DD-B': 'unknown'})
+        self.assertTrue(any(d['status'] == 'unresolved' for d in result['diagnostics']))
+
     def test_normal_fields_are_separate(self):
         out = dd.read_records([make()], [{"id": "REQ-FIFO-1"}])
         row = out["rows"][0]
