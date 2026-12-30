@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict'
+import {createHumanFirstSession} from '../viewer/features/ai-review/human-first-session.mjs'
+const session=createHumanFirstSession()
+assert.throws(()=>session.recordInitial('A'))
+session.edit('A','初期判断')
+session.recordInitial('A')
+assert.throws(()=>session.recordInitial('A'))
+assert.equal(session.read('B').initial,null)
+session.editFollowup('A','answer1','検討中')
+assert.equal(session.followupDraft('A','answer1'),'検討中')
+session.recordFollowup('A','answer1','変更後')
+assert.equal(session.followup('A','answer1').judgment,'変更後')
+assert.equal(session.read('A').initial.judgment,'初期判断')
+session.clear()
+assert.equal(session.read('A').initial,null)

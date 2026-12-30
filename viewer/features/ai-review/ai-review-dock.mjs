@@ -3,6 +3,7 @@ import {aiDockPlacement,aiDockLayoutState,aiDockAvailableWidth,clampAiDockSize,a
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
 import {createAiDecisionSession,judgmentAnswerIdentity,immutableJudgment} from './ai-judgment-evidence.mjs'
+import {createHumanFirstSession} from './human-first-session.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
@@ -16,10 +17,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     toggle.textContent=toggleLabel+(pending.size?' · 新着 '+pending.size+' 対象':'')
   }
   const selection=createAiReviewSelection(snapshot,openEvidence)
-  const decisions=createAiDecisionSession()
+  const decisions=createAiDecisionSession(), humanFirst=createHumanFirstSession()
   let revoked=false
   window.addEventListener('sael:permission-revoked',()=>{
-    revoked=true;selection.revoke();decisions.clear();results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
+    revoked=true;selection.revoke();decisions.clear();humanFirst.clear();results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
   },{once:true})
   let splitterEl=null
@@ -97,8 +98,36 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
     if(sourceFirst&&!revealed.has(scope)&&rows.length){
       content.append(node('p','主作業領域の原文と根拠を先に確認してください。'))
+      const human=humanFirst.read(scope)
+      if(human.initial)content.append(node('p','記録済みの初期判断 · '+human.initial.judgment))
+      else{
+        const label=node('label','人間の初期判断（任意）')
+        const draft=node('textarea','');draft.value=human.draft;draft.maxLength=4000
+        draft.dataset.focusKey='human-initial'
+        const record=button('初期判断を記録',()=>{humanFirst.recordInitial(scope);render()})
+        record.disabled=!draft.value.trim()
+        draft.oninput=()=>{humanFirst.edit(scope,draft.value);record.disabled=!draft.value.trim()}
+        label.append(draft);content.append(label,record)
+      }
       content.append(button('AI判断を表示',()=>{revealed.add(scope);render()}))
     }else{
+      if(sourceFirst&&humanFirst.read(scope).initial&&rows.length){
+        const initial=humanFirst.read(scope).initial
+        content.append(node('p','人間の初期判断 · '+initial.judgment))
+        for(const row of rows){
+          const answerId=judgmentAnswerIdentity(row)
+          const label=node('label','AI開示後の判断 · '+(row.modelId||'モデル不明'))
+          const draft=node('textarea','');draft.maxLength=4000
+          draft.value=humanFirst.followupDraft(scope,answerId)
+          draft.dataset.focusKey='human-followup:'+answerId
+          const record=button('開示後の判断を記録',()=>{
+            humanFirst.recordFollowup(scope,answerId,draft.value);render()
+          },'human-record:'+answerId)
+          record.disabled=!draft.value.trim()
+          draft.oninput=()=>{humanFirst.editFollowup(scope,answerId,draft.value);record.disabled=!draft.value.trim()}
+          label.append(draft);content.append(label,record)
+        }
+      }
       if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence,session:decisions}))
       // The raw answer can contain many findings. Mount it only when requested
       // so opening the comparison does not duplicate every evidence card.
