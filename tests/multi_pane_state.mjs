@@ -9,6 +9,17 @@ function base(){
     {id:'R',tabs:[t('rtl'),t('tb')],activeTab:m.tabKey(t('tb')),viewState:{scrollTop:99}}]})
 }
 
+// A→B→A must not revive a request issued during the first visit to A.
+{
+  const initial=m.issueToken(base(),'R','old')
+  const response={token:'old',epoch:initial.contextEpoch,...ctx,tabKey:initial.panes[1].activeTab}
+  const b=m.applyReveal(initial,'R',t('rtl'),{},{explicit:true}).ws
+  const a=m.applyReveal(b,'R',t('tb'),{},{explicit:true}).ws
+  assert.equal(m.acceptResponse(a,response).accepted,false)
+  const replaced=m.replaceActiveTab(initial,'R',t('other')).ws
+  assert.equal(m.acceptResponse(replaced,response).accepted,false)
+}
+
 // pin: replacement forbidden, related list still updates
 let ws=base()
 ws=m.setPinned(ws,'R',m.tabKey(t('tb'))).ws
@@ -109,7 +120,7 @@ assert.equal(m.acceptResponse(ws,{token:'t5',epoch:0,snapshotId:'s1',profileId:'
 assert.equal(m.acceptResponse(ws,{token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).accepted,true)
 assert.notEqual(m.tabKey({...t('a|b'),viewKind:'c'}),m.tabKey({...t('a'),viewKind:'b|c'}))
 assert.equal(m.acceptResponse(m.replaceActiveTab(ws,'R',t('new')).ws,
-  {token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).reason,'tab-mismatch')
+  {token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).reason,'unknown-or-cancelled-token')
 // three-pane fallback keeps hidden pane tabs, pins and viewState
 {
   let w=m.createWorkspace({context:ctx,panes:[

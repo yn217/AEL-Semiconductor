@@ -21,6 +21,11 @@ export function createWorkspace({context,panes,ratio=45}){
 
 const pane=(ws,id)=>ws.panes.find(item=>item.id===id)
 
+function invalidatePaneRequests(ws,paneId){
+  for(const [token,request] of Object.entries(ws.pending))
+    if(request.paneId===paneId)delete ws.pending[token]
+}
+
 export function setPinned(ws,paneId,key,pinned=true){
   const next=clone(ws), target=pane(next,paneId)
   if(!target||!target.tabs.some(tab=>tabKey(tab)===key))return {ws,error:'unknown-tab'}
@@ -35,6 +40,7 @@ export function replaceActiveTab(ws,paneId,tab){
   if(target.activeTab!==null&&target.pinned.includes(target.activeTab))return {ws,error:'pinned'}
   let key
   try{key=tabKey(tab)}catch{return {ws,error:'invalid-tab-key'}}
+  if(target.activeTab!==key)invalidatePaneRequests(next,paneId)
   const index=target.tabs.findIndex(item=>tabKey(item)===target.activeTab)
   if(index>=0&&!target.tabs.some(item=>tabKey(item)===key))target.tabs[index]=tab
   else if(!target.tabs.some(item=>tabKey(item)===key))target.tabs.push(tab)
@@ -60,6 +66,7 @@ export function applyReveal(ws,paneId,tab,viewState,{explicit=false}={}){
   if(!explicit&&target.pinned.includes(target.activeTab)&&target.activeTab!==key)return {ws,applied:false}
   if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
   const next=clone(ws), copy=pane(next,paneId)
+  if(copy.activeTab!==key)invalidatePaneRequests(next,paneId)
   if(!copy.tabs.some(item=>tabKey(item)===key))copy.tabs.push(tab)
   copy.activeTab=key
   copy.viewState={...copy.viewState,...viewState}
@@ -75,6 +82,7 @@ export function scrollPane(ws,paneId,scrollTop){
 export function swap(ws){
   if(ws.layoutMode==='maximized'||ws.panes.length<2)return ws
   const next=clone(ws), [a,b]=next.panes
+  invalidatePaneRequests(next,a.id);invalidatePaneRequests(next,b.id)
   for(const field of ['tabs','activeTab','pinned','viewState']){const hold=a[field];a[field]=b[field];b[field]=hold}
   return next
 }
