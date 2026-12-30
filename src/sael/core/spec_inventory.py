@@ -178,12 +178,18 @@ def inspect(root, rel, cancel_event=None):
             with open_checked(root, rel) as stream:
                 lines = 0
                 for line in _bounded_lines(stream):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise IndexCancelled("inventory cancelled")
                     line.decode("utf-8")
                     lines += 1
             doc.update(unitKind="lineRange", lineCount=lines,
                        expectedUnitCount=max(1, -(-lines // MD_BLOCK_LINES)))
         if doc["expectedUnitCount"] > MAX_UNITS:
             raise ValueError("LIMIT_EXCEEDED")
+    except IndexCancelled:
+        doc.update(status="CANCELLED")
+        doc["diagnostics"].append(dict(code="CANCELLED"))
+        return doc
     except ValueError as e:
         doc["status"] = "BLOCKED"
         doc["diagnostics"].append(dict(code=str(e) if str(e).isupper() else "CORRUPT", note=str(e)))
@@ -298,6 +304,8 @@ def process_units(root, doc, pending, cancel_event=None, *, source_path=None):
                 try:
                     page = reader.pages[n - 1]
                     text = page.extract_text() or ""
+                    if cancel_event is not None and cancel_event.is_set():
+                        return
                     if text.strip():
                         yield n, _text_unit(text)
                         continue
