@@ -7662,12 +7662,17 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     for(const id of [...savedHistory].reverse()){
       const button=document.createElement('button');button.textContent=id
       button.onclick=async()=>{
+        relatedNavigation?.abort()
+        const controller=relatedNavigation=new AbortController(), intent=navigation
+        const active=()=>!controller.signal.aborted&&navigation===intent&&!accessRevoked
         try{
-          if(!known.has(id)&&snapshot.windowed)await fetchWindow(id)
+          if(!known.has(id)&&snapshot.windowed)await fetchWindow(id,controller.signal)
+          if(!active())return
           const item=known.get(id)||db.get(id)
           if(item?.kind!=='Requirement')throw Error('履歴の仕様を取得できません。')
           historyMenu.open=false;choose(item);render()
-        }catch(error){$('notice').textContent=error.message}
+        }catch(error){if(active()&&error.name!=='AbortError')$('notice').textContent=error.message}
+        finally{if(relatedNavigation===controller)relatedNavigation=null}
       }
       historyList.append(button)
     }
