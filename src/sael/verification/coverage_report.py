@@ -10,6 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from model_loader import approved_na, digest
+from .verification_result_gui import audit_checkpoint_record
 
 
 def measurements(model, requirement_ids=None, run_id=None):
@@ -39,6 +40,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 (record.get("kind") != "Trace" or key in model.valid_traces) and
                 all(a in model.resolved for a in record.get("sourceAnchors", [])))
     patterns, obligations, runs = (defaultdict(list) for _ in range(3))
+    checkpoint_audits = defaultdict(list)
     observed = defaultdict(set)
     verified, implemented_links = defaultdict(list), defaultdict(set)
     # Restrict secondary indexes before expanding checkpoint and evidence fan-out.
@@ -93,6 +95,11 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
             if scoped and key not in checkpoint_ids:
                 continue
             runs[key].append((run["runId"], result["status"]))
+            if result["status"] == "pass":
+                audit = audit_checkpoint_record(result["status"], "current", run["provenance"],
+                    getattr(model, "command_checks", {}).get(run["id"], "unverified"),
+                    result.get("artifactId"), result.get("span"))
+                checkpoint_audits[key].append(audit["status"])
 
     def empty_counts():
         return dict.fromkeys(("applicable", "na", "undecided", "plan", "implementation", "evaluated", "passed"), 0)
@@ -260,12 +267,20 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         elif outcomes and outcomes[0][1] in ("pass", "fail"):
             evaluated_keys.add(key)
             (passed_keys if outcomes[0][1] == "pass" else failed_keys).add(key)
+    # Recorded verdicts and evidence qualification have different denominators
+    # and must remain visible separately. V1 does not record comparison counts.
+    audit_states = dict(suspect=0, unverified=0, qualified=0)
+    for key in passed_keys:
+        status = checkpoint_audits[key][0] if checkpoint_audits[key] else "SUSPECT"
+        audit_states[{"SUSPECT": "suspect", "UNVERIFIED": "unverified",
+                      "VERIFIED": "qualified"}.get(status, "suspect")] += 1
     summary_result["dimensions"] = dict(
         obligations=dimension(summary_counts["passed"], summary_counts["applicable"]),
         patterns=dimension(len(linked_patterns), len(dimension_patterns)),
         checkers=dimension(len(linked_checkers), len(checker_ids)),
         checkpointEvidence=dimension(len(evaluated_keys), len(checkpoint_keys)),
         checkpointPass=dimension(len(passed_keys), len(checkpoint_keys)),
+        checkpointAudit=audit_states,
         evidenceStates=dict(failed=len(failed_keys), ambiguous=len(ambiguous_keys),
                             insufficient_or_unexecuted=len(checkpoint_keys - evaluated_keys - ambiguous_keys)),
         scope="Registered patterns for scoped obligations; profile checkers; approved linked applicable checkpoints")

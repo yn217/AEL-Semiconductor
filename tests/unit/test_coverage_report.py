@@ -30,6 +30,20 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_recorded_pass_is_not_qualified_without_comparison_counts(self):
+        model = fixture()
+        run = model.by_kind["EvidenceRun"][0]
+        audit = report(model)["summary"]["dimensions"]["checkpointAudit"]
+        self.assertEqual(audit, dict(suspect=1, unverified=0, qualified=0))
+        model.command_checks = {run["id"]: "matched"}
+        run["results"][0].update(artifactId="LOG", span=dict(
+            startLine=1, startColumn=1, endLine=1, endColumn=2))
+        dims = report(model)["summary"]["dimensions"]
+        self.assertEqual(dims["checkpointPass"]["numerator"], 1)
+        self.assertEqual(dims["checkpointAudit"], dict(suspect=0, unverified=1, qualified=0))
+        run["results"].append(dict(run["results"][0]))
+        self.assertEqual(report(model)["summary"]["dimensions"]["checkpointAudit"]["unverified"], 0)
+
     def test_duplicate_and_synthetic_results_cannot_establish_pass(self):
         model = fixture()
         results = model.by_kind["EvidenceRun"][0]["results"]

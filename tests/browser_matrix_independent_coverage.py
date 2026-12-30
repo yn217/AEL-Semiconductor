@@ -31,6 +31,7 @@ def main():
                 page.locator('#matrix-open').click()
                 dialog = page.get_by_role('dialog', name='検証マトリクス')
                 expect(dialog.get_by_text('チェックポイント評価', exact=False)).to_be_visible(timeout=15000)
+                expect(dialog.get_by_text('記録 PASS の証跡監査', exact=False)).to_be_visible(timeout=15000)
                 if os.environ.get('SAEL_SCREENSHOT_DIR'):
                     directory = Path(os.environ['SAEL_SCREENSHOT_DIR'])
                     directory.mkdir(parents=True, exist_ok=True)
@@ -47,7 +48,8 @@ def main():
                     page.screenshot(path=str(directory / 'matrix-light.png'))
                 dialog.get_by_role('searchbox').fill('OB-003-01-02')
                 row = dialog.locator('tbody tr').filter(has_text='OB-003-01-02').first
-                expect(row).to_contain_text('current · FAIL', timeout=15000)
+                expect(row).to_contain_text('run-mixed', timeout=15000)
+                expect(row).to_contain_text('CP-02 FAIL')
                 row.get_by_text('1 件（要求単位）').click()
                 expect(row).to_contain_text('run-mixed · ART-COV-MIX · bins 3/4 (75%)')
                 expect(row).to_contain_text('観測未リンク')
@@ -55,7 +57,7 @@ def main():
                 dialog.get_by_text('複数状態で絞る').click()
                 dialog.get_by_label('パターン候補のみ', exact=True).check()
                 dialog.get_by_label('FAIL 記録', exact=True).check()
-                expect(row).to_contain_text('current · FAIL')
+                expect(row).to_contain_text('CP-02 FAIL')
                 dialog.get_by_label('状態の一致条件').select_option('any')
                 dialog.get_by_role('button', name='複数条件を解除').click()
             finally:

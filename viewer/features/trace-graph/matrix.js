@@ -171,7 +171,7 @@ export function coverageLines({counts, rates, gaps, dimensions}) {
   const lines = [`適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`]
   for (const [key, label] of [
     ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
-    ['evaluated', '実行・評価完了'], ['passed', '現行合格'],
+    ['evaluated', '実行・評価記録'], ['passed', '現行記録 PASS'],
   ]) {
     const {numerator, denominator, percent} = rates[key]
     lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
@@ -179,7 +179,7 @@ export function coverageLines({counts, rates, gaps, dimensions}) {
   if (dimensions) {
     for (const [key, label] of [
       ['obligations', '義務合格'], ['patterns', 'パターン関連承認'], ['checkers', 'チェッカー観測承認'],
-      ['checkpointEvidence', 'チェックポイント評価'], ['checkpointPass', 'チェックポイント合格'],
+      ['checkpointEvidence', 'チェックポイント評価記録'], ['checkpointPass', 'チェックポイント記録 PASS'],
     ]) {
       const rate = dimensions[key]
       if (!rate) continue
@@ -188,6 +188,8 @@ export function coverageLines({counts, rates, gaps, dimensions}) {
     }
     const states = dimensions.evidenceStates
     if (states) lines.push(`評価 FAIL ${states.failed} · 評価競合 ${states.ambiguous} · 証跡不足・未実施 ${states.insufficient_or_unexecuted}`)
+    const audit = dimensions.checkpointAudit
+    if (audit) lines.push(`記録 PASS の証跡監査 · 要確認 ${audit.suspect} · 比較件数未確認 ${audit.unverified} · 確認済み ${audit.qualified}`)
     if (dimensions.scope) {
       const scope = dimensions.scope === 'Registered patterns for scoped obligations; profile checkers; approved linked applicable checkpoints'
         ? '対象義務の登録パターン · プロファイルのチェッカー · 適用対象の承認済み関連チェックポイント'
