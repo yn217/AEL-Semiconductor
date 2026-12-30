@@ -263,6 +263,26 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
                         nextOffset=offset + 100 if len(rows) > 100 and after is None else None,
                         nextAfter=rows[99][0] if len(rows) > 100 else None)
         result, remaining, budget, truncated = [], MAX_EVENTS, MAX_WINDOW_BYTES, False
+        # Reset epochs are shared by all lanes. Read them once and replay lazily;
+        # a window can consume at most MAX_EVENTS events plus one cutoff event.
+        lower = _sql_tick(start)
+        upper = _sql_tick(end - 1 if half_open else end)
+        prior_epoch = db.execute("SELECT epoch FROM epochs WHERE t<? ORDER BY t DESC,epoch DESC LIMIT 1",
+                                 (lower,)).fetchone()
+        prior_epoch = prior_epoch[0] if prior_epoch else 0
+        epoch_rows = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
+            WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch LIMIT ?""", (lower, upper, MAX_EVENTS + 1))
+        epoch_cache = []
+        def shared_epochs():
+            i = 0
+            while True:
+                if i == len(epoch_cache):
+                    item = epoch_rows.fetchone()
+                    if item is None:
+                        return
+                    epoch_cache.append(item)
+                yield epoch_cache[i]
+                i += 1
         for position, sid in enumerate(signals):
             # Reserve a share for every remaining lane. Unused capacity is
             # carried forward, so a dense early signal cannot starve later ones.
@@ -273,9 +293,9 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
             if row is None:
                 raise ValueError("Unknown signal")
             code, name, width = row
-            prior = db.execute("""SELECT value FROM changes WHERE code=? AND t<?
-                AND epoch=COALESCE((SELECT epoch FROM epochs WHERE t<? ORDER BY t DESC,epoch DESC LIMIT 1),0)
-                ORDER BY t DESC,rowid DESC LIMIT 1""", (code, _sql_tick(start), _sql_tick(start))).fetchone()
+            prior = db.execute("""SELECT value FROM changes INDEXED BY change_epoch_lookup
+                WHERE code=? AND epoch=? AND t<? ORDER BY t DESC,rowid DESC LIMIT 1""",
+                (code, prior_epoch, lower)).fetchone()
             initial = prior[0] if prior and start <= record_end else None
             if initial:
                 if len(initial) > lane_bytes:
@@ -284,16 +304,13 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
                     budget -= len(initial)
                     lane_bytes -= len(initial)
             changes, valid_before = [], None
-            upper = end - 1 if half_open else end
             # Stream two indexed scans. Sorting a UNION before LIMIT would
             # materialize the entire window even when only a few events fit.
             # Within a timestamp epochs increase in source insertion order.
             changes_cursor = db.execute("""SELECT t,value,epoch,1,rowid FROM changes
-                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, _sql_tick(start), _sql_tick(upper)))
-            epochs_cursor = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
-                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (_sql_tick(start), _sql_tick(upper)))
+                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, lower, upper))
             order = lambda row: (int(row[0]), row[2], row[3], row[4])
-            for time, value, _, _, _ in merge(changes_cursor, epochs_cursor, key=order):
+            for time, value, _, _, _ in merge(changes_cursor, shared_epochs(), key=order):
                 time = int(time)
                 size = len(value) if value is not None else 0
                 if len(changes) >= lane_events or size > lane_bytes:
@@ -306,7 +323,7 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
                 budget -= size
                 lane_bytes -= size
             remaining -= len(changes)
-            unobserved_from = max(start, record_end + 1) if upper > record_end else None
+            unobserved_from = max(start, record_end + 1) if (end - 1 if half_open else end) > record_end else None
             result.append(dict(id=sid, name=name, width=width, initial=initial,
                                changes=changes, validBefore=valid_before, unobservedFrom=unobserved_from))
         return dict(meta=meta, signals=result, start=start, end=end, truncated=truncated, recordEnd=record_end)
