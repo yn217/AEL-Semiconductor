@@ -5539,7 +5539,7 @@ class Handler(BaseHTTPRequestHandler):
                 if key not in index.anchors:
                     return self.error(404, "Unknown anchor")
                 return self.send(encode(index.anchors[key]))
-            if action in {"selection-page", "reverse-selection"} and key is None:
+            if (action == 'selection-page' and key is None or action == 'reverse-selection'):
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=7)
                 params = dict(pairs)
                 required = {"artifact", "first", "column", "last", "endColumn"}
@@ -5557,8 +5557,11 @@ class Handler(BaseHTTPRequestHandler):
                     state = index.warm_selection(params["artifact"], coords)
                     if state != "ready":
                         return self.send(encode(dict(state=state)), status=202 if state == "building" else 429)
-                    method = index.reverse_selection if action == "reverse-selection" else index.selection_page
-                    page = method(params["artifact"], *coords, start, size)
+                    if action == 'reverse-selection' and key is not None:
+                        page = index.reverse_selection_details(key, params['artifact'], *coords, start, size)
+                    else:
+                        method = index.reverse_selection if action == "reverse-selection" else index.selection_page
+                        page = method(params["artifact"], *coords, start, size)
                     return self.send(encode(page))
                 except SelectionBuildError as exc:
                     return self.error(503, str(exc))

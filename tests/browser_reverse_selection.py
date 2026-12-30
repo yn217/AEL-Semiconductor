@@ -1,5 +1,6 @@
 """Verify windowed RTL keyboard lookup uses the complete selection."""
 from pathlib import Path
+import os
 import sys
 from threading import Thread
 from unittest.mock import patch
@@ -74,6 +75,16 @@ def main():
                     owner = dialog.locator("details div button").first
                     owner.wait_for()
                     owner_id = owner.inner_text()
+                    dialog.get_by_role('button', name=owner_id+' の関連根拠').click()
+                    details = page.get_by_role('dialog', name='選択範囲の関連根拠')
+                    expect(details.get_by_role('status')).to_contain_text('件')
+                    evidence = os.environ.get('SAEL_UI_EVIDENCE')
+                    if evidence:
+                        Path(evidence).mkdir(parents=True, exist_ok=True)
+                        for light in (False, True):
+                            page.evaluate("light => document.body.classList.toggle('light',light)", light)
+                            page.screenshot(path=str(Path(evidence) / ('light.png' if light else 'dark.png')))
+                    details.get_by_role('button', name='閉じる').click()
                     scroll = page.locator("#rtl").evaluate(
                         "e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}")
                     assert scroll > 0
@@ -90,6 +101,12 @@ def main():
                         "e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}")
                     assert scroll > 0
                     page.keyboard.press("Enter")
+                    # This fixture's link is indirect, so keyboard lookup must
+                    # offer an explicit choice instead of auto-approving it.
+                    choice = page.locator('#status button[data-id="REQ-FIFO-008"]')
+                    expect(choice).to_be_visible()
+                    choice.focus()
+                    page.keyboard.press('Enter')
                     expect(page.locator("#jump")).to_have_value("REQ-FIFO-008")
                     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                     assert page.locator("#rtl").evaluate("e => e.scrollTop") == scroll

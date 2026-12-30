@@ -44,6 +44,43 @@ export function setupReverseTarget({button,currentTarget,request,openRequirement
   dialog.onclose=()=>{controller?.abort();button.focus()}
 }
 
+export function setupReverseSelectionDetails({request,openRequirement}){
+  const dialog=document.createElement('dialog');dialog.className='relation-dialog'
+  dialog.setAttribute('aria-label','選択範囲の関連根拠')
+  const title=document.createElement('strong'),close=document.createElement('button')
+  close.textContent='閉じる';close.onclick=()=>dialog.close()
+  const status=document.createElement('p'),list=document.createElement('div')
+  status.setAttribute('role','status')
+  const prev=document.createElement('button'),next=document.createElement('button'),go=document.createElement('button')
+  prev.textContent='前へ';next.textContent='次へ';go.textContent='要求を開く'
+  dialog.append(title,close,status,list,prev,next,go);document.body.append(dialog)
+  let controller=null, owner=null, selection=null, offset=0, beforeOpen=null
+  async function load(start){
+    controller?.abort();controller=new AbortController()
+    const signal=controller.signal
+    status.textContent='関連根拠を取得中…';list.replaceChildren();prev.disabled=next.disabled=true
+    try{
+      const result=await request(owner,selection,start,signal)
+      if(signal.aborted)return
+      offset=start;status.textContent=result.total+' 件 · '+(result.total?start+1:0)+'–'+Math.min(start+20,result.total)
+      for(const row of result.items){
+        const p=document.createElement('p'),s=row.span
+        p.textContent=[row.anchor,s?'L'+s.startLine+':'+s.startColumn+'–L'+s.endLine+':'+s.endColumn:null,
+          row.relation,row.state,row.role,row.indirect?'間接関連':null,row.via,row.rationale].filter(Boolean).join(' · ')
+        list.append(p)
+      }
+      prev.disabled=start===0;next.disabled=start+20>=result.total
+    }catch(error){if(!signal.aborted)status.textContent=error.message}
+  }
+  prev.onclick=()=>load(Math.max(0,offset-20));next.onclick=()=>load(offset+20)
+  go.onclick=()=>{const id=owner;dialog.close();beforeOpen?.();openRequirement(id)}
+  dialog.onclose=()=>controller?.abort()
+  return (id,range,closePrevious=null)=>{
+    owner=id;selection=range;beforeOpen=closePrevious;title.textContent=id+' · 選択範囲の関連根拠'
+    dialog.showModal();void load(0)
+  }
+}
+
 export function setupForwardTarget({button,currentRequirement,request,openTarget}){
   const dialog=document.createElement('dialog');dialog.className='relation-dialog'
   dialog.setAttribute('aria-label','要求の関連成果物')

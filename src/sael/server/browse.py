@@ -2646,6 +2646,34 @@ class BrowseIndex:
         return dict(items=list(owners[start:start+size]), total=len(owners), start=start,
                     autoEligible=len(owners) == 1 and eligible)
 
+    def reverse_selection_details(self, owner, artifact, first, column, last, end_column, start=0, size=20):
+        """Explain one owner's matching source ranges without materializing every owner."""
+        if (self.records.get(owner, {}).get('kind') != 'Requirement' or
+                not 0 <= start <= 10**9 or not 1 <= size <= 100):
+            raise ValueError('Invalid reverse detail page')
+        source_ids = set(self.records[owner].get('sourceAnchors', ()))
+        items, total = [], 0
+        def collect(anchor_id):
+            nonlocal total
+            anchor = self.anchors.get(anchor_id, {})
+            matches = []
+            if anchor_id in source_ids:
+                matches.append(dict(via=anchor_id, relation='source', state='source', role=None, rationale=None))
+            for trace_id in self.traces_by_anchor.get(anchor_id, ()):
+                trace = self.records[trace_id]
+                origin = trace['from']['id']
+                if origin != owner and owner not in self.by_pattern.get(origin, ()):
+                    continue
+                role = next((ref.get('role') for ref in trace['anchors'] if ref['anchorId'] == anchor_id), None)
+                matches.append(dict(via=trace_id, relation=trace['relation'], state=trace['reviewState'],
+                                    role=role, rationale=trace.get('rationale'), indirect=origin != owner))
+            for match in matches:
+                if start <= total < start + size:
+                    items.append(dict(anchor=anchor_id, span=anchor.get('snapshot', {}).get('span'), **match))
+                total += 1
+        self.selection_page(artifact, first, column, last, end_column, collect=collect)
+        return dict(items=items, total=total, start=start, owner=owner)
+
     def _reverse_owners(self, key):
         """Build a canonical anchor union once per snapshot, even for concurrent readers."""
         with self.reverse_lock:

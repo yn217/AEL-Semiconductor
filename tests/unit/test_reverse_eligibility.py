@@ -37,3 +37,15 @@ class ReverseEligibilityTest(unittest.TestCase):
         index = self.index('approved')
         index.by_anchor['A'] = ({'REQ', 'OTHER'}, set())
         self.assertFalse(index.reverse_selection('RTL', 1, 1, 1, 2)['autoEligible'])
+
+    def test_details_preserve_roles_states_and_paging(self):
+        index = self.index('proposed')
+        index.anchors = {'A': {'snapshot': {'span': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)}}}
+        index.records['T'].update(relation='implemented_by', anchors=[dict(anchorId='A', role='guard')], rationale='guard rule')
+        index.records['REQ']['sourceAnchors'] = ['A']
+        result = index.reverse_selection_details('REQ', 'RTL', 1, 1, 1, 2, start=1, size=1)
+        self.assertEqual(result['total'], 2)
+        self.assertEqual((result['items'][0]['role'], result['items'][0]['state']), ('guard', 'proposed'))
+        self.assertEqual(result['items'][0]['span']['startLine'], 1)
+        with self.assertRaises(ValueError):
+            index.reverse_selection_details('UNKNOWN', 'RTL', 1, 1, 1, 2)

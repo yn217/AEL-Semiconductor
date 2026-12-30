@@ -36,7 +36,7 @@ import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
-import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
+import {setupReverseTarget,setupForwardTarget,setupReverseSelectionDetails} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,sourceMapCoverage,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
@@ -1103,6 +1103,11 @@ function showVerificationRequest(pane,id,kind){
   pane.append(retry)
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
+const openReverseDetails=setupReverseSelectionDetails({
+  request:(owner,range,start,signal)=>fetchSelectionResult('reverse-selection/'+encodeURIComponent(owner),
+    new URLSearchParams({...range,start:String(start),size:'20'}),signal),
+  openRequirement:id=>{const target=db.get(id)||known.get(id);if(target)chooseLinkedRequirement(target);else openCatalogItem(id)}
+})
 const reverseTargetButton=document.createElement('button')
 reverseTargetButton.textContent='成果物逆引き'
 $('navigator-toggle').after(reverseTargetButton)
@@ -1526,6 +1531,10 @@ async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
     })
   }
 }
+function hitDetailButton(id){
+  if(!hitArtifact||!/^[A-Z][A-Z0-9_-]*$/.test(id))return ''
+  return '<button type="button" data-hit-owner-detail="'+id+'" aria-label="'+id+' の関連根拠">根拠</button>'
+}
 async function showHitPage(allowAuto=true){
   hitController?.abort()
   const controller=new AbortController()
@@ -1544,7 +1553,7 @@ async function showHitPage(allowAuto=true){
         if(target)return chooseLinkedRequirement(target)
       }
       const buttons=result.items.map(id=>db.get(id)||known.get(id)).filter(Boolean)
-        .map(item=>button(item.id,short(item))).join('')
+        .map(item=>button(item.id,short(item))+hitDetailButton(item.id)).join('')
       const nav=result.total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
         '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,result.total)+' / '+result.total+
         '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=result.total?'disabled':'')+'>次の要求</button>':''
@@ -1567,7 +1576,7 @@ async function showHitPage(allowAuto=true){
     if(target)return chooseLinkedRequirement(target)
   }
   const buttons=owners.map(id=>db.get(id)||known.get(id)).filter(Boolean)
-    .map(item=>button(item.id,short(item))).join('')
+    .map(item=>button(item.id,short(item))+hitDetailButton(item.id)).join('')
   const ownerNav=total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
     '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,total)+' / '+total+
     '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=total?'disabled':'')+'>次の要求</button>':''
@@ -6378,6 +6387,12 @@ document.onclick=async e=>{
     await showHitPage()
     return
   }
+  const detailOwner=e.target.closest('[data-hit-owner-detail]')?.dataset.hitOwnerDetail
+  if(detailOwner&&hitArtifact){
+    openReverseDetails(detailOwner,{artifact:hitArtifact,first:String(hitLine),column:String(hitRange?.column||1),
+      last:String(hitRange?(hitRange.lastLine||hitLine):hitLine+1),endColumn:String(hitRange?.endColumn||1)})
+    return
+  }
   const ownerStep=e.target.closest('[data-hit-owner-step]')?.dataset.hitOwnerStep
   if(ownerStep){hitOwnerOffset=Math.max(0,hitOwnerOffset+Number(ownerStep)*hitOwnerPageSize);await showHitPage();return}
   const patternPageStep=e.target.closest('[data-pattern-page]')?.dataset.patternPage
@@ -6464,7 +6479,8 @@ document.onclick=async e=>{
   }
   const hit=e.target.closest('[data-hit]')
   if(hit){
-    if(!window.getSelection().isCollapsed)return
+    // A previous text selection must not suppress keyboard activation.
+    if(e.detail>0&&!window.getSelection().isCollapsed)return
     hitFromSearch=false
     hitRange=null
     hitLine=Number(hit.dataset.line)
@@ -8506,6 +8522,10 @@ if(snapshot.session){
           selectionElement(ownerBody,'small',result.total+' 件')
           for(const id of result.items){
             const link=selectionElement(ownerBody,'button',id)
+            const details=selectionElement(ownerBody,'button','根拠')
+            details.setAttribute('aria-label',id+' の関連根拠')
+            details.onclick=()=>openReverseDetails(id,{artifact:range.art,first:range.first,column:range.column,
+              last:range.last,endColumn:range.endColumn},()=>selectionDialog.close())
             link.onclick=async()=>{
               try{
                 if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
