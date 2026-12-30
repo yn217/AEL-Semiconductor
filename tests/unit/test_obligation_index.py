@@ -6,6 +6,14 @@ from sael.core.expected_set import IdSet
 
 
 class ObligationIndexTests(unittest.TestCase):
+    def test_partition_digest_preserves_canonical_bytes(self):
+        import hashlib
+        import json
+        index = ObligationIndex([('範囲', ['a', 'b'], [('pack', 1)]),
+                                 ('other', ['c'], ['x'])])
+        encoded = json.dumps(index.parts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.assertEqual(index.digest(), hashlib.sha256(encoded).hexdigest())
+
     def test_product_oracle_and_sparse_pages(self):
         parts = [('empty', [], ['p']), ('A', ['x', 'y'], ['p', 'q']),
                  ('B', ['z'], ['r'])]

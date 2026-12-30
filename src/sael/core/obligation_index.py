@@ -59,5 +59,14 @@ class ObligationIndex:
 
     def digest(self):
         # Includes dimension order, since changing it changes ordinal identity.
-        data = json.dumps(self.parts, ensure_ascii=False, separators=(",", ":"))
-        return hashlib.sha256(data.encode("utf-8")).hexdigest()
+        # Serialize one partition at a time, preserving the existing canonical
+        # JSON bytes without allocating a second copy of the whole manifest.
+        digest = hashlib.sha256()
+        digest.update(b"[")
+        for i, part in enumerate(self.parts):
+            if i:
+                digest.update(b",")
+            data = json.dumps(part, ensure_ascii=False, separators=(",", ":"))
+            digest.update(data.encode("utf-8"))
+        digest.update(b"]")
+        return digest.hexdigest()
