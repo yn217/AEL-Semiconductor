@@ -81,6 +81,8 @@ def _gaze_summary(rows, assigned, attempts):
         else:
             groups[key[1:]].append(("VALID", dict(duration=duration, dwell=dwell, visits=visits,
                                                  first=first, transitions=transitions)))
+    for key in sorted(assigned - seen):
+        groups[key[1:]].append(("MISSING", None))
     result = []
     for (tid, condition), entries in sorted(groups.items()):
         valid = [metrics for status, metrics in entries if status == "VALID"]

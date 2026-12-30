@@ -39,11 +39,12 @@ class UsabilityObservations(unittest.TestCase):
         data["gaze"] = [gaze, dict(**data["assignments"][1], consent=False, withdrawn=False)]
         report = analyze(data)
         a, b = report["gaze"]
+        self.assertEqual(a["statuses"], {"VALID": 1, "MISSING": 1})
         self.assertEqual((a["missingMs"], a["transitions"], a["aoi"]["target"]["revisits"]), (350, 2, 1))
         self.assertEqual(b["statuses"], {"excluded": 1})
         self.assertNotIn("P01", json.dumps(report))
         gaze["calibration"]["status"] = "FAILED"
-        self.assertEqual(analyze(data)["gaze"][0]["statuses"], {"FAILED": 1})
+        self.assertEqual(analyze(data)["gaze"][0]["statuses"], {"FAILED": 1, "MISSING": 1})
         gaze["fixations"][1]["startMs"] = 100
         with self.assertRaises(ValueError):
             analyze(data)
