@@ -6,7 +6,7 @@ from threading import Event
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from wire_cache import WireCache
+from wire_cache import WireCache, WireBusy
 
 
 class WireCacheTest(unittest.TestCase):
@@ -46,6 +46,28 @@ class WireCacheTest(unittest.TestCase):
         self.assertEqual(cache.get("broken", lambda: b"ok")[0], b"ok")
 
 class WireBuildBudgetTest(unittest.TestCase):
+    def test_pending_limit_preserves_shared_reads_and_releases_slot(self):
+        cache = WireCache(max_builds=1, max_pending=1)
+        entered, release = Event(), Event()
+        def build():
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return b"first"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(cache.get, "first", build)
+            try:
+                self.assertTrue(entered.wait(5))
+                shared = pool.submit(cache.get, "first", lambda: self.fail("duplicate build"))
+                with self.assertRaises(WireBusy):
+                    cache.get("second", lambda: b"second")
+            finally:
+                release.set()
+            self.assertIs(first.result(5), shared.result(5))
+        self.assertEqual(cache.get("second", lambda: b"second")[0], b"second")
+        with self.assertRaises(ValueError):
+            WireCache(max_builds=2, max_pending=1)
+
     def test_distinct_builds_share_concurrency_budget(self):
         import threading
         import time

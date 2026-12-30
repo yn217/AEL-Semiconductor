@@ -40,6 +40,7 @@ from sael.verification.pattern_checkpoint import PatternCheckpoints
 from sael.analysis.rtl_result_store import RtlResultStore
 from sael.ai.assignment_progress import AssignmentProgress
 from sael.source.source_index import Changed, PAGE
+from sael.server.wire_cache import WireBusy
 
 
 @contextmanager
@@ -3463,6 +3464,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             return
+        except WireBusy:
+            self.error(503, "Response build queue is full; retry later")
         except (Changed, OSError):
             self.error(409,"Source changed or unavailable")
         except ValueError as exc:

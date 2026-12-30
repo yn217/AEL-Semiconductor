@@ -5,11 +5,18 @@ import gzip
 from threading import BoundedSemaphore, Lock
 
 
+class WireBusy(RuntimeError):
+    """The bounded response-build queue is full."""
+
+
 class WireCache:
-    def __init__(self, max_bytes=32 * 1024**2, max_entries=64, max_builds=8):
+    def __init__(self, max_bytes=32 * 1024**2, max_entries=64, max_builds=8, max_pending=128):
         if type(max_builds) is not int or max_builds < 1:
             raise ValueError("max_builds must be a positive integer")
+        if type(max_pending) is not int or max_pending < max_builds:
+            raise ValueError("max_pending must be at least max_builds")
         self.build_slots = BoundedSemaphore(max_builds)
+        self.max_pending = max_pending
         self.max_bytes, self.max_entries = max_bytes, max_entries
         self.entries, self.pending = OrderedDict(), {}
         self.weight = 0
@@ -23,6 +30,8 @@ class WireCache:
             future = self.pending.get(key)
             owner = future is None
             if owner:
+                if len(self.pending) >= self.max_pending:
+                    raise WireBusy("Response build queue is full")
                 future = self.pending[key] = Future()
         if not owner:
             return future.result()
