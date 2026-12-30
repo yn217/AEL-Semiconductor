@@ -1061,6 +1061,16 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 .status-badge.status-warning{color:var(--status-warning)}
 .status-badge.status-candidate{color:var(--status-ai)}
 .status-badge.status-pending{color:var(--status-unknown)}
+
+/* Shared action variants retain native button semantics and focus behavior. */
+button[data-action-variant]{min-height:var(--control-height);border-radius:var(--button-radius)}
+button[data-action-variant=primary]{background:var(--selection-bg);color:var(--selection-fg);border:1px solid var(--selection-fg);font-weight:600}
+button[data-action-variant=secondary]{background:var(--button-bg);border:1px solid var(--button-border);color:var(--text-primary)}
+button[data-action-variant=quiet]{background:transparent;border:1px solid transparent;color:var(--text-primary)}
+button[data-action-variant=danger]{background:transparent;border:1px solid var(--status-fail);color:var(--status-fail)}
+button[data-action-variant]:not(:disabled):hover{border-color:var(--button-focus);outline:1px solid var(--button-focus);outline-offset:-2px}
+button[data-action-variant]:disabled{background:var(--surface-subtle);color:var(--text-secondary);border-color:var(--border-default)}
+button[data-action-variant]:focus-visible{outline:var(--focus-width) solid var(--focus);outline-offset:2px}
 .code{font-family:Consolas,"Yu Gothic UI",Meiryo,monospace}
 
 /* Specification review keeps the queue, evidence and decision controls in view. */

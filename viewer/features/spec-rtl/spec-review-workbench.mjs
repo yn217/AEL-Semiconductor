@@ -56,8 +56,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         <strong>判断の版が競合しました</strong><pre data-conflict-detail></pre>
         <button type="button" data-rebase disabled>最新判断を確認して Draft を継続</button>
       </section>
-      <button data-save disabled aria-describedby="spec-review-save-reason" aria-keyshortcuts="Control+Enter Meta+Enter">判断を記録</button>
-      <button type="button" data-save-next disabled aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">記録して次へ</button>
+      <button data-save data-action-variant="primary" disabled aria-describedby="spec-review-save-reason" aria-keyshortcuts="Control+Enter Meta+Enter">判断を記録</button>
+      <button type="button" data-save-next data-action-variant="secondary" disabled aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">記録して次へ</button>
       <button type="button" data-next-unprocessed>次の未処理へ</button>
       <small>記録 Ctrl/⌘+Enter · 記録して次へ Ctrl/⌘+Shift+Enter</small>
     </form></div></div>`

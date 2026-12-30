@@ -105,13 +105,14 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button> '+
     '<button data-discard>この下書きを破棄</button></div>'+
     '<div data-decision-actions>'+
-    '<button data-preview>判断を確認</button> <small>Ctrl+Alt+Enter で確認画面</small> <button data-commit disabled>記録</button> '+
-    '<button data-commit-next disabled>記録して次へ</button></div></section>'+
+    '<button data-preview data-action-variant="secondary">判断を確認</button> <small>Ctrl+Alt+Enter で確認画面</small> <button data-commit data-action-variant="primary" aria-describedby="review-commit-help" disabled>記録</button> '+
+    '<button data-commit-next data-action-variant="secondary" aria-describedby="review-commit-help" disabled>記録して次へ</button></div>'+
+    '<small id="review-commit-help">対象と理由を確認し、判断の確認画面を開くと記録できます。</small></section>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<div data-bulk-basket></div><button type="button" data-bulk-clear>選択を解除</button>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
     '<div data-bulk-targets></div><label><input type="checkbox" data-bulk-confirm> 共通根拠を確認した</label> '+
-    '<button data-bulk-commit disabled>一括記録</button></section>'+
+    '<button data-bulk-commit data-action-variant="primary" disabled>一括記録</button></section>'+
     '<section><h3>Gate 根拠</h3><label>Gate ID <input data-gate placeholder="GATE-014"></label> '+
     '<button data-gate-read>根拠を確認</button><pre data-gate-detail></pre></section>'
   document.body.append(d)
