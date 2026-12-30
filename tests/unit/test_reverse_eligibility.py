@@ -47,5 +47,9 @@ class ReverseEligibilityTest(unittest.TestCase):
         self.assertEqual(result['total'], 2)
         self.assertEqual((result['items'][0]['role'], result['items'][0]['state']), ('guard', 'proposed'))
         self.assertEqual(result['items'][0]['span']['startLine'], 1)
+        index.records['T']['anchors'].append(dict(anchorId='A', role='update'))
+        result = index.reverse_selection_details('REQ', 'RTL', 1, 1, 1, 2, start=1, size=2)
+        self.assertEqual([row['role'] for row in result['items']], ['guard', 'update'])
+        self.assertEqual(result['total'], 3)
         with self.assertRaises(ValueError):
             index.reverse_selection_details('UNKNOWN', 'RTL', 1, 1, 1, 2)

@@ -2653,24 +2653,43 @@ class BrowseIndex:
             raise ValueError('Invalid reverse detail page')
         source_ids = set(self.records[owner].get('sourceAnchors', ()))
         items, total = [], 0
-        def collect(anchor_id):
+        role_indexes = OrderedDict()
+        role_weight = 0
+        def emit(anchor_id, span, **match):
             nonlocal total
+            if start <= total < start + size:
+                items.append(dict(anchor=anchor_id, span=span, **match))
+            total += 1
+        def collect(anchor_id):
+            nonlocal role_weight
             anchor = self.anchors.get(anchor_id, {})
-            matches = []
+            span = anchor.get('snapshot', {}).get('span')
             if anchor_id in source_ids:
-                matches.append(dict(via=anchor_id, relation='source', state='source', role=None, rationale=None))
+                emit(anchor_id, span, via=anchor_id, relation='source', state='source', role=None, rationale=None)
             for trace_id in self.traces_by_anchor.get(anchor_id, ()):
                 trace = self.records[trace_id]
                 origin = trace['from']['id']
                 if origin != owner and owner not in self.by_pattern.get(origin, ()):
                     continue
-                role = next((ref.get('role') for ref in trace['anchors'] if ref['anchorId'] == anchor_id), None)
-                matches.append(dict(via=trace_id, relation=trace['relation'], state=trace['reviewState'],
-                                    role=role, rationale=trace.get('rationale'), indirect=origin != owner))
-            for match in matches:
-                if start <= total < start + size:
-                    items.append(dict(anchor=anchor_id, span=anchor.get('snapshot', {}).get('span'), **match))
-                total += 1
+                cached = role_indexes.get(trace_id)
+                if cached is None:
+                    roles = defaultdict(list)
+                    for ref in trace['anchors']:
+                        values = roles[ref['anchorId']]
+                        if ref.get('role') not in values:
+                            values.append(ref.get('role'))
+                    weight = len(trace['anchors']) + 1
+                    role_indexes[trace_id] = (roles, weight)
+                    role_weight += weight
+                    while len(role_indexes) > 1 and (len(role_indexes) > 32 or role_weight > 200_000):
+                        _, (_, removed) = role_indexes.popitem(last=False)
+                        role_weight -= removed
+                else:
+                    role_indexes.move_to_end(trace_id)
+                    roles = cached[0]
+                for role in roles.get(anchor_id, ()):
+                    emit(anchor_id, span, via=trace_id, relation=trace['relation'], state=trace['reviewState'],
+                         role=role, rationale=trace.get('rationale'), indirect=origin != owner)
         self.selection_page(artifact, first, column, last, end_column, collect=collect)
         return dict(items=items, total=total, start=start, owner=owner)
 
