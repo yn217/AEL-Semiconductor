@@ -287,6 +287,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>操作 JSON <textarea data-rt-json rows="7" style="width:100%">{"revision":"1"}</textarea></label>'+
     '<select data-rt-op><option value="policy">ポリシー</option><option value="review">ポリシー独立承認</option>'+
     '<option value="plan">再投入計画</option></select> <button data-rt-preview>試算</button> <button data-rt-save disabled>保存</button> '+
+    '<label>変更影響 Plan ID <input data-rt-change-id style="width:22rem"></label> '+
+    '<button data-rt-bind>現行Passとの対応を試算</button> <button data-rt-bind-next disabled>対応の次ページ</button> '+
     '<label>Job ID <input data-rt-id style="width:22rem"></label> <label>Policy ID <input data-rt-pid style="width:20rem"></label> '+
     '<select data-rt-action><option value="detail">詳細</option><option value="handoff">手動引継ぎ</option>'+
     '<option value="release">待機解除</option><option value="claim">取得</option><option value="submit">結果検査・保存</option>'+
@@ -420,7 +422,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   cgRun('xsave',async()=>cgSave('exception','completion-exception-save'))
   cgRun('xreviewpreview',async()=>cgPreview('xreview','completion-exception-review-preview',{exceptionId:cgVal('xid')},'xreview'))
   cgRun('xreview',async()=>cgSave('xreview','completion-exception-review'))
-  let rtToken=null,rtNext=null,rtReviewed=null
+  let rtToken=null,rtNext=null,rtReviewed=null,rtBinding=null
   const rtVal=k=>$('[data-rt-'+k+']').value.trim()
   const rtShow=r=>{
     if(r.jobId)$('[data-rt-id]').value=r.jobId
@@ -447,6 +449,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   rtRun('page',async()=>rtShow(await graphRequest('retry-page',{})))
   rtRun('ready',async()=>rtShow(await graphRequest('retry-ready',{})))
   rtRun('inspect',async()=>rtShow(await graphRequest('retry-detail',{jobId:rtVal('id')})))
+  const rtBind=async(next=false)=>{
+    const planId=rtVal('change-id')
+    if(!planId)throw Error('変更影響 Plan ID を指定してください。')
+    if(next&&(!rtBinding||rtBinding.planId!==planId||rtBinding.nextOffset===null))throw Error('先に対応を試算してください。')
+    const r=await graphRequest('retry-change-bind-preview',{planId,...(next?{
+      offset:rtBinding.nextOffset,manifestDigest:rtBinding.manifestDigest}:{})})
+    rtBinding=r;rtShow(r);$('[data-rt-bind-next]').disabled=r.nextOffset===null
+    $('[data-rt-recovery]').textContent='対応候補の確認です。旧PASSは継承されません。'
+  }
+  $('[data-rt-change-id]').oninput=()=>{rtBinding=null;$('[data-rt-bind-next]').disabled=true}
+  rtRun('bind',async()=>rtBind())
+  rtRun('bind-next',async()=>rtBind(true))
   rtRun('next',async()=>{
     if(rtNext!==null)rtShow(await graphRequest('retry-detail',{jobId:rtVal('id'),offset:rtNext}))
   })

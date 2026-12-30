@@ -124,6 +124,47 @@ def current_evaluation(root, scope, eid):
         db.close()
 
 
+def change_binding_preview(root, scope, shard, parent, actor, reason, payload):
+    """Bind one page of an applied change manifest to current Pass obligations.
+
+    A match is a planning candidate only. It never imports an old PASS or
+    bypasses the retry policy, evaluation and independent review gates.
+    """
+    import change_workbench
+    from run_workbench import key
+
+    page = change_workbench.action(root, scope, "change-requeue", actor, reason, {
+        "planId": payload.get("planId"), "offset": payload.get("offset", 0),
+        "limit": payload.get("limit", 50),
+    })
+    expected = payload.get("manifestDigest")
+    if (payload.get("offset", 0) and not expected) or (expected and expected != page["manifestDigest"]):
+        raise ValueError("change manifest changed; restart preview")
+    by_occurrence = {}
+    for entry in parent.get("primary", []):
+        by_occurrence.setdefault(entry["occurrenceId"], {})[key(entry)] = entry
+    items = []
+    for item in page["items"]:
+        result = dict(item, obligations=[])
+        if item["kind"] != "PRIMARY":
+            result["bindingStatus"] = "DEPENDENCY_REVIEW_REQUIRED"
+        else:
+            oid = item.get("occurrenceId")
+            source = shard["occurrenceRefs"].get(oid)
+            matches = by_occurrence.get(oid, {})
+            if not oid or not source or not source.get("digest") or not matches:
+                result["bindingStatus"] = "UNMAPPED"
+            else:
+                result["bindingStatus"] = "REUSE_REVIEW_REQUIRED" if item["action"] == "VERIFY_REUSE" else "REANALYSIS_CANDIDATE"
+                result["obligations"] = [dict(key=k, sourceDigest=source["digest"],
+                    perspectiveId=e["perspectiveId"]) for k, e in sorted(matches.items())]
+        items.append(result)
+    return dict(planId=page["planId"], manifestDigest=page["manifestDigest"],
+                taskId=parent["taskId"], inputDigest=parent["inputDigest"], items=items,
+                nextOffset=page["nextOffset"], executionReady=False,
+                requiredBinding="Retry policy and current gate evaluation required")
+
+
 def plan_batch(root, scope, shard, parent, db, payload):
     binding = scope_binding(scope)
     policy = get_policy(db, binding, payload.get("policyId"))
@@ -330,6 +371,8 @@ def action(root, scope, shard, parent, operation, actor, reason, payload):
             return dict(strategies=STRATEGIES, reasons=REASONS, states=STATES)
         if not human(actor) or not reason:
             raise ValueError("human actor and reason required")
+        if operation == "retry-change-bind-preview":
+            return change_binding_preview(root, scope, shard, parent, actor, reason, payload)
         if operation in ("retry-policy-preview", "retry-policy-save"):
             body = policy_body(payload.get("policy") if operation.endswith("save") else payload)
             pid = digest(body)
