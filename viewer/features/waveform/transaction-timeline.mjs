@@ -362,6 +362,12 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     '<p role="status" data-tt-status></p><p data-tt-range></p><p data-tt-cursor></p><div data-tt-ruler></div>' +
     '<div data-tt-gaps></div><div data-tt-lanes></div><p data-tt-unobserved></p>'+
     '<nav><button data-tt-prev>前のイベント</button> <button data-tt-next>次のイベント</button> <small>取得済み範囲</small></nav><div data-tt-nav></div>'
+  const returnButton=document.createElement('button')
+  returnButton.type='button';returnButton.hidden=true
+  returnButton.textContent='タイムラインの選択へ戻る'
+  returnButton.style.cssText='position:fixed;bottom:20px;right:20px;z-index:20'
+  document.body.append(returnButton)
+  returnButton.onclick=()=>{returnButton.hidden=true;button.click()}
   const q = s => dialog.querySelector(s)
   q('[data-tt-ruler]').style.cssText='min-height:18px;flex-shrink:0;cursor:crosshair;border-bottom:1px solid currentColor'
   const log = []
@@ -444,7 +450,16 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     if (ev) for (const t of navigationTargets(ev)) {
       const b = node(document, 'button', {type: 'button', 'data-nav': t.kind}, t.enabled ? t.kind : t.kind + ': 根拠なし')
       b.disabled = !t.enabled
-      b.onclick = () => { record({navigate: t.kind, ref: t.ref, event: ev.id}); dialog.close(); jump(t.kind, t.ref, ev) }
+      b.onclick = async () => {
+        record({navigate:t.kind,ref:t.ref,event:ev.id})
+        dialog.close()
+        try{
+          if(await jump(t.kind,t.ref,ev)===false)throw Error('リンク先を解決できません。')
+          returnButton.hidden=false
+        }catch(error){
+          dialog.showModal();q('[data-tt-status]').textContent=error.message
+        }
+      }
       nav.append(b)
     }
   }
@@ -452,7 +467,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     if(!raw)return null
     return {snapshotId:currentSnapshot(),profileId:currentProfile(),eventId:raw.id,
       instanceId:raw.instanceRef,domainId:raw.domainRef,origin:raw.origin,
-      localEdge:raw.localEdge,phase:raw.phase,absoluteTime:raw.absoluteTime}
+      runId:raw.runId??null,localEdge:raw.localEdge,phase:raw.phase,absoluteTime:raw.absoluteTime}
   }
   function applyShared(){
     const selection=getSelection()
@@ -462,7 +477,8 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     }
     const raw=state.cache.events.get(selection.eventId)
     // A matching ID alone cannot cross instance, domain, or evidence origins.
-    if(!raw||raw.instanceRef!==selection.instanceId||raw.domainRef!==selection.domainId||raw.origin!==selection.origin){
+    if(!raw||raw.instanceRef!==selection.instanceId||raw.domainRef!==selection.domainId||raw.origin!==selection.origin||
+      (raw.runId??null)!==(selection.runId??null)){
       state.selected=null;state.cursor=null
       q('[data-tt-status]').textContent='共有選択は表示範囲外です。ID検索で移動できます。'
       return
@@ -622,6 +638,8 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   q('[data-close]').onclick = () => dialog.close()
   dialog.addEventListener('close', ()=>{cancelRead();pendingSearch?.abort()})
   button.onclick = () => {
+    returnButton.hidden=true
+    syncScope()
     dialog.showModal()
     if (!state.view) {
       resetCache()

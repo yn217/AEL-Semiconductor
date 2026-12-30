@@ -810,6 +810,7 @@ bindLazyButton(orderingButton,async()=>{
   const {setupTransactionOrdering}=await import('../features/contracts/transaction-ordering-workbench.mjs')
   setupTransactionOrdering(orderingButton,{request:fetch,snapshot,onAnchor:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
+let ensureWaveform=null
 const timelineButton=document.createElement('button')
 timelineButton.textContent='Transactionタイムライン'
 diagnosticsButton.before(timelineButton)
@@ -837,7 +838,8 @@ bindLazyButton(timelineButton,async()=>{
         if(!file)throw Error('リンク先を解決できません: '+ref)
         window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,search:true}}))
       }
-    }catch(error){$('notice').textContent=error.message}
+      return true
+    }catch(error){$('notice').textContent=error.message;throw error}
   }})
 },error=>{$('notice').textContent=error.message})
 const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
@@ -8113,7 +8115,7 @@ for(const [side,label] of [['spec','表示中の仕様原文を検索'],['right'
     jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
       artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))},button)
   },'timing-chart-open')
-  const ensureWaveform=evidenceFeature('波形 VCD',async button=>{
+  ensureWaveform=evidenceFeature('波形 VCD',async button=>{
   const {setupWaveform}=await import('../features/waveform/waveform.js')
   return setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,

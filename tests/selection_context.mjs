@@ -51,7 +51,9 @@ assert.equal(c.accepts(same),false)
   ctx.select('Requirement','REQ-A')
   const event={snapshotId:'S',profileId:'F',eventId:'EV-1',instanceId:'u0',domainId:'clk',
     origin:'observed',localEdge:10,phase:'sampled',absoluteTime:{tick:100,unit:'ps',base:'run1'}}
-  ctx.setTemporal(event)
+  ctx.setTemporal({...event,runId:'RUN-1'})
+  assert.equal(ctx.value().temporal.runId,'RUN-1')
+  assert.equal(ctx.setTemporal({...event,runId:''}).temporal.runId,'RUN-1')
   const saved=ctx.checkpoint()
   assert.equal(ctx.setTemporal({...event,domainId:'clk2',snapshotId:'other'}).temporal.domainId,'clk')
   assert.equal(ctx.setTemporal({...event,absoluteTime:{tick:100,unit:'ps'}}).temporal.absoluteTime.base,'run1')
@@ -64,7 +66,7 @@ assert.equal(c.accepts(same),false)
 
 // Temporal selections must respect the active instance and clock domain.
 {
-  const ctx=createSelectionContext({project:'P',profile:'F',snapshotId:'S',instance:'u0',domain:'clk'})
+  const ctx=createSelectionContext({project:'P',profile:'F',snapshotId:'S',temporalScope:{instanceId:'u0',domainId:'clk'}})
   const event={snapshotId:'S',profileId:'F',eventId:'E',instanceId:'u0',domainId:'clk',origin:'observed',localEdge:1}
   ctx.setTemporal(event)
   assert.equal(ctx.setTemporal({...event,instanceId:'u1'}).temporal.instanceId,'u0')

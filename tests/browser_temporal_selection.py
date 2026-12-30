@@ -31,7 +31,8 @@ def main():
                     events = [dict(id="EV-1", transactionRef="TX-1", instanceRef="u0",
                                    domainRef="clk", eventKind="accept", origin="observed",
                                    localEdge=10, phase="sampled",
-                                   absoluteTime=dict(tick=10, unit="ps", base="run-base"))]
+                                   absoluteTime=dict(tick=10, unit="ps", base="run-base"),
+                                   links=dict(rtl="rtl/sync_fifo.sv", wave="missing.vcd"))]
                     route.fulfill(json=dict(snapshotId=actual["snapshotId"], profileId=actual["profileId"],
                         axis=axis, status="ok", range=[start, end], extent=[10, 20],
                         events=events if start <= 10 <= end else [], gaps=[], coverage=[],
@@ -66,6 +67,11 @@ def main():
                 page.locator("summary").get_by_text("ファイル", exact=True).click()
                 page.get_by_role("button", name="Transactionタイムライン", exact=True).click()
                 expect(dialog).to_have_attribute("data-tt-selected", "EV-1")
+                dialog.locator('[data-nav="rtl"]').click()
+                page.get_by_role("button", name="タイムラインの選択へ戻る").click()
+                expect(dialog).to_have_attribute("data-tt-selected", "EV-1")
+                dialog.locator('[data-nav="wave"]').click()
+                expect(dialog.locator("[data-tt-status]")).to_contain_text("波形を解決できません")
                 dialog.locator("[data-tt-ruler]").click(position={"x": 20, "y": 5})
                 assert page.evaluate("window.sharedSelection.temporal") is None
             finally:
