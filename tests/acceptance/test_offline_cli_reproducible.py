@@ -110,6 +110,38 @@ class OfflineCli(unittest.TestCase):
                           networkAttempts=0, independentReview='pending')
             Path(destination).write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
 
+    def test_check_formats_and_strict_exit_codes(self):
+        for missing in (False, True):
+            project = self.fixture('format-missing' if missing else 'format-clean')
+            if missing:
+                (project / '.sael/traces/TR-RTL-003-A.json').unlink()
+            before = sources(project)
+            for strict in (False, True):
+                options = ['--strict'] if strict else []
+                for fmt in ('text', 'json'):
+                    with self.subTest(missing=missing, strict=strict, format=fmt):
+                        args = ['--format', fmt, 'check', *options]
+                        first = self.run_cli(project, args, '0')
+                        second = self.run_cli(project, args, '12345')
+                        self.assertEqual(first, second)
+                        self.assertEqual(first[2], '')
+                        if missing:
+                            self.assertNotEqual(first[0], 0)
+                            self.assertIn('TRC-001', first[1])
+                            self.assertIn('REQ-FIFO-003-A', first[1])
+                        elif fmt == 'json':
+                            result = json.loads(first[1])
+                            if strict:
+                                # The intact demo still has unapproved links.
+                                self.assertGreater(result['summary']['blocking'], 0)
+                                self.assertNotEqual(first[0], 0)
+                            else:
+                                self.assertEqual(result['summary']['blocking'], 0)
+                                self.assertEqual(first[0], 0)
+                        self.assertTrue(first[1].strip())
+            self.assertEqual(sources(project), before)
+        self.assertFalse(self.log.exists(), 'network access was attempted')
+
     def test_the_same_fixture_gives_identical_output_and_exit_codes_twice_with_the_network_blocked(self):
         outputs = {}
         cases = []
