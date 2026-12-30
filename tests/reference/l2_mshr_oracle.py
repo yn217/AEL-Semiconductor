@@ -70,6 +70,18 @@ class Oracle:
                 if self.held[key] is not None:
                     self._res(cycle, checkpoint, refs, self.held[key], UNOBSERVED)
         pre = {k: dict(v, waiters=list(v["waiters"])) for k, v in self.entries.items()}
+        # Check offered payloads even under backpressure, before any edge updates.
+        mem_out, resp_out = ev.get("mem_out"), ev.get("resp_out")
+        if mem_out is not None:
+            entry = pre.get(mem_out[1])
+            eligible = entry is not None and entry["phase"] == "WAIT_REFILL" and not entry["sent"]
+            self._res(cycle, "mem_offer", ["REQ-MSHR-004"], True, eligible)
+        if resp_out is not None:
+            rid, line, _ready = resp_out
+            entry = pre.get(line)
+            eligible = (entry is not None and entry["phase"] == "RESPOND"
+                        and entry["next"] < len(entry["waiters"]) and entry["waiters"][entry["next"]] == rid)
+            self._res(cycle, "resp_offer", ["REQ-MSHR-005"], True, eligible)
         action = None
         if ev.get("req"):
             ln = line_of(ev["req"][1])

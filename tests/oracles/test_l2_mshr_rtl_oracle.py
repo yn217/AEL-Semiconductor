@@ -274,6 +274,20 @@ def tr(rst_n=1, req=None, ready=0, mem=None, refill=None, viol=0, resp=None, mem
 
 
 class TraceParserAndLogTest(unittest.TestCase):
+    def test_stalled_response_must_offer_current_waiter(self):
+        oracle = Oracle('offer-check')
+        def edge(cycle, **values):
+            event = dict(rst_n=1, req=None, req_ready=False, mem_out=None, resp_out=None)
+            event.update(values)
+            oracle.step(cycle, event)
+        edge(0, req=(7, 0x400), req_ready=True)
+        edge(1, mem_out=(0, 0x10, True), mem_hs=0x10)
+        edge(2, refill=0x10)
+        edge(3, resp_out=(7, 0x10, False))
+        self.assertEqual(oracle.failures(), [])
+        edge(4, resp_out=(8, 0x10, False))
+        self.assertIn('resp_offer', [r['checkpointId'] for r in oracle.failures()])
+
     def test_conforming_trace_passes(self):
         text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(refill=2),
                           tr(resp=(3, 0x100)), "END"])
