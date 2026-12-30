@@ -39555,6 +39555,16 @@
                   "type": "integer",
                   "minimum": 0
                 },
+                "reproposed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "再提案された関連付けの件数"
+                },
+                "deferred": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "保留中の関連付けの件数"
+                },
                 "stale": {
                   "type": "integer",
                   "minimum": 0

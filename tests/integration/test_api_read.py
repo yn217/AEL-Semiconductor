@@ -156,13 +156,16 @@ class ReadTest(unittest.TestCase):
         def reverse(view, line):
             return self.get("trace", view=view, artifact="ART-RTL", line=str(line), column="3")["data"]["links"]
 
+        self.assertEqual(forward(View(load(project)))["reviewState"], "approved")
         moved = b"// inserted comment\n" * 10 + original
         rtl.write_bytes(moved)
         view = View(load(project))
         link = forward(view)
         expected = {"startLine": 36, "startColumn": 3, "endLine": 36, "endColumn": 46}
         self.assertEqual(link["spans"][0]["span"], expected)
-        self.assertEqual(link["reviewState"], "approved")
+        # Relocation preserves the source location, while the changed RTL
+        # fingerprint requires a fresh human review.
+        self.assertEqual(link["reviewState"], "stale")
         self.assertEqual(link["resolutionState"], "resolved")
         self.assertNotIn(trace_id, {item["id"] for item in reverse(view, 26)})
         match = next(item for item in reverse(view, 36) if item["id"] == trace_id)
