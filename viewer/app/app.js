@@ -622,12 +622,12 @@ bindLazyButton(signalFlowButton,async()=>{
   const {setupSignalDataflow}=await import('../features/waveform/signal-dataflow-workbench.mjs')
   setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,openSource:async span=>{
     if(span.span){
-      const file=files.find(f=>f.id===span.artifactId)
+      const file=filesById.get(span.artifactId)
       if(!file?.hash)throw Error('原文の版を確認できません。')
       window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,span:span.span}}))
       return
     }
-    const file=files.find(f=>f.id===span.artifactId)
+    const file=filesById.get(span.artifactId)
     if(!file?.hash)throw Error('原文の版を確認できません。')
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,offset:String(span.start),version:file.hash})
     const response=await fetch('/api/v1/preview-position?'+params,{headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -654,6 +654,8 @@ profileHierarchy.onclick=()=>{
   }
 }
 const files=records.filter(r=>r.kind==='Artifact')
+// Snapshot-owned index reused by source navigation and workspace restoration.
+const filesById=new Map(files.map(file=>[file.id,file]))
 const diagnosticsButton=document.createElement('button')
 diagnosticsButton.textContent='索引・契約診断'
 $('project-open').before(diagnosticsButton)
@@ -2906,7 +2908,7 @@ bindLazyButton(humanReviewButton,async()=>{
       if(response.ok){anchor=await response.json();db.set(ref,anchor)}
     }
     if(anchor?.kind==='Anchor'&&anchor.valid&&anchor.snapshot?.span)
-      return {artifact:anchor.artifact,hash:files.find(f=>f.id===anchor.artifact)?.hash,
+      return {artifact:anchor.artifact,hash:filesById.get(anchor.artifact)?.hash,
         span:anchor.snapshot.span,search:true,relatedIds:[ref]}
     const file=files.find(f=>f.id===ref||f.path===ref)
     return file?{artifact:file.id,search:true}:null
@@ -3223,7 +3225,8 @@ bindLazyButton(specEditorButton,async()=>{
         request:fetch,edit:true,
         currentSnapshot:()=>document.documentElement.dataset.snapshotId||snapshot.snapshotId,
         currentProfile:()=>snapshot.profileId})
-      const rtl=files.find(f=>f.id===mounted.get('rtl')?.art&&f.artifactKind==='rtl')
+      const candidate=filesById.get(mounted.get('rtl')?.art)
+      const rtl=candidate?.artifactKind==='rtl'?candidate:null
       if(rtl){
         try{
           const result=await sourceRows.read('/api/lines/'+rtl.id+'/'+rtl.hash+'/1')
@@ -7634,7 +7637,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     const state=stored.state
     ;(async()=>{
       const access=new AbortController(), intent=navigation
-      let released=false
+      let released=false, restoredWorkspace=false
       restoreAccessController=access
       for(const event of ['pointerdown','keydown','wheel','touchstart'])
         document.addEventListener(event,()=>access.abort(),{capture:true,passive:true,signal:access.signal})
@@ -7671,7 +7674,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
         for(const [i,pane] of state.panes.entries()){
           const ready=[]
           for(const tab of pane.tabs||[]){
-            const file=files.find(f=>f.id===tab.id)
+            const file=filesById.get(tab.id)
             if(tab.status!=='ready'||!file){missing.push({i,tab,file});continue}
             const position=sourceTabPosition(tab.viewState),id=JSON.stringify([context.snapshotId,context.profileId,file.id])
             ready.push({id,file:{id:file.id,path:file.path,hash:file.hash,artifactKind:file.artifactKind,lines:file.lines},
@@ -7728,11 +7731,28 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           const toggle=document.querySelector('[data-trace-toggle]')
           if(toggle&&!toggle.disabled&&toggle.getAttribute('aria-expanded')!=='true')toggle.click()
         }
+        restoredWorkspace=true
       }catch{if(released||!access.signal.aborted)$('notice').textContent='保存したワークスペースを復元できませんでした。'}
       finally{
         access.abort()
         if(restoreAccessController===access)restoreAccessController=null
         restoringWorkspace=false
+        // A failed or interrupted restore must not overwrite the saved session
+        // through subsequent layout observers or pagehide.
+        if(!restoredWorkspace&&!accessRevoked&&workspaceAccess){
+          workspaceAccess=false
+          const panel=document.createElement('aside')
+          panel.setAttribute('role','status')
+          panel.append('保存した作業位置を保持しています。復元を再試行するか、現在の位置で置き換えてください。 ')
+          const retry=document.createElement('button');retry.textContent='復元を再試行'
+          retry.onclick=()=>location.reload()
+          const replace=document.createElement('button');replace.textContent='現在の位置を保存'
+          replace.onclick=()=>{
+            if(accessRevoked)return
+            workspaceAccess=true;panel.remove();persistWorkspace()
+          }
+          panel.append(retry,replace);$('workspace').before(panel)
+        }
       }
     })()
   }else if(stored.status==='invalid'||stored.status==='unavailable'||stored.status==='foreign'){

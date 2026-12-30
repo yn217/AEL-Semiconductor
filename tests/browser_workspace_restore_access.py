@@ -14,7 +14,8 @@ HOLD = """() => {
     const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
     if (path !== '/api/v1/snapshots/current') return original(input, options);
     return new Promise(resolve => { window.releaseWorkspaceAccess = () =>
-      resolve(new Response('{}', {status: 403, headers: {'Content-Type':'application/json'}})); });
+      resolve(new Response('{}', {status: Number(sessionStorage.getItem('workspace-access-status') || 403),
+        headers: {'Content-Type':'application/json'}})); });
   };
 }"""
 
@@ -42,12 +43,31 @@ def main():
                   sessionStorage.setItem(key,JSON.stringify(state));
                   sessionStorage.setItem('hold-workspace-access','1');
                 }""")
+                saved = page.evaluate("""() => {
+                  const key=Object.keys(sessionStorage).find(k=>k.startsWith('sael:workspace:v1:'));
+                  return [key,sessionStorage.getItem(key)];
+                }""")
                 page.reload()
                 page.wait_for_function('() => !!window.releaseWorkspaceAccess')
                 expect(page.locator('#workspace')).not_to_have_class(__import__('re').compile(r'\bstacked\b'))
                 page.evaluate('() => window.releaseWorkspaceAccess()')
                 expect(page.get_by_role('alert')).to_be_visible()
                 expect(page.locator('#workspace')).to_have_count(0)
+                # A temporary outage must preserve the original session until
+                # the user explicitly replaces it.
+                page.evaluate("""([key,value]) => {
+                  sessionStorage.setItem(key,value);
+                  sessionStorage.setItem('workspace-access-status','503');
+                }""", saved)
+                page.reload()
+                page.wait_for_function('() => !!window.releaseWorkspaceAccess')
+                page.evaluate('() => window.releaseWorkspaceAccess()')
+                expect(page.get_by_role('status').filter(has_text='保存した作業位置を保持')).to_be_visible()
+                page.locator('#split-orientation').click()
+                page.wait_for_timeout(600)
+                assert page.evaluate('(key) => sessionStorage.getItem(key)', saved[0]) == saved[1]
+                page.get_by_role('button', name='現在の位置を保存').click()
+                page.wait_for_function("""([key,value]) => sessionStorage.getItem(key)!==value""", arg=saved)
             finally:
                 browser.close()
 
