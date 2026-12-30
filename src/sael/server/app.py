@@ -214,22 +214,58 @@ def _iter_task_plan_json(task, plan):
     yield ',"diagnostics":' + dump(list(plan.diagnostics)) + ',"task_digest":' + dump(plan.task_digest) + '}}'
 
 
+class _DecodedContextSlices:
+    def __init__(self, slices):
+        self.slices = slices
+
+
+def _read_checkpoint_slices(items):
+    """Keep canonical sequential v3 ranges compact during JSON decoding."""
+    from itertools import chain
+    iterator = iter(items)
+    first = next(iterator, None)
+    if first is None:
+        return []
+    if not isinstance(first, list) or len(first) != 8 or not isinstance(first[1], str):
+        return list(chain((first,), iterator))
+    prefix, sep, suffix = first[1].rpartition("-")
+    if (not sep or suffix != "00000000" or any(type(first[i]) is not int for i in (2, 3, 5, 6, 7))):
+        return list(chain((first,), iterator))
+    builder = task_router._ContextSliceBuilder(first[0], prefix)
+    for index, row in enumerate(chain((first,), iterator)):
+        if (not isinstance(row, list) or len(row) != 8 or row[0] != first[0]
+                or row[1] != f"{prefix}-{index:08d}"
+                or any(type(row[i]) is not int or not 0 <= row[i] < 2**64 for i in (2, 3, 5, 6, 7))):
+            return list(chain((_pack_context_slice(ref) for ref in builder.finish()), (row,), iterator))
+        builder.append(task_router.ContextSlice(*row))
+    return _DecodedContextSlices(builder.finish())
+
+
 def _load_chunked_plan(db, job_id, descriptor):
     size, count = descriptor.get("bytes"), descriptor.get("chunks")
     if (type(size) is not int or not 0 < size <= MAX_PLAN_BYTES or type(count) is not int
             or not 0 < count <= MAX_PLAN_BYTES // PLAN_CHUNK_BYTES + 1):
         raise ValueError("invalid RTL plan descriptor")
-    decompressor, raw, digest, seen = zlib.decompressobj(), bytearray(), hashlib.sha256(), 0
-    for ordinal, chunk in db.execute("SELECT ordinal,payload FROM rtl_job_plan_chunks WHERE job_id=? ORDER BY ordinal", (job_id,)):
-        if ordinal != seen or not isinstance(chunk, bytes) or len(chunk) > PLAN_CHUNK_BYTES or seen >= count:
-            raise ValueError("invalid RTL plan chunk")
-        part = decompressor.decompress(chunk, size - len(raw) + 1)
-        if len(raw) + len(part) > size or decompressor.unconsumed_tail or decompressor.unused_data:
-            raise ValueError("invalid compressed RTL plan")
-        raw.extend(part); digest.update(part); seen += 1
-    if not decompressor.eof or seen != count or len(raw) != size or digest.hexdigest() != descriptor.get("sha256"):
-        raise ValueError("RTL plan checksum mismatch")
-    return json.loads(raw)
+    def chunks():
+        decompressor, digest, seen, total = zlib.decompressobj(), hashlib.sha256(), 0, 0
+        for ordinal, chunk in db.execute("SELECT ordinal,payload FROM rtl_job_plan_chunks WHERE job_id=? ORDER BY ordinal", (job_id,)):
+            if ordinal != seen or not isinstance(chunk, bytes) or len(chunk) > PLAN_CHUNK_BYTES or seen >= count:
+                raise ValueError("invalid RTL plan chunk")
+            seen += 1
+            while chunk:
+                part = decompressor.decompress(chunk, min(PLAN_CHUNK_BYTES, size - total + 1))
+                chunk = decompressor.unconsumed_tail
+                total += len(part)
+                if total > size or decompressor.unused_data:
+                    raise ValueError("invalid compressed RTL plan")
+                digest.update(part)
+                if part:
+                    yield part
+        if not decompressor.eof or seen != count or total != size or digest.hexdigest() != descriptor.get("sha256"):
+            raise ValueError("RTL plan checksum mismatch")
+
+    from sael.server.checkpoint_stream import CheckpointReader
+    return CheckpointReader(chunks(), _read_checkpoint_slices).document()
 
 
 def _pack_checkpoint_data(data, task):
@@ -563,7 +599,11 @@ def _deserialize_task_plan(value):
                              and all(type(n) is int and 0 <= n < 2**64 for n in
                                      (row[2], row[3], row[5], row[6], row[7]))
                              for i, row in enumerate(raw_slices))
-    if packed:
+    if isinstance(raw_slices, _DecodedContextSlices):
+        if version != 3:
+            raise ValueError("invalid compact checkpoint format")
+        slices = raw_slices.slices
+    elif packed:
         builder = task_router._ContextSliceBuilder(first[0], prefix)
         for item in raw_slices:
             builder.append(decode_slice(item))
@@ -572,7 +612,7 @@ def _deserialize_task_plan(value):
         slices = tuple(decode_slice(item) for item in raw_slices)
     heavy = task_value.get("heavyIndices")
     if heavy is not None:
-        if not isinstance(heavy, list):
+        if not isinstance(heavy, (list, array)):
             raise ValueError("invalid checkpoint routing indices")
         seen = bytearray(len(slices))
         for i in heavy:
@@ -597,7 +637,7 @@ def _deserialize_task_plan(value):
         task_value["sensitivity"], task_value["external_allowed"],
         base64.b64decode(task_value["preamble"], validate=True), heavy, frozenset(artifacts))
     def indexed_slices(indices):
-        if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
+        if not isinstance(indices, (list, array)) or any(type(i) is not int or not 0 <= i < len(task.slices)
                                                 for i in indices):
             raise ValueError("invalid checkpoint slice index")
         if len(indices) >= 4096:

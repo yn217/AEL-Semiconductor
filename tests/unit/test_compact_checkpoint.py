@@ -1,6 +1,7 @@
 import copy
 from dataclasses import asdict, replace
 import json
+import sqlite3
 from pathlib import Path
 import sys
 import unittest
@@ -23,7 +24,10 @@ class CompactCheckpointTest(unittest.TestCase):
         provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 1000000,
                                 frozenset({"internal"}), is_local=True)
         plan = TaskRouter(envelope_reserve=0).plan(task, [provider])
-        restored, restored_plan = serve._deserialize_task_plan(serve._serialize_task_plan(task, plan))
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE rtl_job_plan_chunks (job_id TEXT, ordinal INTEGER, payload BLOB, PRIMARY KEY(job_id,ordinal))")
+            descriptor = json.loads(serve._store_chunked_plan(db, "JOB-LARGE", task, plan))
+            restored, restored_plan = serve._deserialize_task_plan(serve._load_chunked_plan(db, "JOB-LARGE", descriptor))
         self.assertIsInstance(restored.slices, __import__("task_router")._PackedContextSlices)
         self.assertIsInstance(restored_plan.assignments[0].slices, __import__("task_router")._OrderedSliceView)
         self.assertEqual(restored.digest, task.digest)
