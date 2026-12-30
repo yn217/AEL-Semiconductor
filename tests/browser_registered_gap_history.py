@@ -32,6 +32,9 @@ def main():
                                                                            missingUnitRefs=[]))
             model.records[record['id']] = record
             model.by_kind['GapRecord'].append(record)
+            second = dict(record, id='GAP-FORMAL-NEXT')
+            model.records[second['id']] = second
+            model.by_kind['GapRecord'].append(second)
             path = project / '.sael-workbench' / 'canonical-gap-actions.sqlite'
             path.parent.mkdir(exist_ok=True)
             journal = GapJournal(path)
@@ -57,6 +60,21 @@ def main():
                         dialog.get_by_text('正式承認の履歴').click()
                         expect(dialog.get_by_text('confirm · 適用 · reviewer')).to_be_visible()
                         expect(dialog.get_by_text('Source checked')).to_be_visible()
+                        # Isolate UI navigation from approval persistence.
+                        def mock_review(route):
+                            if route.request.method == 'POST':
+                                route.fulfill(json=dict(applied=True, state=dict(review='confirmed')))
+                            else:
+                                response = route.fetch()
+                                data = response.json()
+                                data['actions'] = [dict(id='GA-UI', action='confirm', reason='UI fixture')]
+                                route.fulfill(response=response, json=data)
+                        page.route('**/api/v1/gap-review*', mock_review)
+                        dialog.get_by_role('button', name='missing_expected', exact=False).first.click()
+                        dialog.get_by_text('正式承認の履歴').click()
+                        dialog.get_by_placeholder('承認者 ID').fill('reviewer')
+                        dialog.get_by_role('button', name='記録して次へ').click()
+                        expect(dialog.locator('h3').filter(has_text='GAP-FORMAL-NEXT')).to_be_visible()
                     finally:
                         browser.close()
             finally:

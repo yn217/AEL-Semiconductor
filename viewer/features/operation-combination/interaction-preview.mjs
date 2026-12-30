@@ -741,9 +741,15 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             const ack=document.createElement('input');ack.type='checkbox'
             const label=node('label','限定された検索範囲を確認した ');label.append(ack)
             const status=node('p','')
-            const submit=action('正式操作を記録',async()=>{
+            const queue=[...el('gaplist').querySelectorAll('[data-gap-id]')]
+            const index=queue.findIndex(item=>item.dataset.gapId===gap.id)
+            const nextTarget=index>=0?queue[index+1]:null
+            const submit=action('正式操作を記録',()=>record(false))
+            const saveNext=action('記録して次へ',()=>record(true))
+            saveNext.disabled=!nextTarget
+            async function record(advance){
               if(!actor.value.trim()){status.textContent='承認者 ID が必要です。';return}
-              submit.disabled=true
+              submit.disabled=true;saveNext.disabled=true
               try{
                 const response=await request('/api/v1/gap-review',{method:'POST',signal,
                   headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -756,14 +762,17 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
                 status.textContent=result.applied?'記録済み。履歴を開き直してください。':'限定範囲の確認待ちです。'
                 if(result.applied){
                   select.disabled=true;actor.disabled=true;ack.disabled=true
+                  if(advance&&nextTarget?.isConnected&&!signal.aborted){
+                    nextTarget.click();nextTarget.focus({preventScroll:true});return
+                  }
                   status.append(action('最新の履歴を表示',()=>formalGapCompare({...gap,
                     reviewState:result.state.review,disposition:result.state.disposition})))
                   return
                 }
               }catch(error){if(!signal.aborted)status.textContent=error.message}
-              finally{if(!select.disabled)submit.disabled=false}
-            })
-            form.append(node('h4','登録済み正式操作'),select,actor,label,submit,status);panel.append(form)
+              finally{if(!select.disabled){submit.disabled=false;saveNext.disabled=!nextTarget}}
+            }
+            form.append(node('h4','登録済み正式操作'),select,actor,label,submit,saveNext,status);panel.append(form)
           }
         }
         for(const entry of data.history){
