@@ -486,6 +486,13 @@ def build_view(session, failures, mismatches, candidates, margin=10):
         top = min(m["eventTime"] for m in timed)
         first = dict(state="observed", eventTime=top,
                      mismatchRefs=sorted(m["id"] for m in timed if m["eventTime"] == top))
+        first["observations"] = [dict(id=m["id"], runId=run, time=m["eventTime"],
+            checkpoint=m.get("checkpointRef"), instance=m.get("instanceRef"),
+            expected=_typed(m.get("expected")), actual=_typed(m.get("actual")),
+            samplePhase=m.get("samplePhase"), transactionId=m.get("transactionId"),
+            logs=list(m.get("logAnchorRefs") or ()), waves=list(m.get("waveRefs") or ()),
+            suggestedWindows=[wave_range(m, margin)] if wave_range(m, margin) else [])
+            for m in sorted(timed, key=lambda m: m["id"]) if m["eventTime"] == top]
     same_ids = {m.get("id") for m in same}
     reported_refs = {ref for e in reported for ref in (e.get("id"), e["checkpointRef"]) if ref}
     cands = []

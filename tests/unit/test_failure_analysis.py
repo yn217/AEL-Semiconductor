@@ -239,6 +239,16 @@ class FailureViewTest(unittest.TestCase):
         self.assertEqual(v["reportedFailures"][0]["eventTime"], 100)
         self.assertEqual(v["waveRanges"], [dict(start=90, end=110, runId="RUN-2", margin=10)])
 
+    def test_first_observations_keep_evidence_and_tied_times(self):
+        mm = [dict(id="M2", runId="RUN-2", eventTime=20, waveRefs=["W1"], actual=4, **SC),
+              dict(id="M1", runId="RUN-2", eventTime=20, logAnchorRefs=["L1"], **SC),
+              dict(id="M3", runId="OTHER", eventTime=1, **SC)]
+        first = build_view(S, [fail()], mm, [])["firstObservedMismatch"]
+        self.assertEqual([m["id"] for m in first["observations"]], ["M1", "M2"])
+        self.assertEqual(first["observations"][1]["waves"], ["W1"])
+        self.assertEqual(first["observations"][1]["actual"], {"state": "known", "value": 4})
+        self.assertEqual(first["observations"][1]["suggestedWindows"][0]["start"], 10)
+
     def test_unknown_without_time_or_mismatch(self):
         self.assertEqual(build_view(S, [fail()], [], [])["firstObservedMismatch"]["state"], "unknown")
         v = build_view(S, [fail(time=None)], [dict(id="M", runId="RUN-2", **SC)], [])
