@@ -15,6 +15,7 @@ export function setupProjectSettings(snapshot,migration){
     <label>表示方式 <select data-migration-mode><option value="standard">標準比較</option>
     <option value="guided">作業ナビを表示</option></select></label>
     <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
+    <button data-apply-stored-mode hidden>別タブの表示設定を適用</button>
     <p data-migration-status role="status"></p></fieldset>
     <button data-import>仕様書を追加</button>
     <fieldset><legend>登録済みプロジェクト</legend>
@@ -25,15 +26,38 @@ export function setupProjectSettings(snapshot,migration){
     </fieldset><p>追加のプロジェクトは起動時に --project-to-open で登録できます。</p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s)
+  let refreshMigration=()=>{}
   if(migration){
     find('[data-migration]').hidden=false
     const mode=find('[data-migration-mode]'), status=find('[data-migration-status]')
+    const applyStored=find('[data-apply-stored-mode]')
+    let notified=false
+    const refreshStored=()=>{
+      const pending=migration.getStoredMode()!==migration.getMode()
+      mode.value=migration.getMode()
+      applyStored.hidden=!pending
+      if(pending)setInlineFeedback(status,'warning','別タブで表示設定が変更されました。適用するまで現在の画面を維持します。')
+      else if(notified)status.textContent=''
+      notified=pending
+    }
+    refreshMigration=refreshStored
+    window.addEventListener('storage',event=>{
+      if(event.key===migration.storageKey||event.key===null)refreshStored()
+    })
+    applyStored.onclick=()=>{
+      const next=migration.getStoredMode()
+      const saved=migration.setMode(next)
+      mode.value=migration.getMode();applyStored.hidden=saved
+      setInlineFeedback(status,saved?'success':'error',saved?'表示設定を適用しました。':'設定を保存できませんでした。')
+    }
     mode.value=migration.getMode()
     mode.onchange=()=>{
       const saved=migration.setMode(mode.value)
       mode.value=migration.getMode()
+      refreshStored()
       setInlineFeedback(status,saved?'success':'error',saved?'表示方式を変更しました。':'設定を保存できませんでした。')
     }
+    refreshStored()
   }
   find('[data-project]').textContent=(snapshot.projectTitle||snapshot.projectId)+' · '+snapshot.projectId
   find('[data-profile]').textContent=snapshot.profileId||'default'
@@ -90,6 +114,7 @@ export function setupProjectSettings(snapshot,migration){
     }catch(error){if(live()){projectStatus.textContent=error.message;open.disabled=false}}
   }
   document.getElementById('project-open').onclick=async()=>{
+    refreshMigration()
     dialogRequest?.abort()
     const request=dialogRequest=new AbortController()
     const live=()=>dialog.open&&dialogRequest===request&&!request.signal.aborted

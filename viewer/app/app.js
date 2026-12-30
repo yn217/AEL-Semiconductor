@@ -52,7 +52,7 @@ import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElement
 import {clipTraceViewport} from '../rendering/trace-viewport.mjs'
 import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
-import {readMigrationMode,writeMigrationMode} from '../state/gui-migration-mode.mjs'
+import {readMigrationMode,writeMigrationMode,migrationModeKey} from '../state/gui-migration-mode.mjs'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
 import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
@@ -465,6 +465,8 @@ function applyMigrationMode(){
 applyMigrationMode()
 setupProjectSettings(snapshot,{
   getMode:()=>migrationMode,
+  getStoredMode:()=>readMigrationMode(migrationStorage,migrationProject,migrationProfile),
+  storageKey:migrationModeKey(migrationProject,migrationProfile),
   setMode:mode=>{
     if(!writeMigrationMode(migrationStorage,migrationProject,migrationProfile,mode))return false
     migrationMode=mode;applyMigrationMode();return true
