@@ -553,6 +553,30 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
           }
           for(const step of item.dependencyPath.steps)steps.append(renderStep(step))
           path.append(steps)
+          for(const [version,label] of [['before','比較元のみ'],['after','比較先のみ']]){
+            const button=document.createElement('button'),result=document.createElement('div')
+            button.type='button';button.textContent=label+'の連続経路を取得'
+            let offset=0
+            button.onclick=async()=>{
+              button.disabled=true
+              try{
+                const params=new URLSearchParams({snapshot:snapshot.snapshotId,baseline:data.baselineSnapshotId,
+                  view:'path-'+version,target:item.id,start:String(offset)})
+                const response=await fetch('/api/v1/change-impact?'+params,{
+                  headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+                const page=await response.json()
+                if(request.signal.aborted)return
+                if(!response.ok||page.snapshotId!==data.snapshotId||page.baselineSnapshotId!==data.baselineSnapshotId||
+                  page.target!==item.id)throw Error('版別経路を取得できません。')
+                if(!page.found){result.textContent='この版に連続した経路はありません。';button.hidden=true;return}
+                result.prepend(...page.steps.map(renderStep))
+                offset=page.nextOffset
+                button.hidden=offset==null
+              }catch(error){if(!request.signal.aborted)result.append(document.createTextNode(error.message))}
+              finally{button.disabled=false}
+            }
+            path.append(button,result)
+          }
           if(item.dependencyPath.truncated){
             const more=document.createElement('button'),message=document.createElement('span')
             more.type='button';more.textContent='変更元側の経路を取得'

@@ -1,10 +1,23 @@
 from types import SimpleNamespace
 import unittest
 
-from sael.analysis.change_impact import compare, dependency_path_page, incoming_page
+from sael.analysis.change_impact import compare, dependency_path_page, incoming_page, version_dependency_path_page
 
 
 class DeepImpactPathTest(unittest.TestCase):
+    def test_version_paths_do_not_join_incompatible_edges(self):
+        rows = SimpleNamespace(by_id={k: dict(change='source_changed' if k == 'A' else 'review_candidate')
+                                      for k in 'ABCD'}, incoming={
+            'B': [dict(source='A', reason='one', versions=['before'])],
+            'C': [dict(source='B', reason='two', versions=['after'])],
+            'D': [dict(source='B', reason='three', versions=['before'])]})
+        self.assertFalse(version_dependency_path_page(rows, 'C', 'before')['found'])
+        self.assertFalse(version_dependency_path_page(rows, 'C', 'after')['found'])
+        page = version_dependency_path_page(rows, 'D', 'before', limit=1)
+        self.assertEqual(page['steps'][0]['source'], 'B')
+        self.assertEqual(page['nextOffset'], 1)
+        self.assertEqual(version_dependency_path_page(rows, 'D', 'before', 1, 1)['steps'][0]['source'], 'A')
+
     def test_removed_link_path_keeps_its_snapshot_version(self):
         def snapshot(name, target):
             records = {'T': dict(kind='Trace', **{'from': {'id': 'A'}, 'to': {'id': target}}),

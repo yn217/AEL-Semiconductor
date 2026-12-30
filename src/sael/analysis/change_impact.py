@@ -121,6 +121,43 @@ def dependency_path_page(rows, target, offset=0, limit=50):
     return dict(steps=list(reversed(steps)), nextOffset=offset + len(steps) if current["via"] is not None else None)
 
 
+def version_dependency_path_page(rows, target, version, offset=0, limit=50):
+    """Find a continuous path in one snapshot, including alternative union paths."""
+    if (target not in rows.by_id or version not in {"before", "after"}
+            or type(offset) is not int or offset < 0 or not 1 <= limit <= 100):
+        raise ValueError("Invalid version dependency path")
+    # Search backwards from the target. Store successors to reconstruct the
+    # shortest path without enumerating all paths through cyclic graphs.
+    queue, seen, successors = deque([target]), {target}, {}
+    root = None
+    while queue:
+        node = queue.popleft()
+        if rows.by_id[node]["change"] != "review_candidate":
+            root = node
+            break
+        for dep in rows.incoming.get(node, ()):
+            source = dep["source"]
+            if version not in dep["versions"] or source in seen:
+                continue
+            seen.add(source)
+            successors[source] = dict(source=source, target=node, reason=dep["reason"], versions=dep["versions"])
+            queue.append(source)
+    if root is None:
+        return dict(found=False, steps=[], nextOffset=None)
+    # Pages run from target towards root, as in dependency_path_page.
+    reverse, node = [], root
+    while node != target:
+        step = successors[node]
+        reverse.append(step)
+        node = step["target"]
+    if offset > len(reverse):
+        raise ValueError("Dependency path offset exceeds path")
+    end = max(0, len(reverse) - offset)
+    start = max(0, end - limit)
+    return dict(found=True, root=root, steps=reverse[start:end],
+                nextOffset=offset + end - start if start else None)
+
+
 def incoming_page(rows, target, offset=0, limit=50):
     if target not in rows.by_id or type(offset) is not int or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("Invalid incoming dependency page")

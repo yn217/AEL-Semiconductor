@@ -4192,8 +4192,8 @@ class Handler(BaseHTTPRequestHandler):
             params = dict(pairs)
             start = params.get("start", "0")
             if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view", "target"}
-                    or params.get("view", "impact") not in {"impact", "retest", "eco", "path", "incoming", "retest-links", "retest-origins"}
-                    or (params.get("view") in ("path", "incoming", "retest-links", "retest-origins")) != ("target" in params)
+                    or params.get("view", "impact") not in {"impact", "retest", "eco", "path", "path-before", "path-after", "incoming", "retest-links", "retest-origins"}
+                    or (params.get("view") in ("path", "path-before", "path-after", "incoming", "retest-links", "retest-origins")) != ("target" in params)
                     or ("target" in params and not 1 <= len(params["target"]) <= 160)
                     or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
                     or int(start) > 10**9):
@@ -4205,6 +4205,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
             import sael.analysis.change_impact as change_impact
+            if params.get("view") in ("path-before", "path-after"):
+                try:
+                    page = change_impact.version_dependency_path_page(
+                        rows, params["target"], params["view"].removeprefix("path-"), int(start))
+                except ValueError as exc:
+                    return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
+                                             target=params["target"], **page)))
             if params.get("view") == "incoming":
                 try:
                     page = change_impact.incoming_page(rows, params["target"], int(start))
