@@ -1,4 +1,4 @@
-export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,openOwner}){
+export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,openOwner,getRelated=()=>[],onRelated=()=>{}}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
@@ -70,6 +70,40 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   statusLinks.setAttribute('role','group')
   statusLinks.setAttribute('aria-label','関連付けの状態別件数と一覧')
   dock.querySelector('[data-trace-count]').closest('.trace-toolbar').append(statusLinks)
+  const selectionTools=document.createElement('div')
+  selectionTools.className='trace-selection-tools'
+  selectionTools.setAttribute('role','group')
+  selectionTools.setAttribute('aria-label','関連付けの複数選択')
+  const selectPage=document.createElement('button'),clearSelection=document.createElement('button')
+  const selectionCount=document.createElement('span')
+  selectPage.type=clearSelection.type='button'
+  selectPage.textContent='表示ページを追加';clearSelection.textContent='選択解除'
+  selectionCount.setAttribute('role','status')
+  selectionTools.append(selectionCount,selectPage,clearSelection)
+  statusLinks.before(selectionTools)
+  let checks=new Map()
+  function updateSelection(){
+    const selectedIds=new Set(owner?getRelated(owner.id):[])
+    for(const [id,check] of checks){
+      check.checked=selectedIds.has(id)
+      check.disabled=!check.checked&&selectedIds.size>=256
+    }
+    selectionCount.textContent='選択 '+selectedIds.size+' / 256'
+    clearSelection.disabled=!selectedIds.size
+    selectPage.disabled=!items.some(item=>!selectedIds.has(item.trace.id))||selectedIds.size>=256
+  }
+  function changeSelection(ids){
+    if(!owner)return
+    onRelated(owner.id,ids)
+    updateSelection()
+  }
+  selectPage.onclick=()=>{
+    const ids=new Set(owner?getRelated(owner.id):[])
+    for(const item of items){if(ids.size>=256)break;ids.add(item.trace.id)}
+    changeSelection([...ids])
+  }
+  clearSelection.onclick=()=>changeSelection([])
+  window.addEventListener('sael:selection-context',updateSelection)
   const statusButtons=new Map()
   for(const [key,name] of Object.entries(label)){
     const button=document.createElement('button')
@@ -232,11 +266,21 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
   }
   function renderRows(){
     tbody.replaceChildren()
-    rowButtons=[]
+    rowButtons=[];checks=new Map()
     for(const [index,item] of items.entries()){
       const tr=node('tr',''), name=node('td',''), select=node('button',item.trace.id)
       select.setAttribute('aria-pressed',String(index===selected))
       rowButtons.push(select)
+      const check=document.createElement('input')
+      check.type='checkbox';check.setAttribute('aria-label',item.trace.id+' を複数選択')
+      checks.set(item.trace.id,check)
+      check.onchange=()=>{
+        const ids=new Set(owner?getRelated(owner.id):[])
+        if(check.checked&&ids.size<256)ids.add(item.trace.id)
+        else if(!check.checked)ids.delete(item.trace.id)
+        changeSelection([...ids])
+      }
+      name.append(check)
       select.onclick=()=>inspect(item,index);name.append(select)
       select.onkeydown=e=>{
         if(e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
@@ -277,7 +321,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     }
     dock.querySelector('[data-trace-page]').textContent=total?(offset+1)+'–'+Math.min(offset+pageSize,total)+' / '+total:'0'
     prev.disabled=offset===0;next.disabled=offset+pageSize>=total
-    positionControls()
+    positionControls();updateSelection()
   }
   async function page(start,ordinal=null,focusOnly=false){
     if(!owner||start<0||body.hidden||active!==0)return

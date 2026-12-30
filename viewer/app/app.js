@@ -1117,6 +1117,12 @@ setupForwardTarget({button:forwardTargetButton,currentRequirement:()=>current.id
     else openCatalogItem(row.target)
   }})
 const traceDock=setupTraceDock({
+  getRelated:owner=>selectionContext.value().related.filter(item=>item.kind==='Trace'&&item.scope?.ownerId===owner).map(item=>item.id),
+  onRelated:(owner,ids)=>{
+    const scope={ownerId:owner,projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId}
+    publishSelectionContext(selectionContext.setRelated(ids.map(id=>({kind:'Trace',id,scope,revisionId:snapshot.snapshotId}))))
+    scheduleRender(null)
+  },
   loadSources:async(id,start,signal)=>{
     const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
     if(!response.ok)throw Error('仕様範囲を取得できません。')
@@ -2079,7 +2085,7 @@ function publishSelectionContext(context){
   // Derived pane updates may publish the same selection again. Avoid sending
   // feedback events around the workspace for an unchanged selection.
   const key=JSON.stringify([context.project,context.profile,context.revisionId,context.instance,
-    context.revision,context.primary,context.panes,context.mode,context.comparison])
+    context.revision,context.primary,context.related,context.panes,context.mode,context.comparison])
   if(key===lastPublishedSelection)return
   lastPublishedSelection=key
   window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))

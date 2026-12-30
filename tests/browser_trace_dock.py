@@ -40,6 +40,24 @@ def main():
             expect(page.locator('[data-trace-filter]')).to_have_value('all')
             page.evaluate("window.dispatchEvent(new CustomEvent('sael:trace-overflow',{detail:false}))")
             expect(page.locator("#trace-list-toggle")).to_be_hidden()
+            page.evaluate("window.lastSelection=null; window.addEventListener('sael:selection-context',e=>window.lastSelection=e.detail)")
+            check = page.locator("#dock-links tbody input[type=checkbox]").first
+            check.check()
+            expect(page.locator(".trace-selection-tools [role=status]")).to_contain_text("選択 1 /")
+            assert page.evaluate("window.lastSelection.related.length") == 1
+            if os.environ.get("SAEL_UI_EVIDENCE"):
+                out = Path(os.environ["SAEL_UI_EVIDENCE"])
+                out.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out / "multiselect-dark.png"))
+                page.locator("details").filter(has=page.locator("#theme")).last.evaluate("e => e.open = true")
+                page.locator("#theme").click()
+                page.screenshot(path=str(out / "multiselect-light.png"))
+                page.locator("#theme").evaluate("e => e.click()")
+            check.uncheck()
+            page.get_by_role("button", name="表示ページを追加").click()
+            assert page.evaluate("window.lastSelection.related.length") >= 1
+            page.get_by_role("button", name="選択解除").click()
+            assert page.evaluate("window.lastSelection.related.length") == 0
             page.locator("#dock-links tbody button").first.click()
             detail = page.locator("[data-trace-detail]")
             expect(detail).to_contain_text("implemented_by")

@@ -51,3 +51,23 @@ test('selection scopes and pane anchors cannot mutate after publication',()=>{
   assert.equal(context.value().panes.rtl.id,'RTL-A')
   assert.equal(context.accepts(ticket),true)
 })
+
+
+test('related selections survive history and clear on a new primary or revocation',()=>{
+  const context=createSelectionContext({project:'P',revisionId:'S',profile:'F'})
+  context.select('Requirement','REQ-A')
+  const scope={ownerId:'REQ-A'}
+  context.setRelated([{kind:'Trace',id:'TR-A',scope},{kind:'Trace',id:'TR-B',scope}])
+  const saved=context.checkpoint(), ticket=context.begin('old')
+  context.setRelated([{kind:'Trace',id:'TR-B',scope}])
+  assert.equal(context.accepts(ticket),false)
+  assert.equal(context.restore(saved),true)
+  assert.deepEqual(context.value().related.map(x=>x.id),['TR-A','TR-B'])
+  context.setRelated([{kind:'Trace',id:'TR-A'},{kind:'Trace',id:'TR-A'}])
+  assert.equal(context.value().related.length,2)
+  context.select('Requirement','REQ-B')
+  assert.equal(context.value().related.length,0)
+  context.revoke()
+  context.setRelated([{kind:'Trace',id:'TR-A'}])
+  assert.equal(context.value().related.length,0)
+})
