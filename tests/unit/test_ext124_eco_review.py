@@ -88,3 +88,20 @@ class EcoReviewTest(unittest.TestCase):
             build_review(base, current)
         with self.assertRaises(ValueError):
             build_review(base, base)
+
+    def test_cached_rows_must_cover_the_selected_snapshot_pair(self):
+        from sael.analysis.change_impact import compare
+        base = snapshot('S1', fixture(), {'ART1': 'old', 'ART2': 'same'})
+        current = snapshot('S2', fixture(), {'ART1': 'new', 'ART2': 'same'})
+        rows = compare(base, current)
+        self.assertEqual(build_review(base, current, rows)['changedIds'],
+                         build_review(base, current)['changedIds'])
+        with self.assertRaises(ValueError):
+            build_review(base, current, list(rows)[:1])
+        other = snapshot('S3', fixture(), {'ART1': 'old', 'ART2': 'same'})
+        with self.assertRaises(ValueError):
+            build_review(other, current, rows)
+        base.config.clear()
+        current.config.clear()
+        with self.assertRaises(ValueError):
+            build_review(base, current, rows)

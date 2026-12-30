@@ -4,7 +4,7 @@ This view compares pinned snapshots, and never applies an ECO or approves a run.
 Newly registered evidence is only a revalidation candidate after the existing
 run validator marks it current. Registration alone does not establish run time.
 """
-from sael.analysis.change_impact import compare, retest_preview, NOT_EVALUATED
+from sael.analysis.change_impact import compare, retest_preview, NOT_EVALUATED, ImpactRows
 
 
 def build_review(baseline, current, rows=None):
@@ -15,9 +15,16 @@ def build_review(baseline, current, rows=None):
     """
     old_project = getattr(baseline, 'config', {}).get('projectId', getattr(baseline, 'project_id', None))
     new_project = getattr(current, 'config', {}).get('projectId', getattr(current, 'project_id', None))
-    if old_project != new_project:
+    if not isinstance(old_project, str) or not old_project or old_project != new_project:
         raise ValueError('Snapshots must belong to the same project')
-    rows = compare(baseline, current) if rows is None else rows
+    if baseline.root != current.root or baseline.profile != current.profile:
+        raise ValueError('Snapshots must belong to the same project and profile')
+    if baseline.snapshot_id == current.snapshot_id:
+        raise ValueError('Choose distinct snapshots')
+    if rows is None:
+        rows = compare(baseline, current)
+    elif not isinstance(rows, ImpactRows) or rows.baseline is not baseline or rows.current is not current:
+        raise ValueError('Impact rows must be bound to both selected snapshots')
     affected = {r['id'] for r in rows}
     preview = rows.retest(current) if hasattr(rows, "retest") else retest_preview(rows, current)
     obligations = {p['obligationId']: dict(p) for p in preview if 'obligationId' in p}

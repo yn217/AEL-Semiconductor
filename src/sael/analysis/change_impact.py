@@ -20,8 +20,10 @@ NOT_EVALUATED = ["scc", "blackbox", "unresolved_hierarchy", "budget"]
 
 class ImpactRows(list):
     """Cached rows with constant-time predecessor lookup for paged explanations."""
-    def __init__(self, rows):
+    def __init__(self, rows, baseline=None, current=None):
         super().__init__(rows)
+        self.baseline = baseline
+        self.current = current
         self.by_id = {r["id"]: r for r in rows}
         self._retest = None
         self._retest_key = None
@@ -33,9 +35,9 @@ class ImpactRows(list):
     def eco_review(self, baseline, current):
         from sael.analysis.eco_change_review import build_review
         with self._eco_lock:
-            if self._eco is None or self._eco_key is not current:
+            if self._eco is None or self._eco_key is not baseline or self.current is not current:
                 self._eco = build_review(baseline, current, self)
-                self._eco_key = current
+                self._eco_key = baseline
             return self._eco
 
     def retest(self, current):
@@ -339,7 +341,7 @@ def compare(baseline, current):
         if record.get("kind") == "VerificationPattern":
             row["checkpointReview"] = checkpoint_review(key, record)
         rows.append(row)
-    return ImpactRows(rows)
+    return ImpactRows(rows, baseline, current)
 
 
 def eco_report(baseline, current):
