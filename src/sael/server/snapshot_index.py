@@ -375,22 +375,33 @@ def _find(db_path, snapshot_id):
 
 
 def status(db_path):
-    """Current published snapshot plus the last build attempt; a failed attempt is never shown as latest success."""
+    """Report publication and attempt independently, even if either is damaged."""
     db_path = Path(db_path)
-    current = None
+    current, last, problems = None, None, []
     if db_path.exists():
-        db = _open_ro(db_path)
         try:
-            row = db.execute("SELECT snapshot_id,state FROM snapshot").fetchone()
-            current = {"snapshotId": row[0], "state": row[1]} if row else None
-        finally:
-            db.close()
-    last = json.loads(_status(db_path).read_text(encoding="utf8")) if _status(db_path).exists() else None
+            with closing(_open_ro(db_path)) as db:
+                row = db.execute("SELECT snapshot_id,state FROM snapshot").fetchone()
+                if row and row[0] and row[1] in ("ready", "partial"):
+                    current = {"snapshotId": row[0], "state": row[1]}
+                else:
+                    problems.append("invalid_snapshot_state")
+        except (OSError, sqlite3.Error):
+            problems.append("unreadable_snapshot")
+    if _status(db_path).exists():
+        try:
+            candidate = json.loads(_status(db_path).read_text(encoding="utf8"))
+            if (not isinstance(candidate, dict) or candidate.get("outcome") not in
+                    ("indexing", "published", "failed") or not isinstance(candidate.get("snapshotId"), str)):
+                raise ValueError("invalid status")
+            last = candidate
+        except (OSError, UnicodeError, ValueError):
+            problems.append("unreadable_attempt_status")
     lock_present = db_path.with_name(db_path.name + ".lock").exists()
-    return {"current": current, "lastAttempt": last,
+    return {"current": current, "lastAttempt": last, "problems": problems,
             "buildLockPresent": lock_present,
-            "latestSucceeded": bool(not lock_present and last and last["outcome"] == "published" and current
-                                    and current["snapshotId"] == last["snapshotId"])}
+            "latestSucceeded": bool(not problems and not lock_present and last and last["outcome"] == "published"
+                                    and current and current["snapshotId"] == last["snapshotId"])}
 
 
 def _sign(secret, payload):

@@ -37,6 +37,21 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_damaged_status_does_not_hide_live_snapshot_or_report_success(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "index.db"
+            si.build_index(path, snap("S1"), tables())
+            si._status(path).write_text("{", encoding="utf8")
+            result = si.status(path)
+            self.assertEqual(result["current"]["snapshotId"], "S1")
+            self.assertIn("unreadable_attempt_status", result["problems"])
+            self.assertFalse(result["latestSucceeded"])
+            path.write_bytes(b"invalid sqlite")
+            result = si.status(path)
+            self.assertIsNone(result["current"])
+            self.assertIn("unreadable_snapshot", result["problems"])
+            self.assertFalse(result["latestSucceeded"])
+
     def test_publication_cleanup_failure_does_not_undo_success(self):
         si.build_index(self.p, snap("S1"), tables())
         si.build_index(self.p, snap("S2"), tables())
