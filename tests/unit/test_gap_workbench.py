@@ -95,6 +95,7 @@ class GapWorkbenchTest(unittest.TestCase):
         self.model.records['RTL'] = dict(kind='Artifact', artifactKind='rtl', profiles=['P'])
         self.model.records['R'] = {'kind': 'Anchor', 'artifact': 'RTL'}
         self.model.resolved.add('R')
+        self.model.anchor_spans['R'] = dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
         self.gap['sourceAnchorRefs'] = ['R']
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertEqual((view['basis']['provenance'], view['basis']['reason']), ('implementation', 'rtl_only'))
@@ -109,6 +110,7 @@ class GapWorkbenchTest(unittest.TestCase):
         self.model.records['RTL'] = dict(kind='Artifact', artifactKind='rtl', profiles=['P'])
         self.model.records['R'] = {'kind': 'Anchor', 'artifact': 'RTL'}
         self.model.resolved.add('R')
+        self.model.anchor_spans['R'] = dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
         self.gap['sourceAnchorRefs'] = ['A', 'R']
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertEqual(view['basis']['provenance'], 'mixed')
@@ -291,8 +293,15 @@ class GapWorkbenchTest(unittest.TestCase):
     def test_downstream_approval_for_one_requirement_does_not_cover_others(self):
         rows = [dict(id='R1', kind='Requirement', sourceAnchors=['A']),
                 dict(id='R2', kind='Requirement', sourceAnchors=['A']),
-                dict(id='T1', kind='Trace', relation='implemented_by', anchors=[], **{'from': {'id': 'R1'}}),
-                dict(id='T2', kind='Trace', relation='verified_by', anchors=[], **{'from': {'id': 'R1'}})]
+                dict(id='O1', kind='VerificationObligation', requirementId='R1', acceptanceId='A1', applicability='applicable'),
+                dict(id='O2', kind='VerificationObligation', requirementId='R2', acceptanceId='A2', applicability='applicable'),
+                dict(id='RTL', kind='Artifact', artifactKind='rtl'),
+                dict(id='P1', kind='VerificationPattern', requirements=['R1'],
+                     expected=[dict(id='CP1', obligationRefs=['O1'])]),
+                dict(id='T1', kind='Trace', relation='implemented_by', anchors=[],
+                     to={'id': 'RTL'}, **{'from': {'id': 'R1', 'fieldId': 'A1'}}),
+                dict(id='T2', kind='Trace', relation='verified_by', anchors=[],
+                     to={'id': 'P1', 'fieldId': 'CP1'}, **{'from': {'id': 'R1', 'fieldId': 'A1'}})]
         self.model.records.update({r['id']: r for r in rows})
         self.model.reviews = {key: dict(decision='approved') for key in ('T1', 'T2')}
         self.model.valid_traces = {'T1', 'T2'}
