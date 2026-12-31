@@ -51,6 +51,10 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(self.res(failures=["f1"])["result"], "FAIL")
         self.assertEqual(self.res(evidence="STALE", failures=["f1"])["result"], "UNKNOWN")
         self.assertEqual(self.res(comparedCount=-1)["result"], "UNKNOWN")
+        for flags in (dict(checkersEvaluated="false"), dict(disabledChecks=0),
+                      dict(timedOut="false"), dict(failures=None)):
+            with self.subTest(flags=flags):
+                self.assertEqual(self.res(**flags)["result"], "UNKNOWN")
 
 
 class ClusterTest(unittest.TestCase):  # T34

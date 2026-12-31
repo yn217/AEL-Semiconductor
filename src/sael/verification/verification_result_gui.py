@@ -62,6 +62,10 @@ def derive_test_result(run):
     if any(type(run.get(k, 0)) is not int or run.get(k, 0) < 0
            for k in ("comparedCount", "uncomparedAtEnd")):
         return dict(result="UNKNOWN", reasons=["invalid comparison counts"])
+    if (any(k in run and type(run[k]) is not bool for k in
+            ("checkersEvaluated", "disabledChecks", "timedOut"))
+            or "failures" in run and not isinstance(run["failures"], list)):
+        return dict(result="UNKNOWN", reasons=["invalid checker audit flags or failures"])
     if run.get("failures"):
         return dict(result="FAIL", reasons=["%d checker failure(s)" % len(run["failures"])])
     if run.get("timedOut"):
