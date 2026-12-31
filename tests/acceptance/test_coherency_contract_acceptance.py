@@ -1,11 +1,11 @@
 """#379: docs/52 acceptance (52-AT-01..05, COH-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/52 text (sections 7 and 9.2) via the small reference rules in this file,
-not from calling coherency_* for the expectation. Items the implementation cannot do (52-AT-04 GUI) are
-marked expectedFailure; nothing is skipped. Passing here is not acceptance: independent review is still required
+not from calling coherency_* for the expectation. Passing here is not acceptance: independent review is still required
 (docs/11 section 5, docs/35). The fixture is a provisional spec, not a product execution result.
 """
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -21,7 +21,7 @@ S = dict(snapshotId="s1", profileId="p1")
 
 
 def model(**over):
-    base = dict(protocolRef="PROTO-X", lineBytes=64, orderingModelRef="ORD-1",
+    base = dict(protocolRef="PROTO-X", lineBytes=64, orderingModelRef="ORD-1", agentRefs=["a0", "a1"],
                 stateRefs=[dict(id="W", permission="write"), dict(id="R", permission="read"), dict(id="U")],
                 invariants=[dict(id="INV-W", kind="single_writer", adopted=True)],
                 transitions=[{"from": "W", "on": "snoop", "phase": "req", "to": "R"}])
@@ -60,7 +60,8 @@ class AT01OracleCompare(unittest.TestCase):
     def test_normal_and_boundary_match_oracle(self):
         for states in (("W", "R"), ("R", "R"), ("W",), ("R",)):
             r = rows(*states)
-            self.assertEqual(coh.check_invariants(model(), r)[0]["status"], ref_writers(r, PERMS), states)
+            m = model(agentRefs=[row["agentRef"] for row in r])
+            self.assertEqual(coh.check_invariants(m, r)[0]["status"], ref_writers(r, PERMS), states)
 
     def test_fault_boundary_two_writers_differs_from_one(self):
         self.assertEqual(coh.check_invariants(model(), rows("W", "W"))[0]["status"], ref_writers(rows("W", "W"), PERMS))
@@ -179,16 +180,21 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         self.assertEqual(r["sourceAnchorRefs"], "unknown")
 
     def test_gui_navigation_exists(self):
-        hits = [p for p in ROOT.rglob("*") if p.suffix in (".js", ".mjs", ".html") and ".git" not in p.parts
-                and "node_modules" not in p.parts and "coherency" in p.read_text(encoding="utf-8", errors="ignore").lower()]
-        self.assertTrue(hits, "no Workbench UI for coherency: spec <-> RTL/pattern navigation not implemented")
         panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
         self.assertIn("row.sourceAnchorRefs", panel)
 
-    @unittest.expectedFailure  # 52-AT-04 RTL/pattern -> spec jump is not implemented
     def test_reverse_navigation_rtl_pattern_to_spec(self):
-        panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
-        self.assertRegex(panel, r"jump\([^)]*'(rtl|pattern)'", "52-AT-04 not implemented: RTL/pattern -> spec jump missing")
+        script = """
+import assert from 'node:assert/strict';
+import {coherencyItemsForAnchor as lookup} from './viewer/features/contracts/coherency-contract.mjs';
+const view={lines:[{rows:[{recordId:'L',sourceAnchorRefs:['rtl','spec']}]}],
+  timeline:[{ordered:[{recordId:'T',sourceAnchorRefs:['pattern','spec']}]}]};
+assert.deepEqual(lookup(view,'rtl'),[{kind:'line-state',id:'L'}]);
+assert.deepEqual(lookup(view,'pattern'),[{kind:'timeline',id:'T'}]);
+assert.deepEqual(lookup(view,'spec'),[{kind:'line-state',id:'L'},{kind:'timeline',id:'T'}]);
+assert.deepEqual(lookup(view,'missing'),[]);
+"""
+        subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
 class AT05Staleness(unittest.TestCase):
