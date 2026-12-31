@@ -54,7 +54,7 @@ import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElement
 import {clipTraceViewport} from '../rendering/trace-viewport.mjs'
 import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
-import {readMigrationMode,writeMigrationMode,migrationModeKey} from '../state/gui-migration-mode.mjs'
+import {readMigrationMode,previewMigrationChange,applyMigrationChange,migrationModeKey} from '../state/gui-migration-mode.mjs'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
 import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
@@ -469,9 +469,17 @@ setupProjectSettings(snapshot,{
   getMode:()=>migrationMode,
   getStoredMode:()=>readMigrationMode(migrationStorage,migrationProject,migrationProfile),
   storageKey:migrationModeKey(migrationProject,migrationProfile),
-  setMode:mode=>{
-    if(!writeMigrationMode(migrationStorage,migrationProject,migrationProfile,mode))return false
-    migrationMode=mode;applyMigrationMode();return true
+  preview:(mode,rollback=false)=>{
+    const plan=previewMigrationChange(migrationStorage,migrationProject,migrationProfile,mode,rollback)
+    return plan?.from===migrationMode?plan:null
+  },
+  apply:plan=>{
+    if(plan?.from!==migrationMode||!applyMigrationChange(migrationStorage,migrationProject,migrationProfile,plan))return false
+    migrationMode=plan.to;applyMigrationMode();return true
+  },
+  applyStored:()=>{
+    migrationMode=readMigrationMode(migrationStorage,migrationProject,migrationProfile)
+    applyMigrationMode();return true
   }
 })
 const ensureRelationMap=createLazyFeature(async()=>{

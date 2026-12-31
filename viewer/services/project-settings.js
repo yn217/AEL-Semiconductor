@@ -15,6 +15,8 @@ export function setupProjectSettings(snapshot,migration){
     <label>表示方式 <select data-migration-mode><option value="standard">標準比較</option>
     <option value="guided">作業ナビを表示</option></select></label>
     <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
+    <button data-rollback-mode>前の表示方式に戻す</button>
+    <div data-mode-preview hidden><p data-mode-description></p><button data-mode-apply>変更を適用</button><button data-mode-cancel>取消</button></div>
     <button data-apply-stored-mode hidden>別タブの表示設定を適用</button>
     <p data-migration-status role="status"></p></fieldset>
     <button data-import>仕様書を追加</button> <button data-rtl-import>RTL原文を登録</button> <button data-profile-sources>解析順にRTLを追加</button>
@@ -31,31 +33,38 @@ export function setupProjectSettings(snapshot,migration){
     find('[data-migration]').hidden=false
     const mode=find('[data-migration-mode]'), status=find('[data-migration-status]')
     const applyStored=find('[data-apply-stored-mode]')
-    let notified=false
+    let notified=false,plan=null
+    const preview=find('[data-mode-preview]'), rollback=find('[data-rollback-mode]')
+    const clear=()=>{plan=null;preview.hidden=true;mode.value=migration.getMode()}
     const refreshStored=()=>{
       const pending=migration.getStoredMode()!==migration.getMode()
       mode.value=migration.getMode()
       applyStored.hidden=!pending
-      if(pending)setInlineFeedback(status,'warning','別タブで表示設定が変更されました。適用するまで現在の画面を維持します。')
+      rollback.disabled=pending||!migration.preview(null,true)
+      if(pending){clear();setInlineFeedback(status,'warning','別タブで表示設定が変更されました。適用するまで現在の画面を維持します。')}
       else if(notified)status.textContent=''
       notified=pending
     }
     refreshMigration=refreshStored
     window.addEventListener('storage',event=>{
-      if(event.key===migration.storageKey||event.key===null)refreshStored()
+      if(event.key===migration.storageKey||event.key===null){clear();refreshStored()}
     })
-    applyStored.onclick=()=>{
-      const next=migration.getStoredMode()
-      const saved=migration.setMode(next)
-      mode.value=migration.getMode();applyStored.hidden=saved
-      setInlineFeedback(status,saved?'success':'error',saved?'表示設定を適用しました。':'設定を保存できませんでした。')
+    applyStored.onclick=()=>{clear();migration.applyStored();refreshStored()
+      setInlineFeedback(status,'success','別タブの表示設定を適用しました。')}
+    function showPlan(next){
+      plan=next;mode.value=migration.getMode()
+      if(!plan){preview.hidden=true;setInlineFeedback(status,'warning','変更できる表示履歴がありません。');return}
+      find('[data-mode-description]').textContent=plan.from+' → '+plan.to+
+        '。作業ナビの表示を変更します。仕様、判断、編集中の内容は保持します。'
+      preview.hidden=false
     }
-    mode.value=migration.getMode()
-    mode.onchange=()=>{
-      const saved=migration.setMode(mode.value)
-      mode.value=migration.getMode()
-      refreshStored()
-      setInlineFeedback(status,saved?'success':'error',saved?'表示方式を変更しました。':'設定を保存できませんでした。')
+    mode.onchange=()=>showPlan(migration.preview(mode.value))
+    rollback.onclick=()=>showPlan(migration.preview(null,true))
+    find('[data-mode-cancel]').onclick=clear
+    find('[data-mode-apply]').onclick=()=>{
+      const ok=!!plan&&migration.apply(plan)
+      clear();refreshStored()
+      setInlineFeedback(status,ok?'success':'warning',ok?'表示方式を変更しました。':'設定が変わりました。再確認してください。')
     }
     refreshStored()
   }

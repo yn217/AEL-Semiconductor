@@ -30,7 +30,9 @@ def main():
                         page.locator('details:has(#project-open) > summary').click()
                         page.locator('#project-open').click()
                         return page.get_by_role('dialog', name='プロジェクトと表示設定')
-                    settings(a).locator('[data-migration-mode]').select_option('standard')
+                    first = settings(a)
+                    first.locator('[data-migration-mode]').select_option('standard')
+                    first.locator('[data-mode-apply]').click()
                     dialog = settings(b)
                     expect(dialog.locator('[data-apply-stored-mode]')).to_be_visible()
                     expect(dialog.locator('[data-migration-mode]')).to_have_value('guided')
@@ -44,6 +46,11 @@ def main():
                     expect(dialog.locator('[data-migration-mode]')).to_have_value('standard')
                     dialog.locator('[data-close]').click()
                     expect(b.locator('#engineering-categories')).not_to_be_visible()
+                    dialog = settings(b)
+                    dialog.locator('[data-rollback-mode]').click()
+                    expect(dialog.locator('[data-mode-description]')).to_contain_text('standard → guided')
+                    dialog.locator('[data-mode-apply]').click()
+                    expect(b.locator('#engineering-categories')).to_be_visible()
                 finally:
                     browser.close()
         finally:

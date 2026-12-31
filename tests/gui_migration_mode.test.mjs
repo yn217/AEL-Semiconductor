@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {migrationModeKey,readMigrationMode,writeMigrationMode} from '../viewer/state/gui-migration-mode.mjs'
+import {migrationModeKey,readMigrationMode,writeMigrationMode,previewMigrationChange,applyMigrationChange} from '../viewer/state/gui-migration-mode.mjs'
 
 const values=new Map()
 const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)}
@@ -17,3 +17,12 @@ assert.equal(readMigrationMode(storage,'P','A'),'guided')
 const unavailable={getItem(){throw Error('unavailable')},setItem(){throw Error('unavailable')}}
 assert.equal(readMigrationMode(unavailable,'P','A'),'guided')
 assert.equal(writeMigrationMode(unavailable,'P','A','standard'),false)
+
+const plan=previewMigrationChange(storage,'P','A','standard')
+assert.equal(applyMigrationChange(storage,'P','A',plan),true)
+const undo=previewMigrationChange(storage,'P','A',null,true)
+assert.equal(undo.to,'guided')
+assert.equal(applyMigrationChange(storage,'P','B',undo),false)
+assert.equal(applyMigrationChange(storage,'P','A',undo),true)
+assert.equal(readMigrationMode(storage,'P','A'),'guided')
+assert.equal(applyMigrationChange(storage,'P','A',plan),false)
