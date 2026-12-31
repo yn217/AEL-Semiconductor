@@ -1,3 +1,4 @@
+import {changeNoticeKey,validChangeNotice} from '../../services/connection.mjs'
 import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
 
@@ -11,12 +12,13 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   const field=make('textarea'),reason=make('input'),save=make('button','候補を保存')
   const comparison=make('details'),summary=make('summary','全候補の基準版・現行版・候補の差分'),diff=make('pre')
   comparison.append(summary,diff);comparison.hidden=true
-  const rebase=make('button','現行版と照合して再設定'),close=make('button','閉じる')
+  const reload=make('button','最新版を再読込'),rebase=make('button','現行版と照合して再設定'),close=make('button','閉じる')
+  reload.hidden=true
   field.setAttribute('aria-label','動作組合せ JSON');field.style.cssText='width:100%;height:40vh;font-family:monospace'
   reason.placeholder='変更理由';reason.setAttribute('aria-label','変更理由')
   save.disabled=true;rebase.hidden=true
   const history=bindTextHistory(field,()=>{dirty=true})
-  dialog.append(title,status,comparison,field,history.undo,history.redo,reason,save,rebase,close);document.body.append(dialog);dialog.showModal()
+  dialog.append(title,status,comparison,field,history.undo,history.redo,reason,save,rebase,reload,close);document.body.append(dialog);dialog.showModal()
   const controller=new AbortController(),headers={'X-SAEL-Session':snapshot.session||''}
   let context=null,dirty=false,saving=false,rebasing=false,reviewed=[]
   field.oninput=reason.oninput=()=>{dirty=true}
@@ -24,7 +26,7 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,case:id})
     const response=await request('/api/v1/interaction-record-draft?'+query,{signal:controller.signal,headers})
     if(!response.ok)throw Error('候補を取得できません。')
-    context=await response.json();field.value=JSON.stringify(context.case,null,2);history.reset(field.value)
+    reload.hidden=true;dirty=rebasing=false;reviewed=[];context=await response.json();field.value=JSON.stringify(context.case,null,2);history.reset(field.value)
     status.textContent='候補版 '+context.revision+' · '+(context.stale?'元の版が変更されています。':'未承認')
     save.disabled=!!context.stale;rebase.hidden=!context.stale
     if(context.stale){
@@ -58,7 +60,8 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
         headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:context.baseDigest,
           revision:context.revision,case:record,reason:reason.value,rebase:rebasing,reviewed:rebasing?reviewed:undefined})})
-      if(!response.ok)throw Error(response.status===409?'版が変わりました。開き直してください。':'形式と参照を確認してください。')
+      if(response.status===409){reload.hidden=false;throw Error('版が変わりました。入力内容を確認して再読込してください。')}
+      if(!response.ok)throw Error('形式と参照を確認してください。')
       const saved=await response.json();dirty=false;onSaved(saved);dialog.close()
     }catch(error){status.textContent=error.message}
     finally{saving=false;save.disabled=close.disabled=field.disabled=reason.disabled=false}
@@ -66,7 +69,22 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   close.onclick=()=>{if(!saving&&(!dirty||confirm('未保存の変更を破棄しますか？'))){dirty=false;dialog.close()}}
   dialog.addEventListener('cancel',event=>{if(saving||dirty&&!confirm('未保存の変更を破棄しますか？'))event.preventDefault();else dirty=false})
   const revoke=()=>{dirty=false;field.value=reason.value='';controller.abort();if(dialog.open)dialog.close()}
+  const external=event=>{
+    if(event.key!==changeNoticeKey||!validChangeNotice(event.newValue))return
+    reload.hidden=false;status.textContent='別タブで保存されました。編集中の内容は保持しています。'
+  }
+  window.addEventListener('storage',external)
+  reload.onclick=async()=>{
+    if(saving||dirty&&!confirm('未保存の変更を破棄して最新版を読み込みますか？'))return
+    saving=true;reload.disabled=close.disabled=field.disabled=reason.disabled=save.disabled=true
+    try{await load()}
+    catch(error){status.textContent=error.message}
+    finally{
+      saving=false;reload.disabled=close.disabled=field.disabled=reason.disabled=false
+      save.disabled=!!context?.stale
+    }
+  }
   window.addEventListener('sael:permission-revoked',revoke,{once:true})
-  dialog.addEventListener('close',()=>{controller.abort();window.removeEventListener('sael:permission-revoked',revoke);dialog.remove()})
+  dialog.addEventListener('close',()=>{controller.abort();window.removeEventListener('storage',external);window.removeEventListener('sael:permission-revoked',revoke);dialog.remove()})
   void load().catch(error=>{if(!controller.signal.aborted)status.textContent=error.message})
 }

@@ -1,3 +1,4 @@
+import {changeNoticeKey,validChangeNotice} from '../../services/connection.mjs'
 import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
 
@@ -15,11 +16,12 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   const comparison=make('details'),summary=make('summary','基準版・現行版・候補の差分'),diff=make('pre')
   comparison.append(summary,diff);comparison.hidden=true
   const preview=make('button','保存候補を評価'),next=make('button','次の評価ページ'),output=make('pre')
-  const close=make('button','閉じる'),controller=new AbortController()
+  const reload=make('button','最新版を再読込'),close=make('button','閉じる'),controller=new AbortController()
+  reload.hidden=true
   let draft=null,dirty=false,saving=false,offset=0
   rebase.hidden=true;save.disabled=preview.disabled=next.disabled=true
   const history=bindTextHistory(text,()=>{dirty=true;preview.disabled=next.disabled=true})
-  dialog.append(title,status,comparison,text,history.undo,history.redo,reason,save,rebase,preview,next,close,output)
+  dialog.append(title,status,comparison,text,history.undo,history.redo,reason,save,rebase,preview,next,reload,close,output)
   document.body.append(dialog);dialog.showModal()
   const headers={'X-SAEL-Session':snapshot.session||''}
   const query=extra=>new URLSearchParams({snapshot:snapshot.snapshotId,table:tableId,...extra})
@@ -29,7 +31,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
     return response.json()
   }
   function show(d){
-    draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);history.reset(text.value);dirty=false
+    reload.hidden=true;draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);history.reset(text.value);dirty=false
     status.textContent='候補版 '+d.revision+' · '+(d.stale?'元の版が変更されています。':'未承認')
     comparison.hidden=true
     rebase.hidden=!d.stale;save.disabled=d.stale
@@ -63,7 +65,8 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
         headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId:snapshot.snapshotId,tableId,baseDigest:draft.baseDigest,
           revision:draft.revision,table,reason:reason.value,rebase:!!draft.rebase})})
-      if(!response.ok)throw Error(response.status===409?'版が変わりました。候補を開き直してください。':'形式または参照を確認してください。')
+      if(response.status===409){reload.hidden=false;throw Error('版が変わりました。入力内容を確認して再読込してください。')}
+      if(!response.ok)throw Error('形式または参照を確認してください。')
       const saved=await response.json();show(saved);reason.value='';onSaved(saved)
     }catch(error){status.textContent=error.message}
     finally{saving=false;close.disabled=text.disabled=reason.disabled=false;save.disabled=!!draft?.stale}
@@ -84,10 +87,25 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   close.onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{if(saving||dirty&&!confirm('未保存の変更を破棄しますか？'))event.preventDefault();else dirty=false})
   const revoke=()=>{dirty=false;text.value=reason.value='';controller.abort();if(dialog.open)dialog.close()}
+  const external=event=>{
+    if(event.key!==changeNoticeKey||!validChangeNotice(event.newValue))return
+    reload.hidden=false;status.textContent='別タブで保存されました。編集中の内容は保持しています。'
+  }
+  window.addEventListener('storage',external)
+  reload.onclick=async()=>{
+    if(saving||dirty&&!confirm('未保存の変更を破棄して最新版を読み込みますか？'))return
+    saving=true;reload.disabled=close.disabled=text.disabled=reason.disabled=save.disabled=true
+    try{await read().then(show)}
+    catch(error){status.textContent=error.message}
+    finally{
+      saving=false;reload.disabled=close.disabled=text.disabled=reason.disabled=false
+      save.disabled=!!draft?.stale
+    }
+  }
   window.addEventListener('sael:permission-revoked',revoke,{once:true})
   dialog.addEventListener('close',()=>{
     if(dirty&&!confirm('未保存の変更を破棄しますか？')){dialog.showModal();return}
-    window.removeEventListener('sael:permission-revoked',revoke)
+    window.removeEventListener('storage',external);window.removeEventListener('sael:permission-revoked',revoke)
     controller.abort();dialog.remove()
   })
   void read().then(show,error=>{if(!controller.signal.aborted)status.textContent=error.message})
