@@ -123,6 +123,16 @@ def assert_link_versions(test, report, recs):
 
 
 class ReconcileTest(unittest.TestCase):
+    def test_reverse_requirements_are_unique_across_multiple_link_paths(self):
+        model = model_loader.load(FIFO)
+        edges, problems, unlinked = link_reconciliation._edges(model)
+        req, category, target, _, anchors, version = edges[0]
+        edges.append((req, category, target, 'ADDITIONAL-PATH', anchors, version))
+        with mock.patch.object(link_reconciliation, '_edges', return_value=(edges, problems, unlinked)):
+            report = link_reconciliation.reconcile(model)
+        reverse = report['reverseOf'][f'{target}|{category}']
+        self.assertEqual(reverse.count(req), 1)
+
     def test_counts_and_reverse_match_records(self):
         model = model_loader.load(FIFO)
         report = link_reconciliation.reconcile(model)

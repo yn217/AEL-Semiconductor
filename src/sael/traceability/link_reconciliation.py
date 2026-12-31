@@ -198,4 +198,4 @@ def reconcile(model):
                         {t for (t, c), v in reverse.items() if len({q for q, _ in v}) > 1})),
                 problems=problems,
                 consistent=forward_total == reverse_total and not problems,
-                reverseOf={f"{t}|{c}": sorted(q for q, _ in v) for (t, c), v in reverse.items()})
+                reverseOf={f"{t}|{c}": sorted({q for q, _ in v}) for (t, c), v in reverse.items()})
