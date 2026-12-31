@@ -70,7 +70,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     // Width informs the suggestion. Only an explicit user action changes placement.
     const resolved=aiDockLayoutState(preferredPlacement,availableWidth(),minimumWorkspace()).placement
     if(resolved!==placement){placement=resolved;maximized=false}
-    const displayedSize=placement==='right'?Math.max(240,Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace()))):size
+    const displayedSize=displayedDockSize()
     const anchor=placement==='right'&&!maximized?workspace:area
     if(anchor.nextElementSibling!==panel)anchor.after(panel)
     panel.dataset.placement=placement;panel.classList.toggle('maximized',maximized)
@@ -227,14 +227,14 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     splitter.onpointerdown=event=>{
       if(event.button!==0)return
       const vertical=placement==='right', startPointer=vertical?event.clientX:event.clientY
-      const startSize=vertical?rightSize:size
+      const startSize=displayedDockSize()
       splitter.setPointerCapture(event.pointerId)
       splitter.onpointermove=moveEvent=>setDockSize(startSize+startPointer-(vertical?moveEvent.clientX:moveEvent.clientY),false)
       const endDrag=()=>{splitter.onpointermove=null;splitter.onpointerup=null;splitter.onpointercancel=null;save()}
       splitter.onpointerup=endDrag;splitter.onpointercancel=endDrag
     }
     splitter.onkeydown=event=>{
-      const current=placement==='right'?rightSize:size, [min,max]=dockBounds()
+      const current=displayedDockSize(), [min,max]=dockBounds()
       const step={ArrowLeft:8,ArrowUp:8,ArrowRight:-8,ArrowDown:-8}[event.key]
       if(step){event.preventDefault();setDockSize(current+step,true)}
       else if(event.key==='Home'){event.preventDefault();setDockSize(min,true)}
@@ -249,10 +249,14 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   function dockBounds(){
     return placement==='right'?[240,Math.max(240,Math.min(320,Math.floor(availableWidth()-minimumWorkspace())))]:[120,480]
   }
+  function displayedDockSize(){
+    const [min,max]=dockBounds()
+    return clampAiDockSize(placement==='right'?rightSize:size,min,max)
+  }
   function syncSplitter(el){
     const [min,max]=dockBounds()
     el.setAttribute('aria-valuemin',String(min));el.setAttribute('aria-valuemax',String(max))
-    el.setAttribute('aria-valuenow',String(placement==='right'?rightSize:size))
+    el.setAttribute('aria-valuenow',String(displayedDockSize()))
   }
   function setDockSize(next,commit){
     const [min,max]=dockBounds(), value=clampAiDockSize(next,min,max)
@@ -268,6 +272,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     const wasRight=placement==='right'
     layout()
     if(wasRight!==(placement==='right'))render()
+    else if(splitterEl)syncSplitter(splitterEl)
     const right=panel.querySelector('[data-ai-right]')
     if(right){right.disabled=!canPlaceRight();right.title=right.disabled?'比較領域の幅が不足しています':''}
     const hint=panel.querySelector('[data-ai-width-hint]')
