@@ -16,7 +16,7 @@ from task_router import ProviderSpec, _json_text_bytes
 import ai_provider_adapter
 import provider_prompt
 import security_confidentiality
-from ai_policy_gate import NO_GATE, READY, evaluate_policy, require_ai_policy
+from ai_policy_gate import NO_GATE, READY, evaluate_policy, require_ai_policy, _authorize
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -418,6 +418,7 @@ class ResponsesAdapter:
     send_policy: object | None = None
     enforce_send_policy: bool = False
     ai_policy: object = NO_GATE
+    policy_approval_authority: object = None
     ai_policy_external_send_enabled: bool = False
     context_resolver: Any = field(default=None, compare=False)
     send_logger: Any = field(default=None, compare=False)
@@ -498,6 +499,8 @@ class ResponsesAdapter:
             policy_value,
             provider_id=self.provider_id, is_local=self.is_local,
             sensitivity=next(iter(SENSITIVITY)), external_send_enabled=self.ai_policy_external_send_enabled)
+        verdict = _authorize(verdict, policy_value, self.policy_approval_authority,
+                             policy_value.get('projectRef') if isinstance(policy_value, dict) else None)
         if verdict["status"] != READY:
             return done("blocked", ["AI work policy is " + verdict["status"], *verdict["diagnostics"]])
         key = os.environ.get(self.api_key_env)
@@ -509,6 +512,8 @@ class ResponsesAdapter:
             return done("blocked", ["send policy reference is unavailable or does not match"])
         try:
             resolved = self.context_resolver(request)
+            if resolved.get('projectId') != policy_value.get('projectRef'):
+                raise ValueError('resolved context project differs from approved policy')
             for field_name in ("taskId", "templateVersion", "contextManifestRef", "outputSchemaRef", "policyRef"):
                 if field_name in resolved and resolved[field_name] != getattr(request, field_name):
                     raise ValueError("resolved context does not match request")

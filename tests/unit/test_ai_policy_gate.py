@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from ai_policy_gate import gated_dispatch, policy_digest
+from ai_policy_gate import gated_dispatch, policy_digest, PolicyApprovalAuthority
 
 
 class FakeProvider:
@@ -16,7 +16,7 @@ class FakeProvider:
 
 
 def policy(**over):
-    base = dict(approved=True, approvedBy="reviewer", policyDigest="sha256:p1",
+    base = dict(approved=True, approvedBy="reviewer", projectRef="P", revision=1, policyDigest="sha256:p1",
                 requiredObligationIds=["R1"],
                 obligations=[dict(id="R1", applicability="applies")])
     base.update(over)
@@ -24,15 +24,30 @@ def policy(**over):
     return base
 
 
+def authority(pol):
+    if not isinstance(pol, dict):
+        return PolicyApprovalAuthority()
+    return PolicyApprovalAuthority([dict(approved=True, authorityRef="trusted-host", approvalRef="APR-1",
+        reviewer=pol.get("approvedBy"), policyDigest=pol.get("policyDigest"),
+        projectRef=pol.get("projectRef"), revision=pol.get("revision"))])
+
+
 def run(pol, provider=None, sensitivity="internal", send=False):
     provider = provider or FakeProvider()
     out = gated_dispatch(pol, provider.generate, provider_id=provider.provider_id,
                          is_local=provider.is_local, sensitivity=sensitivity,
-                         external_send_enabled=send)
+                         external_send_enabled=send, approval_authority=authority(pol), project_ref="P")
     return out, provider
 
 
 class PolicyGateTest(unittest.TestCase):
+    def test_self_approved_policy_cannot_dispatch_without_trusted_scope(self):
+        p, provider = policy(), FakeProvider()
+        for auth, project in ((None, "P"), (authority(p), "other")):
+            out = gated_dispatch(p, provider.generate, provider_id="fake", is_local=True,
+                                 sensitivity="internal", approval_authority=auth, project_ref=project)
+            self.assertEqual((out["status"], provider.calls), ("unapproved", 0))
+
     def test_external_send_requires_literal_opt_in_and_known_locality(self):
         approved = policy(allowExternalSend=True)
         for flag in (False, None, 'false', 'true', 1):
@@ -115,7 +130,7 @@ class RouterIntegrationTest(unittest.TestCase):
         import task_router
         from types import SimpleNamespace
         self.tr, self.ns = task_router, SimpleNamespace
-        self.task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links")
+        self.task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links", project_id="P")
         self.reads = 0
 
     def assignment(self, p):
@@ -123,6 +138,7 @@ class RouterIntegrationTest(unittest.TestCase):
 
     def call(self, fn, pol, p, send=False, **kw):
         p.model_id = "m"
+        p.policy_approval_authority = authority(getattr(p, 'ai_policy', None) if pol is self.tr.NO_GATE else pol)
         def read(ref):
             self.reads += 1
             return b""
@@ -250,7 +266,7 @@ class ProductEntryPolicyTest(unittest.TestCase):
         from types import SimpleNamespace
         import task_router
         reads = []
-        task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links")
+        task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links", project_id="P")
         assignment = SimpleNamespace(provider_id=adapter.provider_id, model_id="m", is_local=adapter.is_local)
         adapter.model_id = "m"
         return task_router.execute_assignment(None, task, None, assignment,
@@ -268,6 +284,7 @@ class ProductEntryPolicyTest(unittest.TestCase):
                 loaded = load_ai_work_policy()
         import task_router
         provider = FakeProvider()
+        provider.policy_approval_authority = authority(loaded)
         provider.generate = lambda task, mat: setattr(provider, "calls", provider.calls + 1) or {}
         with patch.object(task_router.TaskRouter, "materialize", return_value="mat"), \
              patch.object(task_router, "validate_rtl_response", return_value="v"):
@@ -307,8 +324,9 @@ class ResponsesRunClassificationTest(unittest.TestCase):
         adapter = providers.ResponsesAdapter(
             "remote", "m", "https://example.invalid", "GATE_RUN_KEY", is_local=False,
             send_policy=send_policy, enforce_send_policy=True, ai_policy=pol,
+            policy_approval_authority=authority(pol),
             ai_policy_external_send_enabled=True,
-            context_resolver=lambda request: {"materials": materials, "allowedArtifactIds": ["a1"]})
+            context_resolver=lambda request: {"projectId": "P", "materials": materials, "allowedArtifactIds": ["a1"]})
         request = providers.ModelRequest(requestId="r1", taskId="t1", role="r", templateVersion="v1",
                                contextManifestRef="c1", allowedTargetKeys=("k1",), outputSchemaRef="s1",
                                maxOutputTokens=100, timeoutMs=1000, policyRef="sp1")

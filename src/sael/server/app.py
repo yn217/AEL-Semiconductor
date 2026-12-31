@@ -820,11 +820,12 @@ class RestoredJobStore(OrderedDict):
 
 class SnapshotTaskAdapter:
     """Recheck the published snapshot immediately before provider dispatch."""
-    def __init__(self, adapter, check, budget=None, ai_policy=None):
+    def __init__(self, adapter, check, budget=None, ai_policy=None, policy_approval_authority=None):
         self._adapter = adapter
         self._check = check
         self._budget = budget
         self.ai_policy = ai_policy if ai_policy is not None else getattr(adapter, 'ai_policy', None)
+        self.policy_approval_authority = policy_approval_authority or getattr(adapter, 'policy_approval_authority', None)
 
     def __getattr__(self, name):
         return getattr(self._adapter, name)
@@ -885,6 +886,7 @@ class State:
         self.task_providers = tuple(getattr(server, "task_providers", ()))
         self.task_adapters = dict(getattr(server, "task_adapters", {}))
         self.ai_work_policy = getattr(server, "ai_work_policy", None)
+        self.policy_approval_authority = getattr(server, "policy_approval_authority", None)
         self.send_policy = getattr(server, "send_policy", None)
         # Injected local adapters may wrap non-thread-safe in-process models.
         # Remote HTTP adapters are stateless and can use the bounded worker pool.
@@ -2063,14 +2065,15 @@ class State:
         import sael.ai.providers as providers
         adapter = self.task_adapters[provider_id]
         if isinstance(adapter, providers.ResponsesAdapter):
-            changes = {"send_policy": self.send_policy, "enforce_send_policy": True}
+            changes = {"send_policy": self.send_policy, "enforce_send_policy": True,
+                       "policy_approval_authority": self.policy_approval_authority}
             if self.ai_work_policy is not None:
                 changes.update(ai_policy=self.ai_work_policy,
                                ai_policy_external_send_enabled=self.external_send_enabled)
             adapter = replace(adapter, **changes)
         return SnapshotTaskAdapter(adapter,
                                    lambda: self._require_current_task_snapshot(snapshot_id),
-                                   self.task_dispatch_budget, self.ai_work_policy)
+                                   self.task_dispatch_budget, self.ai_work_policy, self.policy_approval_authority)
 
     def _check_resume_providers(self, assignments, task):
         specs = {spec.provider_id: spec for spec in self.task_providers}
@@ -8676,6 +8679,18 @@ def load_ai_work_policy(environ=os.environ):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def load_policy_approval_authority(environ=os.environ):
+    """Load host-managed reviewer approvals from a separate administrator-controlled file."""
+    from sael.ai.ai_policy_gate import PolicyApprovalAuthority
+    path = environ.get('SAEL_AI_POLICY_APPROVALS')
+    if not path:
+        return PolicyApprovalAuthority()
+    records = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
+        raise ValueError('AI policy approvals must be a list of records')
+    return PolicyApprovalAuthority(records)
+
+
 def ai_work_policy_notices(ai_work_policy):
     notices = [ADVISORY_NOTICE]
     if ai_work_policy is None:
@@ -8685,7 +8700,7 @@ def ai_work_policy_notices(ai_work_policy):
 
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
         external_send_enabled=False,provider_config=None,open_browser=False,project_roots=(),ai_work_policy=None,
-        send_policy=None):
+        send_policy=None, policy_approval_authority=None):
     if ai_work_policy is None:
         ai_work_policy = load_ai_work_policy()
     for notice in ai_work_policy_notices(ai_work_policy):
@@ -8704,6 +8719,8 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.task_providers = tuple(task_providers)
         server.task_adapters = dict(task_adapters or {})
         server.ai_work_policy = ai_work_policy
+        server.policy_approval_authority = (policy_approval_authority if policy_approval_authority is not None
+                                            else load_policy_approval_authority())
         server.send_policy = send_policy
         server.external_send_enabled = external_send_enabled is True
         server.state = State(server)

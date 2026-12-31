@@ -101,6 +101,38 @@ class PolicyNotReady(Exception):
         self.verdict = verdict
 
 
+class PolicyApprovalAuthority:
+    """Read-only approvals supplied by the trusted host configuration, never policy input.
+
+    The host must authenticate reviewers and authorize their scope before
+    constructing this authority. An empty authority grants no approvals.
+    """
+    def __init__(self, approvals=()):
+        self._approvals = tuple(dict(a) for a in approvals if isinstance(a, dict))
+
+    def verify(self, policy):
+        if not isinstance(policy, dict) or not policy.get('projectRef') or not policy.get('revision'):
+            return None
+        for record in self._approvals:
+            if (record.get('approved') is True and record.get('authorityRef') and record.get('approvalRef') and
+                    record.get('policyDigest') == policy.get('policyDigest') and
+                    record.get('reviewer') == policy.get('approvedBy') and
+                    record.get('projectRef') == policy['projectRef'] and record.get('revision') == policy['revision']):
+                return record['approvalRef']
+        return None
+
+
+def _authorize(verdict, policy, authority, project_ref):
+    if verdict['status'] != READY:
+        return verdict
+    if not project_ref or policy.get('projectRef') != project_ref:
+        return dict(status=UNAPPROVED, diagnostics=['policy project scope differs or is missing'])
+    approval = authority.verify(policy) if isinstance(authority, PolicyApprovalAuthority) else None
+    if not approval:
+        return dict(status=UNAPPROVED, diagnostics=['trusted scoped policy approval unavailable'])
+    return dict(verdict, approvalRef=approval)
+
+
 def require_ai_policy(policy, task, adapter, external_send_enabled=False):
     """Resolve the configured adapter policy and deny dispatch without approval."""
     if policy is NO_GATE:
@@ -112,15 +144,19 @@ def require_ai_policy(policy, task, adapter, external_send_enabled=False):
         raise PolicyNotReady(dict(status=INCOMPLETE, diagnostics=["task sensitivity is unknown"]))
     verdict = evaluate_policy(policy, provider_id=getattr(adapter, "provider_id", None), is_local=getattr(adapter, "is_local", None),
                               sensitivity=sensitivity, external_send_enabled=external_send_enabled)
+    verdict = _authorize(verdict, policy, getattr(adapter, 'policy_approval_authority', None),
+                         getattr(task, 'project_id', None))
     if verdict["status"] != READY:
         raise PolicyNotReady(verdict)
     return verdict
 
 
-def gated_dispatch(policy, execute, *, provider_id, is_local, sensitivity, external_send_enabled=False):
+def gated_dispatch(policy, execute, *, provider_id, is_local, sensitivity, external_send_enabled=False,
+                   approval_authority=None, project_ref=None):
     """Call execute() only when the policy is ready; otherwise return the gate verdict."""
     verdict = evaluate_policy(policy, provider_id=provider_id, is_local=is_local,
                               sensitivity=sensitivity, external_send_enabled=external_send_enabled)
+    verdict = _authorize(verdict, policy, approval_authority, project_ref)
     if verdict["status"] != READY:
         return dict(verdict, dispatched=False, result=None)
     return dict(verdict, dispatched=True, result=execute())
