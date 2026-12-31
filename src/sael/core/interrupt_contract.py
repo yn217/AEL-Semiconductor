@@ -191,21 +191,25 @@ def _irq(spec, pending, mask):
 
 def trace_view(spec, trace, anchors=None):
     """Cycle table of one source: Core's pending/IRQ per cycle next to the expected values, each compared as match/mismatch/unknown."""
-    rows, pending, prev_event = [], spec.get("resetPending", UNKNOWN), None
+    rows, pending, prev_event = [], UNKNOWN, None
     for index, cycle in enumerate(trace):
         if not isinstance(cycle, dict) or not isinstance(cycle.get("expected", {}), dict):
             raise ValueError("trace cycle must be an object with object expectations")
-        event, mask, clear, reset = cycle.get("event"), cycle.get("mask"), cycle.get("clear", 0), cycle.get("reset", 0)
+        event, mask, clear, reset = cycle.get("event"), cycle.get("mask"), cycle.get("clear"), cycle.get("reset")
         previous = cycle.get("prevEvent", prev_event)
         bits = lambda *values: all(type(v) is int and v in (0, 1) for v in values)
-        if bits(event, mask, clear, reset) and reset == 1:
-            out = step(spec, 0, event, event, mask, clear, reset=1)
-        elif bits(pending, event, mask, clear, reset) and (bits(previous) or spec.get("triggerKind") == "level"):
-            out = step(spec, pending, event, previous if bits(previous) else event, mask, clear, reset)
+        if bits(reset) and reset == 1:
+            nxt = spec.get("resetPending", UNKNOWN)
+            nxt = nxt if bits(nxt) else UNKNOWN
+            out = dict(pending=nxt, irq=_irq(spec, nxt, mask) if bits(mask) else UNKNOWN)
+        elif bits(event, mask, clear, reset) and (bits(previous) or spec.get("triggerKind") == "level"):
+            nxt = _next_pending(spec, pending, event, previous if bits(previous) else event, mask, clear)
+            out = dict(pending=nxt, irq=_irq(spec, nxt, mask))
         else:
             out = dict(pending=UNKNOWN, irq=UNKNOWN)
+        ack = cycle.get("ack", clear if spec.get("ackIsClear") is True else None)
         observed = dict(rawEvent=event if bits(event) else UNKNOWN, mask=mask if bits(mask) else UNKNOWN,
-                        ack=clear if bits(clear) else UNKNOWN, pending=out["pending"], irq=out["irq"])
+                        ack=ack if bits(ack) else UNKNOWN, pending=out["pending"], irq=out["irq"])
         pending, prev_event = observed["pending"], event
         expected = cycle.get("expected", {})
         comparison = {}

@@ -17,7 +17,7 @@ class InterruptAnalysisAdapterTests(unittest.TestCase):
     def test_normalized_mask_and_level_rules(self):
         src = source(maskStage='before_pending', clearRule='renotify')
         out = analyze_interrupt_source(src, {'clearSetPriority': fact('hw_set'), 'resetPending': fact(0)},
-                                       [dict(event=1, mask=1), dict(event=1, mask=0, clear=1)],
+                                       [dict(event=1, mask=1, reset=1), dict(event=1, mask=0, clear=1, reset=0)],
                                        snapshot='S1', profile='P1')
         self.assertEqual(out['rules']['maskStage'], 'pending_gate')
         self.assertEqual(out['rules']['levelRenotify'], 're_pend')
