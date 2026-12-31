@@ -14,6 +14,7 @@ SURFACE_BY_ID = {
     "work-commands": "work-commands", "work-guide": "work-guide", "work-mode": "work-tabs",
     "pane-switch": "pane-switch", "relation-bar": "relation-bar", "related-stepper": "related-stepper",
     "trace-dock": "dock", "connection-warning": "connection-warning",
+    "engineering-categories": "engineering-categories",
 }
 SURFACE_BY_CLASS = {"global-commands": "global-menu", "pane-commands": "pane-commands"}
 RUNTIME_INSERT = re.compile(

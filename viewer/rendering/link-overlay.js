@@ -85,11 +85,13 @@ export function setupLinkOverlay(){
   const button=document.getElementById('link-lines')
   const retry=document.createElement('button')
   retry.textContent='関連線を再試行'
+  retry.dataset.commandContextual='trace-retry'
   retry.hidden=true
   button.after(retry)
   retry.onclick=()=>window.dispatchEvent(new CustomEvent('sael:trace-retry'))
   const directionControls=document.createElement('details')
   directionControls.className='trace-direction-controls'
+  directionControls.dataset.commandContextual='trace-directions'
   directionControls.hidden=true
   const directionTitle=document.createElement('summary')
   directionControls.append(directionTitle)

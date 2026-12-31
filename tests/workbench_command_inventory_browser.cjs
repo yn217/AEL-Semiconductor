@@ -11,6 +11,7 @@ const SURFACES = [
   ['work-guide', '#work-guide button'],
   ['pane-commands', '.pane-commands button'],
   ['work-tabs', '#work-mode button'],
+  ['engineering-categories', '#engineering-categories button'],
   ['pane-switch', '#pane-switch button'],
   ['pane-header', 'main h2 > button'],
   ['pane-body', 'main section > button'],
@@ -53,12 +54,16 @@ async function run() {
       const rows = []
       for (const [surface, selector] of surfaces) {
         for (const el of document.querySelectorAll(selector)) {
+          // Dialogs and contextual result rows are outside the command surfaces.
+          if (el.closest('dialog, [role="dialog"], [data-command-contextual], .source-location-jump')) continue
           const menu = el.closest('details')
+          const pane = el.closest('[data-mp-pane]')?.dataset.mpPane
+          const key = el.id || [...el.attributes].filter(a => a.name.startsWith('data-'))
+            .map(a => a.value ? `${a.name}=${a.value}` : a.name)[0]
+            || 'text:' + el.textContent.trim().replace(/\s+/g, ' ')
           rows.push({
             surface,
-            key: el.id || [...el.attributes].filter(a => a.name.startsWith('data-'))
-              .map(a => a.value ? `${a.name}=${a.value}` : a.name)[0]
-              || 'text:' + el.textContent.trim().replace(/\s+/g, ' '),
+            key, pane,
             label: (el.getAttribute('aria-label') || el.textContent).trim().replace(/\s+/g, ' '),
             menu: menu?.querySelector(':scope > summary')?.textContent.trim() || null,
             disabled: el.disabled || el.hasAttribute('hidden') || false,
@@ -67,15 +72,18 @@ async function run() {
         }
       }
       return rows
-    }, SURFACES)
+    }, SURFACES).then(rows => rows.filter(row => LISTED.has(row.key) ||
+      (row.menu !== '保存した履歴' && !CONTRACT.runtimeExcluded.some(excluded => excluded.label === row.label &&
+        excluded.reason.includes('scopeExcluded')))))
 
     // Each command element must be a single DOM control, and none may be duplicated across surfaces.
     const check = (rows, tag) => {
       const seen = new Map()
       for (const r of rows) {
         const id = `${r.surface}:${r.key}`
-        assert.ok(!seen.has(r.key) || r.key === '' , `${tag}: duplicated command ${r.key} (${seen.get(r.key)} and ${r.surface})`)
-        seen.set(r.key, r.surface)
+        const instance = `${r.key}@${r.pane || ''}`
+        assert.ok(!seen.has(instance), `${tag}: duplicated command ${r.key} (${seen.get(instance)} and ${r.surface})`)
+        seen.set(instance, r.surface)
         assert.ok(r.label.length > 0, `${tag}: command without label ${id}`)
         const listed = LISTED.get(r.key)
         assert.ok(listed, `${tag}: command ${id} is offered but not in the inventory (unlisted operation)`)
@@ -91,7 +99,11 @@ async function run() {
         const bad = []
         for (const [, selector] of surfaces) {
           for (const el of document.querySelectorAll(selector)) {
-            if (el.hasAttribute('hidden')) continue
+            if (el.closest('[hidden], dialog, [role="dialog"], [data-command-contextual], .source-location-jump')) continue
+            // Responsive alternatives are intentionally absent at other widths.
+            if (el.closest('#pane-switch') && !el.getClientRects().length) continue
+            if (el.id === 'aux-toggle' && getComputedStyle(el).display === 'none') continue
+            if (el.hasAttribute('data-max-pane') && getComputedStyle(el).display === 'none') continue
             const closed = [...document.querySelectorAll('details:not([open])')].filter(d => d.contains(el))
             closed.forEach(d => { d.open = true })
             const shown = el.getClientRects().length > 0

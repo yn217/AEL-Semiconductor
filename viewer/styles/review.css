@@ -189,3 +189,8 @@ body[data-density] :is(#trace-dock tbody tr,.pattern-index tr,.navigator-row){he
 .original-docx-dialog::backdrop{background:rgb(2 9 20/.68)}
 .original-docx-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;min-height:12em;max-height:55vh;overflow:auto;background:var(--bar);border:1px solid var(--line);border-radius:6px;padding:14px}
 .original-docx-dialog button{margin:4px}
+#work-commands .command-group{min-width:0;max-width:100%}
+@media(max-width:700px){
+ #work-commands .command-group>div,#work-extra{flex-wrap:wrap;min-width:0}
+ #work-commands .command-group>div{max-width:100%}
+}

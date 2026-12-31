@@ -68,16 +68,24 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | data-trace-clear | 解除 | static | dock | dock | 関連箇所検索の解除 | ドックの関連箇所タブを開いているときのみ到達可 | enabled |
 | data-trace-prev | 前へ | static | dock | dock | 関連箇所一覧の前ページ | 先頭ページでは無効(trace-dock.mjs 96/127) | enabled |
 | data-trace-next | 次へ | static | dock | dock | 関連箇所一覧の次ページ | 最終ページでは無効(trace-dock.mjs 96/127) | enabled |
-| text:検証計画 | 検証計画 | dynamic | global-menu | menu:検証設計 | 検証計画(検証設計) | 常時表示(hidden制御なし) | runtime |
-| text:原文棚卸し | 原文棚卸し | dynamic | global-menu | menu:仕様漏れ探索 | 仕様原文の棚卸し | 仕様成果物(artifactKind=spec)が1件以上あるときのみ表示(app.js 1832) | runtime |
+| flow-specification | 仕様 | static | engineering-categories | engineering-categories | 仕様 | 工程分類の利用可否に従う | disabled |
+| flow-design | 設計 | static | engineering-categories | engineering-categories | 設計 | 工程分類の利用可否に従う | disabled |
+| flow-verification | 検証 | static | engineering-categories | engineering-categories | 検証 | 工程分類の利用可否に従う | disabled |
+| flow-review | レビュー | static | engineering-categories | engineering-categories | レビュー | 工程分類の利用可否に従う | disabled |
+| compact-layout-hint | 狭幅のため上下分割に切替 | static | pane-switch | pane-switch | 狭幅のため上下分割に切替 | 対象範囲または画面幅に応じて利用 | hidden |
+| data-range-prev | 前の範囲 | static | dock | dock | 前の範囲 | 対象範囲または画面幅に応じて利用 | enabled |
+| data-range-open | 表示 | static | dock | dock | 表示 | 対象範囲または画面幅に応じて利用 | enabled |
+| data-range-next | 次の範囲 | static | dock | dock | 次の範囲 | 対象範囲または画面幅に応じて利用 | enabled |
+| verification-plan-open | 検証計画 | dynamic | global-menu | menu:検証設計 | 検証計画(検証設計) | 常時表示(hidden制御なし) | runtime |
+| source-inventory-open | 原文棚卸し | dynamic | global-menu | menu:仕様漏れ探索 | 仕様原文の棚卸し | 仕様成果物(artifactKind=spec)が1件以上あるときのみ表示(app.js 1832) | runtime |
 | text:構成差分 | 構成差分 | dynamic | global-menu | menu:ファイル | 構成契約の差分 | 常時表示(hidden制御なし) | runtime |
 | text:索引・契約診断 | 索引・契約診断 | dynamic | global-menu | menu:ファイル | 索引・契約の診断 | 常時表示(hidden制御なし) | runtime |
 | matrix-open | 検証表 | dynamic | global-menu | menu:検証資料 | 検証表(トレーサビリティ行列) | 常時表示(hidden制御なし) | runtime |
-| text:Timing Chart | Timing Chart | dynamic | global-menu | menu:検証資料 | タイミングチャート | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
-| text:波形 VCD | 波形 VCD | dynamic | global-menu | menu:検証資料 | VCD波形 | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
+| timing-chart-open | Timing Chart | dynamic | global-menu | menu:検証資料 | タイミングチャート | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
+| waveform-open | 波形 VCD | dynamic | global-menu | menu:検証資料 | VCD波形 | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
 | text:EDA 制約 | EDA 制約 | dynamic | global-menu | menu:検証資料 | EDA制約の比較 | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
-| text:UVM 構造 | UVM 構造 | dynamic | global-menu | menu:検証資料 | UVM構造 | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
-| text:回路図 | 回路図 | dynamic | global-menu | menu:検証資料 | 回路図(diagram成果物) | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
+| uvm-structure-open | UVM 構造 | dynamic | global-menu | menu:検証資料 | UVM構造 | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
+| diagram-open | 回路図 | dynamic | global-menu | menu:検証資料 | 回路図(diagram成果物) | 常時表示。対象成果物が無い場合の扱いは開いたダイアログ側 | runtime |
 | inspector-toggle | Inspector | dynamic | work-commands | group:移動 | Inspector(選択中の関連情報)の開閉 | 常時表示(hidden制御なし) | runtime |
 | ai-dock-toggle | AI判断 | dynamic | work-commands | group:移動 | AI判断ドックの開閉(候補のみ。承認ではない) | 常時表示(hidden制御なし) | runtime |
 | trace-list-toggle | 省略された関連を一覧で確認 | dynamic | work-commands | group:移動 | 省略された関連箇所の一覧 | 関連線が省略されたとき(sael:trace-overflow)のみ表示(app.js 3557/3559) | runtime |
@@ -107,28 +115,28 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | text:DFT契約 | DFT契約 | dynamic | global-menu | menu:仕様漏れ探索 | DFT契約 | 常時表示(hidden制御なし) | runtime |
 | text:検証パタン判定 | 検証パタン判定 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン判定 | 常時表示(hidden制御なし) | runtime |
 | text:参照モデル独立性 | 参照モデル独立性 | dynamic | global-menu | menu:仕様漏れ探索 | 参照モデル独立性 | 常時表示(hidden制御なし) | runtime |
-| text:HW/FW レジスタ照合 | HW/FW レジスタ照合 | dynamic | global-menu | menu:ツール | HW/FW レジスタ照合の契約 | 常時表示(hidden制御なし) | runtime |
-| text:待ち依存・循環 | 待ち依存・循環 | dynamic | global-menu | menu:ツール | 待ち依存・循環の契約 | 常時表示(hidden制御なし) | runtime |
+| hwfw-consistency-open | HW/FW レジスタ照合 | dynamic | global-menu | menu:ツール | HW/FW レジスタ照合の契約 | 常時表示(hidden制御なし) | runtime |
+| wait-cycles-open | 待ち依存・循環 | dynamic | global-menu | menu:ツール | 待ち依存・循環の契約 | 常時表示(hidden制御なし) | runtime |
 | text:仕様レビュー | 仕様レビュー | dynamic | global-menu | menu:ファイル | 仕様レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
-| text:RTL 意味レビュー | RTL 意味レビュー | dynamic | global-menu | menu:ファイル | RTL意味レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| rtl-semantic-review-open | RTL 意味レビュー | dynamic | global-menu | menu:ファイル | RTL意味レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
 | text:形式検証 | 形式検証 | dynamic | global-menu | menu:仕様漏れ探索 | 形式検証 | 常時表示(hidden制御なし) | runtime |
-| text:回帰管理 | 回帰管理 | dynamic | global-menu | menu:仕様漏れ探索 | 回帰管理 | 常時表示(hidden制御なし) | runtime |
+| regression-management-open | 回帰管理 | dynamic | global-menu | menu:仕様漏れ探索 | 回帰管理 | 常時表示(hidden制御なし) | runtime |
 | text:検証 Sign-off | 検証 Sign-off | dynamic | global-menu | menu:仕様漏れ探索 | 検証 Sign-off | 常時表示(hidden制御なし) | runtime |
 | text:検証パタン作成 | 検証パタン作成 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン作成(パタン編集) | 常時表示(hidden制御なし) | runtime |
 | text:仕様書作成エディタ | 仕様書作成エディタ | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書作成エディタ | 常時表示(hidden制御なし) | runtime |
-| text:レビューコメント | レビューコメント | dynamic | global-menu | menu:仕様漏れ探索 | レビューコメント(選択中の要求) | 常時表示(hidden制御なし) | runtime |
-| text:AI検証項目 | AI検証項目 | dynamic | global-menu | menu:仕様漏れ探索 | AI検証項目の表示(生成候補。承認ではない) | 常時表示(hidden制御なし) | runtime |
-| text:仕様書取り込み台帳 | 仕様書取り込み台帳 | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書取り込み台帳 | 常時表示(hidden制御なし) | runtime |
-| text:原文カバレッジ | 原文カバレッジ | dynamic | global-menu | menu:仕様漏れ探索 | 原文カバレッジ | 常時表示(hidden制御なし) | runtime |
-| text:原文版間対応 | 原文版間対応 | dynamic | global-menu | menu:変更レビュー | 原文版間対応 | 常時表示(hidden制御なし) | runtime |
-| text:抽出観点 | 抽出観点 | dynamic | global-menu | menu:仕様漏れ探索 | 抽出観点 | 常時表示(hidden制御なし) | runtime |
-| text:IP別観点 | IP別観点 | dynamic | global-menu | menu:仕様漏れ探索 | IP別観点 | 常時表示(hidden制御なし) | runtime |
-| text:原子要求レビュー | 原子要求レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 原子要求レビュー | 常時表示(hidden制御なし) | runtime |
+| review-thread-toggle | レビューコメント | dynamic | global-menu | menu:仕様漏れ探索 | レビューコメント(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| ai-generation-toggle | AI検証項目 | dynamic | global-menu | menu:仕様漏れ探索 | AI検証項目の表示(生成候補。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| specification-inventory-open | 仕様書取り込み台帳 | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書取り込み台帳 | 常時表示(hidden制御なし) | runtime |
+| source-coverage-open | 原文カバレッジ | dynamic | global-menu | menu:仕様漏れ探索 | 原文カバレッジ | 常時表示(hidden制御なし) | runtime |
+| source-identity-open | 原文版間対応 | dynamic | global-menu | menu:変更レビュー | 原文版間対応 | 常時表示(hidden制御なし) | runtime |
+| source-perspective-open | 抽出観点 | dynamic | global-menu | menu:仕様漏れ探索 | 抽出観点 | 常時表示(hidden制御なし) | runtime |
+| ip-perspective-open | IP別観点 | dynamic | global-menu | menu:仕様漏れ探索 | IP別観点 | 常時表示(hidden制御なし) | runtime |
+| atomic-review-open | 原子要求レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 原子要求レビュー | 常時表示(hidden制御なし) | runtime |
 | text:要求出自 | 要求出自 | dynamic | global-menu | menu:仕様漏れ探索 | 要求出自 | 常時表示(hidden制御なし) | runtime |
-| text:AIタスク計画 | AIタスク計画 | dynamic | global-menu | menu:仕様漏れ探索 | AIタスク計画(候補のみ。承認ではない) | 常時表示(hidden制御なし) | runtime |
-| text:網羅性ダッシュボード | 網羅性ダッシュボード | dynamic | global-menu | menu:仕様漏れ探索 | 網羅性ダッシュボード | 常時表示(hidden制御なし) | runtime |
-| text:原文 Coverage Map | 原文 Coverage Map | dynamic | global-menu | menu:仕様漏れ探索 | 原文 Coverage Map | 常時表示(hidden制御なし) | runtime |
-| text:人間レビュー | 人間レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 人間レビュー | 常時表示(hidden制御なし) | runtime |
+| ai-planner-open | AIタスク計画 | dynamic | global-menu | menu:仕様漏れ探索 | AIタスク計画(候補のみ。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| coverage-dashboard-open | 網羅性ダッシュボード | dynamic | global-menu | menu:仕様漏れ探索 | 網羅性ダッシュボード | 常時表示(hidden制御なし) | runtime |
+| source-map-open | 原文 Coverage Map | dynamic | global-menu | menu:仕様漏れ探索 | 原文 Coverage Map | 常時表示(hidden制御なし) | runtime |
+| human-review-open | 人間レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 人間レビュー | 常時表示(hidden制御なし) | runtime |
 | text:工程別ツール | 工程別ツール | dynamic | work-tabs | work-tabs | 工程別ツール(選択中の要求を文脈として渡す) | 常時表示(hidden制御なし) | runtime |
 | text:作業対象と根拠 | 作業対象と根拠 | dynamic | work-tabs | work-tabs | 作業対象と根拠(選択中の要求の根拠をダイアログで表示) | 常時表示(hidden制御なし)。要求が選択されていない場合は内容が空 | runtime |
 | text:比較根拠 | 比較根拠 | dynamic | work-tabs | work-tabs | 比較根拠(操作内容は本台帳の範囲外で未確認) | 常時表示(hidden制御なし) | runtime |
@@ -139,3 +147,34 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | text:検索を開く | 検索を開く | dynamic | global-menu | menu:ツール | 全体検索(クイック検索を全範囲で開く) | 常時表示(hidden制御なし) | runtime |
 | text:コマンドパレット | コマンドパレット | dynamic | global-menu | menu:ツール | コマンド検索(クイック検索をコマンドのみで開く) | 常時表示(hidden制御なし) | runtime |
 | text:前件カバレッジ | 前件カバレッジ | dynamic | header | header | SVA前件カバレッジ(前件のサンプリング回数。証明・機能カバレッジ率ではない) | coverage成果物(.json、2000行以下)があるときのみ表示(antecedent-coverage.mjs 20-22) | runtime |
+| text:割込み契約 | 割込み契約 | dynamic | global-menu | menu:ファイル | 割込み契約 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:電力契約 | 電力契約 | dynamic | global-menu | menu:ファイル | 電力契約 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:Transaction Ordering | Transaction Ordering | dynamic | global-menu | menu:ファイル | Transaction Ordering | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:AI仕様書レビュー | AI仕様書レビュー | dynamic | global-menu | menu:ファイル | AI仕様書レビュー | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:GUI 受入・移行 | GUI 受入・移行 | dynamic | global-menu | menu:仕様漏れ探索 | GUI 受入・移行 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:設計判断 | 設計判断 | dynamic | global-menu | menu:仕様漏れ探索 | 設計判断 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:信号有効条件 | 信号有効条件 | dynamic | global-menu | menu:仕様漏れ探索 | 信号有効条件 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:資源所有権 | 資源所有権 | dynamic | global-menu | menu:仕様漏れ探索 | 資源所有権 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:Transaction 履歴 | Transaction 履歴 | dynamic | global-menu | menu:仕様漏れ探索 | Transaction 履歴 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:背圧経路 | 背圧経路 | dynamic | global-menu | menu:仕様漏れ探索 | 背圧経路 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:ビット対応 | ビット対応 | dynamic | global-menu | menu:仕様漏れ探索 | ビット対応 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:IP互換性 | IP互換性 | dynamic | global-menu | menu:仕様漏れ探索 | IP互換性 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:物理測定照合 | 物理測定照合 | dynamic | global-menu | menu:仕様漏れ探索 | 物理測定照合 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| eco-review-open | ECO再検証 | dynamic | global-menu | menu:仕様漏れ探索 | ECO再検証 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:性能比較 | 性能比較 | dynamic | global-menu | menu:仕様漏れ探索 | 性能比較 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:不具合回帰 | 不具合回帰 | dynamic | global-menu | menu:仕様漏れ探索 | 不具合回帰 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| text:設計解析候補 | 設計解析候補 | dynamic | global-menu | menu:仕様漏れ探索 | 設計解析候補 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| verification-equivalence-toggle | 検証パタン同値判定 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン同値判定 | メニューから起動。対象の利用可否は起動先で確認。 | runtime |
+| data-mp-action=back | 戻る | dynamic | work-commands | menu:ペイン操作 | 戻る | ペイン操作メニュー。履歴・レイアウトに応じて活性化 | runtime |
+| data-mp-action=forward | 進む | dynamic | work-commands | menu:ペイン操作 | 進む | ペイン操作メニュー。履歴・レイアウトに応じて活性化 | runtime |
+| data-mp-action=swap | 左右交換 | dynamic | work-commands | menu:ペイン操作 | 左右交換 | ペイン操作メニュー。履歴・レイアウトに応じて活性化 | runtime |
+| data-mp-action=three | 3ペイン | dynamic | work-commands | menu:ペイン操作 | 3ペイン | ペイン操作メニュー。履歴・レイアウトに応じて活性化 | runtime |
+| data-mp-action=restore | 元のレイアウトに戻す | dynamic | work-commands | menu:ペイン操作 | 元のレイアウトに戻す | ペイン操作メニュー。履歴・レイアウトに応じて活性化 | runtime |
+| data-mp-action=pin | 固定 | dynamic | work-commands | menu:ペイン操作 | 対象ペインの固定 | 対象ペインの表示・利用可否に従う | runtime |
+| data-mp-action=follow | Follow | dynamic | work-commands | menu:ペイン操作 | 対象ペインのFollow | 対象ペインの表示・利用可否に従う | runtime |
+| data-mp-action=maximize | data-mp-action=maximize | dynamic | work-commands | menu:ペイン操作 | 対象ペインの最大化 | 対象ペインの表示・利用可否に従う | runtime |
+| text:信号・データフロー追跡 | 信号・データフロー追跡 | dynamic | pane-commands | menu:比較の補助 | 信号・データフロー追跡 | 比較の補助メニューから起動 | runtime |
+| text:図・波形・MCP | 図・波形・MCP | dynamic | work-tabs | work-tabs | 図・波形・MCP | 作業タブから起動 | runtime |
+| text:診断と機密情報 | 診断と機密情報 | dynamic | work-tabs | work-tabs | 診断と機密情報 | 作業タブから起動 | runtime |
+| data-max-pane=spec | data-max-pane=spec | dynamic | pane-header | pane-header | spec ペイン最大化 | ペイン見出しから起動 | runtime |
+| data-max-pane=right | data-max-pane=right | dynamic | pane-header | pane-header | right ペイン最大化 | ペイン見出しから起動 | runtime |
