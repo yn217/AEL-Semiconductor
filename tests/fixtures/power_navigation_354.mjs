@@ -17,7 +17,8 @@ const host=new Node('host'), selected=[]
 const view={snapshotId:'S1', states:[{id:'ON',domainLabel:'PD',colorIndex:0,supplyStatus:'on',
   clockPolicy:'running',resetPolicy:'off',anchor:'ANC-SPEC'}],
   sequence:[], diagnostics:[], evidence:[{id:'E1',kind:'rtl',layer:'rtl_extraction',status:'current',anchorRef:'ANC-RTL'},
-    {id:'E2',kind:'pattern',layer:'verification_plan',status:'current',anchorRef:'ANC-TEST'}]}
+    {id:'E2',kind:'pattern',layer:'verification_plan',status:'current',anchorRef:'ANC-TEST'},
+    {id:'E3',kind:'waveform',layer:'execution_evidence',status:'stale',anchorRef:'ANC-OLD'}]}
 renderPowerContract(host,view,{onSelect: x=>selected.push(x)})
 const table=host.children.find(n=>n.dataset?.table==='states')
 const state=table.children.find(n=>n.tag==='tbody').children[0]
@@ -27,3 +28,4 @@ function all(node) { return [node,...(node.children||[]).flatMap(all)] }
 const buttons=all(host).filter(n=>n.tag==='button')
 for(const b of buttons) b.onclick()
 assert.deepEqual(selected.slice(1).map(x=>x.anchor),['ANC-RTL','ANC-TEST'])
+assert.equal(buttons[2].disabled,true)

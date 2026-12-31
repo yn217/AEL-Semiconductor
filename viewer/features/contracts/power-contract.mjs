@@ -41,11 +41,13 @@ function evidenceSection(evidence,onSelect){
     list.dataset.layer=layer
     for(const item of evidence.filter(e=>e.layer===layer)){
       const li=document.createElement('li')
-      li.textContent=item.id+' ('+item.kind+') '+text(item.status)
+      li.textContent=item.id+' ('+item.kind+') '+text(item.status)+
+        ' · source: '+text(item.source??'unknown')+' · environment: '+text(item.environment??'unknown')
       if(item.anchorRef){
         const jump=document.createElement('button')
         jump.textContent='原文へ'
-        jump.onclick=()=>onSelect?.({id:item.id,anchor:item.anchorRef})
+        jump.disabled=item.status!=='current'||item.windowStatus==='not_applicable'
+        jump.onclick=()=>{if(!jump.disabled)onSelect?.({id:item.id,anchor:item.anchorRef})}
         li.append(' ',jump)
       }else li.append(' 原文位置: 未定義')
       list.append(li)
