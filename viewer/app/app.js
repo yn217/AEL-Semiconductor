@@ -1478,13 +1478,13 @@ function hydrateWindow(data){
 }
 // All pattern panes publish into one shared page for the selected requirement.
 let patternPageRequest=null
-async function fetchPatternPage(id,query,signal){
-  if(signal?.aborted||current.id!==id)return false
+async function fetchPatternPage(id,query,signal,allowInactive=false){
+  if(signal?.aborted||(!allowInactive&&current.id!==id))return false
   patternPageRequest?.abort()
   const controller=patternPageRequest=new AbortController(), intent=navigation
   const cancel=()=>controller.abort()
   const active=()=>patternPageRequest===controller&&!controller.signal.aborted&&
-    current.id===id&&navigation===intent
+    (allowInactive||current.id===id)&&navigation===intent
   signal?.addEventListener('abort',cancel,{once:true})
   try{
     const response=await fetch(browse+'pattern-page/'+id+'?'+new URLSearchParams({...query,compact:'1'}),
@@ -2700,6 +2700,23 @@ async function restore(index){
     }
     return
   }finally{if(restoreAccessController===resolveController)restoreAccessController=null}
+  // Resolve the requested pattern before changing any panes, focus, or history.
+  // The current workspace remains usable if the lookup fails or is superseded.
+  if(view.selectedPattern&&remotePatterns.has(targetId)&&!remotePatterns.get(targetId).ids.includes(view.selectedPattern)){
+    const controller=restoreAccessController=new AbortController()
+    try{
+      if(!await fetchPatternPage(targetId,{pattern:view.selectedPattern},controller.signal,true))return
+    }catch(error){
+      if(intent!==navigation||controller.signal.aborted||accessRevoked)return
+      const notice=$('notice'),retry=document.createElement('button')
+      notice.textContent=error.message+' · 履歴のパタンを復元できません。現在の表示を維持します。 '
+      retry.type='button';retry.textContent='復元を再試行'
+      retry.onclick=()=>{if(intent===navigation)restore(index)}
+      notice.append(retry);bookmark(false,visits[pos]?.key)
+      return
+    }finally{if(restoreAccessController===controller)restoreAccessController=null}
+    if(intent!==navigation||controller.signal.aborted||accessRevoked)return
+  }
   storeScroll()
   pos=index
   for(const [id,position] of Object.entries(view.sourcePositions||{}))historySourcePositions.set(id,position)
@@ -2730,28 +2747,6 @@ async function restore(index){
   restoring=true
   restoreView=view
   const token=navigation
-  if(selectedPattern&&remotePatterns.has(current.id)&&!remotePatterns.get(current.id).ids.includes(selectedPattern)){
-    const controller=restoreAccessController=new AbortController()
-    try{
-      if(!await fetchPatternPage(current.id,{pattern:selectedPattern},controller.signal)){
-        if(restoreView===view&&token===navigation){restoreView=null;restoring=false}
-        return
-      }
-    }
-    catch(error){
-      if(token!==navigation||controller.signal.aborted)return
-      // The requested pattern was not restored. Render the requirement without
-      // attributing a previous pattern/checkpoint to it, and retain a retry.
-      selectedPattern=null;selectedCheckpoint=null
-      const notice=$('notice'), retry=document.createElement('button')
-      notice.textContent=error.message+' · 履歴のパタンを復元できませんでした。 '
-      retry.type='button';retry.textContent='復元を再試行'
-      retry.onclick=()=>{if(token===navigation)restore(index)}
-      notice.append(retry)
-    }
-    finally{if(restoreAccessController===controller)restoreAccessController=null}
-    if(token!==navigation)return
-  }
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
 window.addEventListener('pagehide',()=>{
