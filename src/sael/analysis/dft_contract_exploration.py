@@ -24,9 +24,18 @@ def _present(value):
     return value is not None and not (isinstance(value, (str, list, dict)) and not value)
 
 
-def _strings(value, name):
+def _strings(value, name, allow_marker=False):
+    if allow_marker and isinstance(value, dict) and value.get('status') in ('unknown', 'not_applicable', 'unreviewed'):
+        return None
     _need(value is None or isinstance(value, list) and all(isinstance(v, str) and v for v in value),
           name + ' must be a list of non-empty strings')
+    return value
+
+
+def _mode_ref(value):
+    if value is None or isinstance(value, dict) and value.get('status') in ('unknown', 'not_applicable', 'unreviewed'):
+        return None
+    _need(isinstance(value, str) and value, 'modeRef must be an id or an undetermined marker')
     return value
 
 
@@ -52,22 +61,24 @@ def _candidates(spec):
         _need(test['id'] not in seen, 'Duplicate memory test id')
         seen.add(test['id'])
         _strings(test.get('sourceAnchors'), 'sourceAnchors')
-        _need(test.get('modeRef') is None or test['modeRef'] in by_mode, 'Memory test refers to an unknown mode')
+        ref = _mode_ref(test.get('modeRef'))
+        _need(ref is None or ref in by_mode, 'Memory test refers to an unknown mode')
     out = []
     for mid, mode in sorted(by_mode.items()):
         anchors = mode.get('sourceAnchors')
         for side, key in (('entry', 'entryConditions'), ('exit', 'exitConditions')):
             out.append(_cand('mode_entry_exit', dict(mode=mid, side=side), [] if _present(mode.get(key)) else [key], anchors))
         enable = mode.get('scanEnableRule')
-        clocks, resets = _strings(mode.get('clockRefs'), 'clockRefs'), _strings(mode.get('resetRules'), 'resetRules')
+        clocks = _strings(mode.get('clockRefs'), 'clockRefs', allow_marker=True)
+        resets = _strings(mode.get('resetRules'), 'resetRules', allow_marker=True)
         for axis, items, key in (('clock', clocks, 'clockRefs'), ('reset', resets, 'resetRules')):
             for item in (items or [None]):
                 miss = ([] if _present(enable) else ['scanEnableRule']) + ([] if item else [key])
                 out.append(_cand('scan_enable_clock_reset', dict(mode=mid, axis=axis, ref=item), miss, anchors))
     for test in sorted(tests, key=lambda t: t['id']):
-        tid, mode = test['id'], by_mode.get(test.get('modeRef'))
+        tid, mode = test['id'], by_mode.get(_mode_ref(test.get('modeRef')))
         anchors = (test.get('sourceAnchors') or []) + ((mode or {}).get('sourceAnchors') or [])
-        ops = _strings((mode or {}).get('allowedFunctionalOperations'), 'allowedFunctionalOperations')
+        ops = _strings((mode or {}).get('allowedFunctionalOperations'), 'allowedFunctionalOperations', allow_marker=True)
         for op in (ops or [None]):
             miss = [k for k, ok in (('startEvent', _present(test.get('startEvent'))), ('modeRef', mode is not None),
                                     ('allowedFunctionalOperations', ops is not None)) if not ok]

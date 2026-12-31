@@ -24,6 +24,15 @@ def by_family(r):
 
 
 class DftExplorationTests(unittest.TestCase):
+    def test_schema_markers_leave_combination_inputs_unknown(self):
+        spec = deepcopy(SPEC)
+        spec['testModes'][0]['clockRefs'] = dict(status='unknown')
+        spec['testModes'][0]['allowedFunctionalOperations'] = dict(status='unreviewed')
+        spec['memoryTests'][0]['modeRef'] = dict(status='unknown')
+        families = by_family(explore(spec))
+        self.assertEqual(families['mbist_start_functional'][0]['status'], 'unknown')
+        self.assertTrue(any(c['status'] == 'unknown' for c in families['scan_enable_clock_reset']))
+
     def test_unknown_markers_and_invalid_evidence_are_not_completed(self):
         spec = deepcopy(SPEC)
         spec['memoryTests'][0]['repairPolicy'] = dict(status='unknown')
