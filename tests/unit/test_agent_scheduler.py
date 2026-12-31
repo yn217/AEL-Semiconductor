@@ -12,6 +12,24 @@ def task(key, role="author", deps=(), cost=2):
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_heartbeat_fences_old_revision_and_expired_workers(self):
+        engine = Orchestrator()
+        engine.add_tasks([task("A")])
+        scheduler = Scheduler(engine, Budget(5), SchedulerConfig(priority_order="high_first", timeout_s=10))
+        lease = scheduler.dispatch(0)["leases"][0]
+        renewed = scheduler.heartbeat("A", lease.revision, lease.leaseToken, 5)
+        self.assertEqual((renewed.leaseUntil, renewed.attempts), (15, 1))
+        with self.assertRaises(OrchestrationError):
+            scheduler.finish("A", lease.revision, lease.leaseToken, 6, "fatal", actual_cost=0)
+        with self.assertRaises(OrchestrationError):
+            scheduler.heartbeat("A", renewed.revision, "wrong", 6)
+        with self.assertRaises(OrchestrationError):
+            scheduler.heartbeat("A", renewed.revision, renewed.leaseToken, 16)
+        with self.assertRaises(OrchestrationError):
+            engine.renew_lease("A", renewed.revision, renewed.leaseToken, 6, float("inf"))
+        self.assertEqual(scheduler.finish("A", renewed.revision, renewed.leaseToken, 14,
+                                          "fatal", actual_cost=0).state, "failed")
+
     def test_context_rejects_peer_outputs_and_wrong_versions(self):
         engine = Orchestrator()
         engine.add_tasks([task("C", "counter_reviewer")])

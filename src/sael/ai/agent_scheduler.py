@@ -131,6 +131,18 @@ class Scheduler:
             return dict(status="partial" if partial else "ready", leases=leases,
                         budgetBlocked=partial, agingCandidates=aging)
 
+    def heartbeat(self, task_id, revision, token, now):
+        """Renew a worker lease; callers must use the returned revision for subsequent calls."""
+        self._time(now)
+        with self._lock, self.engine._lock:
+            task = self.engine.get(task_id)
+            if task.state != "running" or task.leaseToken != token or now > task.leaseUntil:
+                raise OrchestrationError("lease_rejected", task_id)
+            until = now + self.config.timeout_s
+            if until <= task.leaseUntil:
+                raise OrchestrationError("invalid_lease", "heartbeat must extend the lease")
+            return self.engine.renew_lease(task_id, revision, token, now, until)
+
     def finish(self, task_id, revision, token, now, outcome, *, actual_cost, outputs=(), diagnostics=()):
         self._time(now)
         with self._lock, self.engine._lock:

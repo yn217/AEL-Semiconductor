@@ -266,7 +266,7 @@ class Orchestrator:
     def acquire(self, task_id, expected_revision, lease_token, now, lease_until):
         """queued -> running. The attempt count is incremented at acquisition."""
         _text(lease_token, "lease_token")
-        if not lease_until > now:
+        if any(type(v) not in (int, float) or not isfinite(v) for v in (now, lease_until)) or not lease_until > now:
             raise OrchestrationError("invalid_lease", "lease_until must be later than now")
         with self._lock:
             task = self._cas(task_id, expected_revision)
@@ -279,6 +279,18 @@ class Orchestrator:
             task = replace(task, state="running", attempts=task.attempts + 1, leaseToken=lease_token,
                            leaseUntil=lease_until, reason=None)
             return self._put(task, "acquired", leaseToken=lease_token)
+
+    def renew_lease(self, task_id, expected_revision, lease_token, now, lease_until):
+        """Extend a live attempt's lease without changing its identity or attempt count."""
+        if any(type(v) not in (int, float) or not isfinite(v) for v in (now, lease_until)):
+            raise OrchestrationError("invalid_lease", "lease times must be finite")
+        with self._lock:
+            task = self._cas(task_id, expected_revision)
+            if task.status != "running" or task.leaseToken != lease_token or now > task.leaseUntil:
+                raise OrchestrationError("lease_rejected", task_id)
+            if lease_until <= task.leaseUntil or lease_until <= now:
+                raise OrchestrationError("invalid_lease", "renewal must extend the lease")
+            return self._put(replace(task, leaseUntil=lease_until), "lease_renewed", leaseToken=lease_token)
 
     def commit(self, task_id, expected_revision, lease_token, now, status, *, outputRefs=(), diagnostics=(),
                reason=None, needs_input_as="blocked"):
