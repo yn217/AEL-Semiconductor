@@ -3,6 +3,7 @@ from tempfile import TemporaryDirectory
 import json
 import subprocess
 import sys
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -42,6 +43,16 @@ def generation_worker(path, phase):
     """Run the public window entry in a separate process with a local fake provider."""
     conn = q.open_queue(path)
     try:
+        if phase == 'crash':
+            start_run(conn, RUN, KEYS, T(0))
+
+            def interrupted_provider(keys):
+                Path(str(path) + '.ready').write_text(str(len(keys)), encoding='utf8')
+                time.sleep(60)
+                return good(keys)
+
+            process_batch(conn, 'G', 'crash', T(1), T(10), interrupted_provider, ANCH)
+            return
         if phase == 'start':
             start_run(conn, RUN, KEYS, T(0))
         else:
@@ -57,6 +68,32 @@ def generation_worker(path, phase):
 
 
 class GenQueue(unittest.TestCase):
+    def test_process_killed_during_provider_recovers_expired_leases(self):
+        with TemporaryDirectory() as d:
+            db = str(Path(d) / 'g.db')
+            ready = Path(db + '.ready')
+            worker = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), '--worker', db, 'crash'],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            try:
+                deadline = time.monotonic() + 15
+                while not ready.exists() and worker.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists(), 'worker did not acquire leases')
+                leased = int(ready.read_text(encoding='utf8'))
+            finally:
+                if worker.poll() is None:
+                    worker.terminate()
+                worker.communicate(timeout=10)
+            conn = q.open_queue(db)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM exploration_item WHERE status='running'").fetchone()[0], leased)
+            opts = options()
+            opts.pop('clock')
+            result = process_window(conn, 'G', 120, good, ANCH, clock=lambda: T(20),
+                                    lease_deadline=lambda _: T(40), **opts)
+            self.assertEqual((result['state'], result['counts']['targetsProcessed']), ('completed', 120))
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM exploration_item').fetchone()[0], 120)
+            conn.close()
+
     def test_window_pauses_at_exact_limit_and_resumes_from_disk(self):
         with TemporaryDirectory() as d:
             path = str(Path(d) / 'queue.db')
