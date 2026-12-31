@@ -51,6 +51,10 @@ class SpecReviewStoreTest(unittest.TestCase):
                 approvedScope=None, key=str(uuid.uuid4()), confirmed=True)
             result = store.write(model, payload, "test")
             self.assertEqual(result["state"], "on_hold")
+            self.assertEqual(store.receipt(model, payload, 'test'), dict(state='committed', decision=result))
+            self.assertEqual(store.receipt(model, payload, 'other')['state'], 'conflict')
+            self.assertEqual(store.receipt(model, dict(payload, reason='changed'), 'test')['state'], 'conflict')
+            self.assertEqual(store.receipt(model, dict(payload, key=str(uuid.uuid4())), 'test')['state'], 'not-found')
             self.assertEqual(store.write(model, payload, "test"), result)
             with self.assertRaises(ValueError):
                 store.write(model, dict(payload, key=str(uuid.uuid4())), "test")

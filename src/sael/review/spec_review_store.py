@@ -256,6 +256,27 @@ def verify_current_basis(model, anchors):
             raise ValueError("Source changed or unavailable; reload before approval") from exc
 
 
+def receipt(model, payload, actor):
+    """Look up an exact submission after a lost response without writing a decision."""
+    if (not isinstance(payload, dict) or not isinstance(payload.get('key'), str)
+            or not 16 <= len(payload['key']) <= 128 or not isinstance(actor, str) or not actor):
+        raise ValueError('Invalid receipt request')
+    if (payload.get('snapshotId'), payload.get('profileId')) != (model.snapshot_id, model.profile):
+        raise ValueError('Snapshot changed')
+    path = check_relative_path(model.root, '.sael-workbench/spec-review.sqlite3')
+    if not path.is_file():
+        return dict(state='not-found')
+    for suffix in ('-wal', '-shm', '-journal'):
+        check_relative_path(model.root, '.sael-workbench/spec-review.sqlite3' + suffix)
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=15)) as db:
+        row = db.execute('SELECT digest,body FROM decisions WHERE request_key=?', (payload['key'],)).fetchone()
+    if not row:
+        return dict(state='not-found')
+    if row[0] != decisions.digest([payload, actor]):
+        return dict(state='conflict')
+    return dict(state='committed', decision=json.loads(row[1]))
+
+
 def write(model, payload, actor):
     required = {"snapshotId", "profileId", "targetId", "targetDigest", "kind", "version", "action",
                 "reason", "approvedScope", "key", "confirmed"}

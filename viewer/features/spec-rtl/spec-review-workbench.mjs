@@ -608,11 +608,20 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     busy = true; dialog.inert = true; update()
     try {
       const item = selected
-      const recorded = await post({operation:'write', decision:{snapshotId:snapshot.snapshotId, profileId:snapshot.profileId,
+      const decision = {snapshotId:snapshot.snapshotId, profileId:snapshot.profileId,
         targetId:ob.targetId, targetDigest:ob.targetDigest, kind:ob.reviewKind, version:ob.version,
         action, reason:el('reason').value, ...(correctionOf !== null ? {correctionOf} : {}),
         approvedScope:action === 'approve' ? [ob.reviewKind] : null,
-        key:draft.key, confirmed:true}})
+        key:draft.key, confirmed:true}
+      let recorded
+      try{recorded=await post({operation:'write',decision})}
+      catch(error){
+        if(accessLost)throw error
+        let receipt=null
+        try{receipt=await post({operation:'receipt',decision})}catch{}
+        if(receipt?.state!=='committed')throw Error(error.message+' · 保存結果は未確認です。同じ要求IDと Draft を保持しています。')
+        recorded=receipt.decision
+      }
       if(measurement.complete(ob.id)){
         showMeasurement()
         if(measurement.report().targetReached)stopMeasurement()

@@ -7557,6 +7557,11 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = spec_review.history(model, body["targetId"], body["kind"], body["targetDigest"], body["before"])
+                elif body.get("operation") == "receipt" and set(body) == {"operation", "decision"}:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model:
+                        return self.error(409, "Snapshot changed")
+                    result = spec_review.receipt(model, body["decision"], getpass.getuser())
                 elif body.get("operation") == "write" and set(body) == {"operation", "decision"}:
                     with self.state.lock, publication_lock(self.state.project):
                         model = model_loader.load(self.state.project, self.state.profile,
