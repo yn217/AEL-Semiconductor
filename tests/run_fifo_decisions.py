@@ -408,6 +408,15 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 version = probe.stdout.strip()
                 if not version:
                     version_failure = dict(stage='version', type='EmptyOutput', message='No version reported')
+                elif not version.startswith('Verilator'):
+                    # Native Windows builds can report only a revision. Confirm
+                    # the executable's identity without inventing a version.
+                    identity = subprocess.run([verilator, '-V'], capture_output=True, text=True, timeout=30)
+                    if identity.returncode == 0 and 'Verilator is free software' in identity.stdout:
+                        version = 'Verilator (native binary: ' + version + ')'
+                    else:
+                        version_failure = dict(stage='version', type='UnknownIdentity',
+                                               message=version)
         except (OSError, subprocess.TimeoutExpired) as error:
             version_failure = process_failure('version', error)
         if version_failure:
@@ -450,7 +459,8 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             for command in build_commands:
                 attempted_commands.append(command)
                 try:
-                    build = subprocess.run(command, capture_output=True, text=True, timeout=300)
+                    build_env = dict(os.environ, VERILATOR_ROOT=str(verilator_root)) if verilator_root else None
+                    build = subprocess.run(command, capture_output=True, text=True, timeout=300, env=build_env)
                 except (OSError, subprocess.TimeoutExpired) as error:
                     failure = process_failure('build', error)
                     break
