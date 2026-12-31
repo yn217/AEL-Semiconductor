@@ -82,6 +82,18 @@ assert.equal(selectTables[0].dataset.selected, '')
 assert.equal(selected.at(-1).id, 'FI-2')
 assert.equal(selected.at(-1).anchorRef, null)
 
+// Current source links navigate, while stale source links cannot navigate.
+const jumps = [], sourceHost = new El('div')
+renderRasComparison(doc, sourceHost, {injections: [
+  {id: 'FI-1', run: 'injection', anchorRef: 'ANC-1', rows: [], findings: []},
+  {id: 'FI-2', run: 'injection', anchorRef: 'ANC-2', stale: true, rows: [], findings: []}
+]}, id => jumps.push(id))
+const sourceButtons = sourceHost.all(e => e.tag === 'button')
+assert.equal(sourceButtons[1].disabled, true)
+sourceButtons[0].onclick()
+sourceButtons[1].onclick()
+assert.deepEqual(jumps, ['ANC-1'])
+
 // a stale row never hands out its source position as current evidence
 const staleHost = new El('div')
 const staleSelected = []

@@ -46,6 +46,12 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}, onSe
         onSelect({ id: it.id, run: it.run, targetRef: it.targetRef, stale: it.stale,
           anchorRef: it.stale ? null : it.anchorRef, span: it.stale ? null : it.span });
       };
+      if (it.anchorRef) {
+        const open = doc.createElement('button'); open.textContent = '原文 ' + it.anchorRef;
+        open.disabled = it.stale;
+        open.onclick = () => { if (!it.stale) onAnchor(it.anchorRef); };
+        sec.append(open);
+      }
       for (const r of it.rows) {
         const tr = doc.createElement("tr");
         tr.dataset.aspect = r.aspect;
