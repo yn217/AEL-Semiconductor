@@ -496,16 +496,20 @@ class DecisionTablePreview:
                 or output not in self.outputs):
             raise ValueError("Invalid decision cell")
         key = case_id(self.table["id"], self.table["profileId"], selections)
-        row = self._row(selections, self._matches(selections), key)
-        return next(cell for cell in row["cells"] if cell["outputId"] == output)
+        row = self._row(selections, self._matches(selections), key, only_output=output)
+        return row["cells"][0]
 
-    def _row(self, selection, rules, key):
+    def _row(self, selection, rules, key, *, only_output=None):
         candidates_by_output = {}
         for rule in rules:
-            for output, value in rule["expectations"].items():
-                candidates_by_output.setdefault(output, []).append((rule, value))
+            if only_output is not None:
+                if only_output in rule["expectations"]:
+                    candidates_by_output.setdefault(only_output, []).append((rule, rule["expectations"][only_output]))
+            else:
+                for output, value in rule["expectations"].items():
+                    candidates_by_output.setdefault(output, []).append((rule, value))
         cells = []
-        for output in self.outputs:
+        for output in (self.outputs if only_output is None else (only_output,)):
             candidates = candidates_by_output.get(output, [])
             def verified(rule):
                 return rule["id"] in self.verified or (rule["id"], output) in self.verified_outputs
