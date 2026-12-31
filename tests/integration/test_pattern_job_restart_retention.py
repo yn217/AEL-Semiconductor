@@ -1,5 +1,7 @@
 """#184: interrupted product jobs survive checkpoint history cleanup and restart."""
 import sys
+import json
+import subprocess
 import tempfile
 import time
 import unittest
@@ -14,6 +16,25 @@ from unit import test_pattern_job_resume as pattern_fixture
 
 
 class PatternJobRestartRetention(unittest.TestCase):
+    def test_checkpoint_resumes_in_a_distinct_process(self):
+        worker = ROOT / "tests/integration/pattern_restart_worker.py"
+        def run(*args):
+            result = subprocess.run([sys.executable, str(worker), *args], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=30, check=True)
+            return json.loads(result.stdout.splitlines()[-1])
+        with tempfile.TemporaryDirectory() as directory:
+            first = run(directory, "start")
+            self.assertEqual(first["state"], "canceled")
+            self.assertGreater(first["data"]["remainingAssignmentCount"], 0)
+            final = run(directory, "resume", first["jobId"])
+            self.assertEqual(final["state"], "completed")
+            self.assertEqual(final["data"]["remainingAssignmentCount"], 0)
+            calls = first["calls"] + final["calls"]
+            self.assertEqual(len(calls), len(set(calls)))
+            self.assertEqual(len(calls), 3)
+            obligations = first["obligations"] + final["obligations"]
+            self.assertEqual(sorted(obligations), [f"OB-{i:03}" for i in range(120)])
+
     def test_canceled_job_survives_history_cleanup_and_resumes_after_restart(self):
         fixture, model, task, plan, ranges = pattern_fixture.make(120)
         with tempfile.TemporaryDirectory() as directory:
