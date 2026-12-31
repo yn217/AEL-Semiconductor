@@ -177,6 +177,8 @@ def _model_gaps(task, model):
             if k in model and model[k] != task[k]]
     if task['kind'] == 'reachability':
         declared = {**(model.get('states') or {}), **(model.get('inputs') or {})}
+        gaps += [dict(code='MODEL_SCOPE_UNDEFINED', key=k) for k in ('snapshotId', 'profileId')
+                 if not isinstance(model.get(k), str) or not model[k].strip()]
         if 'domainRef' not in model:
             gaps.append(dict(code='DOMAIN_UNDEFINED'))
         # initial/transition are reported by the engine as their own undefined codes, so they are not repeated here

@@ -128,7 +128,7 @@ class ContractTests(unittest.TestCase):
     def test_reachability_witness_has_time(self):
         tm = dict(states={'x': dict(type='Int', min=0, max=3)}, inputs={}, initial=['x == 0'], domainRef='clk_main',
                   transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'],
-                  assumptionRefs=[], sourceLayer='spec')
+                  assumptionRefs=[], sourceLayer='spec', snapshotId='s', profileId='p')
         t = task('reachability', ('tgt',), transitionModelRef='tm', bound=3)
         r = run_task(t, EXPRS, dict(m=MODEL, tm=tm))
         self.assertEqual(r['status'], 'sat')
@@ -141,9 +141,9 @@ class ContractTests(unittest.TestCase):
                   transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'])
         t = task('reachability', ('tgt', 'bad'), transitionModelRef='tm', bound=3)
         r = run_task(t, EXPRS, dict(m=MODEL, tm=tm))
-        self.assertEqual(r['status'], 'unknown')
+        self.assertEqual(r['status'], 'error')
         self.assertIsNone(r['witness'])
-        self.assertTrue(any(d['code'] == 'MULTIPLE_QUERIES_UNSUPPORTED' for d in r['diagnostics']))
+        self.assertTrue(any(d['code'] == 'INVALID_TASK' for d in r['diagnostics']))
 
     def test_sol_d09_witness_stays_in_solver_lane_and_is_not_execution_evidence(self):
         for r in (run(task()), run(task('overlap', ('q1', 'q2'))), run(task(assumptions=[assume('approved')]))):
@@ -246,7 +246,7 @@ class CacheTests(unittest.TestCase):
 
 TM_SPEC = dict(stateRefs={'x': dict(type='Int', min=0, max=3)}, inputRefs={}, initialPredicate=['x == 0'],
                transitionPredicate=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2)'],
-               domainRef='clk_main', assumptionRefs=['A1'], sourceLayer='spec')
+               domainRef='clk_main', assumptionRefs=['A1'], sourceLayer='spec', snapshotId='s', profileId='p')
 
 
 def reach_task(**extra):
@@ -267,7 +267,8 @@ class TransitionModelTests(unittest.TestCase):
 
     def test_engine_names_still_work(self):
         tm = dict(states=TM_SPEC['stateRefs'], inputs={}, initial=['x == 0'], domainRef='clk_main',
-                  transition=TM_SPEC['transitionPredicate'], assumptionRefs=['A1'], sourceLayer='spec')
+                  transition=TM_SPEC['transitionPredicate'], assumptionRefs=['A1'], sourceLayer='spec',
+                  snapshotId='s', profileId='p')
         self.assertEqual(run_task(reach_task(), EXPRS, dict(tm=tm))['status'], 'sat')
 
     def test_missing_contract_field_is_unknown_not_decided(self):
@@ -469,8 +470,15 @@ class InputDigestAndCancelTests(unittest.TestCase):
 
 
 class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
+    def test_unversioned_transition_model_is_not_executed(self):
+        tm = {k: v for k, v in TM_SPEC.items() if k != 'profileId'}
+        result = run_task(reach_task(), EXPRS, dict(tm=tm))
+        self.assertEqual((result['status'], result['witness']), ('unknown', None))
+        self.assertIn(dict(code='MODEL_SCOPE_UNDEFINED', key='profileId'), result['diagnostics'])
+
     INPUT_MODEL = dict(states={'x': dict(type='Int', min=0, max=1)}, inputs={'i': dict(type='Int', min=0, max=1)},
                        initial=['x == 0'], domainRef='clk_main', assumptionRefs=[], sourceLayer='spec',
+                       snapshotId='s', profileId='p',
                        transition=['(i == 0 && next_x == 0) || (i == 1 && next_x == 1)'])
 
     def test_reachability_assumption_status_is_consistent_or_inconsistent(self):
