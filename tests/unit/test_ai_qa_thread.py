@@ -27,6 +27,22 @@ class QuestionLedgerTests(unittest.TestCase):
         return dict(snapshotId=self.model.snapshot_id, profileId=self.model.profile,
                     requirementId=self.req, targetRefs=[self.trace], question=text)
 
+    def test_returned_nested_data_cannot_modify_history(self):
+        ledger = QuestionLedger()
+        request = self.request()
+        question = ledger.ask(self.model, request)
+        qid = question['questionId']
+        question['sourceDigests'].clear()
+        request['targetRefs'].clear()
+        answer = ledger.answer(qid, 1, 'designer', 'original')
+        answer['designerAnswer']['text'] = 'changed'
+        ledger.history(qid)[0]['targetRefs'].clear()
+        ledger.view(self.model)[0]['designerAnswer']['text'] = 'changed again'
+        history = ledger.history(qid)
+        self.assertTrue(history[0]['sourceDigests'])
+        self.assertEqual(history[0]['targetRefs'], [self.trace])
+        self.assertEqual(history[-1]['designerAnswer']['text'], 'original')
+
     def test_normal_flow_is_versioned_and_never_approved(self):
         led = QuestionLedger()
         q = led.ask(self.model, self.request())

@@ -4,6 +4,7 @@ In-memory and append-only. It never approves, edits a specification, or runs a p
 Persistence is deliberately out of scope until the storage boundary (#26) is settled.
 """
 from datetime import datetime, timezone
+from copy import deepcopy
 from hashlib import sha256
 import json
 from ai_answer_preview import question_bundle, preview_answer, check_citations
@@ -33,9 +34,9 @@ class QuestionLedger:
         last = self._latest(question_id)
         if expected_version != last['version']:
             raise ValueError('Version conflict')
-        event = dict(last, **extra, version=last['version'] + 1, state=state)
+        event = deepcopy(dict(last, **extra, version=last['version'] + 1, state=state))
         self._events[question_id].append(event)
-        return event
+        return deepcopy(event)
 
     def ask(self, model, request, parent=None):
         bundle = question_bundle(model, request)
@@ -56,7 +57,8 @@ class QuestionLedger:
             question=request['question'], bundleDigest=_digest(bundle), sourceDigests=bundle['sourceDigests'],
             createdAt=_now(), parentAnswerRef=parent_ref,
             designerAnswer=None, reevaluation=None)]
-        return self._events[qid][0]
+        self._events[qid][0] = deepcopy(self._events[qid][0])
+        return deepcopy(self._events[qid][0])
 
     def hold(self, question_id, expected_version):
         if self._latest(question_id)['state'] != 'open':
@@ -100,13 +102,13 @@ class QuestionLedger:
 
     def history(self, question_id):
         self._latest(question_id)
-        return [dict(e) for e in self._events[question_id]]
+        return deepcopy(self._events[question_id])
 
     def view(self, model):
         """Latest versioned state per question. Never an approval or an execution result."""
         items = []
         for history in self._events.values():
-            e = dict(history[-1])
+            e = deepcopy(history[-1])
             e['stale'] = (e['snapshotId'], e['profileId']) != (model.snapshot_id, model.profile)
             e['approval'] = 'none'
             e['executionEvidence'] = 'none'
