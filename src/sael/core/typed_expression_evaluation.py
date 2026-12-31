@@ -81,6 +81,7 @@ def evaluate(root, context, *, snapshot_id, profile_id, function_versions=None, 
         if kind == 'literal':
             name = 'literal_' + str(len(bindings))
             bindings[name] = _decode(node['literal'], context['domainRef'])
+            scope[name] = engine._type_of(bindings[name])
             tree = dict(kind='ref', text=name)
         elif kind == 'ref':
             ref = node['ref']
@@ -127,11 +128,16 @@ def evaluate(root, context, *, snapshot_id, profile_id, function_versions=None, 
         return failure('limit', 'INTEGER_CONVERSION_LIMIT')
     result = engine.analyze(tree, bindings, scope, cancelled=cancelled)
     dependencies = sorted({key[0] for key in symbols})
-    diagnostics = [d['code'] for d in result.get('diagnostics', []) if 'code' in d]
+    symbol_diagnostics = {name: 'UNBOUND:' + key[0] + '@' + key[2] + '+' + str(key[3])
+                          for key, name in symbols.items()}
+    diagnostics = [symbol_diagnostics.get(d.get('ref'), d['code'])
+                   for d in result.get('diagnostics', []) if 'code' in d]
     if result['status'] == 'cancelled':
         return failure('error', 'CANCELLED', dependencies=dependencies)
     if result['status'] == 'unknown':
         diagnostics = list(dict.fromkeys(missing + diagnostics)) or ['UNKNOWN']
+    else:
+        diagnostics = list(dict.fromkeys(diagnostics))
     out = dict(status=result['status'], diagnosticRefs=diagnostics, dependencyRefs=dependencies,
                inputDigest=context['inputDigest'])
     if result['status'] == 'value':

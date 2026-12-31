@@ -33,6 +33,13 @@ def run(tree, ctx=None, **options):
 
 
 class TypedEvaluationTests(unittest.TestCase):
+    def test_masked_unobserved_reference_keeps_source_diagnostic(self):
+        false = node('literal', 'false', literal=dict(type='Bool', value=False))
+        result = run(node('binary', 'and', [false, ref('missing', 'post_update', 0)], operator='&&'))
+        self.assertEqual(result['value'], dict(type='Bool', value=False))
+        self.assertEqual(result['dependencyRefs'], ['ptr'])
+        self.assertIn('UNBOUND:ptr@post_update+0', result['diagnosticRefs'])
+
     def test_integer_growth_is_not_bits_overflow_or_unknown(self):
         a = node('literal', 'a', literal=dict(type='Int', value='255'))
         b = node('literal', 'b', literal=dict(type='Int', value='1'))
