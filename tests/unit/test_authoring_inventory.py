@@ -5,6 +5,22 @@ from sael.ai.authoring_inventory import inventory, chapter_work, review_handoff,
 
 
 class AuthoringInventoryTests(unittest.TestCase):
+    def test_partial_profile_inventory_cannot_complete(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from sael.ai.authoring_inventory import project_inventory, check_inventory
+        model = SimpleNamespace(snapshot_id='S', profile='P', stale=set(),
+            records={key: dict(kind='Artifact', artifactKind='spec', profiles=['P']) for key in ('A', 'B')},
+            sources={key: SimpleNamespace(hash=key) for key in ('A', 'B')})
+        with patch('sael.source.source_inventory.IndexedLines', return_value=['Read shall hold.']):
+            partial = project_inventory(model, ['A'])
+            full = project_inventory(model)
+        check_inventory(partial)
+        check_inventory(full)
+        self.assertEqual(partial['omittedProfileArtifacts'], ['B'])
+        self.assertFalse(partial['complete'])
+        self.assertTrue(full['complete'])
+
     def manifest(self, artifacts):
         return inventory(artifacts, snapshot_id="S1", profile_id="P1")
 

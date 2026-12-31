@@ -59,8 +59,9 @@ def project_inventory(model, artifact_ids=None):
             artifacts.append(dict(id=aid, lines=IndexedLines(source)))
     result = inventory(artifacts, snapshot_id=model.snapshot_id, profile_id=model.profile)
     body = {k: v for k, v in result.items() if k not in ('inventoryDigest', 'complete')}
-    body.update(sourceVersions=versions, unavailableReasons=unavailable)
-    return dict(body, inventoryDigest=review.digest(body), complete=result['complete'])
+    omitted = sorted(eligible - set(requested))
+    body.update(sourceVersions=versions, unavailableReasons=unavailable, omittedProfileArtifacts=omitted)
+    return dict(body, inventoryDigest=review.digest(body), complete=result['complete'] and not omitted)
 
 
 def inventory_page(manifest, offset=0, limit=100):
@@ -95,7 +96,8 @@ def check_inventory(manifest):
             (u.get("snapshotId"), u.get("profileId")) != (manifest["snapshotId"], manifest["profileId"])
             for u in units):
         raise ValueError("inventory source identity mismatch")
-    complete = bool(units) and not manifest["unavailableArtifacts"] and all(u.get("fetched") is True for u in units)
+    complete = (bool(units) and not manifest["unavailableArtifacts"] and not manifest.get('omittedProfileArtifacts')
+                and all(u.get("fetched") is True for u in units))
     if manifest.get("complete") is not complete:
         raise ValueError("inventory completeness mismatch")
 
