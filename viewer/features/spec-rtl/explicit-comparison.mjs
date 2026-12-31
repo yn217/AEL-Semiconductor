@@ -8,10 +8,28 @@ export function compareExplicitAspect(aspect,spec,rtl){
   const b=rtl&&typeof rtl==='object'&&!Array.isArray(rtl)?rtl:{}
   return fields.map(field=>{
     const left=a[field]??null,right=b[field]??null
-    const scalar=v=>['string','number','boolean'].includes(typeof v)&&v!==''
-    return {field,left,right,state:!scalar(left)||!scalar(right)?'UNKNOWN':
-      typeof left===typeof right&&left===right?'MATCH_CANDIDATE':'MISMATCH_CANDIDATE'}
+    const leftKey=explicitValueKey(left), rightKey=explicitValueKey(right)
+    return {field,left,right,state:leftKey===null||rightKey===null?'UNKNOWN':
+      leftKey===rightKey?'MATCH_CANDIDATE':'MISMATCH_CANDIDATE'}
   })
+}
+
+// Compare recorded JSON values without losing order in lists (e.g. priority).
+// Object key order is immaterial. Missing or nested unknown values remain unknown.
+function explicitValueKey(value,depth=0){
+  if(depth>16||value==null||value==='')return null
+  if(typeof value==='string'||typeof value==='boolean'||
+      (typeof value==='number'&&Number.isFinite(value)))return JSON.stringify(value)
+  if(Array.isArray(value)){
+    const items=value.map(v=>explicitValueKey(v,depth+1))
+    return items.includes(null)?null:'['+items.join(',')+']'
+  }
+  if(typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype){
+    const keys=Object.keys(value).sort()
+    const items=keys.map(k=>[k,explicitValueKey(value[k],depth+1)])
+    return items.some(([,v])=>v===null)?null:'{'+items.map(([k,v])=>JSON.stringify(k)+':'+v).join(',')+'}'
+  }
+  return null
 }
 
 // Populate only fields explicitly recorded on the selected requirement.

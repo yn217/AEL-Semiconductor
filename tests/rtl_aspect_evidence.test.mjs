@@ -14,3 +14,13 @@ test('missing structured evidence remains unknown',()=>{
   assert.deepEqual(aspectRequirementEvidence(req,'clock_reset'),[])
   assert.deepEqual(aspectRequirementEvidence(null,'guard'),[])
 })
+
+import {compareExplicitAspect} from '../viewer/features/spec-rtl/explicit-comparison.mjs'
+test('structured explicit values preserve priority order and unknown fields',()=>{
+  const state=(a,b)=>compareExplicitAspect('priority',{expression:a},{expression:b})[0].state
+  assert.equal(state(['reset','read'],['read','reset']),'MISMATCH_CANDIDATE')
+  assert.equal(state({a:0,b:false},{b:false,a:0}),'MATCH_CANDIDATE')
+  assert.equal(state(['reset',null],['reset',null]),'UNKNOWN')
+  assert.equal(state([],[]),'MATCH_CANDIDATE')
+  assert.equal(state(1,'1'),'MISMATCH_CANDIDATE')
+})
