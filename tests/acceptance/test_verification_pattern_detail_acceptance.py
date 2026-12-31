@@ -285,8 +285,8 @@ class AcceptanceTests(unittest.TestCase):
                 run("OLD", [("CP3", "pass")])]
         ev = evidence(runs, {"CUR": "current", "OTH": "current", "OLD": "stale"})
         self.assertEqual(ev.page("VP-FULL", "CP1")["state"], "pass")
-        self.assertEqual(ev.page("VP-FULL", "CP2")["state"], "not_run")
-        self.assertEqual(ev.page("VP-FULL", "CP2")["total"], 0)
+        self.assertEqual(ev.page("VP-FULL", "CP2")["state"], "other_profile")
+        self.assertEqual(ev.page("VP-FULL", "CP2")["currentCount"], 0)
         old = ev.page("VP-FULL", "CP3")
         self.assertEqual((old["state"], old["currentCount"]), ("stale", 0))
         both = evidence([run("A", [("CP1", "pass")]), run("B", [("CP1", "pass")])],
@@ -370,7 +370,8 @@ class AcceptanceTests(unittest.TestCase):
         def model_with(item):
             return SimpleNamespace(records={item["id"]: item}, profile="default", profiles={"default": {}},
                                    by_kind={"Review": []}, snapshot_id="SNAP",
-                                   target_digest=lambda key: "DIG", review_sources_resolved=lambda key: True)
+                                   target_digest=lambda key: "DIG", review_sources_resolved=lambda key: True,
+                                   review_dependencies=lambda key: [])
         body = dict(targetId="VP-FULL", targetDigest="DIG", decision="approved", reason="ok")
         with mock.patch.object(reviews.loader, "profiles", return_value=["default"]), \
                 mock.patch.object(reviews.loader, "validate"), \
