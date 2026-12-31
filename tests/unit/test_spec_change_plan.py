@@ -28,6 +28,10 @@ PROVEN = {"OBL-2": {"inputDigest": "i2", "dependencyDigest": "d2", "evaluator": 
 
 
 class T(unittest.TestCase):
+    def test_layout_changes_are_not_silently_unchanged(self):
+        matched = sp.match_sources({'S': {'text': 'A B'}}, {'S': {'text': 'A\nB'}})
+        self.assertEqual(matched['S']['state'], 'MODIFIED')
+
     def test_operator_and_japanese_changes_are_not_wording_only(self):
         self.assertIn("CHG-005", sp.classify("MODIFIED", "count <= limit", "count < limit"))
         self.assertNotIn("CHG-004", sp.classify("MODIFIED", "書き込みを許可する", "書き込みを許可しない"))
@@ -39,7 +43,7 @@ class T(unittest.TestCase):
     def test_matching_and_classification(self):
         m = sp.match_sources(OLD["sources"], NEW["sources"])
         self.assertEqual([m[k]["state"] for k in ("S1", "S2", "S3", "S4", "S5")],
-                         ["MODIFIED", "UNCHANGED", "MODIFIED", "UNCHANGED", "ADDED"])
+                         ["MODIFIED", "UNCHANGED", "MODIFIED", "MODIFIED", "ADDED"])
         kinds = {c["sourceId"]: c["kinds"] for c in self.plan()["changes"]}
         self.assertIn("CHG-010", kinds["S3"])
         self.assertEqual(kinds["S5"], ["CHG-001"])

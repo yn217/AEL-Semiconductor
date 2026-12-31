@@ -46,7 +46,7 @@ def match_sources(old, new):
                 state = "UNRESOLVED"
             elif len(claimed.get(sid, [])) > 1:
                 state = "SPLIT"
-            elif _norm(o["text"]) == _norm(n["text"]):
+            elif o["text"] == n["text"]:
                 context_keys = ("scope", "footnotes", "assets", "references", "definitions", "conditions", "profile")
                 if any(o.get(k) != n.get(k) for k in context_keys):
                     state = "MODIFIED"
