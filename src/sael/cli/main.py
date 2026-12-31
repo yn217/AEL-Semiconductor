@@ -104,6 +104,8 @@ def parse(argv):
     contract.add_argument("path")
     contract.add_argument("--line", type=int)
     coverage = commands.add_parser("coverage", help="report verification completeness by profile")
+    reduction = commands.add_parser('pattern-reduction', help='compare local verification patterns without changing them')
+    reduction.add_argument('--input', required=True, help='project-relative JSON reduction job')
     authoring_inventory = commands.add_parser('spec-authoring-inventory', help='page the read-only specification source inventory')
     authoring_inventory.add_argument('--artifact', action='append', help='registered specification artifact ID; default all in profile')
     authoring_inventory.add_argument('--offset', type=int, default=0)
@@ -488,6 +490,15 @@ def execute(args):
         from sael.ai.authoring_inventory import project_inventory, inventory_page
         manifest = project_inventory(m, args.artifact)
         return inventory_page(manifest, args.offset, args.limit), 0
+    if args.command == 'pattern-reduction':
+        from sael.verification.pattern_reduction_run import evaluate
+        from sael.source.preview_file import read_preview
+        raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
+        job = json.loads(raw)
+        if not isinstance(job, dict) or (job.get('snapshotId'), job.get('profileId')) != (m.snapshot_id, m.profile):
+            raise ValueError('reduction job must match the current snapshot and profile')
+        result = evaluate(job)
+        return dict(data=result, inputFileDigest=input_digest), 0 if result['status'] == 'ok' else 1
     if args.command == 'csr-interrupt-trace':
         import sael.core.csr_interrupt_trace as csr_interrupt_trace
         path = loader.safe_path(m.root, args.candidate)

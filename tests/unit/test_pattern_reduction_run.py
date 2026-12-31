@@ -5,6 +5,8 @@ import json
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -35,6 +37,23 @@ def obligation(oid):
 
 
 class NormalRunTest(unittest.TestCase):
+    def test_project_cli_binds_reduction_to_current_profile(self):
+        from sael.cli.main import execute, parse
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'sael.project.yaml').touch()
+            path = root / 'job.json'
+            path.write_text(json.dumps(job(snapshotId='s', profileId='p')), encoding='utf8')
+            model = SimpleNamespace(root=root, snapshot_id='s', profile='p', fatal=False)
+            args = parse(['--project', folder, 'pattern-reduction', '--input', 'job.json'])
+            with patch('sael.source.model_loader.load', return_value=model), patch('sael.cli.main.report', return_value={}):
+                result, code = execute(args)
+                self.assertEqual(code, 0)
+                self.assertEqual(result['data']['selected'], ['A'])
+                model.profile = 'other'
+                with self.assertRaisesRegex(ValueError, 'snapshot and profile'):
+                    execute(args)
+
     def test_save_rejects_path_traversal_before_writing(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
