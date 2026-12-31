@@ -268,12 +268,13 @@ def _search_multiline_hash(source, span, digest, cancel_event, budget=250000):
         if excluded or end > len(last):
             continue
         tail = "\n" + "\n".join(list(rows)[1:-1]) + ("\n" if count > 2 else "") + last[:end]
+        token = 0
         for start in range(len(first) + 1):
             checked += 1
             if checked > budget:
                 return finish("changed")
             if sv:
-                token = start
+                token = max(token, start)
                 while token < len(first) and first[token].isspace():
                     token += 1
                 if token == len(first) or code[token] != first[token]:
