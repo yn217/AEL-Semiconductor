@@ -98,8 +98,8 @@ class CombinationReadApiTest(unittest.TestCase):
     def test_case_scan_rejects_mixed_review_pages_in_both_sorts(self):
         path = "decision-tables/DT-FIFO-PREVIEW/cases"
         original = api._decision_page
-        def changed(*args):
-            page = original(*args)
+        def changed(*args, **kwargs):
+            page = original(*args, **kwargs)
             page["reviewDigest"] = "changed-during-scan"
             return page
         with patch.object(api, "_decision_page", side_effect=changed):
