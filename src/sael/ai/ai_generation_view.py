@@ -144,7 +144,8 @@ def page(model, requirement_id, offset=0, limit=100):
         targets.append(dict(targetKey=dict(obligationId=ob, profileId=profile, caseId=case,
                                            expectationId=expectation, viewpointVersion=version),
                             viewpoint=row["viewpoint"], state=row["state"], reason=row["reason"],
-                            specAnchors=own_anchors.get(ob, []), specText=req.get("statement", "")))
+                            specAnchors=own_anchors.get(ob, []), requirementAnchors=anchors,
+                            specText=req.get("statement", "")))
     window = targets[offset:offset + limit]
     results, queue = _queue_results(model, window)
     return dict(targets=window, total=len(targets),

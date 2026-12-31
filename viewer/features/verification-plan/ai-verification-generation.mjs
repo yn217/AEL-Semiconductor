@@ -34,7 +34,7 @@ export function buildRows(targets, results, ctx) {
   return (targets || []).map(t => {
     const key = keyOf(t.targetKey)
     const c = key && byKey.get(key)
-    const row = {key, viewpoint: show(t.viewpoint), specAnchors: t.specAnchors || [], spec: show(t.specText),
+    const row = {key, viewpoint: show(t.viewpoint), specAnchors: t.specAnchors || [], requirementAnchors: t.requirementAnchors || [], spec: show(t.specText),
       preconditions: UNKNOWN, stimulus: UNKNOWN, expected: UNKNOWN, timing: UNKNOWN, observables: UNKNOWN,
       evidence: UNKNOWN, duplicate: UNKNOWN, reason: '', refutation: UNKNOWN, state: 'queued', processed: false}
     if (!key) return {...row, state: 'needs_input', reason: 'targetKey incomplete'}
@@ -131,11 +131,13 @@ export function renderHtml(rows, state) {
     COLS.map(c => `<td data-col="${c}">${esc(r[c])}</td>`).join('') + '</tr>').join('')
   const anchors = (sel?.specAnchors || []).map(a =>
     `<button data-action="source" data-anchor="${esc(a)}">${esc(a)}</button>`).join('')
+  const contextAnchors = (sel?.requirementAnchors || []).filter(a=>!(sel?.specAnchors || []).includes(a)).map(a=>
+    `<button data-action="source" data-anchor="${esc(a)}">要求原文 · ${esc(a)}</button>`).join('')
   const details = sel ? ['preconditions','stimulus','expected','origin','timing','observables','method','limitations','rationale','evidence','duplicate','reason']
     .map(k=>`<dt>${esc(k)}</dt><dd>${esc(sel[k] ?? UNKNOWN)}</dd>`).join('') : ''
   return `<table data-zone="list"><tr>${head}</tr>${body}</table>` +
     `<div data-generation-compare style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1rem"> ` +
-    `<section data-zone="spec"><h3>仕様</h3>${sel ? esc(sel.spec) : ''}${anchors}</section>` +
+    `<section data-zone="spec"><h3>仕様</h3>${sel ? esc(sel.spec) : ''} ${anchors}${contextAnchors}</section>` +
     `<section data-zone="pattern"><h3>生成パタン</h3><dl>${details}</dl></section></div>` +
     `<section data-zone="refutation"><h3>独立レビュー</h3>${sel ? esc(sel.refutation) : ''}</section>` +
     (sel?.candidates?.length ? `<section data-zone="candidates"><h3>候補一覧</h3>${sel.candidates.map((c,i)=>
