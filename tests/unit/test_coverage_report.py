@@ -5,6 +5,16 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from coverage_report import report, summary
+from sael.verification.coverage_report import _cell
+
+
+class DenominatorTest(unittest.TestCase):
+    def test_empty_and_unknown_denominators_are_distinct(self):
+        self.assertEqual(_cell(0, 0, 'unknown')['state'], 'not_applicable')
+        self.assertEqual(_cell(0, 0, 'unknown')['denominator'], 0)
+        self.assertIsNone(_cell(0, 0, 'unknown')['percent'])
+        self.assertIsNone(_cell(0, None, 'unknown')['denominator'])
+        self.assertEqual(_cell(0, None, 'unknown')['state'], 'unknown')
 
 
 def fixture():

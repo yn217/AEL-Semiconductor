@@ -63,7 +63,7 @@ const COLUMNS = [
   ['obligations', '義務数'], ['plan', '計画充足'], ['implementation', '実装リンク'],
   ['evaluated', '実行'], ['passed', 'PASS'], ['undecided', '未決'], ['excluded', '除外'],
 ]
-const STATE = {complete: '充足', incomplete: '未達', unknown: '不明', count: ''}
+const STATE = {complete: '充足', incomplete: '未達', unknown: '不明', not_applicable: '対象なし', count: ''}
 
 function add(parent, tag, text, cls) {
   const el = document.createElement(tag)
@@ -76,6 +76,7 @@ function add(parent, tag, text, cls) {
 export function cellText(cell) {
   if (cell.state === 'count') return {text: String(cell.count), title: ''}
   if (cell.state === 'unknown') return {text: '—', title: cell.reason || '分母不明'}
+  if (cell.state === 'not_applicable') return {text: '0/0 対象なし', title: cell.reason || '率なし'}
   return {text: `${cell.numerator}/${cell.denominator} ${STATE[cell.state]}`, title: `${cell.percent}%`}
 }
 

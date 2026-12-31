@@ -667,9 +667,11 @@ def check_code_coverage(doc):
 
 def _cell(numerator, denominator, reason):
     """Numerator/denominator cell; an unknown or zero denominator yields no rate."""
-    if not denominator:
+    if denominator == 0:
+        return dict(numerator=0, denominator=0, percent=None, state="not_applicable", reason="分母が0のため率なし")
+    if denominator is None:
         return dict(numerator=None, denominator=None, percent=None, state="unknown",
-                    reason=reason if denominator is None else "分母が0のため率なし")
+                    reason=reason)
     return dict(numerator=numerator, denominator=denominator, percent=round(100 * numerator / denominator, 2),
                 state="complete" if numerator == denominator else "incomplete", reason=None)
 
