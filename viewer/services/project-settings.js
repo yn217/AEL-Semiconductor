@@ -16,6 +16,7 @@ export function setupProjectSettings(snapshot,migration){
     <option value="guided">作業ナビを表示</option></select></label>
     <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
     <button data-rollback-mode>前の表示方式に戻す</button>
+    <details><summary>表示方式の切替履歴</summary><ol data-mode-history></ol></details>
     <div data-mode-preview hidden><p data-mode-description></p><button data-mode-apply>変更を適用</button><button data-mode-cancel>取消</button></div>
     <button data-apply-stored-mode hidden>別タブの表示設定を適用</button>
     <p data-migration-status role="status"></p></fieldset>
@@ -37,6 +38,15 @@ export function setupProjectSettings(snapshot,migration){
     const preview=find('[data-mode-preview]'), rollback=find('[data-rollback-mode]')
     const clear=()=>{plan=null;preview.hidden=true;mode.value=migration.getMode()}
     const refreshStored=()=>{
+      const list=find('[data-mode-history]')
+      list.replaceChildren(...migration.history().slice().reverse().map(item=>{
+        const row=document.createElement('li')
+        row.textContent=item.at+' · '+(item.action==='rollback'?'復元':'切替')+' · '+item.from+' → '+item.to
+        return row
+      }))
+      if(!list.children.length){
+        const row=document.createElement('li');row.textContent='記録なし';list.append(row)
+      }
       const pending=migration.getStoredMode()!==migration.getMode()
       mode.value=migration.getMode()
       applyStored.hidden=!pending

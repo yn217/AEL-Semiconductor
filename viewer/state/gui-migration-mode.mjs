@@ -12,6 +12,17 @@ function decode(raw){
   }catch{}
   return {mode:'guided',previous:null}
 }
+function cleanHistory(record){
+  if(!Array.isArray(record?.history))return []
+  return record.history.filter(item=>item&&valid(item.from)&&valid(item.to)&&item.from!==item.to&&
+    ['change','rollback'].includes(item.action)&&typeof item.at==='string'&&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(item.at))
+    .slice(-20).map(({from,to,action,at})=>({from,to,action,at}))
+}
+export function readMigrationHistory(storage,project,profile){
+  const key=migrationModeKey(project,profile)
+  try{return key?cleanHistory(decode(storage.getItem(key))):[]}catch{return []}
+}
 export function readMigrationMode(storage,project,profile){
   const key=migrationModeKey(project,profile)
   try{return key?decode(storage.getItem(key)).mode:'guided'}catch{return 'guided'}
@@ -34,7 +45,9 @@ export function applyMigrationChange(storage,project,profile,preview){
     if(raw!==preview.token||current.mode!==preview.from||preview.to===current.mode||
       (preview.rollback&&current.previous!==preview.to))return false
     const revision=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random()
-    storage.setItem(key,JSON.stringify({mode:preview.to,previous:current.mode,revision}))
+    const history=[...cleanHistory(current),{from:current.mode,to:preview.to,
+      action:preview.rollback?'rollback':'change',at:new Date().toISOString()}].slice(-20)
+    storage.setItem(key,JSON.stringify({mode:preview.to,previous:current.mode,revision,history}))
     return true
   }catch{return false}
 }

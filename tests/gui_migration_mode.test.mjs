@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {migrationModeKey,readMigrationMode,writeMigrationMode,previewMigrationChange,applyMigrationChange} from '../viewer/state/gui-migration-mode.mjs'
+import {migrationModeKey,readMigrationMode,readMigrationHistory,writeMigrationMode,previewMigrationChange,applyMigrationChange} from '../viewer/state/gui-migration-mode.mjs'
 
 const values=new Map()
 const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)}
@@ -26,3 +26,7 @@ assert.equal(applyMigrationChange(storage,'P','B',undo),false)
 assert.equal(applyMigrationChange(storage,'P','A',undo),true)
 assert.equal(readMigrationMode(storage,'P','A'),'guided')
 assert.equal(applyMigrationChange(storage,'P','A',plan),false)
+
+assert.deepEqual(readMigrationHistory(storage,'P','A').map(item=>item.action),['change','rollback'])
+assert.deepEqual(readMigrationHistory(storage,'P','B'),[])
+assert.equal(readMigrationHistory(unavailable,'P','A').length,0)
