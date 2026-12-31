@@ -115,10 +115,12 @@ def _comparable(a, b):
 _ARITHMETIC = {'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%'}
 
 
-def _applied(result):
+def _applied(result, diagnostics):
     if result['status'] == 'value':
         return result['value']
     if result['status'] == 'unknown':
+        if not any(d['code'] == result['code'] for d in diagnostics):
+            diagnostics.append(dict(code=result['code'], message=result['message']))
         return None
     raise _Stop(result['status'], result['code'], result['message'])
 
@@ -183,14 +185,14 @@ def evaluate(tree, bindings=None, cancelled=None):
         if kind == 'call':
             import expression_engine
             args = [node(arg, depth + 1) for arg in item['args']]
-            return _applied(expression_engine.apply(item['name'], *args))
+            return _applied(expression_engine.apply(item['name'], *args), diagnostics)
         if kind not in _COMPARISONS and kind not in ('case_eq', 'case_ne') and kind not in _ARITHMETIC:
             raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
         left, right = node(item['left'], depth + 1), node(item['right'], depth + 1)
         if kind in _ARITHMETIC:
             import expression_engine
             _same_domain(left, right)
-            result = _applied(expression_engine.apply(_ARITHMETIC[kind], left, right))
+            result = _applied(expression_engine.apply(_ARITHMETIC[kind], left, right), diagnostics)
             if result is not None and left and right and 'domain' in left:
                 result = dict(result, domain=left['domain'])
             return result

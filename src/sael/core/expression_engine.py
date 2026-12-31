@@ -606,9 +606,9 @@ def apply(op, *args):
     except _Stop as stop:
         return dict(status=stop.status, code=stop.code, message=stop.message)
     if value is None:
+        if any(arg is None for arg in args):
+            return dict(status='unknown', code='UNOBSERVED', message='an operand was not observed')
         if op in (*_CMP, '===', '!=='):
-            if any(arg is None for arg in args):
-                return dict(status='unknown', code='UNOBSERVED', message='comparison operand was not observed')
             if any(_has_xz(arg) for arg in args):
                 return dict(status='unknown', code='XZ_COMPARISON', message='comparison contains X/Z')
         return dict(status='unknown', code='UNKNOWN', message='an operand is unobserved or has X/Z')

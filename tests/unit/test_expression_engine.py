@@ -454,6 +454,14 @@ class NumericOperandsBeforeEvaluationTests(unittest.TestCase):
 
 
 class PublicPathStagingTests(unittest.TestCase):
+    def test_unknown_function_preserves_unobserved_reason(self):
+        from unittest.mock import patch
+        unknown = dict(status='unknown', code='SAMPLE_UNAVAILABLE', message='sample unavailable')
+        with patch.object(engine, 'apply', return_value=unknown):
+            result = evaluate_condition('clog2(a)', dict(a=U(4)))
+        self.assertEqual(result['status'], 'unknown')
+        self.assertEqual(codes(result), ['SAMPLE_UNAVAILABLE'])
+
     def test_declared_scope_and_context_cannot_be_overridden_by_bindings(self):
         bits = dict(type='Bits', width=4, signed=False, bits='0001')
         cases = [
