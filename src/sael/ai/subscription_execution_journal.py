@@ -78,6 +78,9 @@ class SubscriptionJournal:
         self.path = str(path)
         with closing(self._connect()) as db, db:
             db.executescript('''
+                CREATE TABLE IF NOT EXISTS provider_holds (
+                    provider_id TEXT PRIMARY KEY, token TEXT NOT NULL,
+                    reason TEXT NOT NULL, attempt TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS attempts (
                     id TEXT PRIMARY KEY, identity TEXT NOT NULL, state TEXT NOT NULL,
                     token TEXT, raw BLOB, metadata TEXT, retry_of TEXT UNIQUE, work_digest TEXT NOT NULL);
@@ -93,6 +96,24 @@ class SubscriptionJournal:
 
     def _connect(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    def provider_hold(self, provider_id):
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT token,reason,attempt FROM provider_holds WHERE provider_id=?',
+                             (provider_id,)).fetchone()
+        return dict(token=row[0], reason=row[1], attempt=row[2]) if row else None
+
+    def release_provider(self, provider_id, token, *, actor, reason):
+        if not all(isinstance(v, str) and v.strip() for v in (provider_id, token, actor, reason)):
+            raise ValueError('provider, hold token, actor and reason required')
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT attempt FROM provider_holds WHERE provider_id=? AND token=?',
+                             (provider_id, token)).fetchone()
+            if not row:
+                raise ValueError('provider hold changed')
+            db.execute('DELETE FROM provider_holds WHERE provider_id=? AND token=?', (provider_id, token))
+            self._event(db, row[0], 'provider_released', digest([actor.strip(), reason.strip()]))
 
     @staticmethod
     def _event(db, attempt, event, detail=None):
@@ -232,6 +253,13 @@ class SubscriptionJournal:
             row = self._row(db, identity)
             if row[1] != 'pending':
                 raise ValueError('attempt is not pending; inspect or explicitly retry')
+            hold = db.execute('SELECT reason FROM provider_holds WHERE provider_id=?',
+                              (profile.get('providerId'),)).fetchone()
+            if hold:
+                db.execute("UPDATE attempts SET state='failed',metadata=? WHERE id=?",
+                           (json.dumps(dict(failureReason=hold[0])), attempt))
+                self._event(db, attempt, 'provider_dispatch_held')
+                return dict(state='provider_hold', metadata=dict(failureReason=hold[0]))
             db.execute("UPDATE attempts SET state='running',token=? WHERE id=?", (token, attempt))
             self._event(db, attempt, 'dispatch_boundary', token)
 
@@ -282,6 +310,13 @@ class SubscriptionJournal:
                     return dict(state='cancelled', metadata=None)
                 db.execute('UPDATE attempts SET state=?,raw=?,metadata=? WHERE id=?',
                            (state, raw, json.dumps(metadata, sort_keys=True), attempt))
+                if result.get('failureReason') in ('QUOTA_EXHAUSTED', 'RATE_LIMIT'):
+                    provider_id = profile.get('providerId')
+                    if not isinstance(provider_id, str) or not provider_id.strip():
+                        raise ValueError('provider identity required for hold')
+                    db.execute('INSERT OR REPLACE INTO provider_holds VALUES (?,?,?,?)',
+                               (provider_id, uuid.uuid4().hex, result['failureReason'], attempt))
+                    self._event(db, attempt, 'provider_held', result['failureReason'])
                 self._event(db, attempt, 'output_staged', metadata['rawDigest'])
             return self.status(attempt)
         except BaseException:

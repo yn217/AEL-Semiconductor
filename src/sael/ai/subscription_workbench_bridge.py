@@ -49,6 +49,20 @@ def execute_for_task(root, snapshot, profile_id, task_id, provider, policy, mani
     journal.register(package, provider, policy, manifest, retry_of=retry_of,
                      authorized=authorized, reason=reason)
     result = journal.run(package, provider, policy, manifest, launcher, lease_current=current, **limits)
+    failure = (result.get('metadata') or {}).get('failureReason')
+    if result['state'] in ('failed', 'provider_hold') and failure in ('QUOTA_EXHAUSTED', 'RATE_LIMIT'):
+        dg, shard = workbench.load(root, snapshot, profile_id, task_id)
+        ledger = workbench.open_shard(root, dg, shard)
+        if ledger is None:
+            raise ValueError('active workbench lease required')
+        try:
+            row = ledger.db.execute('SELECT task_id FROM attempts WHERE attempt_id=?',
+                                    (package['attempt'],)).fetchone()
+            if not row or row[0] != task_id or dg != package['shardDigest']:
+                raise ValueError('task lease changed')
+            ledger.mark_resource_wait(package['attempt'], package['generation'], failure, time.time())
+        finally:
+            ledger.close()
     if result['state'] == 'cancelled':
         dg, shard = workbench.load(root, snapshot, profile_id, task_id)
         ledger = workbench.open_shard(root, dg, shard)

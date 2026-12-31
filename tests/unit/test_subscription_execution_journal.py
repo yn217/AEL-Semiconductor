@@ -64,6 +64,24 @@ class JournalTests(unittest.TestCase):
                 self.run_attempt(p)
             execute.assert_called_once()
 
+    def test_quota_hold_persists_until_explicit_release(self):
+        first, second = package(), package('B', 1, 'other')
+        self.register(first)
+        with patch('sael.ai.subscription_execution_journal.harness.execute',
+                   return_value=result(first, 'QUOTA_EXHAUSTED')):
+            self.assertEqual(self.run_attempt(first)['state'], 'failed')
+        self.journal = SubscriptionJournal(self.path)
+        hold = self.journal.provider_hold('fixture')
+        self.assertEqual(hold['reason'], 'QUOTA_EXHAUSTED')
+        self.register(second)
+        with patch('sael.ai.subscription_execution_journal.harness.execute') as execute:
+            self.assertEqual(self.run_attempt(second)['state'], 'provider_hold')
+            execute.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.journal.release_provider('fixture', 'stale', actor='reviewer', reason='restored')
+        self.journal.release_provider('fixture', hold['token'], actor='reviewer', reason='restored')
+        self.assertIsNone(self.journal.provider_hold('fixture'))
+
     def test_uncertain_retry_requires_authority_new_generation_and_same_work(self):
         p = package()
         self.register(p)

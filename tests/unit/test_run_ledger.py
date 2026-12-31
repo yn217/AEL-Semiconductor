@@ -76,6 +76,15 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_resource_wait_preserves_retry_budget_and_fences_expired_lease(self):
+        self.plan(2)
+        tid, att, gen = self.run_attempt()
+        with self.assertRaises(LedgerError):
+            self.led.mark_resource_wait(att, gen, "QUOTA_EXHAUSTED", 10)
+        self.led.mark_resource_wait(att, gen, "QUOTA_EXHAUSTED", 1)
+        row = self.led.db.execute("SELECT state,retries,retry_not_before FROM tasks WHERE task_id=?", (tid,)).fetchone()
+        self.assertEqual(tuple(row), ("RETRY_WAIT", 0, None))
+
     def test_commit_checkpoint_counts_without_materializing_remaining_keys(self):
         self.plan(n=1000)
         tid, att, gen = self.run_attempt()
