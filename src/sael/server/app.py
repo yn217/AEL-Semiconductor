@@ -6534,6 +6534,28 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
                 except (ValueError, KeyError, OSError, sqlite3.Error):
                     return self.error(400, "Rule review unavailable")
+            if url.path == "/api/v1/decision-record-draft":
+                if (not {"snapshot", "table"} <= set(params) or set(params) - {"snapshot", "table", "start", "revision"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["table"])
+                        or ("start" in params) != ("revision" in params)
+                        or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 128
+                               for k in ("start", "revision") if k in params)):
+                    return self.error(400, "Invalid decision record context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                from sael.core import decision_record_drafts as drafts
+                try:
+                    if "start" in params:
+                        return self.send(encode(drafts.preview(model, params["table"], int(params["revision"]),
+                                                               int(params["start"]))))
+                    return self.send(encode(drafts.load(model, params["table"])))
+                except drafts.DecisionDraftConflict as exc:
+                    return self.error(409, str(exc))
+                except KeyError:
+                    return self.error(404, "Decision table unavailable")
+                except ValueError:
+                    return self.error(400, "Invalid decision record page")
             if url.path == "/api/v1/decision-draft":
                 if (not {"snapshot"} <= set(params) or not set(params) <= {"snapshot", "diff"}
                         or "diff" in params and (not params["diff"].isascii() or not params["diff"].isdecimal()
@@ -7089,7 +7111,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/review-thread-receipt", "/api/v1/review-thread-search", "/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/rtl-import","/api/v1/profile-sources","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/decision-record-draft", "/api/v1/review-thread-receipt", "/api/v1/review-thread-search", "/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/rtl-import","/api/v1/profile-sources","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/gui-release-workbench", "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -8079,6 +8101,28 @@ class Handler(BaseHTTPRequestHandler):
                         result = decision_rule_review.submit(model, body)
                     except decision_rule_review.RuleReviewConflict as exc:
                         return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/decision-record-draft":
+                from sael.core import decision_record_drafts as drafts
+                if set(body) != {"snapshotId", "tableId", "baseDigest", "revision", "table", "reason", "rebase"}:
+                    return self.error(400, "Invalid decision record request")
+                if not isinstance(body["tableId"], str) or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", body["tableId"]):
+                    return self.error(400, "Invalid decision table ID")
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = drafts.save(model, body["tableId"], snapshot=body["snapshotId"],
+                            base_digest=body["baseDigest"], revision=body["revision"], table=body["table"],
+                            reason=body["reason"], rebase=body["rebase"])
+                    except drafts.DecisionDraftConflict as exc:
+                        return self.error(409, str(exc))
+                    except KeyError:
+                        return self.error(404, "Decision table unavailable")
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-draft":
                 import sael.core.decision_drafts as decision_drafts

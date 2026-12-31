@@ -1,3 +1,4 @@
+import {openDecisionRecordEditor} from './decision-record-editor.mjs'
 import {createDecisionEditor} from './decision-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 
@@ -603,6 +604,11 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   let draftRevision=null
   const draftLookup=createDecisionRequestGate()
   dialog.querySelector('[data-edit]').onclick=async()=>{
+    if(lastData?.sourceKind==='canonical'&&canonicalTable){
+      openDecisionRecordEditor({tableId:canonicalTable,snapshot,request,
+        onSaved:()=>{status.textContent='正規形式の候補を保存しました。原文は変更していません。'}})
+      return
+    }
     if(dirty&&draftContext){editor.showModal();return}
     draftLoad?.abort()
     const controller=draftLoad=new AbortController()
@@ -1474,7 +1480,8 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         if(!tablesStarted){tablesStarted=true;loadTables()}
       }
       draftView.disabled=data.sourceKind==='canonical'
-      dialog.querySelector('[data-edit]').disabled=dialog.querySelector('[data-diff]').disabled=draftView.disabled
+      dialog.querySelector('[data-edit]').disabled=false
+      dialog.querySelector('[data-diff]').disabled=draftView.disabled
       partitions=data.partitions
       lastData=data
       scanStart.disabled=false

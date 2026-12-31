@@ -1,0 +1,110 @@
+"""Local, unapproved revisions of canonical decision records.
+
+The source record remains immutable. Validation uses the canonical schema and
+the same reference checks as project loading.
+"""
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import sqlite3
+
+import model_loader
+from sael.core.decision_drafts import DecisionDraftConflict, _path, _json
+from sael.combination.decision_table import DecisionTablePreview
+
+
+class _References:
+    ref = model_loader.Model.ref
+    check_decision_table = model_loader.Model.check_decision_table
+
+    def __init__(self, model):
+        self.records, self.profiles, self.errors = model.records, model.profiles, []
+
+    def report(self, rule, entity, message, **kwargs):
+        self.errors.append((rule, message))
+
+
+def source(model, table_id):
+    from sael.combination.canonical_combination_read import records
+    table = records(model, "DecisionTable").get(table_id)
+    if table is None:
+        raise KeyError(table_id)
+    return table, model_loader.digest(table)
+
+
+def validate(model, table, original):
+    if not isinstance(table, dict) or len(_json(table).encode("utf8")) > 1024 * 1024:
+        raise ValueError("Invalid or oversized decision record")
+    model_loader.validate(table)
+    if (table["kind"] != "DecisionTable" or table["id"] != original["id"]
+            or table["profileId"] != model.profile or table["baseSnapshotId"] != model.snapshot_id
+            or table["lifecycle"] != "draft"):
+        raise ValueError("Decision identity, snapshot or lifecycle differs")
+    refs = _References(model)
+    refs.check_decision_table(table)
+    if refs.errors:
+        raise ValueError("Invalid decision references: " + "; ".join(msg for _, msg in refs.errors[:8]))
+    DecisionTablePreview(table)
+
+
+def load(model, table_id):
+    original, base_digest = source(model, table_id)
+    path = _path(model.root)
+    row = None
+    if path.exists():
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decision_record_revision'").fetchone():
+                row = db.execute("SELECT payload FROM decision_record_revision WHERE table_id=? AND profile=? "
+                                 "ORDER BY revision DESC LIMIT 1", (table_id, model.profile)).fetchone()
+    if row:
+        payload = json.loads(row[0])
+        return dict(payload, stale=payload["baseDigest"] != base_digest or payload["snapshotId"] != model.snapshot_id,
+                    currentBaseDigest=base_digest)
+    draft = dict(original, lifecycle="draft", baseSnapshotId=model.snapshot_id)
+    return dict(table=draft, revision=0, baseDigest=base_digest, snapshotId=model.snapshot_id, stale=False)
+
+
+def save(model, table_id, *, snapshot, base_digest, revision, table, reason, rebase=False):
+    original, current_digest = source(model, table_id)
+    if snapshot != model.snapshot_id or base_digest != current_digest:
+        raise DecisionDraftConflict("Source or snapshot changed")
+    if (type(revision) is not int or revision < 0 or type(rebase) is not bool
+            or not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 2000):
+        raise ValueError("Invalid revision or reason")
+    validate(model, table, original)
+    path = _path(model.root)
+    path.parent.mkdir(exist_ok=True)
+    _path(model.root)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS decision_record_revision (table_id TEXT, profile TEXT, "
+                   "revision INTEGER, payload TEXT NOT NULL, PRIMARY KEY(table_id,profile,revision))")
+        row = db.execute("SELECT revision,payload FROM decision_record_revision WHERE table_id=? AND profile=? "
+                         "ORDER BY revision DESC LIMIT 1", (table_id, model.profile)).fetchone()
+        current = row[0] if row else 0
+        previous = json.loads(row[1]) if row else None
+        if current != revision:
+            if (current == revision + 1 and previous and previous["snapshotId"] == snapshot
+                    and previous["baseDigest"] == base_digest and previous["table"] == table
+                    and previous["reason"] == reason.strip() and previous["rebase"] == rebase):
+                return previous
+            raise DecisionDraftConflict("Draft revision changed")
+        changed = bool(previous and (previous["baseDigest"], previous["snapshotId"]) != (base_digest, snapshot))
+        if changed != rebase:
+            raise DecisionDraftConflict("Explicit rebase required")
+        payload = dict(table=table, revision=current + 1, baseDigest=base_digest, snapshotId=snapshot,
+                       reason=reason.strip(), rebase=rebase, status="draft",
+                       createdAt=datetime.now(timezone.utc).isoformat())
+        db.execute("INSERT INTO decision_record_revision VALUES (?,?,?,?)",
+                   (table_id, model.profile, current + 1, _json(payload)))
+        return payload
+
+
+def preview(model, table_id, revision, start=0, size=20):
+    draft = load(model, table_id)
+    if draft["revision"] != revision or draft["stale"]:
+        raise DecisionDraftConflict("Draft revision unavailable")
+    table = draft["table"]
+    if type(size) is not int or not 1 <= size <= 20 or size * len(table["outputs"]) > 2000:
+        raise ValueError("Invalid decision page size")
+    return DecisionTablePreview(table).page(start, size)
