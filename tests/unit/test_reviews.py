@@ -20,6 +20,17 @@ REVIEW = "/api/v1/reviews"
 PROPOSE = "/api/v1/proposals"
 
 
+class StaleReviewBasisTest(unittest.TestCase):
+    def test_missing_current_review_requires_refreshed_spec_before_approval(self):
+        item = dict(kind='Requirement', applicability=dict(profiles=['default']))
+        model = SimpleNamespace(records={'REQ': item}, profile='default', reviews={}, target_digest=lambda _: 'D')
+        body = dict(targetId='REQ', targetDigest='D', decision='approved', reason='checked')
+        with patch.object(reviews, '_history', return_value='REV-OLD'), \
+             patch.object(reviews, '_unrefreshed_spec_basis', return_value=True):
+            with self.assertRaisesRegex(ValueError, 'Refresh the specification'):
+                reviews._review(model, body)
+
+
 class LargeAnchorUpgradeTest(unittest.TestCase):
     def test_selective_module_parse_and_reuse(self):
         from sv_adapter import SELECTIVE_INDEX_BYTES
