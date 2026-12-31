@@ -1,3 +1,12 @@
+// Stable discriminants accepted by the shared selection store. Artifact,
+// Trace, Component and VerificationPattern are existing viewer identities.
+export const selectionKinds=Object.freeze(['Document','SourceOccurrence','Requirement','RTLAnchor','Signal',
+  'ConditionCell','State','Event','Sequence','Pattern','Checker','Run','Failure','Finding','ReviewObligation',
+  'Gate','GraphNode','DiagramElement','Artifact','Trace','Component','VerificationPattern','Anchor',
+  'VerificationObligation','Review','Waiver','EvidenceRun','GapAction','GapRecord','DecisionTable',
+  'DomainDefinition','ResourceDefinition','OperationDefinition','InteractionCase'])
+const knownSelectionKinds=new Set(selectionKinds)
+
 // Selection notifications exclude pane rendering changes and preserve an
 // event identity across derived handling. A→B→A still creates three events.
 export function createSelectionChangePublisher(){
@@ -86,7 +95,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
   // Artifact and elaborated-instance IDs may contain path separators or indices.
   const stableId=v=>typeof v==='string'&&v.length>0&&v.length<=512&&!/[\u0000-\u001f\u007f]/.test(v)
   function selectionRecord(kind,id,metadata={}){
-    if(typeof kind!=='string'||!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(kind)||!stableId(id))return null
+    if(!knownSelectionKinds.has(kind)||!stableId(id))return null
     const result={kind,id}
     if(metadata.originPaneId!=null){
       if(!stableId(metadata.originPaneId))return null
@@ -98,6 +107,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     }
     if(metadata.scope!=null){
       try{
+        if(Object.getPrototypeOf(metadata.scope)!==Object.prototype&&Object.getPrototypeOf(metadata.scope)!==null)return null
         const scope=canonicalRange(metadata.scope)
         if(JSON.stringify(scope).length>2048)return null
         // A selection from another workspace cannot become the active target.
