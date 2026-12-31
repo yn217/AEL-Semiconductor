@@ -221,7 +221,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
     container.append(list)
   }
   }
-  async function elaborated(container,offset=0){
+  async function elaborated(container,offset=0,resumeId=null,readOnly=false){
     const ticket=Symbol();container.ticket=ticket
     container.textContent='プロファイルを展開中…'
     try{
@@ -231,7 +231,20 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
         if(!response.ok)throw Error(response.status===503?'別の展開処理を実行中です。':'展開を開始できません。')
         return (await response.json()).data
       }
-      let job=await post('/api/v1/elaboration/jobs')
+      const jobKey=elaborationStorageKey(location.hash)+'.job.'+snapshotId
+      const remember=id=>{try{sessionStorage.setItem(jobKey,id)}catch(error){console.debug('job storage unavailable',error)}}
+      const forget=()=>{try{sessionStorage.removeItem(jobKey)}catch(error){console.debug('job storage unavailable',error)}}
+      const readJob=async id=>{
+        const response=await fetch('/api/v1/elaboration/jobs/'+encodeURIComponent(id)+'?snapshot='+encodeURIComponent(snapshotId),{headers})
+        if(response.status===409||response.status===404){forget();throw Error('保存した展開ジョブは利用できません。展開を再実行してください。')}
+        if(!response.ok)throw Error('展開状態を取得できません。')
+        const data=(await response.json()).data
+        if(data.snapshotId!==snapshotId||data.jobId!==id)throw Error('展開ジョブの版が一致しません。')
+        return data
+      }
+      let job=readOnly?{state:'completed'}:resumeId?await readJob(resumeId):await post('/api/v1/elaboration/jobs')
+      if(job.snapshotId&&job.snapshotId!==snapshotId)throw Error('展開ジョブの版が一致しません。')
+      if(job.jobId)remember(job.jobId)
       const cancelJob=()=>job.jobId?post('/api/v1/elaboration/jobs/'+job.jobId+'/cancel'):Promise.resolve()
       const cancel=element('button','展開をキャンセル')
       cancel.onclick=async()=>{
@@ -243,11 +256,10 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
         await new Promise(resolve=>setTimeout(resolve,400))
         // Jobs are shared by snapshot. Closing one view must not cancel another view's work.
         if(!container.isConnected||container.ticket!==ticket)return
-        const response=await fetch('/api/v1/elaboration/jobs/'+job.jobId+'?snapshot='+encodeURIComponent(snapshotId),{headers})
-        if(!response.ok)throw Error('展開状態を取得できません。')
-        job=(await response.json()).data
+        job=await readJob(job.jobId)
       }
       if(!container.isConnected||container.ticket!==ticket)return
+      if(!readOnly)forget()
       if(job.state==='canceled'){container.textContent='展開をキャンセルしました。';return}
       if(job.state!=='completed'){
         container.replaceChildren(element('strong',job.message||'展開に失敗しました。入力と解析上限を確認してください。'))
@@ -371,8 +383,8 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
         container.append(row)
       }
       const nav=element('div')
-      if(offset){const prev=element('button','前へ');prev.onclick=()=>elaborated(container,Math.max(0,offset-50));nav.append(prev)}
-      if(offset+50<data.total){const next=element('button','次へ');next.onclick=()=>elaborated(container,offset+50);nav.append(next)}
+      if(offset){const prev=element('button','前へ');prev.onclick=()=>elaborated(container,Math.max(0,offset-50),null,true);nav.append(prev)}
+      if(offset+50<data.total){const next=element('button','次へ');next.onclick=()=>elaborated(container,offset+50,null,true);nav.append(next)}
       container.append(nav)
     }catch(error){if(container.isConnected&&container.ticket===ticket)container.textContent=error.message}
   }
@@ -397,7 +409,16 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       if(start===0&&ancestors.length===1){
         const button=element('button','プロファイル展開階層'), result=element('div')
         button.onclick=()=>elaborated(result)
-        container.append(button,result)
+        container.append(button)
+        try{
+          const saved=sessionStorage.getItem(elaborationStorageKey(location.hash)+'.job.'+snapshotId)
+          if(saved&&/^[A-Z][A-Z0-9_-]*$/.test(saved)){
+            const resume=element('button','展開ジョブの状態を再取得')
+            resume.onclick=()=>elaborated(result,0,saved)
+            container.append(resume)
+          }
+        }catch(error){console.debug('job storage unavailable',error)}
+        container.append(result)
       }
       if(start===0&&ancestors.length===1){
         const button=element('button','接続一覧(契約比較)'), result=element('div')
