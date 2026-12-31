@@ -1337,6 +1337,27 @@ class BrowseIndex:
                 ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
         return dict(items=items, total=len(refs), offset=start)
 
+    def _source_range_index(self, rid):
+        """Group registered source anchors once for file and range navigation."""
+        def build():
+            groups = {}
+            files = {}
+            for aid in dict.fromkeys(self.records[rid].get("sourceAnchors", ())):
+                anchor = self.anchors.get(aid)
+                if not anchor or not anchor["valid"]:
+                    continue
+                artifact = anchor["artifact"]
+                record = self.records.get(artifact, {})
+                line = anchor["snapshot"]["span"]["startLine"]
+                groups.setdefault(artifact, []).append(anchor)
+                if artifact not in files:
+                    files[artifact] = dict(id=artifact, path=record.get("path", artifact),
+                                           kind=record.get("artifactKind"), firstLine=line, count=0)
+                files[artifact]["count"] += 1
+                files[artifact]["firstLine"] = min(files[artifact]["firstLine"], line)
+            return dict(groups=groups, files=sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"])))
+        return self._cached_impact(("source-files", rid), build)
+
     def source_files(self, rid, start=0, query=""):
         """List source artifacts for a requirement without returning all anchors."""
         req = self.records.get(rid)
@@ -1345,23 +1366,7 @@ class BrowseIndex:
         if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(query, str) or len(query) > 128:
             raise ValueError("Invalid source files query")
 
-        def build():
-            files = {}
-            for aid in dict.fromkeys(req.get("sourceAnchors", ())):
-                anchor = self.anchors.get(aid)
-                if not anchor or not anchor["valid"]:
-                    continue
-                artifact = anchor["artifact"]
-                record = self.records.get(artifact, {})
-                line = anchor["snapshot"]["span"]["startLine"]
-                if artifact not in files:
-                    files[artifact] = dict(id=artifact, path=record.get("path", artifact),
-                                           kind=record.get("artifactKind"), firstLine=line, count=0)
-                files[artifact]["count"] += 1
-                files[artifact]["firstLine"] = min(files[artifact]["firstLine"], line)
-            return {"files": sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"]))}
-
-        files = self._cached_impact(("source-files", rid), build)["files"]
+        files = self._source_range_index(rid)["files"]
         needle = query.casefold()
         matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
         return dict(items=matching[start:start+50], total=len(matching), offset=start,
@@ -1376,11 +1381,7 @@ class BrowseIndex:
             raise ValueError("Invalid source locations query")
 
         def build():
-            rows = []
-            for aid in dict.fromkeys(req.get("sourceAnchors", ())):
-                anchor = self.anchors.get(aid)
-                if anchor and anchor["valid"] and anchor["artifact"] == artifact:
-                    rows.append(anchor)
+            rows = list(self._source_range_index(rid)["groups"].get(artifact, ()))
             rows.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
                                      a["snapshot"]["span"]["startColumn"], a["id"]))
             return {"rows": rows}

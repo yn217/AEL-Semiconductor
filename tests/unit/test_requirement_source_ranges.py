@@ -8,6 +8,24 @@ from browse import BrowseIndex
 
 
 class RequirementSourceRangesTest(unittest.TestCase):
+    def test_file_navigation_reuses_requirement_anchor_grouping(self):
+        class CountingAnchors(dict):
+            reads = 0
+            def get(self, *args):
+                self.reads += 1
+                return super().get(*args)
+        files = [dict(id=f'F{i}', kind='Artifact', artifactKind='spec', path=f'{i}.md') for i in range(4)]
+        anchors = [dict(id=f'A{i}', kind='Anchor', valid=True, artifact=f'F{i}',
+                        snapshot=dict(span=dict(startLine=1, startColumn=1, endLine=1, endColumn=2))) for i in range(4)]
+        index = BrowseIndex([dict(id='R', kind='Requirement', title='R', sourceAnchors=[a['id'] for a in anchors]),
+                             *files, *anchors])
+        index.anchors = CountingAnchors(index.anchors)
+        index.source_files('R')
+        reads = index.anchors.reads
+        for file in files:
+            self.assertEqual(index.source_locations('R', file['id'])['total'], 1)
+        self.assertEqual(index.anchors.reads, reads)
+
     def test_source_files_are_distinct_searchable_and_paged(self):
         files = [dict(id=f"ART-{i:02}", kind="Artifact", artifactKind="spec", path=f"spec/{i:02}.md")
                  for i in range(55)]
