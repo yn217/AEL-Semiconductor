@@ -74,8 +74,15 @@ export function setupSva(files,snapshot,currentFile){
             if(comparison.sourceAnchorRefs?.length)panel.append(node('small','仕様根拠 '+comparison.sourceAnchorRefs.join(', ')))
           }
           for(const result of row.assertionResults||[]){
-            const line=node('p',`${result.instanceRef||'instance不明'} · ${result.kind} · ${result.status}`)
+            const line=node('p',`${result.instanceRef||'instance不明'} · ${result.kind} · ${result.status}`+
+              ` · run ${result.runId||'未判定'} · tool規則 ${result.toolSemanticsRef||'未判定'}`+
+              (result.reason?' · '+result.reason:''))
             line.dataset.assertionResult=result.status;panel.append(line)
+            if(result.counts){
+              const counts=node('small',Object.entries(result.counts).map(([key,value])=>
+                `${key}: ${value??'未判定'}`).join(' · '))
+              counts.dataset.attemptCounts='';panel.append(counts)
+            }
           }
           for(const result of row.checkpointResults||[]){
             const line=node('p',`checkpoint ${result.checkpointId} · ${result.status} · 残義務 ${(result.remainingObligations||[]).join(', ')||'なし'}`)

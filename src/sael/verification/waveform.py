@@ -377,7 +377,8 @@ class Jobs:
                 except Canceled:
                     state = "canceled"
                 except Exception:
-                    state = "failed"
+                    # SQLite progress cancellation raises OperationalError.
+                    state = "canceled" if job["cancel"].is_set() else "failed"
                 with self.lock:
                     job["state"] = state
             threading.Thread(target=worker, daemon=True, name="sael-vcd-index").start()
