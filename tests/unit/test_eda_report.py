@@ -140,8 +140,10 @@ class EdaTests(unittest.TestCase):
             eda_measurement_index = {("REQ-1", "power"): [(run, measurement("ss", 4)), (run, measurement("ff", 6))]}
 
         pairs = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in eda.rows(Model)}
-        self.assertEqual(pairs[("ss", "ss")], "pass")
-        self.assertEqual(pairs[("ff", "ff")], "fail")
+        self.assertEqual(pairs[("ss", "ss")], "informational")
+        self.assertEqual(pairs[("ff", "ff")], "informational")
+        self.assertEqual({r["comparison"]["status"] for r in eda.rows(Model)
+                          if r["status"] == "informational"}, {"pass", "fail"})
         self.assertEqual(pairs[("ss", "ff")], "incomparable")
         self.assertEqual(pairs[("ff", "ss")], "incomparable")
         self.assertEqual({s for (c, m), s in pairs.items() if c == "tt"}, {"incomparable"})
@@ -173,7 +175,7 @@ class EdaTests(unittest.TestCase):
 
         out = list(eda.rows(Model))
         by_pair = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in out}
-        self.assertEqual(by_pair[("ss", "ss")], "pass")
+        self.assertEqual(by_pair[("ss", "ss")], "informational")
         self.assertEqual(by_pair[("ff", "ss")], "incomparable")
         self.assertEqual(by_pair[("tt", "ss")], "incomparable")
         self.assertNotIn("pass", [s for (c, mc), s in by_pair.items() if c != mc])
@@ -211,8 +213,10 @@ class EdaTests(unittest.TestCase):
             evidence.import_manifest(model, template, False)
             updated = model_loader.load(root)
             row = eda.page(updated, req["id"])["items"][0]
-            self.assertEqual(row["status"], "pass")
-            self.assertEqual(row["margin"], "1")
+            self.assertEqual(row["status"], "informational")
+            self.assertEqual(row["comparison"]["status"], "pass")
+            self.assertEqual(row["comparison"]["margin"], "1")
+            self.assertFalse(row["provenance"]["evidenceAccepted"])
 
     def test_synthetic_eda_measurement_is_never_a_formal_result(self):
         fx = ImportFixture(self, "p.csv", csv_text([GOOD_ROW]))
@@ -277,9 +281,11 @@ def fake_model(meas, tool, state="current"):
 class IngestPathTests(unittest.TestCase):
     def test_supported_tool_keeps_provenance(self):
         row = list(eda.rows(fake_model([measurement()], dict(name="fixture", version="1"))))[0]
-        self.assertEqual(row["status"], "pass")
+        self.assertEqual(row["status"], "informational")
+        self.assertEqual(row["comparison"]["status"], "pass")
         self.assertEqual(row["provenance"], dict(tool=dict(name="fixture", version="1"), artifactId="ART-X",
-                                                 contentHash="a"*64, sourceLine=7, capability="experimental"))
+                                                 contentHash="a"*64, sourceLine=7, capability="experimental",
+                                                 formatId="ael-eda-csv", formatVersion="1", evidenceAccepted=False))
 
     def test_unsupported_tool_version_is_informational(self):
         for tool in (dict(name="fixture", version="unknown"), dict(name="fixture", version=""),

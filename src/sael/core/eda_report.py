@@ -99,11 +99,13 @@ def rows(model, requirement=None):
                 capability = eda_capability.classify(run["tool"]["name"], run["tool"]["version"], format_id, "1")
                 if state != "current" or measurement["method"] != "measured":
                     result = dict(status="informational", comparison=result, reason=state if state != "current" else "model")
-                elif capability["status"] == "unsupported":
-                    result = dict(status="informational", comparison=result, reason=capability["code"])
+                elif capability["status"] != "supported" and result["status"] in ("pass", "fail"):
+                    result = dict(status="informational", comparison=result,
+                                  reason=capability.get("code", "EDA-152-EXPERIMENTAL"))
                 provenance = dict(tool=run["tool"], artifactId=measurement.get("artifactId"),
                                   contentHash=measurement.get("contentHash"), sourceLine=measurement.get("sourceLine"),
-                                  capability=capability["status"])
+                                  capability=capability["status"], formatId=format_id, formatVersion="1",
+                                  evidenceAccepted=False)
                 yield dict(base, **result, runId=run["runId"], runState=state, measurement=measurement,
                            provenance=provenance)
 

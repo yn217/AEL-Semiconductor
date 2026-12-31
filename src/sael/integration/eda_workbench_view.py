@@ -68,7 +68,7 @@ def _adapter_view(model, requirement):
                 except (ValueError, KeyError):
                     comparison = dict(status="unknown", reasons=["invalid measurement or constraint"])
                 current = (state == "current" and measurement.get("method") == "measured"
-                           and capability["status"] != "unsupported")
+                           and capability["status"] == "supported")
                 if current and comparison["status"] in ("pass", "fail"):
                     satisfied.add(i)
                     metrics.add(measurement["metric"])
@@ -78,6 +78,7 @@ def _adapter_view(model, requirement):
                                         original=dict(value=measurement.get("value"), unit=measurement.get("unit")),
                                         normalizedValue=comparison.get("value"), normalizedUnit=comparison.get("unit"),
                                         comparisonStatus=comparison["status"] if current else "informational",
+                                        thresholdComparison=comparison["status"], evidenceAccepted=False,
                                         capability=capability["status"],
                                         artifactId=measurement.get("artifactId"), sourceLine=measurement.get("sourceLine")))
         if requirement and not has_measurements:
