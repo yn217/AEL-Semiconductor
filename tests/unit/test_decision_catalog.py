@@ -38,6 +38,17 @@ def table_fixture():
 
 
 class DecisionCatalogTest(unittest.TestCase):
+    def test_canonical_records_reject_deprecated_dependencies(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from combination_record_validation import check_record
+        domain = dict(id='CLK-OLD', kind='DomainDefinition', profileId='default', lifecycle='deprecated')
+        model = SimpleNamespace(ref=Mock(return_value=domain), report=Mock(), profiles={'default': {}})
+        record = dict(id='RES', kind='ResourceDefinition', profileId='default',
+                      domainRef='CLK-OLD', identityAxes=[])
+        check_record(model, record)
+        model.report.assert_called_once_with('REF-001', 'RES', 'Deprecated reference: CLK-OLD')
+
     def test_valid_candidate_is_not_approved(self):
         model, entries, table = table_fixture()
         self.assertEqual(validate_table(model, CombinationCatalog(model, entries), table), [])

@@ -7,6 +7,9 @@ def check_record(model, record):
 
     def reference(target, kind):
         obj = model.ref(rid, target, kind)
+        if obj and obj.get("lifecycle") == "deprecated":
+            model.report("REF-001", rid, "Deprecated reference: " + target)
+            return None
         if obj and "profileId" in obj and obj["profileId"] != record["profileId"]:
             model.report("REF-001", rid, "Incompatible profile: " + target)
             return None
