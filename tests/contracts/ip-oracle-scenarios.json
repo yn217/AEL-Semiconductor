@@ -1,6 +1,13 @@
 {
   "version": "0.34",
   "sourceCommit": "a0215d3cdb703d1177f4567ac57c0e70686c6b46",
+  "sourceTextDigests": {
+    "sync_fifo": "b2c40eb4a34abc018b85d15185d138b25170c365ab34c692c28461d1dcfbcdb5",
+    "async_fifo": "494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41",
+    "axi_write_arbiter": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
+    "l2_mshr": "870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26",
+    "noc_credit": "c5c50a092b397b804d8b1ab8a8b5df4bf9679441526222a37a2354d1cc3d6d84"
+  },
   "status": "spec-derived-draft-not-executed",
   "cases": [
     {

@@ -6,6 +6,7 @@ RTL, validate physical CDC, approve gold, or change source files.
 """
 import json
 import re
+from hashlib import sha256
 
 from .ip_oracle_runner import ROOT, SPECS, source_digest
 
@@ -284,17 +285,24 @@ def scenario_inventory():
     approved gold. A source link does not establish either property.
     """
     catalog = json.loads((ROOT / "tests/contracts/ip-oracle-scenarios.json").read_text(encoding="utf8"))
-    seen, entries = set(), []
+    seen, entries, sources = set(), [], {}
     for case in catalog["cases"]:
         ip, case_id = case["ip"], case["id"]
         if ip not in SPECS or case_id in seen:
             raise ValueError("unknown IP or duplicate scenario: " + case_id)
         seen.add(case_id)
-        source = (ROOT / SPECS[ip][0]).read_text(encoding="utf8")
+        if ip not in sources:
+            raw = (ROOT / SPECS[ip][0]).read_bytes()
+            text_digest = sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+            sources[ip] = (raw.decode("utf8"), sha256(raw).hexdigest(), text_digest)
+        source, digest, text_digest = sources[ip]
         refs = case["requirementRefs"]
         if not refs or any(not re.search(r"(?<![\w-])" + re.escape(ref) + r"(?![\w-])", source) for ref in refs):
             raise ValueError("unresolved requirement reference: " + case_id)
-        entries.append(dict(case, sourceDigest=source_digest(ip), executionStatus="not_run",
+        entries.append(dict(case, sourceDigest=digest,
+                            sourceBaselineDigest=catalog["sourceTextDigests"].get(ip),
+                            sourceMatchesBaseline=text_digest == catalog["sourceTextDigests"].get(ip),
+                            executionStatus="not_run",
                             goldApproval="unapproved", integrationStatus="not_integrated"))
     return entries
 

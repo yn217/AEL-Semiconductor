@@ -38,6 +38,8 @@ class LocalOracleTests(unittest.TestCase):
                          dict(sync_fifo=5, async_fifo=6, axi_write_arbiter=7, l2_mshr=7, noc_credit=8))
         self.assertTrue(all(c["executionStatus"] == "not_run" and c["goldApproval"] == "unapproved"
                             and c["integrationStatus"] == "not_integrated" for c in cases))
+        self.assertTrue(all(len(c['sourceBaselineDigest']) == 64 and
+                            isinstance(c['sourceMatchesBaseline'], bool) for c in cases))
 
     def test_sync_full_read_does_not_bypass_write(self):
         req = request("sync_fifo", dict(queue=list(range(8)), wptr=0, rptr=0, rdData=0),
