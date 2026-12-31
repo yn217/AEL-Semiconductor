@@ -12,6 +12,13 @@ from sael.verification import implementation_coverage_projection as projection
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_roles_from_different_checkpoints_do_not_complete_each_other(self):
+        missing = projection.missing_checkpoint_roles(
+            ["a", "b"], {"DRIVER", "MONITOR"}, {"a": {"DRIVER"}, "b": {"MONITOR"}})
+        self.assertEqual(missing, {"a": ["MONITOR"], "b": ["DRIVER"]})
+        self.assertEqual(projection.missing_checkpoint_roles(
+            ["a"], {"DRIVER"}, {"a": {"DRIVER"}}), {})
+
     def test_filter_before_pagination(self):
         with tempfile.TemporaryDirectory() as root:
             model = SimpleNamespace(root=root, profile="p", snapshot_id="s", records={

@@ -10,6 +10,12 @@ from sael.verification.verification_impl_review import ROLE_APPLICABILITY, ROLE_
 from sael.verification.verification_semantic_store import context
 
 
+def missing_checkpoint_roles(checkpoints, required, confirmed):
+    """Each checkpoint needs its own role evidence for this obligation."""
+    return {cp: sorted(set(required) - confirmed.get(cp, set()))
+            for cp in checkpoints if set(required) - confirmed.get(cp, set())}
+
+
 def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"):
     if view not in ("all", "missing", "remaining", "pending", "stale"):
         raise ValueError("Invalid obligation filter")
@@ -38,7 +44,7 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
     for cp, obligations in by_checkpoint.items():
         for oid in obligations:
             checkpoints_by_obligation[oid].append(cp)
-    roles = {oid: set() for oid in expected}
+    roles = {oid: {} for oid in expected}
     evidence = {oid: [] for oid in expected}
     findings = {oid: {} for oid in expected}
 
@@ -102,13 +108,18 @@ def project(model, index, pattern_id, kind, offset=0, *, target=None, view="all"
                         continue
                     record_finding(cp, role, tid, "CURRENT_MATCH")
                     for oid in by_checkpoint[cp]:
-                        roles[oid].add(role)
+                        roles[oid].setdefault(cp, set()).add(role)
                         evidence[oid].append([tid, ctx["traceDigest"], [(a, judgments[a].get("version")) for a in aspects]])
-    rows = [dict(obligationId=oid, missingRoles=sorted(required - roles[oid]), roleFindings=findings[oid],
+    missing = {oid: missing_checkpoint_roles(checkpoints_by_obligation[oid], required, roles[oid])
+               for oid in expected}
+    rows = [dict(obligationId=oid, missingRoles=sorted(set().union(*map(set, missing[oid].values()))),
+                 missingRolesByCheckpoint=dict(sorted(missing[oid].items())[:10]),
+                 missingCheckpointCount=len(missing[oid]), roleFindings=findings[oid],
                  checkpoints=sorted(checkpoints_by_obligation[oid])[:10],
                  checkpointCount=len(checkpoints_by_obligation[oid]),
                  basis=sha256(json.dumps([model.snapshot_id, model.profile, pattern_id, kind, oid,
-                     sorted(evidence[oid])], sort_keys=True).encode()).hexdigest()) for oid in sorted(expected)]
+                     sorted(checkpoints_by_obligation[oid]), sorted(evidence[oid])],
+                     sort_keys=True).encode()).hexdigest()) for oid in sorted(expected)]
     from sael.verification.implementation_approval_store import decisions
     saved = decisions(model, pattern_id, kind, target)
     for row in rows:

@@ -91,6 +91,11 @@ export function setupVerificationSources(button,{request,snapshot,files=[],getSe
           const decisionPanel=node('details',''), summary=node('summary','実装判断 · '+row.decision)
           const findings=node('details','')
           findings.append(node('summary','不足 role の根拠'))
+          const missingEntries=Object.entries(row.missingRolesByCheckpoint||{})
+          for(const [checkpoint,roles] of missingEntries)
+            findings.append(node('p',checkpoint+' · 未確認 '+roles.join(', ')))
+          if(row.missingCheckpointCount>missingEntries.length)
+            findings.append(node('p','ほか '+(row.missingCheckpointCount-missingEntries.length)+' チェックポイント'))
           const states={EXPECTATION_UNDEFINED:'計画期待値が未確定',MISMATCH:'意味判断に不一致',
             REVIEW_INCOMPLETE:'意味判断が未完了',LINK_UNAPPROVED:'関連が未承認または無効',
             STALE:'判断の対象版が失効',CURRENT_MATCH:'現行の一致判断'}
