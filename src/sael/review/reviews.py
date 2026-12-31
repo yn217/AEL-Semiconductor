@@ -676,8 +676,12 @@ def _prepare_review_group(project, model, body):
     if not isinstance(members, list) or not 1 <= len(members) <= 100 or model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
         raise ValueError("Invalid review group")
     ids = [m.get("targetId") for m in members if isinstance(m, dict)]
-    if len(ids) != len(members) or len(set(ids)) != len(ids) or body["confirmedIds"] != ids:
+    if (len(ids) != len(members) or any(not isinstance(key, str) or not key for key in ids)
+            or len(set(ids)) != len(ids) or body["confirmedIds"] != ids):
         raise ValueError("Confirm every distinct target in order")
+    kinds = {model.records.get(key, {}).get("kind") for key in ids}
+    if len(kinds) != 1 or None in kinds:
+        raise ValueError("Review targets must share kind")
     audit = body.get("sampleAudit")
     if audit is not None:
         if not isinstance(audit, dict) or set(audit) != {"seed", "size", "population"}:
@@ -685,7 +689,9 @@ def _prepare_review_group(project, model, body):
         seed, size, population = audit["seed"], audit["size"], audit["population"]
         if not isinstance(seed, str) or not 1 <= len(seed) <= 128 or type(size) is not int or not isinstance(population, list) or not 1 <= size <= len(population) <= 100:
             raise ValueError("Invalid sample parameters")
-        if any(not isinstance(p, dict) or set(p) != {"id", "digest"} or p["digest"] != model.target_digest(p["id"]) for p in population):
+        if any(not isinstance(p, dict) or set(p) != {"id", "digest"}
+               or not isinstance(p["id"], str) or p["id"] not in model.records
+               or not isinstance(p["digest"], str) or p["digest"] != model.target_digest(p["id"]) for p in population):
             raise ValueError("Sample population changed")
         population_ids = [p["id"] for p in population]
         if len(set(population_ids)) != len(population_ids):

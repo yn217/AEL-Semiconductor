@@ -143,6 +143,9 @@ class ReviewTests(unittest.TestCase):
                                                    dict(id=other['id'], digest=other_digest)])
         with self.assertRaisesRegex(ValueError, 'Only sampled'):
             self.write(dict(self.request, reviews=[member], confirmedIds=[member['targetId']], sampleAudit=audit))
+        with self.assertRaisesRegex(ValueError, 'Sample population changed'):
+            self.write(dict(self.request, reviews=[member], confirmedIds=[member['targetId']],
+                            sampleAudit=dict(seed='seed', size=1, population=[dict(id='MISSING', digest='x')])))
         group['confirmedIds'] = [member['targetId']]
         group['sampleAudit'] = dict(seed='audit-42', size=1, population=[
             dict(id=member['targetId'], digest=member['targetDigest'])])
