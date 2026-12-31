@@ -1,6 +1,18 @@
 import {request as coreRequest} from '../../services/connection.mjs'
 import {checkImpactPage,createRetestDraftPanel} from './impact-retest-draft.mjs'
 
+// Record comparisons must belong to the requested snapshot, target and page.
+export function checkRecordDiffPage(result,snapshotId,kind,id,revision,start){
+  const data=result?.data
+  const commit=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
+  if(result?.snapshotId!==snapshotId||data?.snapshotId!==snapshotId||!data||
+    !['pattern','trace'].includes(kind)||data[kind+'Id']!==id||data.start!==start||
+    typeof data.commit!=='string'||!commit.test(data.commit)||
+    (commit.test(revision)&&data.commit!==revision)||!Array.isArray(data.changes))
+    throw Error('比較の版・対象・表示位置が一致しません。比較を開き直してください。')
+  return data
+}
+
 export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},lookupRecord=()=>null){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
@@ -266,7 +278,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
       const result=await response.json()
       if(!response.ok)throw Error(result.message||'パタンを比較できません。')
       if(current!==ticket)return
-      const data=result.data
+      const data=checkRecordDiffPage(result,snapshot.snapshotId,'pattern',id,revision,offset)
       first=data.start;next=data.next;pinned=data.commit;artifact=id
       const rows=document.createDocumentFragment()
       for(const change of data.changes){
@@ -303,7 +315,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{},look
       const result=await response.json()
       if(!response.ok)throw Error(result.message||'関連付けを比較できません。')
       if(current!==ticket)return
-      const data=result.data
+      const data=checkRecordDiffPage(result,snapshot.snapshotId,'trace',id,revision,offset)
       first=data.start;next=data.next;pinned=data.commit;artifact=id;traceOldPath=oldPath
       const rows=document.createDocumentFragment()
       const candidate=lookupRecord(id)

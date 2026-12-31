@@ -13,6 +13,12 @@ BIT_PORT = dict(writeMaskGranularity=1)
 
 
 class MemoryContract(unittest.TestCase):
+    def test_sparse_masks_do_not_allocate_or_scan_entire_word(self):
+        memory = dict(width=10**12)
+        self.assertEqual(mc.check_mask(memory, BIT_PORT, 1)["status"], "ok")
+        self.assertEqual(mc.mask_bits(memory, BIT_PORT, 1), 1)
+        self.assertEqual(mc.mask_bits(memory, BIT_PORT, 0), 0)
+
     def test_address_and_mask_checks(self):
         self.assertEqual(mc.check_address(MEM, 15)["status"], "in_range")
         self.assertEqual(mc.check_address(MEM, 16)["status"], "out_of_range")

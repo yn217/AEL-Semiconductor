@@ -377,6 +377,10 @@ class T(unittest.TestCase):
             si.list_records(self.p, "S1", key, kind="x", cursor=page["nextCursor"])
         with self.assertRaises(si.CursorRejected):
             si.list_records(self.p, "S1", key, cursor="garbage")
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S1", key, cursor=page["nextCursor"] + "!")
+        with self.assertRaises(ValueError):
+            si.list_records(self.p, "S1", key, limit=True)
         si.build_index(self.p, snap("S3"), tables(3))
         with self.assertRaises(si.SnapshotGone):
             si.list_records(self.p, "S1", key)

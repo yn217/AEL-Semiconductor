@@ -58,7 +58,7 @@ def check_mask(memory, port, mask):
     if width % gran:
         return dict(status="bad_granularity", code="WIDTH_NOT_MULTIPLE_OF_GRANULARITY")
     lanes = width // gran
-    if mask < 0 or mask >= 1 << lanes:
+    if mask < 0 or mask.bit_length() > lanes:
         return dict(status="out_of_range", lanes=lanes)
     return dict(status="ok", lanes=lanes)
 
@@ -74,9 +74,11 @@ def mask_bits(memory, port, mask):
         raise ValueError("Mask does not fit the lanes: " + checked["status"])
     gran = port["writeMaskGranularity"]
     bits = 0
-    for lane in range(checked["lanes"]):
-        if mask >> lane & 1:
-            bits |= ((1 << gran) - 1) << (lane * gran)
+    while mask:
+        selected = mask & -mask
+        lane = selected.bit_length() - 1
+        bits |= ((1 << gran) - 1) << (lane * gran)
+        mask ^= selected
     return bits
 
 

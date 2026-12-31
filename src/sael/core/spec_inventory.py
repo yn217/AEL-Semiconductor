@@ -427,11 +427,17 @@ def resolve_references(references, docs):
     for ref in references:
         rec = dict(referenceText=ref.get("referenceText", ""), declaredVersion=ref.get("version"),
                    relativePath=ref.get("relativePath"))
-        src = by_id.get(ref.get("fromDocumentId")) or by_path.get(ref.get("fromPath"))
+        source_id, source_path = ref.get("fromDocumentId"), ref.get("fromPath")
+        id_source, path_source = by_id.get(source_id), by_path.get(source_path)
+        source_conflict = bool(source_id and source_path and
+                               (not id_source or not path_source or id_source["documentId"] != path_source["documentId"]))
+        src = None if source_conflict else id_source or path_source
         rec["fromDocumentId"] = src["documentId"] if src else ref.get("fromDocumentId")
         target = by_path.get(ref.get("relativePath")) if ref.get("relativePath") else None
         version = rec["declaredVersion"]
-        if src is None:
+        if source_conflict:
+            reason = "source document ID and path do not match"
+        elif src is None:
             reason = "source not in inventory"
         elif target is None:
             reason = "target not in inventory"

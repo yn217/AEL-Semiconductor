@@ -345,6 +345,15 @@ class InventoryTests(unittest.TestCase):
             self.assertIn("ID_CONFLICT", [x["code"] for x in d["diagnostics"]])
             self.assertNotIn("units", d)
 
+    def test_reference_rejects_conflicting_source_id_and_path(self):
+        docs = [dict(documentId='A', relativePath='a.md', revisionId='A1', sha256='a', status='REGISTERED'),
+                dict(documentId='B', relativePath='b.md', revisionId='B1', sha256='b', status='REGISTERED')]
+        refs = [dict(fromDocumentId='A', fromPath='b.md', relativePath='a.md', referenceText='ref')]
+        listed, unresolved = inv.resolve_references(refs, docs)
+        self.assertEqual(listed[0]['status'], 'UNRESOLVED')
+        self.assertFalse(listed[0]['retrievable'])
+        self.assertEqual(len(unresolved), 1)
+
     def test_references_recorded_and_unresolved_kept(self):
         (self.root / "specs" / "a.md").write_text("see Interface Spec Rev.B")
         (self.root / "specs" / "i.md").write_text("iface")

@@ -481,15 +481,15 @@ def _sign(secret, payload):
 
 def list_records(db_path, snapshot_id, secret, kind=None, cursor=None, limit=100):
     """Stable entity_id-ordered page pinned to one snapshot; cursor is bound to snapshot+filter+sort."""
-    if not 1 <= limit <= 500:
+    if type(limit) is not int or not 1 <= limit <= 500:
         raise ValueError("limit must be 1..500")
     binding = json.dumps([snapshot_id, kind, "entity_id"])
     after = ""
-    if cursor:
+    if cursor is not None:
         try:
-            raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+            raw = base64.b64decode(cursor.encode(), altchars=b"-_", validate=True).decode()
             sig, after = raw.split(":", 1)
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, AttributeError):
             raise CursorRejected("malformed cursor") from None
         if not hmac.compare_digest(sig, _sign(secret, binding + after)):
             raise CursorRejected("cursor belongs to another snapshot or filter")
