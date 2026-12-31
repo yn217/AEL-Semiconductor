@@ -25,6 +25,12 @@ def codes(result, status=None):
 
 
 class OrderingTest(unittest.TestCase):
+    def test_unrecognized_event_is_reported_as_unknown(self):
+        result = analyze_ordering(contract(), [ev(0, "accept", "A"), ev(1, "unmapped", "A"),
+                                               ev(2, "resp", "A")], True)
+        self.assertIn("event_rule_unspecified", codes(result, "unknown"))
+        self.assertEqual(codes(result, "violation"), [])
+
     def test_report_comparison_is_structural_and_missing_data_is_unknown(self):
         result = dict(findings=[dict(id="A", kind="extra-response"), dict(id="B", kind="unknown")])
         report = [dict(id="A", kind="extra-response"), dict(id="C", kind="duplicate-response")]

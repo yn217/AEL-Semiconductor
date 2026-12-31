@@ -7,7 +7,7 @@ guessed. This does not establish behavioral correctness of an RTL or a testbench
 import re
 from itertools import groupby
 
-_RANK = {"reset": 0, "accept": 1, "complete": 2, "abort": 3}
+_RANK = {"reset": 0, "accept": 1, "complete": 2, "abort": 3, "unknown": 4}
 _RELATIONS = {"in_order", "free"}
 _RESET_RULES = {"flush", "retain", "resend"}
 _RETRY_RULES = {"same_identity", "new_identity"}
@@ -59,7 +59,7 @@ def analyze_ordering(contract, events, observation_complete=False):
     done_kind = contract.get("responseEvent") or contract["completionEvent"]
     kinds = {accept_kind: "accept", done_kind: "complete", "reset": "reset"}
     kinds.setdefault("abort", "abort")
-    seq = [(e["time"], _RANK[kinds[e["kind"]]], i, e) for i, e in enumerate(events) if e["kind"] in kinds]
+    seq = [(e["time"], _RANK[kinds.get(e["kind"], "unknown")], i, e) for i, e in enumerate(events)]
     seq.sort(key=lambda t: t[:3])
     reset_rule, retry_rule = contract.get("resetRule"), contract.get("retryRule")
     same_rule, diff_rule = _rule(contract, "same_id"), _rule(contract, "different_id")
@@ -126,8 +126,10 @@ def analyze_ordering(contract, events, observation_complete=False):
                     accept_first = len(outstanding)
                 _complete(e, time, outstanding, limbo, instances, unresolved_retry, reset_rule,
                           same_rule, diff_rule, find, rule_status)
-            else:
+            elif rank == 3:
                 find("abort_rule_unspecified", "unknown", time=time, id=e["id"])
+            else:
+                find("event_rule_unspecified", "unknown", time=time, id=e.get("id"), kind=e["kind"])
         if accept_first is None:
             accept_first = len(outstanding)
         samples.append(dict(time=time, settled=len(outstanding), acceptFirst=accept_first,
