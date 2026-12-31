@@ -996,6 +996,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const basisSection=node('section','')
         basisSection.append(node('h3','根拠の取得状況'))
         for(const line of basisLines(data.basis))basisSection.append(node('p',line))
+        for(const [anchor,span] of Object.entries(data.basis.sourceSpans||{})){
+          const artifact=data.basis.sourceRefs?.[anchor]
+          if(artifact)basisSection.append(action(anchor+' · 原文 L'+span.startLine,
+            ()=>jump(artifact,span,[anchor])))
+        }
         panel.append(basisSection)
       }
       if(data.downstream){

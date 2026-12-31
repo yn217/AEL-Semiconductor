@@ -69,14 +69,19 @@ def anchor_units(model, anchor_refs):
         record = model.records.get(ref) or {}
         artifact_id = record.get('artifact')
         artifact = model.records.get(artifact_id) or {}
-        resolved = ref in model.resolved and record.get('kind') == 'Anchor'
+        span = getattr(model, 'anchor_spans', {}).get(ref)
+        coordinates = ('startLine', 'startColumn', 'endLine', 'endColumn')
+        valid_span = (isinstance(span, dict) and all(type(span.get(k)) is int and span[k] > 0 for k in coordinates)
+                      and (span['startLine'], span['startColumn']) < (span['endLine'], span['endColumn']))
+        resolved = ref in model.resolved and record.get('kind') == 'Anchor' and valid_span
         profiles = artifact.get('profiles')
         kind = artifact.get('artifactKind') if artifact.get('kind') == 'Artifact' else None
         origin = kind if kind in ('spec', 'rtl') else 'other'
         fetched = resolved and kind is not None and (
             profiles is None or getattr(model, 'profile', None) in profiles)
         rows.append(dict(id=ref, origin=origin, fetched=fetched, status='extracted' if fetched else 'unprocessed',
-                         sourceRef=artifact_id if isinstance(artifact_id, str) and artifact_id else None))
+                         sourceRef=artifact_id if isinstance(artifact_id, str) and artifact_id else None,
+                         sourceSpan=span if fetched else None))
     return rows
 
 
@@ -114,5 +119,6 @@ def approval_basis(candidate, units):
                 unfetchedImplementationEvidence=sorted(unfetched_rtl),
                 unfetchedEvidence=sorted(unfetched), unconfirmedEvidence=sorted(pending), unknownEvidence=sorted(missing),
                 sourceRefs={r: by_id[r].get('sourceRef') for r in sorted(spec | rtl | unfetched | pending | unfetched_rtl | (missing & by_id.keys()))},
+                sourceSpans={r: by_id[r]['sourceSpan'] for r in sorted(spec | rtl) if by_id[r].get('sourceSpan')},
                 provenance='implementation' if (rtl or unfetched_rtl) and not spec else 'specification' if spec and not (rtl or unfetched_rtl) else
                 'mixed' if spec and (rtl or unfetched_rtl) else 'none')

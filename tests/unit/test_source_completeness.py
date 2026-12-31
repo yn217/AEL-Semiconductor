@@ -29,6 +29,8 @@ class AnchorlessGapTests(unittest.TestCase):
             'T': dict(kind='Anchor', artifact='AT'), 'U': dict(kind='Anchor', artifact='AS'),
         }
         model.resolved = {'S', 'R', 'T'}
+        model.anchor_spans = {key: dict(startLine=1, startColumn=1, endLine=1, endColumn=3)
+                              for key in ('S', 'R', 'T', 'U')}
         rows = {r['id']: r for r in anchor_units(model, ['S', 'R', 'T', 'U', 'missing'])}
         self.assertEqual((rows['R']['origin'], rows['R']['fetched']), ('rtl', False))
         self.assertEqual((rows['T']['origin'], rows['missing']['origin']), ('other', 'other'))
@@ -39,6 +41,9 @@ class AnchorlessGapTests(unittest.TestCase):
         self.assertEqual(basis['unfetchedEvidence'], ['U'])
         self.assertEqual(basis['unknownEvidence'], ['T', 'missing'])
         self.assertTrue(anchor_basis(model, ['S', 'R'])['approvable'])
+        self.assertEqual(anchor_basis(model, ['S'])['sourceSpans']['S'], model.anchor_spans['S'])
+        del model.anchor_spans['S']
+        self.assertFalse(anchor_basis(model, ['S'])['approvable'])
 
 
 def unit(uid, origin='spec', fetched=True, status='extracted'):
