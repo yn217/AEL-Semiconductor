@@ -18,6 +18,14 @@ import sael
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_changed_evidence_source_blocks_run(self):
+        run = dict(self.run, results=[dict(self.result,
+            span=dict(startLine=1, startColumn=1, endLine=1, endColumn=2))])
+        with patch.object(evidence, 'ValidationReader', side_effect=evidence.Changed):
+            state, errors = evidence.validate_run(self.m, run, evidence.input_digests(self.m))
+        self.assertEqual(state, 'blocked')
+        self.assertTrue(any('source unavailable or changed' in message for _, message in errors))
+
     def test_blank_tool_identity_blocks_current_evidence(self):
         run = dict(self.run, provenance='imported', tool=dict(name='simulator', version='  '))
         state, errors = evidence.validate_run(self.m, run, evidence.input_digests(self.m))

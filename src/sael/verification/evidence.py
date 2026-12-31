@@ -131,13 +131,16 @@ def validate_run(m, run, current, command_checks=None):
     # Validate all coordinates for one artifact with a bounded block reader.
     # Reading whole lines rejects valid long logs and repeats disk work per result.
     for aid, checks in span_checks.items():
-        with ValidationReader(m.sources[aid]) as reader:
-            for pid, cid, a, b in checks:
-                try:
-                    reader.byte_offset(*a)
-                    reader.byte_offset(*b)
-                except ValueError:
-                    errors.append(("EV-002", f"Invalid evidence span: {pid}/{cid}"))
+        try:
+            with ValidationReader(m.sources[aid]) as reader:
+                for pid, cid, a, b in checks:
+                    try:
+                        reader.byte_offset(*a)
+                        reader.byte_offset(*b)
+                    except ValueError:
+                        errors.append(("EV-002", f"Invalid evidence span: {pid}/{cid}"))
+        except (Changed, OSError, UnicodeError):
+            errors.append(("EV-002", f"Evidence source unavailable or changed: {aid}"))
     if errors:
         return "blocked", errors
     if run["provenance"] == "synthetic":

@@ -2244,6 +2244,7 @@ let persistWorkspace=()=>{}
 let restoredNavigatorOpen=null
 let restoredNavigatorWidth=null
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false, selectionSync=false
+let lastFollowedRtlOwner=null
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,
   revisionId:snapshot.snapshotId,snapshotId:snapshot.snapshotId,instance:snapshot.instanceId})
 function selectWorkspaceTarget(target,originPaneId='workspace'){
@@ -6020,6 +6021,7 @@ function render(jump){
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
+  if(rightKind==='rtl'&&follow&&autoAnchor&&!previewMode.candidateShown)lastFollowedRtlOwner=code
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
   updateRelatedLinks(code,impact,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
   let specLocation=null
@@ -7851,7 +7853,11 @@ $('source-format').onclick=()=>{
   mounted.delete('spec')
   render()
 }
-$('pin').onclick=()=>{if(pinned){pinned=null;render()}else{follow=true;render();pinned=current;render()}}
+$('pin').onclick=()=>{
+  if(pinned)pinned=null
+  else pinned=rightKind==='rtl'&&!follow?(lastFollowedRtlOwner||current):current
+  render()
+}
 $('candidate-preview').onclick=()=>{
   candidateFocus=null
   candidatePreview=!candidatePreview
