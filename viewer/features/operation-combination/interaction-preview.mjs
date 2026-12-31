@@ -649,7 +649,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(restoreExcerpts.has(id))details.open=true
     parent.append(details)
   }
-  async function gapEvidence(gap,panel,section){
+  async function gapEvidence(gap,panel,section,targets=null){
     const signal=begin()
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,gap:gap.id})
@@ -667,7 +667,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(anchor)sourceExcerpt(row,ref,anchor,signal)
           else row.append(node('span',ref+' · 根拠未解決'))
         }
-        section.append(row)
+        const target=targets?.get(expectation.id)||section
+        target.append(row)
       }
       if(!gap.expectations?.length){
         for(const ref of gap.sourceAnchorRefs||[]){
@@ -676,8 +677,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         else section.append(node('span',ref+' · 根拠未解決'))
         }
       }
-      if(!section.children.length) section.append(node('p','原文の範囲は未確認です。'))
-    }catch(error){if(!signal.aborted)section.replaceChildren(node('p',error.message))}
+      if(!section.children.length&&!targets) section.append(node('p','原文の範囲は未確認です。'))
+    }catch(error){
+      if(!signal.aborted){
+        if(targets)for(const target of targets.values())target.append(node('p',error.message))
+        else section.replaceChildren(node('p',error.message))
+      }
+    }
   }
   function conflictCompare(gap){
     gapPos.view='compare'
@@ -694,8 +700,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       table.append(tr)
     }
     panel.append(table)
-    const sources=node('section','');panel.append(sources)
-    gapEvidence(gap,panel,sources)
+    const sourceRow=node('tr',''), targets=new Map()
+    for(const e of gap.expectations){
+      const cell=node('td','')
+      cell.append(node('strong','原文根拠 · '+e.id))
+      targets.set(e.id,cell);sourceRow.append(cell)
+    }
+    table.append(sourceRow)
+    gapEvidence(gap,panel,sourceRow,targets)
     panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
   function formalGapCompare(gap){
