@@ -79,6 +79,9 @@ def derived_issues(candidate, requirements, current_revision=None):
     if not _items(premises):
         issues.append("premises_missing")
         premises = []
+    elif not all(_text(p) for p in premises) or len(set(premises)) != len(premises):
+        issues.append("premises_invalid")
+        premises = [p for p in premises if _text(p)]
     d = candidate.get("derivation")
     if not isinstance(d, dict) or not _text(d.get("expression")) or not _text(d.get("method")) \
             or d.get("status") not in SOLVER_STATUS or not isinstance(d.get("assumptionRefs"), list) \
@@ -97,6 +100,9 @@ def derived_issues(candidate, requirements, current_revision=None):
             issues.append("premise_unapproved")
         if (premise.get("scope") or {}).get("revisionId") != rev:
             issues.append("premise_stale_revision")
+        for field in ("ip", "profile"):
+            if (premise.get("scope") or {}).get(field) != (candidate.get("scope") or {}).get(field):
+                issues.append("premise_scope_mismatch")
     cid = candidate["candidateId"]
     if any(_reaches(requirements, p, cid) for p in premises):
         issues.append("premise_cycle")

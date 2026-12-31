@@ -35,6 +35,12 @@ def finding(**kw):
 
 
 class OriginTest(unittest.TestCase):
+    def test_derived_premises_must_share_ip_and_profile(self):
+        reqs = deepcopy(REQS)
+        reqs['P1']['scope'] = dict(SCOPE, ip='DMA', profile='other')
+        self.assertIn('premise_scope_mismatch', candidate_issues(derived(), reqs))
+        self.assertIn('premises_invalid', candidate_issues(derived(premises=({'id': 'P1'},)), REQS))
+
     def test_explicit_requires_quote_revision_location(self):
         self.assertEqual(candidate_issues(cand("E", "EXPLICIT")), [])
         self.assertIn("evidence_missing", candidate_issues(cand("E", "EXPLICIT", sourceEvidence=[])))
