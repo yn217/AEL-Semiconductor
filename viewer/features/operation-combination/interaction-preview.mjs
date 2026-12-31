@@ -1395,6 +1395,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             list('要求',i.requirements,'requirements'),list('検証義務',i.obligations,'obligations'),
             list('検証パターン',i.patterns,'patterns'),
             ...standing('RTL',i.rtl,'rtl'),...standing('検証',i.verification,'verification'),node('p','実行結果: 未評価'))
+          const conflicts=packet.conflicts
+          if(conflicts?.status==='overlap'){
+            impactPanel.append(node('strong','原文範囲が重なる修正案 · '+conflicts.total+'件'))
+            for(const item of conflicts.items)impactPanel.append(node('p',
+              item.draftId+' · r'+item.revision+' · '+item.caseId+' / '+item.expectationId))
+            if(conflicts.truncated)impactPanel.append(node('p','先頭50件を表示しています。'))
+          }else if(conflicts?.status==='unknown')impactPanel.append(node('p','修正案の範囲競合は未判定です。'))
+          else if(conflicts?.status==='clear')impactPanel.append(node('p','現行版の原文範囲に重複する修正案はありません。'))
           if(i.remainingWork){
             const work=i.remainingWork
             impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'))

@@ -283,6 +283,10 @@ class GapDraftTest(unittest.TestCase):
         for anchor, token in [('A', 'a'), ('B', 'b'), ('C', 'c')]:
             draft = gap_drafts.save(self.model, dict(self.body, anchorId=anchor, requestId=token*32))
             entries.append(dict(caseId='C', expectationId='E', draftId=draft['draftId'], revision=1))
+        first, _ = gap_drafts.current_draft(self.model, 'C', 'E', entries[0]['draftId'], 1)
+        conflicts = gap_drafts.overlapping_drafts(self.model, first)
+        self.assertEqual((conflicts['status'], conflicts['total']), ('overlap', 1))
+        self.assertEqual(conflicts['items'][0]['draftId'], entries[2]['draftId'])
         with patch('gap_workbench.downstream', return_value=dict(requirements=[], obligations=[], patterns=[],
                 rtl=dict(status='unknown', targets=[], targetCount=0, byRequirement={}),
                 verification=dict(status='unknown', targets=[], targetCount=0, byRequirement={}))):

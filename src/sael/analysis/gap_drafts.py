@@ -117,6 +117,35 @@ def current_draft(model, case_id, expectation_id, draft_id, revision, review_cac
     return draft, anchor
 
 
+def overlapping_drafts(model, draft):
+    """Find current local drafts touching the same source range, without applying them."""
+    anchor = draft['anchor']
+    span = anchor.get('span')
+    if not span or not anchor.get('artifact'):
+        return dict(status='unknown', total=None, items=[])
+    path = _path(model.root)
+    if not path.exists():
+        return dict(status='unknown', total=None, items=[])
+    # Compare half-open source ranges. Older revisions and other snapshots
+    # cannot participate in a current-source conflict.
+    query = """FROM draft_revision d WHERE d.draft_id != ?
+      AND d.revision=(SELECT MAX(x.revision) FROM draft_revision x WHERE x.draft_id=d.draft_id)
+      AND json_extract(d.payload,'$.snapshotId')=?
+      AND json_extract(d.payload,'$.profileId')=?
+      AND json_extract(d.payload,'$.anchor.artifact')=?
+      AND (json_extract(d.payload,'$.anchor.span.startLine'),json_extract(d.payload,'$.anchor.span.startColumn')) < (?,?)
+      AND (json_extract(d.payload,'$.anchor.span.endLine'),json_extract(d.payload,'$.anchor.span.endColumn')) > (?,?)"""
+    args = (draft['draftId'], model.snapshot_id, model.profile, anchor['artifact'],
+            span['endLine'], span['endColumn'], span['startLine'], span['startColumn'])
+    with closing(_connect_read(path)) as db:
+        total = db.execute('SELECT COUNT(*) ' + query, args).fetchone()[0]
+        rows = db.execute("SELECT d.draft_id,d.revision,d.case_id,d.expectation_id " + query +
+                          " ORDER BY d.draft_id LIMIT 50", args).fetchall()
+    return dict(status='overlap' if total else 'clear', total=total,
+                items=[dict(draftId=d, revision=r, caseId=c, expectationId=e) for d, r, c, e in rows],
+                truncated=total > len(rows))
+
+
 def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_index=None, review_cache=None, work_offset=0):
     """Export a current draft as review material. Never publish or edit source."""
     draft, anchor = current_draft(model, case_id, expectation_id, draft_id, revision, review_cache)
@@ -127,7 +156,7 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
     impact = draft_impact(model, case_id, expectation_id, draft['anchorId'], impact_index=impact_index,
                           review_cache=review_cache, work_offset=work_offset)
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
-                draft=draft, unifiedDiff=diff, impact=impact)
+                draft=draft, unifiedDiff=diff, impact=impact, conflicts=overlapping_drafts(model, draft))
 
 
 def case_operations(model, case_id):
@@ -509,6 +538,9 @@ def save(model, body, *, verify_current=None):
             case_id, expectation_id, json_extract(payload, '$.snapshotId'),
             json_extract(payload, '$.profileId'), json_extract(payload, '$.previewDigest'),
             json_extract(payload, '$.anchorId'), draft_id, revision)""")
+        db.execute("""CREATE INDEX IF NOT EXISTS draft_source_ranges ON draft_revision(
+            json_extract(payload, '$.snapshotId'), json_extract(payload, '$.profileId'),
+            json_extract(payload, '$.anchor.artifact'), draft_id, revision)""")
         db.execute('PRAGMA user_version=1')
         previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
                               (body['requestId'],)).fetchone()
