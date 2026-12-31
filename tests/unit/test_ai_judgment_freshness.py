@@ -9,6 +9,13 @@ J = {'id': 'J1', 'snapshot': 'S1', 'dependencies': {'spec': 'a', 'rtl': 'b', 'pa
 
 
 class FreshnessTest(unittest.TestCase):
+    def test_required_manifest_cannot_be_satisfied_by_partial_dependencies(self):
+        record = dict(id='J', dependencies={'spec': 's'}, requiredInputs=('spec', 'rtl', 'pattern'))
+        result = judgment_freshness(record, {'spec': 's', 'rtl': 'r', 'pattern': 'p'})
+        self.assertEqual((result['state'], result['missing']), ('unknown', ['pattern', 'rtl']))
+        record['previousVersion'] = True
+        self.assertEqual(judgment_freshness(record, {'spec': 's'})['state'], 'stale')
+
     def test_fresh_control(self):
         cur = {'spec': 'a', 'rtl': 'b', 'pattern': 'c', 'layout': 'x'}
         self.assertEqual(judgment_freshness(J, cur)['state'], 'fresh')

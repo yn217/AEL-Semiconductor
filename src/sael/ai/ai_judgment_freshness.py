@@ -13,14 +13,14 @@ def judgment_freshness(judgment, current):
     change was already proven. Layout-only state is not an input.
     """
     deps = judgment.get('dependencies') or {}
+    required = set(judgment.get('requiredInputs', ()))
+    keys = set(deps) | required
     known = lambda value: isinstance(value, str) and bool(value.strip())
     changed = sorted(k for k, d in deps.items() if known(d) and known(current.get(k)) and current[k] != d)
-    missing = sorted(k for k, d in deps.items() if not known(d) or not known(current.get(k)))
-    if not deps:
-        state = 'unknown'
-    elif changed:
+    missing = sorted(k for k in keys if not known(deps.get(k)) or not known(current.get(k)))
+    if judgment.get('previousVersion') or changed:
         state = 'stale'
-    elif missing:
+    elif not keys or missing:
         state = 'unknown'
     else:
         state = 'fresh'
@@ -33,6 +33,8 @@ def reask_candidate(judgment, current):
     if result['state'] == 'fresh':
         return None
     return {'previousJudgmentRef': judgment['id'], 'originalSnapshot': judgment.get('snapshot'),
+            'originalProfile': judgment.get('profile'), 'currentSnapshot': judgment.get('currentSnapshot'),
+            'currentProfile': judgment.get('currentProfile'),
             'reason': result['state'], 'changedInputs': result['changed'],
             'unverifiedInputs': result['missing'], 'sent': False, 'approved': False}
 

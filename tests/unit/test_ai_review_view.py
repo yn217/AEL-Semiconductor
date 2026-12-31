@@ -100,7 +100,7 @@ class AiReviewViewHttp(unittest.TestCase):
         status, body = self.view([dict(answer=bad_quote), dict(answer={'x': 1}), dict(answer=self.answer)])
         self.assertEqual(status, 200, body)
         self.assertEqual([i['state'] for i in body['items']], ['rejected', 'rejected', 'candidate'])
-        self.assertIn('Quote differs', body['items'][0]['error'])
+        self.assertIn('quote_mismatch', body['items'][0]['error'])
         self.assertIsNone(body['items'][0]['axes']['aiJudgment']['verdict'])
 
     def test_previous_version_answer_is_kept_and_marked_stale_after_real_rtl_change(self):
@@ -144,10 +144,10 @@ class AiReviewViewHttp(unittest.TestCase):
             status, body = self.post(dict(snapshotId=new_model.snapshot_id,
                                           items=[dict(answer=self.answer, dependencies={kind: old[kind]})],
                                           currentDigests=dict(current, **{kind: old[kind]})))
-            self.assertEqual(body['items'][0]['freshness']['state'], 'fresh', kind)
-            self.assertIsNone(body['items'][0]['reask'])
+            self.assertEqual(body['items'][0]['freshness']['state'], 'stale', kind)
+            self.assertIsNotNone(body['items'][0]['reask'])
 
-    def test_previous_version_with_unchanged_or_unrecorded_dependencies_is_not_stale(self):
+    def test_previous_version_cannot_become_fresh_with_matching_dependencies(self):
         artifact = self.model.records[self.anchor]['artifact']
         rtl = self.project / 'rtl' / 'sync_fifo.sv'
         rtl.write_text(rtl.read_text(encoding='utf8') + '\n// audit: input version changed\n', encoding='utf8')
@@ -156,8 +156,8 @@ class AiReviewViewHttp(unittest.TestCase):
             dict(answer=self.answer, dependencies={'spec': 'same'}),
             dict(answer=self.answer)], currentDigests={'spec': 'same', 'rtl': new_model.sources[artifact].hash}))
         self.assertEqual(status, 200, body)
-        self.assertEqual([i['freshness']['state'] for i in body['items']], ['fresh', 'unknown'])
-        self.assertIsNone(body['items'][0]['reask'])
+        self.assertEqual([i['freshness']['state'] for i in body['items']], ['stale', 'stale'])
+        self.assertIsNotNone(body['items'][0]['reask'])
         self.assertIsNotNone(body['items'][1]['reask'])
         self.assertEqual([i['state'] for i in body['items']], ['stale-version', 'stale-version'])
 
@@ -178,7 +178,7 @@ class AiReviewViewHttp(unittest.TestCase):
         self.assertEqual([i['lane'] for i in body['items']], ['a'])
         self.assertEqual(body['hiddenLaneCount'], 1)
         self.assertFalse(body['comparison']['available'])
-        self.assertNotIn('B', json.dumps(body))
+        self.assertEqual([item['modelId'] for item in body['items']], ['A（自己申告）'])
         self.assertEqual(self.view(items)[0], 422)                       # lane must be chosen explicitly
         self.assertEqual(self.view(items, viewLane='zz')[0], 422)
 

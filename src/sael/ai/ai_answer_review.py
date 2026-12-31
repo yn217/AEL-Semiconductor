@@ -10,11 +10,14 @@ def freshness(record, current_digests):
     """Return fresh/stale/unknown for a saved answer against current dependency digests."""
     from ai_judgment_freshness import judgment_freshness
     saved = record.get('dependencies')
-    if not isinstance(saved, dict) or not saved:
+    if not isinstance(saved, dict):
+        saved = {}
+        record = dict(record, dependencies=saved)
+    if not saved and not record.get('requiredInputs') and not record.get('previousVersion'):
         return dict(state='unknown', changed=[], missing=[], reason='dependencies not recorded')
     result = judgment_freshness(record, current_digests)
     changed, missing = result['changed'], result['missing']
-    if changed:
+    if result['state'] == 'stale':
         return dict(state='stale', changed=changed, missing=missing, reason='dependency changed')
     if missing:
         return dict(state='unknown', changed=[], missing=missing, reason='dependency not available')

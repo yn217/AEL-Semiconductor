@@ -44,7 +44,9 @@ def _previous_judgment(model, item, entry, current):
             aiJudgment=dict(verdict=None, status='rejected'), traceReview=[], executionEvidence='none', approval='none'))
         return item
     digest = answer_digest(answer)
-    record = dict(id=digest, snapshot=answer['snapshotId'], dependencies=entry.get('dependencies', {}))
+    record = dict(id=digest, snapshot=answer['snapshotId'], profile=answer.get('profileId'),
+                  currentSnapshot=model.snapshot_id, currentProfile=model.profile, previousVersion=True,
+                  requiredInputs=('spec', 'rtl', 'pattern'), dependencies=entry.get('dependencies', {}))
     item.update(state='stale-version', modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'],
                 summary=answer['summary'], limitations=answer['limitations'], inputDigest=digest,
                 citations=check_citations(model, answer), freshness=freshness(record, current),
@@ -100,7 +102,9 @@ def build(model, body, send_enabled=False):
                 aiJudgment=dict(verdict=None, status='rejected'), traceReview=[], executionEvidence='none', approval='none'))
             items.append(item)
             continue
-        record = dict(id=preview['answerDigest'], snapshot=preview['snapshotId'],
+        record = dict(id=preview['answerDigest'], snapshot=preview['snapshotId'], profile=preview['profileId'],
+                      currentSnapshot=model.snapshot_id, currentProfile=model.profile,
+                      requiredInputs=('spec', 'rtl', 'pattern'),
                       dependencies=entry.get('dependencies', {}))
         fresh = freshness(record, current)
         item.update(state='candidate', modelId=preview['modelId'], verdict=preview['verdict'],
