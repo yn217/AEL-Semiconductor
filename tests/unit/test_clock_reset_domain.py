@@ -12,6 +12,15 @@ def codes(result):
 
 
 class RelationTests(unittest.TestCase):
+    def test_duplicate_clock_does_not_confirm_a_relation(self):
+        from sael.core.clock_reset_domain import check_domain_relations
+        clocks = [dict(clockRef='a', modeRefs=['run'], frequencyHz=100),
+                  dict(clockRef='a', modeRefs=['run'], frequencyHz=200),
+                  dict(clockRef='b', modeRefs=['run'], frequencyHz=200)]
+        result = check_domain_relations(clocks, [dict(a='a', b='b', mode='run', relation='sync')])[0]
+        self.assertEqual(result['relation'], 'unknown')
+        self.assertEqual(result['diagnostics'][0]['code'], 'ambiguous_clock')
+
     def test_conflicting_same_mode_relations_are_unknown(self):
         clocks = [dict(clockRef=x, modes=['func']) for x in ('A', 'B')]
         relations = [dict(a='A', b='B', mode='func', relation='sync'),

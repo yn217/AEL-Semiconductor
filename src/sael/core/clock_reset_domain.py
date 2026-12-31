@@ -24,11 +24,17 @@ def _frequency_known(value):
 
 def check_domain_relations(clocks, relations):
     """Per-mode relation of every clock pair. Equal frequency is never evidence of sync."""
-    refs = {}
+    refs, ambiguous = {}, set()
     for c in clocks:
+        ref = c.get("clockRef")
+        if not isinstance(ref, str) or not ref or ref == UNKNOWN:
+            continue
         modes = c.get("modeRefs", c.get("modes"))
         for mode in modes if isinstance(modes, list) and modes else [None]:
-            refs.setdefault(mode, {})[c["clockRef"]] = c
+            by_ref = refs.setdefault(mode, {})
+            if ref in by_ref:
+                ambiguous.add((mode, ref))
+            by_ref[ref] = c
     declared = {}
     for r in relations:
         key = (r.get("mode"), frozenset((r["a"], r["b"])))
@@ -46,6 +52,9 @@ def check_domain_relations(clocks, relations):
                 known_frequency = _frequency_known(fa) and _frequency_known(fb)
                 item = {"mode": mode, "a": a, "b": b, "relation": rel,
                         "sameFrequency": known_frequency and fa == fb, "diagnostics": []}
+                if (mode, a) in ambiguous or (mode, b) in ambiguous:
+                    item.update(relation=UNKNOWN, sameFrequency=False)
+                    item["diagnostics"].append(_diag("ambiguous_clock", "duplicate clock reference in mode"))
                 if len(values) > 1:
                     item["diagnostics"].append(_diag("relation_conflict", "conflicting relations in the same mode"))
                 if item["sameFrequency"] and rel == UNKNOWN:
