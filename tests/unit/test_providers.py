@@ -62,7 +62,7 @@ class ProviderTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.com', 429, 'limited', {}, BytesIO())
         budget = RequestBudget(2)
         with patch('providers._open_provider', side_effect=error) as call, \
-                patch('providers.time.monotonic', side_effect=[10, 10.5]), \
+                patch('providers.time.monotonic', side_effect=[10, 10.1, 10.5]), \
                 patch('providers.time.sleep') as sleep:
             with self.assertRaises(TimeoutError):
                 _open_with_retry('request', 1, 2, budget.acquire)
