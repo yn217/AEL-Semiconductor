@@ -172,6 +172,27 @@ def check_kinds_row(page, dialog):
     dialog.locator("tbody td button").nth(list(KIND_VALUES).index("o_undef")).click()
     expect(dialog.locator("[data-detail]")).to_contain_text("未定義", timeout=30000)
     expect(dialog.locator("[data-detail]")).to_contain_text("仕様欠落")
+    for output, anchor, other in (("o_int", "ANC-SPEC-001", "ANC-SPEC-002"),
+                                  ("o_bool", "ANC-SPEC-002", "ANC-SPEC-001")):
+        dialog.locator("tbody td button").nth(list(KIND_VALUES).index(output)).click()
+        expect(dialog.locator("[data-detail]")).to_contain_text(anchor)
+        expect(dialog.locator("[data-detail]")).not_to_contain_text(other)
+
+
+def check_excluded_case(page, dialog):
+    row = dialog.locator("tbody tr").first
+    case_id = row.get_attribute("data-case-id")
+    row.locator("td button").first.click()
+    detail = dialog.locator("[data-detail]")
+    detail.get_by_label("適用範囲").select_option("excluded")
+    detail.get_by_label("根拠 Anchor ID（カンマ区切り）").fill("ANC-SPEC-001")
+    detail.get_by_label("確認者").fill("test-reviewer")
+    detail.get_by_label("判定理由").fill("Isolated display verification")
+    with page.expect_response(lambda r: "/api/v1/decision-case-review" in r.url
+                              and r.request.method == "POST") as response:
+        detail.get_by_role("button", name="原文確認後に承認して記録").click()
+    assert response.value.ok, response.value.status
+    expect(dialog.locator('tr[data-case-id="' + case_id + '"]')).to_contain_text("承認済み対象外")
 
 
 def serve_project(project):
@@ -200,6 +221,8 @@ def main():
     parser.add_argument('--rtl-report', type=Path, help='Compare the UI with a fresh Verilator decision report')
     parser.add_argument('--comparison-report', type=Path, help='Write the row-by-row UI and RTL comparison')
     parser.add_argument('--decision-only', action='store_true', help='Check the 12/24 rows and the changed-value control only')
+    parser.add_argument('--kinds-only', action='store_true', help='Check per-output values and source anchors only')
+    parser.add_argument('--scope-only', action='store_true', help='Check reviewed excluded case display only')
     args = parser.parse_args()
     if args.comparison_report and not args.rtl_report:
         parser.error('--comparison-report requires --rtl-report')
@@ -207,6 +230,25 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         try:
+            if args.scope_only:
+                with TemporaryDirectory() as folder:
+                    project = Path(folder) / "fifo"
+                    shutil.copytree(ROOT / "examples/sync_fifo", project,
+                                    ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+                    run_scenario(browser, project, check_excluded_case)
+                print("PASS: reviewed excluded case display")
+                return
+            if args.kinds_only:
+                with TemporaryDirectory() as folder:
+                    project = Path(folder) / "kinds"
+                    shutil.copytree(ROOT / "examples/sync_fifo", project,
+                                    ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+                    table, _ = kinds_table()
+                    (project / "analysis/decision-table-preview.json").write_text(
+                        json.dumps(table, ensure_ascii=False), encoding="utf8")
+                    run_scenario(browser, project, check_kinds_row)
+                print("PASS: per-output values and source anchors")
+                return
             with TemporaryDirectory() as folder:
                 project = Path(folder) / "fifo"
                 shutil.copytree(ROOT / "examples/sync_fifo", project,
