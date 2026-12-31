@@ -56,18 +56,22 @@ def plan_requeue(scope, revision, remaining, reasons=None, policy=POLICY, parent
                  context=None, context_budget=None, active_primary=(), dependencies=None, severity=None):
     """Turn a remainder into task plans. Only remaining obligations become primary; context never counts as done."""
     validate_policy(policy)
-    _need(isinstance(chunk_size, int) and chunk_size > 0, 'chunk_size must be a positive integer')
+    _need(type(chunk_size) is int and chunk_size > 0, 'chunk_size must be a positive integer')
     reasons, costs, context, severity = reasons or {}, costs or {}, context or {}, severity or {}
+    def valid_cost(value):
+        return (type(value) is int or type(value) is float and isfinite(value)) and value >= 0
+    _need(all(valid_cost(v) for v in (*costs.values(), *context.values(), *severity.values())), 'Invalid input cost or severity')
+    _need(context_budget is None or valid_cost(context_budget), 'Invalid context budget')
     dependencies = dependencies or {}
     remain = list(remaining)
     _need(len(remain) == len(set(remain)), 'Remaining set contains duplicates')
     active = set(active_primary)
     duplicates = sorted(o for o in remain if o in active)
-    todo = [o for o in remain if o not in active]
+    todo = sorted(o for o in remain if o not in active)
     groups = {}
     for o in todo:
         codes = list(reasons.get(o) or ['RTY-001'])
-        _need(all(c in REASONS for c in codes), 'Unknown reason code for ' + o)
+        _need(all(c in policy['reasonStrategy'] for c in codes), 'Reason code lacks policy strategy for ' + o)
         groups.setdefault(policy['reasonStrategy'][codes[0]], []).append(o)
     plans = []
     for strategy in sorted(groups):

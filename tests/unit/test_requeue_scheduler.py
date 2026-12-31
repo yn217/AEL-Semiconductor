@@ -13,6 +13,16 @@ def ledger(valid=(), **kw):
 
 
 class PlanTests(unittest.TestCase):
+    def test_stable_plans_and_invalid_costs(self):
+        a = plan_requeue('S', 'r1', ['b', 'a'])
+        b = plan_requeue('S', 'r1', ['a', 'b'])
+        self.assertEqual(a, b)
+        for value in (-1, float('nan'), float('inf'), True):
+            with self.assertRaises(ValueError):
+                plan_requeue('S', 'r1', ['a'], costs={'a': value})
+            with self.assertRaises(ValueError):
+                plan_requeue('S', 'r1', ['a'], context_budget=value)
+
     def test_streamed_expected_and_large_partition(self):
         self.assertEqual(remaining_sets(iter(["a", "b"]), iter(["a"]))["processing"], ["b"])
         ids = ["O%d" % i for i in range(20000)]
