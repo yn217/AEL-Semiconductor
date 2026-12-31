@@ -64,8 +64,14 @@ class ImportJournalTest(unittest.TestCase):
                    edaMeasurements=[measurement])
         model = SimpleNamespace(profile="P", records={"REQ": req}, runs={"R": "current"},
                                 by_kind={"Requirement": [req], "EvidenceRun": [run]})
-        with patch("sael.integration.eda_workbench_view.eda_report.page", return_value={}):
+        from sael.integration import eda_workbench_view
+        with patch("sael.integration.eda_workbench_view.eda_report.page", return_value={}), \
+             patch.object(eda_workbench_view, "_adapter_view", wraps=eda_workbench_view._adapter_view) as build:
             view = workbench_page(model, "REQ")["adapterView"]
+            self.assertEqual(workbench_page(model, "REQ", 100)["adapterView"], view)
+            self.assertEqual(build.call_count, 1)
+            workbench_page(model, None)
+            self.assertEqual(build.call_count, 2)
         self.assertEqual(view["acquiredMetrics"], [])
         self.assertEqual(view["missingMetrics"], ["slack"])
         self.assertEqual(view["evidence"][0]["comparisonStatus"], "informational")

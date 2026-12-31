@@ -1,9 +1,36 @@
 """Read-only projection for the existing EDA comparison endpoint."""
+from collections import OrderedDict
+from threading import Lock
+
 from sael.core import eda_report, eda_capability
+
+_cache_lock = Lock()
+
 
 
 def workbench_page(model, requirement=None, offset=0):
     page = eda_report.page(model, requirement, offset)
+    # A model is bound to one snapshot and profile. Pagination changes the
+    # report rows, while the adapter summary covers the entire selected scope.
+    with _cache_lock:
+        cache = getattr(model, "_eda_workbench_summaries", None)
+        if cache is None:
+            cache = model._eda_workbench_summaries = OrderedDict()
+        if requirement in cache:
+            cache.move_to_end(requirement)
+            page["adapterView"] = cache[requirement]
+            return page
+    view = _adapter_view(model, requirement)
+    with _cache_lock:
+        cache[requirement] = view
+        cache.move_to_end(requirement)
+        while len(cache) > 8:
+            cache.popitem(last=False)
+    page["adapterView"] = view
+    return page
+
+
+def _adapter_view(model, requirement):
     requirements = ([model.records[requirement]] if requirement in model.records
                     and model.records[requirement].get("kind") == "Requirement"
                     else [] if requirement else model.by_kind["Requirement"])
@@ -63,9 +90,8 @@ def workbench_page(model, requirement=None, offset=0):
             runs.append(dict(runId=run["runId"], tool={k: tool.get(k) for k in ("name", "version")},
                              state=state, scopes=sorted(scopes), acquiredMetrics=sorted(metrics), capability=capability))
     missing = {c["metric"] for i, (_, c) in enumerate(constraints) if i not in satisfied}
-    page["adapterView"] = dict(readOnly=True, externalExecution="separate_approval",
+    return dict(readOnly=True, externalExecution="separate_approval",
                                requirementStatus="unknown", requestedMetrics=sorted(requested),
                                acquiredMetrics=sorted(requested - missing),
                                missingMetrics=sorted(missing), evidence=details, runs=runs,
                                omittedRuns=max(0, run_count - 100))
-    return page
