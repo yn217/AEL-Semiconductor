@@ -154,7 +154,13 @@ def applicability_issues(decision, rules, facts):
 
 def search_trace_status(trace):
     """COMPLETE only when the harness delivered the whole target set; otherwise SEARCH_INCOMPLETE."""
-    if trace.get("deliveredBy") != "harness":
+    required = {"deliveredBy", "targetSet", "fetched", "unfetched", "truncated", "topK"}
+    if not isinstance(trace, dict) or not required <= trace.keys() or trace.get("deliveredBy") != "harness":
+        return "SEARCH_INCOMPLETE"
+    if (not all(isinstance(trace[k], (list, tuple, set, frozenset))
+                and all(isinstance(v, str) and v.strip() for v in trace[k])
+                for k in ("targetSet", "fetched", "unfetched"))
+            or not trace["targetSet"] or trace["truncated"] is not False):
         return "SEARCH_INCOMPLETE"
     targets, fetched = set(trace["targetSet"]), set(trace["fetched"])
     if trace["unfetched"] or trace["truncated"] or trace.get("topK") is not None or not targets <= fetched:

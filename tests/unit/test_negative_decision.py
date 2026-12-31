@@ -134,6 +134,10 @@ class SearchTest(unittest.TestCase):
             self.assertEqual(search_trace_status(dict(self.TRACE, **change)), "SEARCH_INCOMPLETE", change)
         self.assertEqual(search_outcome(dict(self.TRACE, topK=5), 0), "NOT_FOUND_SEARCH_INCOMPLETE")
         self.assertEqual(search_outcome(self.TRACE, 2), "FOUND")
+        for trace in (dict(self.TRACE, targetSet=[], fetched=[]),
+                      {k: v for k, v in self.TRACE.items() if k != "truncated"},
+                      dict(self.TRACE, targetSet=[None]), dict(self.TRACE, truncated=None)):
+            self.assertEqual(search_trace_status(trace), "SEARCH_INCOMPLETE")
 
 
 class ReviewTest(unittest.TestCase):
