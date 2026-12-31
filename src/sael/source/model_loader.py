@@ -3371,7 +3371,7 @@ def soc_candidate_validator():
 def load_soc_candidates(records):
     """Check docs/54 9.1 candidate records. Returns (accepted, problems); unresolved items stay unknown."""
     validator = soc_candidate_validator()
-    accepted, problems, seen = [], [], {}
+    accepted, problems, seen, ambiguous = [], [], {}, set()
     for index, record in enumerate(records):
         rid = record.get("id") if isinstance(record, dict) else None
         error = next(validator.iter_errors(record), None) if isinstance(record, dict) else None
@@ -3381,9 +3381,14 @@ def load_soc_candidates(records):
             problems.append(dict(index=index, id=rid, code="schema", message=error.message[:240]))
         elif rid in seen:
             problems.append(dict(index=index, id=rid, code="duplicate_id"))
+            ambiguous.add(rid)
         else:
             seen[rid] = record
             accepted.append(record)
+    # Neither copy can be used as authoritative reference data.
+    accepted = [record for record in accepted if record["id"] not in ambiguous]
+    for rid in ambiguous:
+        seen.pop(rid, None)
     for record in accepted:
         rid, kind = record["id"], record["kind"]
 

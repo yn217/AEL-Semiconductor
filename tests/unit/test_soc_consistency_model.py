@@ -63,6 +63,9 @@ class SocConsistencyModelTest(unittest.TestCase):
 
     def test_duplicate_id(self):
         self.assertEqual(codes([binding(), binding()]), ["duplicate_id"])
+        accepted, problems = model_loader.load_soc_candidates([contract(), binding(), binding(versionDigest="b" * 64)])
+        self.assertNotIn("IPB-1", [r["id"] for r in accepted])
+        self.assertIn("unresolved_ip_binding", [p["code"] for p in problems])
 
     def test_unresolved_and_wrong_kind_binding(self):
         self.assertEqual(codes([contract()]), ["unresolved_ip_binding"])
