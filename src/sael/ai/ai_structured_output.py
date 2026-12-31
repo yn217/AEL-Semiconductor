@@ -464,6 +464,25 @@ def ingest(raw, manifest, policy=Policy()):
         seen[oid] = {"canon": canon, "line": n}
         result["accepted"].append({"obligationId": oid, "line": n, "record": rec,
                                    "structuralStatus": "STRUCTURALLY_ACCEPTED", "semanticReview": "PENDING"})
+    # Draft identifiers are scoped to the attempt, including across obligations.
+    draft_owner = {}
+    conflicting = set()
+    for accepted in result["accepted"]:
+        oid = accepted["obligationId"]
+        for req in accepted["record"]["requirements"]:
+            draft_id = req["localDraftId"]
+            previous = draft_owner.setdefault(draft_id, oid)
+            if previous != oid:
+                conflicting.update((previous, oid))
+    if conflicting:
+        retained = []
+        for accepted in result["accepted"]:
+            if accepted["obligationId"] in conflicting:
+                quarantine(accepted["line"], "L4", "DUPLICATE_LOCAL_DRAFT_ID",
+                           "/requirements", obligation=accepted["obligationId"])
+            else:
+                retained.append(accepted)
+        result["accepted"] = retained
     finish()
     if trailer is None:
         result["diagnostics"].append({"code": "TRAILER_MISSING_STREAM_INCOMPLETE"})

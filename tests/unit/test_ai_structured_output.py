@@ -26,7 +26,7 @@ def manifest(n=5):
 def rec(i, **over):
     r = {"type": "obligation", **IDENT, "obligationId": f"OBL-{i:03d}", "occurrenceId": "OCC-001",
          "perspectiveId": "PER-024", "perspectiveRevision": 1, "disposition": "EXTRACTED",
-         "requirements": [{"localDraftId": "DRAFT-1", "origin": "EXPLICIT", "statement": SRC,
+         "requirements": [{"localDraftId": f"DRAFT-{i}", "origin": "EXPLICIT", "statement": SRC,
                            "condition": {"op": "symbol", "name": "reset_active"},
                            "effect": {"op": "eq", "args": [{"op": "symbol", "name": "write_accept"},
                                                             {"op": "literal", "value": 0}]},
@@ -240,6 +240,14 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(res["accepted"], [])
         self.assertEqual({q["code"] for q in res["quarantined"]}, {"DUPLICATE_CONFLICT"})
         self.assertEqual(len(res["quarantined"]), 2)
+
+    def test_draft_id_collision_across_obligations(self):
+        second = rec(2)
+        second["requirements"][0]["localDraftId"] = "DRAFT-1"
+        res = so.ingest(jl([rec(1), second, rec(3)]), manifest(3))
+        self.assertEqual([a["obligationId"] for a in res["accepted"]], ["OBL-003"])
+        self.assertEqual(res["missing"], ["OBL-001", "OBL-002"])
+        self.assertEqual(codes(res), {(2, "DUPLICATE_LOCAL_DRAFT_ID"), (3, "DUPLICATE_LOCAL_DRAFT_ID")})
 
     def test_unknown_obligation_quarantined_and_missing_kept(self):
         res = so.ingest(jl([rec(1), rec(77)]), manifest(2))
