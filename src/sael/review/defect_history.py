@@ -67,7 +67,7 @@ def register_occurrence(defect_ref, occ):
         raise ValueError("unknown origin: %r" % (origin,))
     version = {k: occ.get(k) for k in VERSION_KEYS}
     verified = origin in REAL_ORIGINS and all(
-        occ.get(k) for k in ("runRef", "manifestRef", "failureSignatureRef", "snapshotId", "profileId", "ipReleaseRef"))
+        occ.get(k) for k in ("runRef", "manifestRef", "failureSignatureRef", *VERSION_KEYS))
     return dict(defectRef=defect_ref, id=occ.get("id"), origin=origin, version=version, runRef=occ.get("runRef"),
                 manifestRef=occ.get("manifestRef"), checkpointRef=occ.get("checkpointRef"),
                 failureSignatureRef=occ.get("failureSignatureRef"),
@@ -88,8 +88,11 @@ def judge_run(run, current):
     status = run.get("status")
     if status not in ("pass", "fail"):
         return dict(result=UNJUDGED, reason="status_" + str(status or "not_run"))
-    if run.get("provenance") == "synthetic":
-        return dict(result=UNJUDGED, reason="synthetic_run")
+    if run.get("provenance") not in REAL_ORIGINS:
+        return dict(result=UNJUDGED, reason="unconfirmed_run_origin")
+    if run.get("terminated") is not True or not all(run.get(k) for k in
+            ("manifestRef", "manifestDigest", "logRef", "logDigest")):
+        return dict(result=UNJUDGED, reason="run_evidence_incomplete")
     for k in VERSION_KEYS:
         if run.get(k) != current[k]:
             return dict(result="stale", reason=k + "_mismatch")
@@ -102,12 +105,22 @@ def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=()
     before_scope = current if baseline is None else baseline
     before, after = judge_run(fail_run, before_scope), judge_run(pass_run, current)
     fid, pid = (fail_run or {}).get("runId"), (pass_run or {}).get("runId")
-    if baseline is not None and any(baseline.get(k) != current.get(k) for k in ("profileId", "instanceRef")):
+    if baseline is None or not all(baseline.get(k) for k in VERSION_KEYS):
+        state, reason = UNJUDGED, "baseline_missing"
+    elif all(baseline.get(k) == current.get(k) for k in ("snapshotId", "ipReleaseRef")):
+        state, reason = UNJUDGED, "no_fix_version_change"
+    elif any(baseline.get(k) != current.get(k) for k in ("profileId", "instanceRef")):
         state, reason = UNJUDGED, "baseline_scope_mismatch"
     elif fid and fid == pid:
         state, reason = UNJUDGED, "same_run_for_before_and_after"
     elif not basis_refs:
         state, reason = UNJUDGED, "basis_missing"
+    elif not all((fail_run or {}).get(k) and (fail_run or {}).get(k) == (pass_run or {}).get(k)
+                 for k in ("caseRef", "caseRevision", "stimulusDigest", "expectationDigest", "failureSignatureRef", "rootCauseRef")):
+        state, reason = UNJUDGED, "reproduction_identity_unconfirmed"
+    elif not (pass_run or {}).get("fixRef") or pass_run["fixRef"] not in basis_refs or not (
+            fail_run or {}).get("rootCauseEvidenceRef") or not (pass_run or {}).get("rootCauseEvidenceRef"):
+        state, reason = UNJUDGED, "fix_or_cause_evidence_missing"
     elif not all((r or {}).get(k) for r in (fail_run, pass_run) for k in ("manifestRef", "logRef")):
         state, reason = UNJUDGED, "run_evidence_missing"
     elif fail_run["logRef"] == pass_run["logRef"] or (
