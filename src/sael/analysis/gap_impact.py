@@ -1,4 +1,5 @@
 """Candidate downstream work for a specification draft. No execution is inferred."""
+from collections import defaultdict
 
 
 def obligation_work(model, standing):
@@ -18,15 +19,18 @@ def obligation_work(model, standing):
                 and (not profile or profile in record.get('profiles', [profile]))
                 and (not profile or profile in record.get('scope', [profile])))
 
-    for pid, pattern in records.items():
+    by_kind = getattr(model, 'by_kind', None)
+    patterns = ((p['id'], p) for p in by_kind.get('VerificationPattern', ())) if by_kind is not None else records.items()
+    for pid, pattern in patterns:
         if pattern.get('kind') != 'VerificationPattern' or not active(pattern):
             continue
         for checkpoint in pattern.get('expected', ()):
             for oid in set(checkpoint.get('obligationRefs', ())) & obligations.keys():
                 checkpoints[oid].append((pid, checkpoint['id']))
 
-    links = {rid: [] for rid in owners}
-    for tid, trace in records.items():
+    links = defaultdict(list)
+    traces = ((t['id'], t) for t in by_kind.get('Trace', ())) if by_kind is not None else records.items()
+    for tid, trace in traces:
         if (trace.get('kind') != 'Trace' or not active(trace)
                 or valid is not None and tid not in valid):
             continue
@@ -34,26 +38,25 @@ def obligation_work(model, standing):
         if source.get('id') in owners:
             decision = (reviews.get(tid) or {}).get('decision')
             if decision != 'rejected':
-                links[source['id']].append((trace, decision))
+                links[source['id'], source.get('fieldId')].append((trace, decision))
 
     result = {}
     for oid, ob in sorted(obligations.items()):
         rid = ob['requirementId']
         acceptance = ob.get('acceptanceId')
         # A whole-requirement link does not establish coverage of each acceptance.
-        scoped = [(trace, decision) for trace, decision in links[rid]
-                  if acceptance and trace.get('from', {}).get('fieldId') == acceptance]
+        scoped = links.get((rid, acceptance), ()) if acceptance else ()
         rtl = [decision for trace, decision in scoped if trace.get('relation') == 'implemented_by'
                and records.get(trace.get('to', {}).get('id'), {}).get('artifactKind') == 'rtl']
-        expected = sorted(set(checkpoints[oid]))
+        expected = set(checkpoints[oid])
         approved = set()
         candidates = set()
         for trace, decision in scoped:
             if trace.get('relation') != 'verified_by':
                 continue
             target = trace.get('to', {})
-            matches = {(pid, cp) for pid, cp in expected
-                       if target.get('id') == pid and target.get('fieldId') == cp}
+            pair = (target.get('id'), target.get('fieldId'))
+            matches = {pair} if pair in expected else set()
             (approved if decision == 'approved' else candidates).update(matches)
         verification_links = ('approved' if expected and len(approved) == len(expected) else
                               'partial' if approved else 'candidate_only' if candidates else 'no_link')
@@ -72,10 +75,14 @@ def obligation_work(model, standing):
 
 def requirement_work(requirements, obligations, states, axis):
     """Summarize every applicable obligation, without treating a broad link as completion."""
+    values_by_requirement = defaultdict(list)
+    for oid in obligations:
+        state = states.get(oid)
+        if state and (state['applicability'] != 'NA' or state['verification'] != 'not_applicable'):
+            values_by_requirement[state['requirementId']].append(state[axis])
     result = {}
     for rid in requirements:
-        rows = [states[oid] for oid in obligations if oid in states and states[oid]['requirementId'] == rid]
-        values = [r[axis] for r in rows if r['applicability'] != 'NA' or r['verification'] != 'not_applicable']
+        values = values_by_requirement[rid]
         result[rid] = ('approved' if values and all(v == 'approved' for v in values)
                        else 'partial' if 'approved' in values or 'partial' in values
                        else 'candidate_only' if 'candidate_only' in values
