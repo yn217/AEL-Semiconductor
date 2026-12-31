@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {valueAt,signalEvents,adjacentChange,createWaveCursorReader,withUnobservedCutoff} from '../viewer/features/waveform/waveform-values.mjs'
+import {omittedAtCursor,valueAt,signalEvents,adjacentChange,createWaveCursorReader,withUnobservedCutoff} from '../viewer/features/waveform/waveform-values.mjs'
 const afterRecord=withUnobservedCutoff({signals:[{initial:'0',changes:[['5','1']],unobservedFrom:11,validBefore:null}]}).signals[0]
 assert.equal(valueAt(afterRecord,10n),'1')
 assert.equal(valueAt(afterRecord,11n),null)
@@ -55,3 +55,20 @@ const initialReads=cursorReads
 for(let i=2;i<90;i++)assert.equal(readCursor(sparse,9999900n+BigInt(i)),'1')
 assert.equal(cursorReads,initialReads,'cursor movement inside an interval must not rescan')
 console.log('Waveform cursor values: PASS')
+
+const lanes=Array.from({length:1000},(_,i)=>({id:i,validBefore:String((i*37)%100),
+  unobservedFrom:i%3===0?String(60+i%40):null}))
+const overview={truncated:true,recordEnd:'100',signals:lanes}
+for(let tick=0n;tick<=101n;tick++){
+  const expected=tick>100n?[]:lanes.filter(s=>tick>=BigInt(s.validBefore)&&
+    (s.unobservedFrom===null||tick<BigInt(s.unobservedFrom)))
+  assert.deepEqual(omittedAtCursor(overview,tick),expected)
+}
+let cutoffReads=0
+const sparseOverview={truncated:true,recordEnd:'100',signals:Array.from({length:10000},()=>({
+  get validBefore(){cutoffReads++;return '90'}
+}))}
+omittedAtCursor(sparseOverview,0n)
+const initialCutoffReads=cutoffReads
+for(let tick=0n;tick<90n;tick++)assert.equal(omittedAtCursor(sparseOverview,tick).length,0)
+assert.equal(cutoffReads,initialCutoffReads,'cursor queries should reuse the cutoff index')

@@ -137,10 +137,35 @@ export function withUnobservedCutoff(wave){
 
 // A bounded overview can stop partway through a tick. Replace only those
 // lanes for cursor inspection, never splice point samples into the drawing.
+// Build once per immutable overview. Most cursor positions precede every cutoff,
+// so the binary search avoids walking all lanes on each pointer movement.
+const omittedIndexes=new WeakMap()
 export function omittedAtCursor(wave,tick){
   if(!wave.truncated||tick>BigInt(wave.recordEnd??wave.meta.end))return []
-  return wave.signals.filter(s=>s.validBefore!=null&&tick>=BigInt(s.validBefore)&&
-    (s.unobservedFrom==null||tick<BigInt(s.unobservedFrom)))
+  let entries=omittedIndexes.get(wave)
+  if(!entries){
+    entries=[]
+    for(let i=0;i<wave.signals.length;i++){
+      const signal=wave.signals[i]
+      if(signal.validBefore!=null)entries.push({signal,index:i,start:BigInt(signal.validBefore),
+        end:signal.unobservedFrom==null?null:BigInt(signal.unobservedFrom)})
+    }
+    entries.sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:a.index-b.index)
+    omittedIndexes.set(wave,entries)
+  }
+  let lo=0,hi=entries.length
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(entries[mid].start<=tick)lo=mid+1
+    else hi=mid
+  }
+  const matches=[]
+  for(let i=0;i<lo;i++){
+    const entry=entries[i]
+    if(entry.end===null||tick<entry.end)matches.push(entry)
+  }
+  matches.sort((a,b)=>a.index-b.index)
+  return matches.map(entry=>entry.signal)
 }
 
 export function cursorPoint(wave,tick,requested,result){
