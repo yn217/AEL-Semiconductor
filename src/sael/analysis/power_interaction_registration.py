@@ -28,9 +28,9 @@ def plan_power_scope(table, contract, *, spec_version, obligations=(), links=Non
     for cid, record in contract.get("explored", {}).items():
         if not isinstance(record, dict):
             raise ValueError("exploration record must be an object")
-        current = (record.get("snapshot"), record.get("profile"), record.get("specVersion")) == (
-            snapshot, profile, spec_version) and bool(record.get("evidenceRef"))
-        scoped["explored"][cid] = record if current else dict(snapshot=None, profile=None)
+        current_scope = (record.get("snapshot"), record.get("profile"), record.get("specVersion")) == (
+            snapshot, profile, spec_version)
+        scoped["explored"][cid] = record if current_scope else dict(snapshot=None, profile=None)
 
     current_obligations = []
     for ob in obligations:

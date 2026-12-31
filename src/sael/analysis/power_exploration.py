@@ -12,6 +12,19 @@ CATEGORIES = ("state", "request_x_power_down", "wake_x_reset", "save_x_write",
 MAX_CANDIDATES = 100000
 
 
+class _CandidateBuffer(list):
+    def append(self, candidate):
+        if len(self) >= MAX_CANDIDATES:
+            raise ValueError("Candidate limit exceeded; narrow the exploration scope")
+        super().append(candidate)
+
+    def __iadd__(self, candidates):
+        if len(self) + len(candidates) > MAX_CANDIDATES:
+            raise ValueError("Candidate limit exceeded; narrow the exploration scope")
+        self.extend(candidates)
+        return self
+
+
 def _candidate(domain, category, key, refs, status, **extra):
     return dict(id=f"PWRX:{domain}:{category}:{key}", domainId=domain, category=category,
                 refs=refs, status=status, obligationRefs=[], **extra)
@@ -105,7 +118,7 @@ def enumerate_candidates(contract):
                 raise ValueError("Transition references an unknown state")
     for iso in isolations.values():
         _text_list(iso.get("outputRefs"), "outputRefs")
-    out = []
+    out = _CandidateBuffer()
     for did, domain in sorted(domains.items()):
         _check_domain(domain)
         state_refs = _known(domain.get("stateRefs"))
@@ -217,9 +230,15 @@ def register(contract, obligation_ids=(), links=None):
         cand["obligationRefs"] = sorted(links.get(cid, []))
         record = contract.get("explored", {}).get(cid)
         if record and cand["status"] == "unexplored":
-            current = (record.get("snapshot") == contract["snapshot"]
+            current = (isinstance(record, dict) and isinstance(record.get("evidenceRef"), str)
+                       and bool(record["evidenceRef"].strip())
+                       and record.get("snapshot") == contract["snapshot"]
                        and record.get("profile") == contract["profile"])
-            cand["status"] = "explored" if current else "stale"
+            if current:
+                cand["status"] = "explored"
+            elif isinstance(record, dict) and (record.get("snapshot"), record.get("profile")) != (
+                    contract["snapshot"], contract["profile"]):
+                cand["status"] = "stale"
         if cand["status"] in ("unexplored", "explored", "stale") and not cand["obligationRefs"]:
             cand["unmappedObligation"] = True
     counts = {}

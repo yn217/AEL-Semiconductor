@@ -30,6 +30,15 @@ def by_cat(result):
 
 
 class PowerExplorationTest(unittest.TestCase):
+    def test_total_limit_applies_across_categories_and_domains(self):
+        from unittest.mock import patch
+        import power_exploration as pe
+        c = contract()
+        c["domains"].append(dict(c["domains"][0], id="PD2"))
+        with patch.object(pe, "MAX_CANDIDATES", 12):
+            with self.assertRaisesRegex(ValueError, "Candidate limit"):
+                pe.enumerate_candidates(c)
+
     def test_excessive_cross_product_is_rejected_before_allocation(self):
         from unittest.mock import patch
         import power_exploration as pe
@@ -86,10 +95,13 @@ class PowerExplorationTest(unittest.TestCase):
         cid = by_cat(register(contract()))["wake_x_reset"][0]["id"]
         for snap, prof, expected in (("S1", "P1", "explored"), ("S0", "P1", "stale"), ("S1", "P0", "stale")):
             c = contract()
-            c["explored"] = {cid: dict(snapshot=snap, profile=prof)}
+            c["explored"] = {cid: dict(snapshot=snap, profile=prof, evidenceRef="E1")}
             r = register(c)
             self.assertEqual([x for x in r["candidates"] if x["id"] == cid][0]["status"], expected)
             self.assertFalse(r["complete"])
+        c = contract()
+        c["explored"] = {cid: dict(snapshot="S1", profile="P1")}
+        self.assertEqual(next(x for x in register(c)["candidates"] if x["id"] == cid)["status"], "unexplored")
 
     def test_invalid_references_rejected(self):
         for mutate in (lambda c: c["states"][0].update(kind="sleep"),
@@ -252,7 +264,7 @@ class RegistrationTest(unittest.TestCase):
         c["domains"][0]["operations"]["write"] = []
         c["exclusions"] = [dict(domainId="PD1", category="save_x_write", reason="no write", anchorRefs=["A1"])]
         wake_ok = by_cat(register(contract()))["isolation_x_boundary_output"][0]["id"]
-        c["explored"] = {wake_ok: dict(snapshot="S1", profile="P1")}
+        c["explored"] = {wake_ok: dict(snapshot="S1", profile="P1", evidenceRef="E1")}
         cands = register(c)["candidates"]
         _, regs = power_candidate_rows("T1", "P1", cands)
         skipped = {x["status"] for x in cands if x["id"] not in regs}
