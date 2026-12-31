@@ -25,9 +25,16 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
   const cache=new Map()
   const waiting=[]
   let active=0
+  let foregroundStreak=0
   function pump(){
     while(active<maxConcurrent&&waiting.length&&!signal?.aborted){
-      const job=waiting.shift()
+      // Serve interactive reads first, while allowing queued background work
+      // to progress during sustained navigation.
+      const background=waiting.findIndex(job=>job.background)
+      const foreground=waiting.findIndex(job=>!job.background)
+      const index=background>=0&&(foreground<0||foregroundStreak>=3)?background:foreground
+      const [job]=waiting.splice(index,1)
+      foregroundStreak=job.background?0:foregroundStreak+1
       active++
       Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{
         active--;pump()
@@ -38,11 +45,13 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     cache.clear();bytes=0
     for(const job of waiting.splice(0))job.reject(signal.reason)
   },{once:true})
-  function schedule(run){
-    return new Promise((resolve,reject)=>{
+  function schedule(run,background){
+    const job={run,background}
+    const promise=new Promise((resolve,reject)=>{
       if(signal?.aborted){reject(signal.reason);return}
-      waiting.push({run,resolve,reject});pump()
+      Object.assign(job,{resolve,reject});waiting.push(job);pump()
     })
+    return {promise,promote:()=>{job.background=false}}
   }
   let bytes=0
   function remember(key,text){
@@ -58,7 +67,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     }
     cache.set(key,{text,size});bytes+=size
   }
-  return function read(file,span,page){
+  return function read(file,span,page,{background=false}={}){
     if(signal?.aborted)return Promise.reject(signal.reason)
     const {startLine:lo,startColumn:a,endLine:hi,endColumn:b}=span
     if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
@@ -71,7 +80,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     }
     if(!pending.has(key)){
       if(pending.size>=maxPending)return Promise.reject(Error('原文取得の待機上限に達しました。'))
-      const request=schedule(async()=>{
+      const task=schedule(async()=>{
         signal?.throwIfAborted()
         const response=await fetch('/api/range/'+key,{signal})
         if(!response.ok){
@@ -84,12 +93,14 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
         signal?.throwIfAborted()
         remember(key,data.text)
         return data.text
-      })
-      pending.set(key,request)
-      const release=()=>{if(pending.get(key)===request)pending.delete(key)}
-      request.then(release,release)
+      },background)
+      pending.set(key,task)
+      const release=()=>{if(pending.get(key)===task)pending.delete(key)}
+      task.promise.then(release,release)
     }
-    return pending.get(key)
+    const task=pending.get(key)
+    if(!background)task.promote()
+    return task.promise
   }
 }
 
@@ -98,7 +109,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
 export async function readRangePreview(read,file,span,page,signal) {
   const readChecked=async range=>{
     signal?.throwIfAborted()
-    const text=await read(file,range,page)
+    const text=await read(file,range,page,{background:true})
     signal?.throwIfAborted()
     return text
   }

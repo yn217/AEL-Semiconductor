@@ -121,6 +121,26 @@ queuedController.abort()
 assert.ok((await settled).every(result=>result.status==='rejected'))
 assert.equal(dispatchedRanges.length,2)
 assert.throws(()=>createRangeReader(undefined,{maxConcurrent:0}),RangeError)
+// A foreground selection promotes an already queued background range.
+const priorityCalls=[]
+globalThis.fetch=url=>new Promise(resolve=>priorityCalls.push({url,resolve}))
+const priorityRead=createRangeReader(new AbortController().signal,{maxConcurrent:1})
+const busy=priorityRead(file,spans[0],192)
+const background=priorityRead(file,spans[1],192,{background:true})
+const promoted=priorityRead(file,spans[2],192,{background:true})
+const selected=priorityRead(file,spans[2],192)
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(priorityCalls.length,1)
+priorityCalls[0].resolve({ok:true,json:async()=>({text:'busy'})})
+await busy
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(priorityCalls[1].url.split('/').slice(-4).join('/'),
+  [spans[2].startLine,spans[2].startColumn,spans[2].endLine,spans[2].endColumn].join('/'))
+priorityCalls[1].resolve({ok:true,json:async()=>({text:'selected'})})
+assert.deepEqual(await Promise.all([promoted,selected]),['selected','selected'])
+await new Promise(resolve=>setTimeout(resolve,0))
+priorityCalls[2].resolve({ok:true,json:async()=>({text:'background'})})
+assert.equal(await background,'background')
 // A previously cached source range cannot be read after session revocation.
 globalThis.fetch=async url=>url==='/expired'?{status:401}:{ok:true,json:async()=>({text:'source'})}
 const protectedRead=createRangeReader(new AbortController().signal)
