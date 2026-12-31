@@ -29,7 +29,7 @@ def _obligations(member):
 def _side_summary(side):
     normal = [m for m in side["members"] if m.get("kind", "normal") == "normal"]
     states = [_state(m) for m in normal]
-    complete = bool(side.get("inventoryComplete"))
+    complete = side.get("inventoryComplete") is True
     known_all = bool(normal) and all(s in ("hit", "below_threshold") for s in states)
     covered = states.count("hit")
     return dict(denominator=len(normal) if complete else None, observedMembers=len(normal), covered=covered,
@@ -40,6 +40,9 @@ def _side_summary(side):
 
 
 def compare(baseline, candidate):
+    for side in (baseline, candidate):
+        if any(m.get("kind") not in ("normal", "ignore", "illegal", "not_applicable") for m in side["members"]):
+            raise ValueError("coverage member kind must be explicit")
     """Return separate counts for added/removed/excluded/modified/unmeasured and hit transitions."""
     mismatched = [k for k in SCOPE_KEYS
                   if baseline.get("scope", {}).get(k) != candidate.get("scope", {}).get(k)]
@@ -89,7 +92,7 @@ def compare(baseline, candidate):
     reasons += [f'scope_missing:{k}' for k in missing_scope]
     if unresolved_definition:
         reasons.append('definition_identity_unknown')
-    both_complete = bool(baseline.get("inventoryComplete")) and bool(candidate.get("inventoryComplete"))
+    both_complete = baseline.get("inventoryComplete") is True and candidate.get("inventoryComplete") is True
     if not both_complete:
         reasons.append("inventory_incomplete")
     if known < len(common):

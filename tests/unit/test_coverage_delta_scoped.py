@@ -13,7 +13,7 @@ SCOPE = dict(project="fifo", profile="rtl", instance="top.fifo", metricKind="fun
 
 
 def member(name, count=0, obligation="REQ1", **changes):
-    return dict(dict(id=name, definitionDigest="def-" + name, obligationRefs=[obligation],
+    return dict(dict(id=name, definitionDigest="def-" + name, obligationRefs=[obligation], obligationDigest="rev-" + obligation,
                      kind="normal", atLeast=1, status="measured", hitCount=count), **changes)
 
 
@@ -23,6 +23,18 @@ def side(members, version):
 
 
 class ScopedCoverageDeltaTest(unittest.TestCase):
+    def test_string_completeness_and_changed_obligation_revision_are_not_gains(self):
+        a, b = side([member("a")], "S1"), side([member("a", 1)], "S2")
+        b["inventoryComplete"] = "false"
+        r = compare_scoped(a, b)
+        self.assertIsNone(r["common"]["rateDelta"])
+        self.assertIsNone(r["candidate"]["denominator"])
+        b["inventoryComplete"] = True
+        b["members"][0]["obligationDigest"] = "new-revision"
+        r = compare_scoped(a, b)
+        self.assertEqual(r["obligationChanges"], ["a"])
+        self.assertEqual(r["common"]["hitTransitions"]["gained_hit"], [])
+
     def test_denominator_changes_do_not_hide_hit_loss(self):
         a = side([member("a", 1), member("b"), member("c", 1), member("d", 1)], "S1")
         b = side([member("a"), member("b", 1), member("d", 1, kind="ignore"), member("e", 1)], "S2")
