@@ -6,6 +6,12 @@ import {applyTablist} from './accessibility.mjs'
 import {bindResultListNavigation} from './result-list-navigation.mjs'
 import {createOpenMeasurement} from '../rendering/open-measurement.mjs'
 const archiveQueue=createSourcePinQueue(2)
+export function linkedTabRanges(tab,highlightSource){
+  if(tab.highlightSource!==highlightSource&&!tab.pendingJump)tab.jumpAnchor=null
+  tab.pendingJump=false
+  tab.highlightSource=highlightSource
+  return tab.jumpAnchor?[tab.jumpAnchor]:(highlightSource||[]).filter(a=>a.artifact===tab.file.id)
+}
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
 export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,searchWorker,onPreview,side='right'}) {
@@ -196,8 +202,8 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       if(Number.isInteger(line)&&line>0){
         const tabId=key(file), tab=tabs.get(tabId)||closed.get(tabId)
         const jumpAnchor=span?{id:'JUMP-'+id,artifact:id,kind:'Anchor',valid:true,snapshot:{span}}:null
-        if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null;tab.jumpAnchor=jumpAnchor}
-        else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null,jumpAnchor})
+        if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null;tab.jumpAnchor=jumpAnchor;tab.pendingJump=true}
+        else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null,jumpAnchor,pendingJump:true})
         if(active===tabId){
           openMeasurement.start(document.getElementById(paneFor(tab)),file.id,line,file.lines)
           this.invalidate();onChange(tabs.get(tabId));return
@@ -273,10 +279,10 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       }
       if(t.highlightSource===highlightSource&&pane.dataset.manualTab===t.id&&(pane.dataset.manualReady==='loading'||
         pane.dataset.manualReady==='yes'&&pane.querySelector('.row,.raw')))return
-      t.highlightSource=highlightSource
+      // A one-off source jump must not mask the next selection's linked ranges.
+      const ranges=linkedTabRanges(t,highlightSource)
       pane.dataset.manualTab=t.id;delete pane.dataset.manualReady
       pane.dataset.manualReady='loading'
-      const ranges=t.jumpAnchor?[t.jumpAnchor]:highlightSource?.filter(a=>a.artifact===t.file.id)||[]
       const requestedLine=t.requestedLine
       await load(paneFor(t),t.file.id,ranges,requestedLine||(ranges.length?undefined:t.line||1),false,null,t.archiveFile?t.file:null)
       if(t.requestedLine===requestedLine)delete t.requestedLine
