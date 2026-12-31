@@ -38,6 +38,31 @@ class CoverageResolutionTest(unittest.TestCase):
         db.close()
 
     @patch("coverage_dashboard.selected")
+    def test_generated_cell_is_scoped_to_exact_target(self, selected):
+        import sqlite3
+        import ai_task_planner as planner
+        run, target = "run", "read"
+        mid = planner.digest([run, 3, target])
+        selected.return_value = (dict(status="PUBLISHED", family="COV-015", selection=dict(runId=run)), True)
+        db = ledger.open_db(self.root)
+        db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (self.binding, "cell-metric", mid, 0, 0, 0, 0, 0, 0, 0, json.dumps([run, "3"]), "{}", 0, 0))
+        db.close()
+        db = sqlite3.connect(self.root / ".sael/coverage/combinations.sqlite3")
+        db.executescript("CREATE TABLE runs(binding,id,spec); CREATE TABLE specs(binding,digest,body);"
+                         "CREATE TABLE outputs(binding,run,ordinal,targetIndex,body);")
+        db.execute("INSERT INTO runs VALUES (?,?,?)", (self.binding, run, "spec"))
+        db.execute("INSERT INTO specs VALUES (?,?,?)", (self.binding, "spec", json.dumps(dict(targets=[target]))))
+        db.execute("INSERT INTO outputs VALUES (?,?,?,?,?)", (self.binding, run, "3", 0, '{"definitionState":"DEFINED"}'))
+        db.commit()
+        db.close()
+        result = resolution.generated_cell(self.root, self.scope, "cell-metric", mid)
+        self.assertEqual((result["target"], result["cell"]["definitionState"]), (target, "DEFINED"))
+        selected.return_value = (selected.return_value[0], False)
+        with self.assertRaisesRegex(ValueError, "Current"):
+            resolution.generated_cell(self.root, self.scope, "cell-metric", mid)
+
+    @patch("coverage_dashboard.selected")
     def test_selection_resolves_only_eligible_members(self, selected):
         selected.return_value = (dict(axis="PROCESSED", state="PROVISIONAL", status="PUBLISHED"), True)
         result = resolution.selection_page(self.root, self.scope, "metric", view="all", group="doc")

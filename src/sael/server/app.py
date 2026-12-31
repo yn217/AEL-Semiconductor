@@ -7443,6 +7443,8 @@ class Handler(BaseHTTPRequestHandler):
                         data = resolution.groups(root, scope, p["snapshotId"], group_ids=p.get("groupIds"), offset=p.get("offset", 0))
                     elif op == "preview" and set(p) == {"snapshotId", "ids"}:
                         data = resolution.preview(root, scope, p["snapshotId"], p["ids"])
+                    elif op == "generated-cell" and set(p) == {"snapshotId", "memberId"}:
+                        data = resolution.generated_cell(root, scope, p["snapshotId"], p["memberId"])
                     elif op in ("assignment-preview", "assign", "assignments", "queue-preview", "queue"):
                         from sael.verification import coverage_reprocessing as reprocessing
                         if op == "assignment-preview" and set(p) == {"snapshotId", "ids", "assignee", "reason"}:

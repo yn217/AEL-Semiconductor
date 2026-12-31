@@ -153,6 +153,61 @@ def preview(root, scope, sid, ids):
         db.close()
 
 
+def generated_cell(root, scope, sid, member_id):
+    """Read the exact generated cell referenced by a current coverage member."""
+    import re
+    import ai_task_planner as planner
+    from coverage_sources import open_store
+    from combination_workbench import wire_numbers
+
+    if not isinstance(member_id, str) or not 1 <= len(member_id) <= 1024:
+        raise ValueError("Invalid member ID")
+    snap, fresh = coverage_dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED" or snap["family"] not in ("COV-014", "COV-015", "COV-016", "COV-017"):
+        raise ValueError("Current generated coverage snapshot required")
+    binding = scope_binding(scope)
+    db = coverage_dashboard.readonly(root, "metrics.sqlite3")
+    if db is None:
+        raise ValueError("Coverage index unavailable")
+    try:
+        row = db.execute("SELECT refs FROM members WHERE binding=? AND snapshot=? AND id=?",
+                         (binding, sid, member_id)).fetchone()
+    finally:
+        db.close()
+    refs = json.loads(row[0]) if row else []
+    if len(refs) != 2 or not isinstance(refs[1], str) or not re.fullmatch(r"0|[1-9][0-9]{0,255}", refs[1]):
+        raise ValueError("Generated cell reference unavailable")
+    run, ordinal = refs
+    if run != snap["selection"].get("runId"):
+        raise ValueError("Run does not match snapshot")
+    sequence = snap["family"] == "COV-017"
+    db = open_store(root, "sequences.sqlite3" if sequence else "combinations.sqlite3")
+    try:
+        if sequence:
+            if member_id != planner.digest([run, int(ordinal)]):
+                raise ValueError("Sequence identity changed")
+            result = db.execute("SELECT body FROM rows WHERE binding=? AND run=? AND ordinal=?",
+                                (binding, run, ordinal)).fetchone()
+            target = None
+        else:
+            run_row = db.execute("SELECT spec FROM runs WHERE binding=? AND id=?", (binding, run)).fetchone()
+            spec_row = db.execute("SELECT body FROM specs WHERE binding=? AND digest=?", (binding, run_row[0])).fetchone() if run_row else None
+            if not spec_row:
+                raise ValueError("Combination specification unavailable")
+            targets = json.loads(spec_row[0])["targets"]
+            index = next((i for i, t in enumerate(targets) if planner.digest([run, int(ordinal), t]) == member_id), None)
+            if index is None:
+                raise ValueError("Combination identity changed")
+            target = targets[index]
+            result = db.execute("SELECT body FROM outputs WHERE binding=? AND run=? AND ordinal=? AND targetIndex=?",
+                                (binding, run, ordinal, index)).fetchone()
+        return wire_numbers(dict(memberId=member_id, runId=run, ordinal=ordinal, target=target,
+                                 status="GENERATED" if result else "NOT_GENERATED",
+                                 cell=json.loads(result[0]) if result else None))
+    finally:
+        db.close()
+
+
 def history(root, scope, limit=100, family=None, axis=None):
     """List only snapshots belonging to the same project, profile and scope."""
     if type(limit) is not int or not 1 <= limit <= 100:
