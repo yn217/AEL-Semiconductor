@@ -147,7 +147,7 @@ class RegressionTests(unittest.TestCase):
 
     def test_compare_separates_columns(self):
         b = dict(goldDigest='g', cases={'a': dict(passed=False, falsePositives=['x']),
-                                        'b': dict(passed=True), 'c': dict(passed=True)})
+                                        'b': dict(passed=True, falsePositives=[]), 'c': dict(passed=True)})
         a = dict(goldDigest='g', cases={'a': dict(passed=True, falsePositives=['x']),
                                         'b': dict(passed=True, falsePositives=['y']),
                                         'c': dict(passed=False), 'd': dict(passed=True)})
@@ -236,7 +236,7 @@ class RegressionTests(unittest.TestCase):
         self.assertIn('no AI model run', run['unsupportedScope'])
 
     def test_compare_profile_and_gold_version_mismatch_incomparable(self):
-        base = dict(goldDigest='g', profileId='p1', goldVersion='1', cases={'a': dict(passed=True)})
+        base = dict(goldDigest='g', profileId='p1', goldVersion='1', cases={'a': dict(passed=True, falsePositives=[])})
         self.assertEqual(compare_runs(base, dict(base))['status'], 'compared')
         self.assertEqual(compare_runs(base, dict(base, profileId='p2'))['status'], 'incomparable')
         self.assertEqual(compare_runs(base, dict(base, goldVersion='2'))['status'], 'incomparable')

@@ -41,3 +41,11 @@ class QualityMetricBoundaryTests(unittest.TestCase):
         self.assertEqual(report["undecided"], ["A"])
         self.assertEqual(report["newFalsePositives"], {"A": ["x"]})
         self.assertEqual(compare_runs(before, dict(after, snapshotId="S2"))["status"], "incomparable")
+
+    def test_missing_alarm_measurement_is_not_an_empty_measurement(self):
+        before = dict(goldDigest='G', cases={'A': dict(passed=True)})
+        after = dict(before, cases={'A': dict(passed=True, falsePositives=['X'])})
+        report = compare_runs(before, after)
+        self.assertEqual(report['status'], 'partial')
+        self.assertEqual(report['newFalsePositives'], {})
+        self.assertEqual(report['unmeasuredFalsePositives'], ['A'])

@@ -394,11 +394,16 @@ def compare_runs(before, after):
             return dict(status='incomparable', reason='%s differs or missing' % key,
                         newFalsePositives={}, improvements=[], regressions=[], unmatched=[])
     b, a = before.get('cases', {}), after.get('cases', {})
-    new_fp, improved, regressed, undecided = {}, [], [], []
+    new_fp, improved, regressed, undecided, unmeasured_fp = {}, [], [], [], []
     for cid in sorted(set(b) & set(a)):
-        added = sorted(set(a[cid].get('falsePositives', ())) - set(b[cid].get('falsePositives', ())))
-        if added:
-            new_fp[cid] = added
+        alarms = [r[cid].get('falsePositives') for r in (b, a)]
+        if any(not isinstance(values, (list, tuple, set, frozenset))
+               or any(not isinstance(v, str) or not v for v in values) for values in alarms):
+            unmeasured_fp.append(cid)
+        else:
+            added = sorted(set(alarms[1]) - set(alarms[0]))
+            if added:
+                new_fp[cid] = added
         if type(b[cid].get('passed')) is not bool or type(a[cid].get('passed')) is not bool:
             undecided.append(cid)
             continue
@@ -406,8 +411,10 @@ def compare_runs(before, after):
             improved.append(cid)
         elif b[cid].get('passed') and not a[cid].get('passed'):
             regressed.append(cid)
-    return dict(status='compared', newFalsePositives=new_fp, improvements=improved,
-                regressions=regressed, unmatched=sorted(set(b) ^ set(a)), undecided=undecided)
+    unmatched = sorted(set(b) ^ set(a))
+    return dict(status='partial' if unmatched or undecided or unmeasured_fp else 'compared',
+                newFalsePositives=new_fp, improvements=improved, regressions=regressed,
+                unmatched=unmatched, undecided=undecided, unmeasuredFalsePositives=unmeasured_fp)
 
 
 def check_gold_change(old, new, remeasured_digests=()):
