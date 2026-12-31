@@ -32,7 +32,11 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
       // to progress during sustained navigation.
       const background=waiting.findIndex(job=>job.background)
       const foreground=waiting.findIndex(job=>!job.background)
-      const index=background>=0&&(foreground<0||foregroundStreak>=3)?background:foreground
+      // Keep one transport slot available for a new interactive selection.
+      // With a single slot, background work may start only while idle.
+      const backgroundAllowed=maxConcurrent===1?active===0:active<maxConcurrent-1
+      const index=background>=0&&backgroundAllowed&&(foreground<0||foregroundStreak>=3)?background:foreground
+      if(index<0)break
       const [job]=waiting.splice(index,1)
       foregroundStreak=job.background?0:foregroundStreak+1
       active++
@@ -51,7 +55,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
       if(signal?.aborted){reject(signal.reason);return}
       Object.assign(job,{resolve,reject});waiting.push(job);pump()
     })
-    return {promise,promote:()=>{job.background=false},cancelBackground:()=>{
+    return {promise,promote:()=>{job.background=false;pump()},cancelBackground:()=>{
       const index=waiting.indexOf(job)
       if(!job.background||index<0)return false
       waiting.splice(index,1)
