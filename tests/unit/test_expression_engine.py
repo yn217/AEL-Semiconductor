@@ -67,6 +67,13 @@ class ExpressionEngineScopeTests(unittest.TestCase):
             self.assertEqual((got['status'], codes(got)), ('unsupported', ['BITS_ARITHMETIC']), text)
             self.assertNotIn('value', got)
 
+    def test_declared_integer_without_observation_is_unknown_not_bits_arithmetic(self):
+        got = engine.evaluate_spec_expression('count + 1', scope={'count': ('Int',)})
+        self.assertEqual(got['status'], 'unknown')
+        self.assertIn('UNOBSERVED', codes(got))
+        bits = engine.evaluate_spec_expression('count + 1', scope={'count': ('Bits', 8, False)})
+        self.assertEqual((bits['status'], codes(bits)), ('unsupported', ['BITS_ARITHMETIC']))
+
     def test_language_version_mismatch_is_unsupported(self):
         for lang in ('sael-expr-v2', 'systemverilog', ''):
             got = engine.evaluate_spec_expression('a == 1', language=lang)

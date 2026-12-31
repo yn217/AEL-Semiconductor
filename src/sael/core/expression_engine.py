@@ -81,7 +81,10 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None, 
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
     result = analyze(tree, bindings, scope, stage_log=stage_log)
-    if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
+    refs = [item['text'] for item, _ in _walk(tree) if item['kind'] == 'ref']
+    typed_refs = all(name in (bindings or {}) or (scope or {}).get(name) is not None for name in refs)
+    if result['status'] == 'unknown' and not typed_refs and any(
+            item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
         # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
