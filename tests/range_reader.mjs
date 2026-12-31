@@ -141,6 +141,23 @@ assert.deepEqual(await Promise.all([promoted,selected]),['selected','selected'])
 await new Promise(resolve=>setTimeout(resolve,0))
 priorityCalls[2].resolve({ok:true,json:async()=>({text:'background'})})
 assert.equal(await background,'background')
+// Foreground navigation can displace queued prefetch at the pending limit.
+const pressureCalls=[]
+globalThis.fetch=url=>new Promise(resolve=>pressureCalls.push({url,resolve}))
+const pressureRead=createRangeReader(new AbortController().signal,{maxConcurrent:1,maxPending:2})
+const running=pressureRead(file,spans[0],192)
+const discarded=pressureRead(file,spans[1],192,{background:true})
+const discardedCheck=assert.rejects(discarded,{name:'AbortError'})
+const foregroundRead=pressureRead(file,spans[2],192)
+await discardedCheck
+await new Promise(resolve=>setTimeout(resolve,0))
+pressureCalls[0].resolve({ok:true,json:async()=>({text:'running'})})
+await running
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(pressureCalls.length,2)
+assert.ok(pressureCalls[1].url.endsWith('/3/1/3/2'))
+pressureCalls[1].resolve({ok:true,json:async()=>({text:'foreground'})})
+assert.equal(await foregroundRead,'foreground')
 // A previously cached source range cannot be read after session revocation.
 globalThis.fetch=async url=>url==='/expired'?{status:401}:{ok:true,json:async()=>({text:'source'})}
 const protectedRead=createRangeReader(new AbortController().signal)

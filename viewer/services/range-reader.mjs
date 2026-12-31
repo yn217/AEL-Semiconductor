@@ -51,7 +51,13 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
       if(signal?.aborted){reject(signal.reason);return}
       Object.assign(job,{resolve,reject});waiting.push(job);pump()
     })
-    return {promise,promote:()=>{job.background=false}}
+    return {promise,promote:()=>{job.background=false},cancelBackground:()=>{
+      const index=waiting.indexOf(job)
+      if(!job.background||index<0)return false
+      waiting.splice(index,1)
+      job.reject(new DOMException('Background read superseded','AbortError'))
+      return true
+    }}
   }
   let bytes=0
   function remember(key,text){
@@ -79,7 +85,14 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
       return Promise.resolve(cached.text)
     }
     if(!pending.has(key)){
-      if(pending.size>=maxPending)return Promise.reject(Error('原文取得の待機上限に達しました。'))
+      if(pending.size>=maxPending){
+        // A background prefetch must not occupy every slot when the user
+        // selects a new source. Cancel only work that has not been dispatched.
+        if(!background)for(const [oldKey,task] of pending){
+          if(task.cancelBackground()){pending.delete(oldKey);break}
+        }
+        if(pending.size>=maxPending)return Promise.reject(Error('原文取得の待機上限に達しました。'))
+      }
       const task=schedule(async()=>{
         signal?.throwIfAborted()
         const response=await fetch('/api/range/'+key,{signal})
