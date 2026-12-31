@@ -237,7 +237,7 @@ def acquire(conn, run_id, token, now, lease_until):
                            'AND (attempts>0 OR ?) '
                            'AND NOT EXISTS (SELECT 1 FROM exploration_dependency d JOIN exploration_item p ON p.run_id=d.run_id '
                            'AND p.target_key=d.depends_on WHERE d.run_id=i.run_id AND d.target_key=i.target_key '
-                           "AND p.status NOT IN ('proposed','needs_review','reviewed')) "
+                           "AND (p.status NOT IN ('proposed','needs_review','reviewed') OR p.evaluation_status<>'valid')) "
                            'ORDER BY length(ordinal), ordinal LIMIT 1',
                            (run_id, _decimal_key(str(started)) < _decimal_key(budget))).fetchone()
         if row is None:
@@ -514,7 +514,8 @@ def mark_stale(conn, run_id, current_input_digest, now):
 def stale_items(conn, run_id, target_keys, now):
     """Persist a re-evaluation diff: only the listed items become stale; the others and their results are untouched.
 
-    A leased item loses its lease and its open attempt is closed as `stale`. A completed run becomes `partial`.
+    Dependents are invalidated too. A leased item loses its lease and its open attempt is closed as `stale`.
+    A completed run becomes `partial`.
     Unknown or already-stale keys are not counted, and nothing is deleted.
     """
     _utc(now, 'now')
@@ -526,8 +527,16 @@ def stale_items(conn, run_id, target_keys, now):
         run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
+        affected = set(keys)
+        frontier = list(keys)
+        while frontier:
+            key = frontier.pop()
+            for row in conn.execute('SELECT target_key FROM exploration_dependency WHERE run_id=? AND depends_on=?', (run_id, key)):
+                if row['target_key'] not in affected:
+                    affected.add(row['target_key'])
+                    frontier.append(row['target_key'])
         changed = 0
-        for key in keys:
+        for key in sorted(affected):
             conn.execute("UPDATE exploration_attempt SET ended_at=?, result='stale' WHERE run_id=? AND target_key=? AND ended_at IS NULL", (now, run_id, key))
             changed += conn.execute("UPDATE exploration_item SET status='stale', lease_token=NULL, lease_until=NULL, revision=revision+1 "
                                     "WHERE run_id=? AND target_key=? AND status<>'stale'", (run_id, key)).rowcount
@@ -547,10 +556,11 @@ def retry(conn, run_id, target_key, now):
     nested = _begin(conn)
     try:
         run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
-        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        row = conn.execute('SELECT status, evaluation_status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
         if run is None or row is None:
             raise QueueError('Unknown run or target')
-        if run['state'] in ('stale', 'canceled') or row['status'] not in ('blocked', 'failed', 'canceled'):
+        retryable = row['status'] in ('blocked', 'failed', 'canceled') or (row['status'] in DONE and row['evaluation_status'] != 'valid')
+        if run['state'] in ('stale', 'canceled') or not retryable:
             raise QueueError('Only a blocked, failed or canceled item of a live run can be retried')
         conn.execute("UPDATE exploration_item SET status='queued', revision=revision+1, output_json=NULL, "
                      "evaluation_status='not_evaluated', diagnostic_json='{}' WHERE run_id=? AND target_key=?", (run_id, target_key))
@@ -569,10 +579,10 @@ def approve(conn, run_id, target_key, now):
     nested = _begin(conn)
     try:
         run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
-        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        row = conn.execute('SELECT status, evaluation_status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
         if run is None or row is None:
             raise QueueError('Unknown run or target')
-        if run['state'] in ('stale', 'canceled') or row['status'] not in ('proposed', 'needs_review'):
+        if run['state'] in ('stale', 'canceled') or row['status'] not in ('proposed', 'needs_review') or row['evaluation_status'] != 'valid':
             raise QueueError('Only a proposed or needs_review item of a live run can be approved')
         conn.execute("UPDATE exploration_item SET status='reviewed', revision=revision+1 WHERE run_id=? AND target_key=?",
                      (run_id, target_key))

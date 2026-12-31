@@ -26,6 +26,24 @@ class InventoryPreservationTests(unittest.TestCase):
     def run_inventory(self, **kwargs):
         return inventory.run(self.root, ledger_dir=self.ledger, **kwargs)
 
+    def test_parser_failure_keeps_completed_units_and_resumes(self):
+        self.source.write_text("requirement\n" * 501, encoding="utf8")
+        original = inventory._process_units
+
+        def fail_after_first(*args, **kwargs):
+            for number, result in original(*args, **kwargs):
+                if number == 2:
+                    raise OSError("fixture read failed")
+                yield number, result
+
+        with patch.object(inventory, "_process_units", fail_after_first):
+            first = self.run_inventory()["documents"][0]
+        self.assertEqual(first["status"], "PARTIAL")
+        self.assertEqual([u["status"] for u in first["units"]], ["EXTRACTED", "FAILED"])
+        resumed = self.run_inventory()["documents"][0]
+        self.assertEqual(resumed["status"], "IMPORTED")
+        self.assertEqual([u["status"] for u in resumed["units"]], ["EXTRACTED", "EXTRACTED"])
+
     def test_parallel_inspection_preserves_order_and_bounds_workers(self):
         barrier = Barrier(2, timeout=5)
         def inspect(root, path, cancel_event):

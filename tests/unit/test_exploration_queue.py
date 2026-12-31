@@ -30,6 +30,28 @@ def rows(conn):
 
 
 class ExplorationQueueTests(unittest.TestCase):
+    def test_stale_items_invalidates_transitive_dependents(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        save_page(conn, 'R', '0', page(0, 3), '3', False, T1)
+        add_dependency(conn, 'R', 'T1', 'T0')
+        add_dependency(conn, 'R', 'T2', 'T1')
+        self.assertEqual(stale_items(conn, 'R', ['T0'], T2), 3)
+        self.assertEqual([r[2] for r in rows(conn)], ['stale'] * 3)
+
+    def test_unvalidated_result_cannot_unlock_or_be_approved(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+        add_dependency(conn, 'R', 'T1', 'T0')
+        acquire(conn, 'R', 'lease', T1, T3)
+        commit_item(conn, 'R', 'T0', 'lease', 'proposed', T2, '{}')
+        self.assertIsNone(acquire(conn, 'R', 'next', T2, T3))
+        with self.assertRaises(QueueError):
+            approve(conn, 'R', 'T0', T2)
+        retry(conn, 'R', 'T0', T2)
+        self.assertEqual(acquire(conn, 'R', 'retry', T2, T3)['targetKey'], 'T0')
+
     def test_finalizing_a_paused_run_does_not_allow_enumeration_to_resume(self):
         conn = fresh()
         self.addCleanup(conn.close)

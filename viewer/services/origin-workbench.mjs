@@ -24,6 +24,9 @@ export function setupOriginWorkbench(button,{request,snapshot}){
     '<label><input type="checkbox" data-adoption>外部規格の採用を確認</label> '+
     '<button data-review="APPROVED">承認</button> <button data-review="REJECTED">却下</button> '+
     '<button data-review="ON_HOLD">保留</button>'+
+    '<section data-approval-preview hidden><h3 tabindex="-1">承認前の影響確認</h3><div data-preview-body></div>'+
+    '<button type="button" data-confirm-approval>この候補を承認</button> '+
+    '<button type="button" data-cancel-approval>戻る</button></section>'+
     '<label>診断の遷移 <select data-transition></select></label> <button data-move>遷移</button>'+
     '<details><summary>診断の確認情報</summary><label><input type="checkbox" data-confirm>探索範囲を確認済み</label>'+
     '<textarea data-found placeholder="発見根拠 JSON 配列"></textarea></details>'+
@@ -32,7 +35,7 @@ export function setupOriginWorkbench(button,{request,snapshot}){
     '<textarea data-json rows="10" style="width:100%"></textarea><button data-submit>下書き登録</button></details>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
-  let scope=null,record=null,offset=0,next=null,active=null,detail=null
+  let scope=null,record=null,offset=0,next=null,active=null,detail=null,acting=false
   function selectRecord(id){
     for(const s of ['[data-entails]','[data-scope-confirm]','[data-formula]','[data-adoption]'])$(s).checked=false
     record=id;load()
@@ -55,6 +58,7 @@ export function setupOriginWorkbench(button,{request,snapshot}){
   async function load(){
     active?.abort();const controller=active=new AbortController()
     detail=null
+    $('[data-approval-preview]').hidden=true
     for(const b of dialog.querySelectorAll('[data-review]'))b.disabled=true
     $('[data-move]').disabled=true
     for(const s of ['[data-source]','[data-states]','[data-detail]','[data-gates]','[data-refs]','[data-context]','[data-links]'])
@@ -143,8 +147,10 @@ export function setupOriginWorkbench(button,{request,snapshot}){
     }catch(e){if(!controller.signal.aborted)$('[data-status]').textContent=e.message}
   }
   async function act(action,payload){
+    if(acting)return
     const actor=$('[data-actor]').value.trim(),reason=$('[data-reason]').value.trim()
     if(!scope||!actor||!reason){$('[data-status]').textContent='範囲・担当・理由を指定してください。';return}
+    acting=true
     try{
       const res=await request('/api/v1/origin-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -153,14 +159,36 @@ export function setupOriginWorkbench(button,{request,snapshot}){
       if(!res.ok)throw Error(body.message||'保存できません')
       load()
     }catch(e){$('[data-status]').textContent=e.message}
+    finally{acting=false}
   }
   $('[data-scope]').onchange=()=>{scope=$('[data-scope]').value;record=null;offset=0;load()}
   $('[data-filter]').onchange=()=>{record=null;offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);record=null;load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;record=null;load()}}
-  for(const b of dialog.querySelectorAll('[data-review]'))b.onclick=()=>act('review',{id:record,value:b.dataset.review,
+  const reviewPayload=value=>({id:record,value,
     humanReview:{sourceEntails:$('[data-entails]').checked,scopeConfirmed:$('[data-scope-confirm]').checked,
       formulaReviewed:$('[data-formula]').checked,adoptionConfirmed:$('[data-adoption]').checked}})
+  for(const b of dialog.querySelectorAll('[data-review]'))b.onclick=()=>{
+    if(b.dataset.review!=='APPROVED'){act('review',reviewPayload(b.dataset.review));return}
+    if(!detail?.current||!detail.item?.origin||!record)return
+    const body=$('[data-preview-body]');body.replaceChildren()
+    const item=detail.item
+    for(const [label,value] of [['候補',record],['要求',item.statement],['適用範囲',item.scope],
+      ['出自',item.origin],['前提',item.premises],['依存候補',detail.dependentPreview],
+      ['検証義務','この画面では影響先を確定していません。']]){
+      const row=document.createElement('p')
+      row.textContent=label+' · '+(value==null?'未記録':typeof value==='string'?value:JSON.stringify(value))
+      body.append(row)
+    }
+    if(detail.dependentPreviewTruncated){const note=document.createElement('p');note.textContent='依存候補の表示は先頭100件です。';body.append(note)}
+    $('[data-approval-preview]').hidden=false
+    $('[data-approval-preview] h3').focus()
+    $('[data-confirm-approval]').onclick=()=>{
+      if(detail?.item!==item||record!==(item.candidateId||item.findingId)||!detail.current)return
+      act('review',reviewPayload('APPROVED'))
+    }
+  }
+  $('[data-cancel-approval]').onclick=()=>{$('[data-approval-preview]').hidden=true}
   $('[data-move]').onclick=()=>{
     try{act('transition',{id:record,value:$('[data-transition]').value,
       humanReview:{reviewer:$('[data-actor]').value.trim(),scopesConfirmed:$('[data-confirm]').checked},

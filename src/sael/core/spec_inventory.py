@@ -311,6 +311,25 @@ def _markdown_units(stream, want, cancel_event=None):
 
 
 def process_units(root, doc, pending, cancel_event=None, *, source_path=None):
+    """Keep a parser failure local to this document and preserve completed units.
+
+    Failed units remain pending on the next import. Cancellation leaves the
+    remaining units unrecorded so the caller can report the interrupted range.
+    """
+    wanted, completed = list(pending), set()
+    try:
+        for number, result in _process_units(root, doc, wanted, cancel_event, source_path=source_path):
+            completed.add(number)
+            yield number, result
+    except IndexCancelled:
+        return
+    except (OSError, ValueError, IndexError, KeyError, ET.ParseError, zipfile.BadZipFile) as error:
+        for number in wanted:
+            if number not in completed:
+                yield number, _unit("FAILED", error=type(error).__name__)
+
+
+def _process_units(root, doc, pending, cancel_event=None, *, source_path=None):
     """Yield (unit number, result) for requested 1-based unit numbers. One unit in memory at a time."""
     path = Path(source_path) if source_path is not None else Path(root) / doc["relativePath"]
     fmt, want = doc["format"], sorted(pending)

@@ -379,10 +379,10 @@ def page(root, snapshot, profile, scope_id=None, record_id=None, offset=0, limit
             dependent = [r[0] for r in db.execute("""SELECT DISTINCT r.id FROM records r,
               json_each(r.body,'$.premises') p WHERE r.scope=? AND r.generation=? AND p.value=?
               AND r.version=(SELECT MAX(x.version) FROM records x WHERE x.scope=r.scope AND x.id=r.id)
-              LIMIT 100""", (scope_id, scope['generation'], record_id))]
+              ORDER BY r.id LIMIT 101""", (scope_id, scope['generation'], record_id))]
             detail = dict(item=item, current=valid, gates=gates, history=history, sources=sources,
                           eligibleForRegistration=bool('origin' in item and not gates.get('obligation')),
-                          dependentPreview=dependent,
+                          dependentPreview=dependent[:100], dependentPreviewTruncated=len(dependent) > 100,
                           transitions=sorted(model.RESOLUTION.get(item.get('resolutionState'), [])))
         return dict(scopes=scopes, items=[dict(id=rid, origin=item.get('origin'),
             kind=item.get('kind'), review=item.get('reviewState'),
