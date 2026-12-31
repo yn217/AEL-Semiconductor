@@ -229,6 +229,8 @@ def control(fault=None, scenarios=SCENARIOS, seeds=SEEDS):
 
 def classify(result, kind):
     """normal: PASS only if neither the oracle nor the SVA complains. fault: DETECTED if either does."""
+    if not result.get('runs'):
+        return 'INVALID'
     flagged = result["oracle_errors"] > 0 or result["env_unflagged"] > 0 or bool(result["sva_failures"])
     if kind == "normal":
         return "FAIL" if flagged or result.get("errors") else "PASS"
@@ -242,7 +244,7 @@ def normal_split(result):
     runs = result.get("runs", {})
     conform = [r for k, r in runs.items() if not k.startswith("violation/")]
     injected = [r for k, r in runs.items() if k.startswith("violation/")]
-    conforming = all(not r["oracle_errors"] and not r["env_unflagged"] and not r["sva_failed"] and r["ended"]
+    conforming = bool(conform) and all(not r["oracle_errors"] and not r["env_unflagged"] and not r["sva_failed"] and r["ended"]
                      and not r["sim_returncode"] and not r["sva_returncode"] for r in conform)
     detected = bool(injected) and all(r["env_violations"] > 0 and not r["env_unflagged"] for r in injected)
     return dict(conformance="PASS" if conforming else "FAIL",
@@ -274,6 +276,12 @@ def tr(rst_n=1, req=None, ready=0, mem=None, refill=None, viol=0, resp=None, mem
 
 
 class TraceParserAndLogTest(unittest.TestCase):
+    def test_empty_execution_cannot_pass_or_detect_a_fault(self):
+        empty = dict(runs={}, oracle_errors=0, env_unflagged=0, sva_failures=[])
+        self.assertEqual(classify(empty, 'normal'), 'INVALID')
+        self.assertEqual(classify(empty, 'fault'), 'INVALID')
+        self.assertEqual(normal_split(empty), dict(conformance='FAIL', violation_detection='MISSED'))
+
     def test_stalled_response_must_offer_current_waiter(self):
         oracle = Oracle('offer-check')
         def edge(cycle, **values):
