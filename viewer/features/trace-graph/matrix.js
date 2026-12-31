@@ -183,12 +183,15 @@ export function coverageLines({counts, rates, gaps, dimensions, executionStates}
     for (const [key, label] of [
       ['obligations', '義務合格'], ['patterns', 'パターン関連承認'], ['checkers', 'チェッカー観測承認'],
       ['checkpointEvidence', 'チェックポイント評価記録'], ['checkpointPass', 'チェックポイント記録 PASS'],
+      ['runs', '実行記録の全結果 PASS'],
     ]) {
       const rate = dimensions[key]
       if (!rate) continue
       const {numerator, denominator, percent} = rate
       lines.push(`${label} ${numerator}/${denominator ?? '?'} (${percent === null ? (denominator === null ? '分母未確定' : '分母なし') : percent + '%'})`)
     }
+    const runs = dimensions.runStates
+    if (runs) lines.push(`実行記録 PASS ${runs.passed} · FAIL ${runs.failed} · 競合 ${runs.ambiguous} · 不完全 ${runs.incomplete}`)
     const states = dimensions.evidenceStates
     if (states) lines.push(`評価 FAIL ${states.failed} · 評価競合 ${states.ambiguous} · 証跡不足・未実施 ${states.insufficient_or_unexecuted}`)
     const audit = dimensions.checkpointAudit

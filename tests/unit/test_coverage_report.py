@@ -40,6 +40,21 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_run_denominator_is_independent_and_empty_runs_are_incomplete(self):
+        model = fixture()
+        for name, results in (("EMPTY", []), ("DUP", [
+                dict(patternId="PAT", checkpointId="CP", status="pass"),
+                dict(patternId="PAT", checkpointId="CP", status="pass")]),
+                ("FAIL", [dict(patternId="PAT", checkpointId="CP", status="fail")])):
+            model.by_kind["EvidenceRun"].append(dict(id=name, runId=name, profileId="p",
+                provenance="simulation", results=results))
+            model.runs[name] = "current"
+        dims = report(model)["summary"]["dimensions"]
+        self.assertEqual(dims["runs"], dict(numerator=1, denominator=4, percent=25.0))
+        self.assertEqual(dims["runStates"], dict(passed=1, failed=1, ambiguous=1, incomplete=1))
+        scoped = report(model, requirement_ids=["REQ"])["summary"]["dimensions"]
+        self.assertEqual(scoped["runs"]["denominator"], 3)
+
     def test_execution_is_independent_of_implementation_and_excludes_demo_and_old_runs(self):
         model = fixture()
         model.reviews.pop("TR-I")

@@ -85,12 +85,31 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                           and getattr(model, "runs", {}).get(r["id"]) == "current"
                           for r in model.by_kind["EvidenceRun"]):
         raise ValueError("selected run is unknown or not current for this profile")
+    run_states = {}
     for run in model.by_kind["EvidenceRun"]:
         if (run.get("lifecycle") == "deprecated" or run["profileId"] != profile
                 or getattr(model, "runs", {}).get(run["id"]) != "current"
                 or run["provenance"] == "synthetic" or run_id and run["runId"] != run_id):
             continue
-        for result in run["results"]:
+        # A run is a separate unit. In scoped reports only runs with a
+        # result in the requested scope participate; profile reports also
+        # include empty runs. Duplicate results cannot establish a pass.
+        selected = [result for result in run["results"]
+                    if not scoped or (result["patternId"], result["checkpointId"]) in checkpoint_ids]
+        statuses = defaultdict(list)
+        for result in selected:
+            statuses[(result["patternId"], result["checkpointId"])].append(result["status"])
+        if not scoped or selected:
+            if any(len(values) > 1 for values in statuses.values()):
+                state = "ambiguous"
+            elif any(values[0] == "fail" for values in statuses.values()):
+                state = "failed"
+            elif not statuses or any(values[0] not in ("pass", "fail") for values in statuses.values()):
+                state = "incomplete"
+            else:
+                state = "passed"
+            run_states[run["id"]] = state
+        for result in selected:
             key = (result["patternId"], result["checkpointId"])
             if scoped and key not in checkpoint_ids:
                 continue
@@ -308,6 +327,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         checkers=dimension(len(linked_checkers), len(checker_ids)),
         checkpointEvidence=dimension(len(evaluated_keys), len(checkpoint_keys)),
         checkpointPass=dimension(len(passed_keys), len(checkpoint_keys)),
+        runs=dimension(sum(state == "passed" for state in run_states.values()), len(run_states)),
+        runStates={state: sum(value == state for value in run_states.values())
+                   for state in ("passed", "failed", "ambiguous", "incomplete")},
         checkpointAudit=audit_states,
         evidenceStates=dict(failed=len(failed_keys), ambiguous=len(ambiguous_keys),
                             insufficient_or_unexecuted=len(checkpoint_keys - evaluated_keys - ambiguous_keys)),
