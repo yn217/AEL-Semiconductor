@@ -4147,13 +4147,14 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       const key=[art,file.hash,target,linkedSpan.startColumn,linkedSpan.endLine,linkedSpan.endColumn].join('/')
       if(priorRequest?.key!==key){
         priorRequest?.controller.abort()
-        const request={key,art,hash:file.hash,line:target,controller:new AbortController()}
+        const request={key,art,hash:file.hash,line:target,anchorId:linkedAnchor.id,controller:new AbortController()}
         linkedColumnRequests.set(id,request)
         showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,request.controller.signal,
           ()=>linkedColumnRequests.get(id)===request)
       }
     }
-  }else if(requested&&linkedColumnRequests.has(id)){
+  }else if(requested&&linkedColumnRequests.has(id)&&
+      lastJump?.id!==linkedColumnRequests.get(id).anchorId){
     linkedColumnRequests.get(id).controller.abort()
     linkedColumnRequests.delete(id)
     linkedColumnPanels.get(id).hidden=true

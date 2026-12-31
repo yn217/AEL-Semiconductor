@@ -21,30 +21,45 @@ async function makeVariant(tmp, mode) {
   const project = join(tmp, mode)
   await cp(fixture, project, {recursive:true, filter:path =>
     !['.sael-cache', '.sael-workbench', '__pycache__'].includes(basename(path))})
-  const old = await readFile(join(project, rtlPath), 'utf8')
+  const old = (await readFile(join(project, rtlPath), 'utf8')).replace(/\r\n/g, '\n')
   const target = '        ' + statement
   assert.equal(old.split(target).length, 2)
   assert.equal(Buffer.byteLength(old.slice(0, old.indexOf(statement))), 1488)
   const shifted = mode !== 'encoding'
   const shift = shifted ? '        // source line shift\n' : ''
-  const changed = old.replace(target, shift + '        /*順😀*/ ' + statement).replace(/\n/g, '\r\n')
+  const padding = mode === 'long' ? '/*' + 'x'.repeat(65536) + '*/ ' : ''
+  const changed = old.replace(target, shift + '        ' + padding + '/*順😀*/ ' + statement).replace(/\n/g, '\r\n')
   const start = changed.indexOf(statement)
   const prefix = changed.slice(changed.lastIndexOf('\n', start) + 1, start)
-  const offset = shifted ? 1579 : 1549
+  const offset = (shifted ? 1579 : 1549) + padding.length
   assert.deepEqual([Buffer.byteLength(changed.slice(0,start)), Array.from(prefix).length+1, prefix.length+1],
-    [offset,16,17])
+    [offset,16+padding.length,17+padding.length])
   assert.equal(Buffer.from(changed).subarray(offset,offset+23).toString(), statement)
   if (mode === 'base') return project
   await writeFile(join(project, rtlPath), changed)
   const file = JSON.parse(await readFile(join(project,artifact),'utf8'))
   file.contentHash = hash(changed)
   await save(join(project,artifact), file)
+  if (mode === 'long') {
+    // Register the other fixture anchors against the new revision as well.
+    // Otherwise their trace is stale and cannot be navigated.
+    const {readdir} = require('node:fs/promises')
+    const folder = join(project, '.sael', 'anchors')
+    for (const name of await readdir(folder)) {
+      const path = join(folder, name)
+      const record = JSON.parse(await readFile(path, 'utf8'))
+      if (record.artifact !== file.id || name === basename(anchor)) continue
+      record.snapshot.contentHash = file.contentHash
+      for (const key of ['startLine','endLine']) if (record.snapshot.span[key] >= 50) record.snapshot.span[key]++
+      await save(path, record)
+    }
+  }
   if (mode !== 'stale') {
     const line = shifted ? 51 : 50
     const record = JSON.parse(await readFile(join(project,anchor),'utf8'))
     assert.equal(record.locator.textHash, hash(statement))
     record.snapshot = {contentHash:file.contentHash,
-      span:{startLine:line, startColumn:16, endLine:line, endColumn:39}}
+      span:{startLine:line, startColumn:16+padding.length, endLine:line, endColumn:39+padding.length}}
     await save(join(project,anchor), record)
   }
   return project
@@ -92,7 +107,26 @@ async function check(browser, project, mode) {
         return
       }
       await candidate.click()
-      const line = mode === 'registered' ? 51 : 50
+      const line = mode === 'registered' || mode === 'long' ? 51 : 50
+      if (mode === 'long') {
+        const panel = page.locator('.linked-column-panel:not([hidden])')
+        try { await panel.locator('mark').waitFor({timeout:8000}) } catch (error) {
+          throw Error(`${error.message}: ${await panel.allTextContents()}`)
+        }
+        const result = await page.waitForFunction(() => {
+          const panel = document.querySelector('.linked-column-panel:not([hidden])')
+          return panel?.querySelector('mark') && {mark:panel.querySelector('mark').textContent,
+            label:panel.querySelector('small').textContent}
+        }, null, {timeout:8000}).catch(async error => {
+          throw Error(`${error.message}: ${JSON.stringify(await page.locator('.linked-column-panel').evaluateAll(els=>els.map(e=>[e.hidden,e.textContent.slice(0,120)])))}`)
+        })
+        const excerpt = await result.jsonValue()
+        assert.equal(excerpt.mark, statement)
+        assert.match(excerpt.label, /L51 · 列 65533 /)
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        assert.equal(await panel.locator('mark').textContent(), statement)
+        return
+      }
       const row = page.locator(`#rtl [data-source-line="${line}"][data-linked]`)
       await row.locator('mark').first().waitFor()
       assert.equal((await row.locator('mark').allTextContents()).join(''), statement)
@@ -125,7 +159,8 @@ async function main() {
       args:process.env.CHROMIUM_EXECUTABLE ? ['--no-sandbox','--disable-gpu'] : [],
     })
     try {
-      for (const mode of ['base','encoding','registered','stale'])
+      for (const mode of process.env.SAEL_UNICODE_MODE ? [process.env.SAEL_UNICODE_MODE] :
+        ['base','encoding','registered','stale','long'])
         await check(browser,await makeVariant(tmp,mode),mode)
     } finally { await browser.close() }
   } finally { await rm(tmp,{recursive:true,force:true}) }
