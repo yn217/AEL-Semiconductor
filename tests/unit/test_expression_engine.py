@@ -61,6 +61,13 @@ class ExpressionEngineScopeTests(unittest.TestCase):
             self.assertEqual((got['status'], codes(got)), ('unsupported', ['LATER_EXTENSION']), text)
             self.assertIn(kind, got['diagnostics'][0]['message'])
 
+    def test_analyze_cannot_bypass_language_gate_with_ast(self):
+        for text in ('a & b', '~a', 'a << 1', 'a[0]', '{a,b}', 'a ? b : c'):
+            for source in (text, parse_condition(text, arithmetic=True)):
+                result = analyze(source, dict(a=bits('01'), b=bits('01')))
+                self.assertEqual(result['status'], 'unsupported', text)
+                self.assertNotIn('value', result)
+
     def test_bits_arithmetic_is_unsupported_not_a_value(self):
         for text in ("8'hff + 1 == 8'h00", "a - b == 1", "a * 2 == 4"):
             got = engine.evaluate_spec_expression(text)

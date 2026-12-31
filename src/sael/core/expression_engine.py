@@ -292,6 +292,11 @@ def analyze(source, bindings=None, scope=None, cancelled=None, *, stage_log=None
         count += 1
         if depth + 1 > MAX_DEPTH or count > MAX_NODES:
             return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
+    later = (_later_kind(tree, source) if isinstance(source, str) else
+             next((_LATER_EXTENSIONS[item['kind']] for item, _ in _walk(tree)
+                   if item['kind'] in _LATER_EXTENSIONS), None))
+    if later:
+        return _fail('unsupported', 'LATER_EXTENSION', f'{later} is not in {GRAMMAR}', 'parse')
     for item, _ in _walk(tree):
         if item['kind'] == 'unknown':
             return _fail('unsupported', 'UNSUPPORTED_SYNTAX', item.get('reason', 'unsupported expression'), 'parse')
