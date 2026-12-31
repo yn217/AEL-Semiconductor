@@ -215,7 +215,8 @@ export function setupSourceMap(button,{request,snapshot}){
     }catch(e){if(id===serial&&e.name!=='AbortError')status.textContent=e.message}
   }
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{serial++;abort?.abort();docSerial++;docAbort?.abort();clearLookup()})
+  d.addEventListener('close',()=>{serial++;abort?.abort();docSerial++;docAbort?.abort();clearLookup()
+    document.dispatchEvent(new CustomEvent('sael:source-map-closed'))})
   $('[data-doc-find]').onsubmit=e=>{e.preventDefault();documentPage(0,$('[data-doc-query]').value.trim())}
   $('[data-doc-prev]').onclick=()=>documentPage(Math.max(0,docOffset-100))
   $('[data-doc-next]').onclick=()=>{if(docNext!=null)documentPage(docNext)}

@@ -252,9 +252,18 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
           openTarget:(id,refs)=>{
             const target=document.getElementById('source-map-open')
             if(!target)return
+            const focus=document.activeElement
+            const scrolls=[dialog,...content.querySelectorAll('*')].filter(e=>e.scrollTop||e.scrollLeft)
+              .map(e=>[e,e.scrollTop,e.scrollLeft])
+            const restore=()=>{
+              if(!dialog.open)return
+              for(const [e,top,left] of scrolls){e.scrollTop=top;e.scrollLeft=left}
+              if(focus?.isConnected)focus.focus({preventScroll:true})
+            }
+            document.addEventListener('sael:source-map-closed',restore,{once:true})
             target.dataset.mapScope=overview?.scopeId||scope.value
             target.dataset.mapReference=String(refs?.[0]||id)
-            dialog.close();target.click()
+            target.click()
           }})
         return
       }
