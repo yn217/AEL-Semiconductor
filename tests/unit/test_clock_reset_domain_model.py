@@ -26,6 +26,16 @@ def load(rs, s="S1", p="default"):
 
 
 class ClockResetModelTest(unittest.TestCase):
+    def test_clock_reference_is_unique_within_instance(self):
+        first = copy.deepcopy(GOOD['ClockDomain'])
+        second = dict(first, id='CD-2')
+        result = load([first, second])
+        self.assertEqual(result['records'], [])
+        self.assertTrue(all('duplicate clockRef in instance' in r['errors'] for r in result['rejected']))
+        second['instancePath'] = ['other']
+        self.assertEqual(len(load([first, second])['records']), 2)
+        self.assertEqual(len(load([dict(first, edge=1)])['rejected']), 1)
+
     def test_stage_values_and_input_isolation(self):
         reset = copy.deepcopy(GOOD['ResetDomain'])
         for invalid in (0, -1, True, '2'):

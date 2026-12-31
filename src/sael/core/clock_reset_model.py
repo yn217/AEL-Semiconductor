@@ -3,6 +3,7 @@
 from sael.project.resources import RESOURCE_ROOT
 import json
 from copy import deepcopy
+from collections import Counter
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -21,6 +22,13 @@ def _v():
 
 def load_clock_reset_records(records, snapshot_id, profile_id):
     """Split records into accepted/rejected; snapshot or profile mismatch is rejected, never coerced."""
+    records = list(records)
+    clock_keys = Counter((tuple(r['instancePath']), r['clockRef']) for r in records
+                         if isinstance(r, dict) and r.get('kind') == 'ClockDomain'
+                         and isinstance(r.get('instancePath'), list)
+                         and all(isinstance(x, str) for x in r['instancePath'])
+                         and isinstance(r.get('clockRef'), str) and r['clockRef'] != UNKNOWN
+                         and (r.get('snapshotId'), r.get('profileId')) == (snapshot_id, profile_id))
     accepted, rejected, seen = [], [], set()
     for r in records:
         is_obj = isinstance(r, dict)
@@ -35,6 +43,12 @@ def load_clock_reset_records(records, snapshot_id, profile_id):
             for key in refs:
                 if not isinstance(r[key], str) or not r[key].strip():
                     errs.append(f"{key} must be a non-empty reference string or unknown")
+            if r['kind'] == 'ClockDomain':
+                for key in ('edge', 'clockKind', 'sourceRef', 'stopPolicy'):
+                    if not isinstance(r[key], str) or not r[key].strip():
+                        errs.append(f"{key} must be a non-empty string or unknown")
+                if isinstance(r['clockRef'], str) and clock_keys[(tuple(r['instancePath']), r['clockRef'])] > 1:
+                    errs.append('duplicate clockRef in instance')
             stage_key = {"ResetDomain": "syncStages", "CrossingIntent": "stages"}.get(r["kind"])
             if stage_key:
                 stages = r[stage_key]
