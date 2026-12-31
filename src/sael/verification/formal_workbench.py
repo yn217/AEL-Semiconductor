@@ -58,8 +58,8 @@ def sensitivity_plan(spec, binding, model_digest, index, assumption_id):
     if type(index) is not int or not 0 <= index < len(spec["obligations"]):
         raise ValueError("invalid obligation index")
     obligation = spec["obligations"][index]
-    if obligation.get("mode") == "BMC" or obligation["kind"] == "REPLAY":
-        raise ValueError("assumption sensitivity supports static queries only")
+    if obligation["kind"] == "REPLAY":
+        raise ValueError("assumption sensitivity does not support replay obligations")
     assumption = next((a for a in obligation_assumptions(spec, obligation) if a["id"] == assumption_id), None)
     if assumption is None:
         raise ValueError("unknown assumption")
@@ -436,7 +436,11 @@ def action(root, scope, operation, actor, reason, payload):
             obligation = dict(spec["obligations"][i])
             if "assumptionIds" in obligation:
                 obligation["assumptionIds"] = [x for x in obligation["assumptionIds"] if x != aid]
-            result = execute_static_batch(draft, [obligation])[0]
+            # BMC must retain the original bound, transition relation and
+            # check scope. Execute the bounded query with only the selected
+            # assumption removed; the result remains an unapproved what-if.
+            result = (execute(draft, obligation) if obligation.get("mode") == "BMC"
+                      else execute_static_batch(draft, [obligation])[0])
             result = mark_what_if(result)
             report = dict(original=json.loads(original[0]), without=result, removedAssumption=aid,
                           modelDigest=dg, index=i, actor=actor, reason=reason, reused=False)
