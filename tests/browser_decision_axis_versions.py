@@ -76,7 +76,7 @@ def main():
                         diff = page.get_by_role('dialog', name='決定表候補の差分')
                         previous = diff.locator('details').filter(has_text='前候補版 1 → 2 の差分').first
                         expect(previous).to_be_visible()
-                        previous.locator('summary').click()
+                        previous.locator(':scope > summary').click()
                         expect(previous).to_contain_text('extra')
                         assert source.read_bytes() == original
                     finally:

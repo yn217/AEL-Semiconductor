@@ -149,7 +149,8 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(drafts.load(self.model)['revision'], 2)
 
     def _mark_spec_basis(self):
-        self.model.anchor_spans = {a: {} for a in self.model.resolved}
+        self.model.anchor_spans = {a: dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
+                                   for a in self.model.resolved}
         self.model.records = {a: {'kind': 'Anchor', 'artifact': 'A'} for a in self.model.resolved}
         self.model.records['A'] = {'kind': 'Artifact', 'artifactKind': 'spec'}
 
