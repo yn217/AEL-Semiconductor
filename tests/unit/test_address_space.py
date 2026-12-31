@@ -126,6 +126,11 @@ def aspace(*regions, bits=16):
 
 
 class AnalyzedAddressSpaceTests(unittest.TestCase):
+    def test_sweep_handles_unsorted_nested_and_adjacent_regions(self):
+        regions = [R("C", 16, 4), R("B", 4, 4), R("A", 0, 16), R("D", 24, 2)]
+        result = aspace(*regions)
+        self.assertEqual({frozenset(o["regions"]) for o in result["overlaps"]}, {frozenset(("A", "B"))})
+
     def test_word_normalization_and_partial_priority_crossing(self):
         a = analyze_space(dict(unit='word', wordBytes=4, addressBits=8, regions=[
             dict(id='A', base=0, size=8, permissions=['read'], priority=1, decodeCondition='always'),

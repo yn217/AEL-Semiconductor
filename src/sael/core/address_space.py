@@ -121,7 +121,8 @@ def find_overlaps(space, regions, translations=None):
                   key=lambda t: (t[0], t[1]))
     overlaps = []
     for i, (s1, e1, r1) in enumerate(good):
-        for s2, e2, r2 in good[i + 1:]:
+        for j in range(i + 1, len(good)):
+            s2, e2, r2 = good[j]
             if s2 >= e1:
                 break
             if ranges_overlap(s1, e1, s2, e2):
@@ -309,7 +310,7 @@ def analyze_space(space, snapshot=None, profile=None):
     ids = [r["id"] for r in regions]
     if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
         return _unknown_space(snapshot, profile, "region ids must be non-empty and unique")
-    valid = [r for r in regions if r["status"] == "ok"]
+    valid = sorted((r for r in regions if r["status"] == "ok"), key=lambda r: (r["base"], r["end"], r["id"]))
     raw = {r.get("id"): r for r in raw_regions}
     trs = space.get("translations") or {}
     if isinstance(trs, list):
@@ -319,7 +320,10 @@ def analyze_space(space, snapshot=None, profile=None):
         r["issues"] = issues[r["id"]]
     overlaps = []
     for i, a in enumerate(valid):
-        for b in valid[i + 1:]:
+        for j in range(i + 1, len(valid)):
+            b = valid[j]
+            if b["base"] >= a["end"]:
+                break
             if max(a["base"], b["base"]) >= min(a["end"], b["end"]):
                 continue
             explicit = a["aliasRef"] == b["id"] or b["aliasRef"] == a["id"]
