@@ -7,11 +7,13 @@ Accepted format (UTF-8, at most 16 MiB):
   # tool: <name>            required, must equal the run template tool name
   # version: <version>      required, must equal the run template tool version
   # conditions: <text>      required, non-empty; recorded in the summary file
+  # category: <sta|cdc|rdc>   required, must match the selected category
   ERROR|WARNING|INFO [<rule>] <message> [@ <file>:<line>]
 Each header may appear once. Any other line, including STA path lines such as
 "slack (...)" and Tcl/UPF, is listed as unsupported and not executed.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -23,7 +25,7 @@ from sarif_adapter import registered_location
 MAX_BYTES = 16 * 1024**2
 MAX_RESULTS = 10000
 LEVELS = {"ERROR": "error", "WARNING": "warning", "INFO": "note"}
-HEADER = re.compile(r"^#\s*(tool|version|conditions):\s*(.+?)\s*$", re.I)
+HEADER = re.compile(r"^#\s*(tool|version|conditions|category):\s*(.+?)\s*$", re.I)
 RESULT = re.compile(r"^(ERROR|WARNING|INFO)\s+\[([A-Za-z0-9_.-]{1,256})\]\s+(.+?)(?:\s+@\s+(\S+):(\d+))?\s*$")
 
 
@@ -67,10 +69,14 @@ def normalize_with_summary(model, template, artifact, category):
         source.check(stream)
     if len(raw) > MAX_BYTES:
         raise ValueError("Report exceeds 16 MiB")
+    if hashlib.sha256(raw).hexdigest() != source.hash:
+        raise ValueError("Report content hash differs from the registered source")
     header, results, unsupported = parse(raw)
     tool = manifest["tool"]
     if header.get("tool") != tool["name"] or header.get("version") != tool["version"]:
         raise ValueError("Report tool/version header differs from the run template")
+    if header.get("category", "").lower() != category:
+        raise ValueError("Report category header differs from the selected category")
     conditions = header.get("conditions", "").strip()
     if not conditions:
         raise ValueError("Report conditions header is required")
@@ -98,7 +104,14 @@ def normalize_with_summary(model, template, artifact, category):
     _, errors = evidence.validate_run(model, manifest, evidence.input_digests(model))
     if errors:
         raise ValueError("; ".join(message for _, message in errors))
+    conditions_digest = hashlib.sha256(conditions.encode("utf8")).hexdigest()
+    run_digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, ensure_ascii=False,
+                                            separators=(",", ":")).encode("utf8")).hexdigest()
     summary = dict(artifactId=artifact, contentHash=source.hash, category=category,
+                   format="ael-diagnostic-text:1", vendorCompatibility="unverified",
+                   snapshotId=model.snapshot_id, profileId=model.profile,
+                   conditionsDigest=conditions_digest, runDigest=run_digest,
+                   sourceLines={f"TXT-L{number:06d}": number for number, *_ in results},
                    tool=dict(name=tool["name"], version=tool["version"]), conditions=conditions,
                    resultCount=len(items), unresolvedLocationCount=sum("unresolvedLocation" in i for i in items),
                    unsupportedLineCount=len(unsupported), unsupportedLines=unsupported,
@@ -119,12 +132,18 @@ def main():
     model = loader.load(args.project, args.profile)
     run, unsupported, summary = normalize_with_summary(model, args.template, args.artifact, args.category)
     summary_path = Path(args.summary_output or args.output + ".summary.json")
-    with Path(args.output).open("x", encoding="utf-8") as stream:
-        json.dump(run, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
-    with summary_path.open("x", encoding="utf-8") as stream:
-        json.dump(summary, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
+    paths = [Path(args.output), summary_path]
+    created = []
+    try:
+        for path, value in zip(paths, (run, summary)):
+            with path.open("x", encoding="utf-8") as stream:
+                created.append(path)
+                json.dump(value, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")
+    except BaseException:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
     if unsupported:
         print(f"unsupported lines skipped: {len(unsupported)} (first: {unsupported[:20]})")
 

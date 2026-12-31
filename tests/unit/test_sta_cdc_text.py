@@ -24,6 +24,7 @@ ERROR [CDC_UNSYNC] Unsynchronized crossing wr_ptr @ rtl/sync_fifo.sv:26
 WARNING [CDC_RECONV] Reconvergence @ ../outside.sv:3
 INFO [CDC_NOTE] No location
 Path Group: clk   slack (VIOLATED) -0.2
+# category: cdc
 """
 
 
@@ -77,7 +78,7 @@ class StaCdcTextTests(unittest.TestCase):
 
     def test_sta_category_imports_results_and_keeps_path_lines_unsupported(self):
         with TemporaryDirectory() as tmp:
-            _, model, template = setup(tmp, REPORT)
+            _, model, template = setup(tmp, REPORT.replace("# category: cdc", "# category: sta"))
             run, unsupported, summary = sta_cdc_text.normalize_with_summary(model, template, "ART-CDC", "sta")
             self.assertEqual({item["category"] for item in run["edaDiagnostics"]}, {"sta"})
             self.assertEqual(len(run["edaDiagnostics"]), 3)
@@ -89,6 +90,12 @@ class StaCdcTextTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             _, model, template = setup(tmp, REPORT.replace("cdc-tool", "sta-tool"))
             with self.assertRaises(ValueError):
+                sta_cdc_text.normalize(model, template, "ART-CDC", "sta")
+
+    def test_category_cannot_relabel_report(self):
+        with TemporaryDirectory() as tmp:
+            _, model, template = setup(tmp, REPORT)
+            with self.assertRaisesRegex(ValueError, "category"):
                 sta_cdc_text.normalize(model, template, "ART-CDC", "sta")
 
     def test_profile_mismatch_rejected(self):
@@ -119,6 +126,8 @@ class StaCdcTextTests(unittest.TestCase):
             self.assertEqual(summary["unresolvedLocationCount"], 1)
             self.assertEqual(summary["notExecuted"], ["Tcl", "UPF"])
             self.assertEqual(summary["contentHash"], run["edaDiagnostics"][0]["contentHash"])
+            self.assertEqual(summary["sourceLines"]["TXT-L000004"], 4)
+            self.assertEqual(summary["vendorCompatibility"], "unverified")
 
     def test_missing_conditions_rejected(self):
         for text in (REPORT.replace("# conditions: fixture\n", ""), REPORT.replace("# conditions: fixture", "# conditions:  ")):
@@ -141,6 +150,13 @@ class StaCdcTextTests(unittest.TestCase):
             self.assertNotIn("unsupportedLines", json.loads(out.read_text("utf8")))
             with mock.patch.object(sys, "argv", argv), self.assertRaises(FileExistsError):
                 sta_cdc_text.main()
+            other = Path(tmp) / "other.json"
+            Path(str(other) + ".summary.json").write_text("existing", "utf8")
+            argv[-1] = str(other)
+            with mock.patch.object(sys, "argv", argv), self.assertRaises(FileExistsError):
+                sta_cdc_text.main()
+            self.assertFalse(other.exists())
+            self.assertEqual(Path(str(other) + ".summary.json").read_text("utf8"), "existing")
 
     def test_cli_rejects_bad_category(self):
         with TemporaryDirectory() as tmp:
