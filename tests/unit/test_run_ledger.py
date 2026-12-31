@@ -206,6 +206,17 @@ class StateTests(LedgerCase):
 
 
 class LeaseTests(LedgerCase):
+    def test_deadline_is_expired_and_invalid_times_cannot_commit(self):
+        self.plan(2)
+        tid, att, gen = self.run_attempt(ttl=5)
+        self.led.stage_result(att, {'T0-0000': 'value'})
+        for now in (float('nan'), float('inf'), None, 5):
+            with self.assertRaises(LedgerError):
+                self.led.commit_result(att, gen, now)
+        with self.assertRaises(LedgerError):
+            self.led.expire_leases(float('nan'))
+        self.assertEqual(self.led.expire_leases(5), [tid])
+
     def test_two_workers_do_not_share_task(self):
         self.plan(2)
         a = RunLedger(self.path)

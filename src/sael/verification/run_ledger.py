@@ -93,6 +93,15 @@ class LedgerError(Exception):
     pass
 
 
+def _check_time(now):
+    try:
+        if type(now) not in (int, float) or not math.isfinite(now):
+            raise ValueError
+    except (ValueError, OverflowError):
+        raise LedgerError("lease time must be finite") from None
+    return now
+
+
 def digest_of(payload):
     return sha256(payload.encode("utf-8")).hexdigest()
 
@@ -297,6 +306,8 @@ class RunLedger:
         return self.db.execute("SELECT task_id FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
 
     def _require_current(self, attempt_id, generation, now=None):
+        if now is not None:
+            _check_time(now)
         r = self.db.execute("""SELECT a.state a_state, a.generation, t.attempt_id cur, t.lease_gen, t.state t_state,
             t.expires
             FROM attempts a JOIN tasks t USING(task_id) WHERE a.attempt_id=?""", (attempt_id,)).fetchone()
@@ -304,17 +315,18 @@ class RunLedger:
             raise LedgerError("unknown attempt")
         if (r["cur"] != attempt_id or r["generation"] != generation or r["lease_gen"] != generation
                 or r["a_state"] not in LIVE_ATTEMPT or r["t_state"] not in LIVE_TASK
-                or (now is not None and (r["expires"] is None or r["expires"] < now))):
+                or (now is not None and (r["expires"] is None or r["expires"] <= now))):
             raise LedgerError("stale lease generation")
 
     def expire_leases(self, now, force=False, task_ids=None):
         """Expire overdue leases (all live ones when force, e.g. on restart). Expiry is not proof the worker stopped."""
+        _check_time(now)
         out = []
         if task_ids is not None and not task_ids:
             return out
         scope = "" if task_ids is None else " AND task_id IN (%s)" % ",".join("?" for _ in task_ids)
         with self._tx():
-            for r in self.db.execute("SELECT task_id, attempt_id FROM tasks WHERE state IN (?,?,?) AND (?=1 OR expires<?)" + scope,
+            for r in self.db.execute("SELECT task_id, attempt_id FROM tasks WHERE state IN (?,?,?) AND (?=1 OR expires<=?)" + scope,
                                      (*LIVE_TASK, 1 if force else 0, now, *(task_ids or ()))).fetchall():
                 self._set_attempt(r["attempt_id"], "EXPIRED")
                 self._set_task(r["task_id"], "READY", "LEASE_EXPIRED", now, expires=None, worker=None)
@@ -431,6 +443,7 @@ class RunLedger:
         """Commit staged results atomically. Idempotent per (task,key,digest); differing digests are conflicts.
         manifest_digest/versions (source/viewpoint/contract) must match the stored task inputs; schema is
         {"required": [fields]}; require_evidence needs a non-empty "evidence" list (optionally evidence_check)."""
+        _check_time(now)
         summary = {"committed": [], "duplicate": [], "conflict": [], "rejected": [], "reasons": {}}
         refs = {}
         try:
