@@ -70,6 +70,15 @@ class NumericTests(unittest.TestCase):
         bad = dn.stage_values(1, [dict(name="x", width=8, signed=True)])
         self.assertEqual(bad["stages"][0]["status"], "unknown")
 
+    def test_stage_rounding_and_unresolved_tail(self):
+        stages = [dict(name="q", width=8, signed=True, overflow="wrap", rightShift=1, rounding="nearest_even"),
+                  dict(name="unknown", width=8, signed=True, rightShift=1),
+                  dict(name="tail", width=8, signed=True, overflow="wrap")]
+        result = dn.stage_values(-5, stages)
+        self.assertEqual(result["mathValue"], -5)
+        self.assertEqual(result["stages"][0]["value"], -2)
+        self.assertEqual([s["status"] for s in result["stages"]], ["ok", "unknown", "unevaluated"])
+
 class DatapathNumeric(unittest.TestCase):
     def test_d01_int8_sum_needs_18_bits(self):
         self.assertEqual(d.sum_of_products_width(8, 4, True), 18)

@@ -162,15 +162,33 @@ def bits_operation_status(op, oracle=None):
 def stage_values(math_value, stages):
     """Keep the mathematical value separate from per-stage bit-exact results.
 
-    stages: list of dicts {name,width,signed,overflow}. mathValue is untouched.
+    stages: list of dicts {name,width,signed,overflow}. An explicit
+    right_shift and rounding may precede overflow. mathValue is untouched.
     """
     out, cur = [], math_value
+    blocked = False
     for s in stages:
-        res = apply_overflow(cur, s.get("width"), s.get("signed"), s.get("overflow"))
+        if blocked:
+            out.append(dict(stage=s.get("name"), status=UNEVALUATED, reason="previous stage unresolved"))
+            continue
+        shift = s.get("rightShift", 0)
+        rounding = s.get("rounding")
+        if not _is_int(shift) or shift < 0 or shift > 65536:
+            res = dict(status=UNKNOWN, reason="invalid right shift")
+        elif shift and (not _is_int(cur) or rounding not in ("nearest_even", "toward_zero")):
+            res = dict(status=UNKNOWN, reason="shift rounding not specified or unsupported")
+        else:
+            value = cur
+            if shift:
+                value = (divide_nearest_even(cur, 1 << shift) if rounding == "nearest_even"
+                         else (abs(cur) >> shift) * (-1 if cur < 0 else 1))
+            res = apply_overflow(value, s.get("width"), s.get("signed"), s.get("overflow"))
+            if shift:
+                res.update(inputValue=cur, roundedValue=value, rightShift=shift, rounding=rounding)
         out.append(dict(res, stage=s.get("name")))
-        if res["status"] != "ok":
-            break
-        cur = res["value"]
+        blocked = res["status"] != "ok"
+        if not blocked:
+            cur = res["value"]
     return {"mathValue": math_value, "stages": out}
 
 
