@@ -252,13 +252,19 @@ def binding_from_text(text):
 
 
 def _tag_error(context, bindings):
-    expected = {} if context is None else {key: context.get(key) for key in ('snapshotId', 'profileId')}
+    if context is not None and not isinstance(context, dict):
+        return dict(status='error', diagnostics=[dict(code='BAD_CONTEXT', message='context must be an object')])
+    keys = ('snapshotId', 'profileId', 'domain', 'phase', 'cycleOffset')
+    expected = {} if context is None else {key: context[key] for key in keys if key in context}
     for name, value in sorted((bindings or {}).items()):
         if not isinstance(value, dict):
             return dict(status='error', diagnostics=[dict(
                 code='BAD_BINDING', message=f'binding {name} is not a typed value')])
-        for key in ('snapshotId', 'profileId'):
+        for key in keys:
             if key not in value:
+                if context is not None and key in context:
+                    return dict(status='error', diagnostics=[dict(
+                        code='CONTEXT_MISMATCH', message=f'binding {name} is missing {key}')])
                 continue
             if key not in expected:
                 expected[key] = value[key]

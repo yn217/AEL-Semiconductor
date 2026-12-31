@@ -158,7 +158,12 @@ def _static_type(item, bindings, scope):
     if kind == 'ref':
         if item['text'] in bindings:
             expr_eval.check_binding(item['text'], bindings[item['text']])
-            return _type_of(bindings[item['text']])
+            actual = _type_of(bindings[item['text']])
+            declared = scope.get(item['text']) if scope is not None else None
+            if declared is not None and tuple(declared) != actual:
+                code = 'WIDTH_MISMATCH' if declared[0] == actual[0] == 'Bits' else 'TYPE_MISMATCH'
+                raise _Stop('error', code, f"binding {item['text']} differs from its declared type")
+            return actual
         return scope.get(item['text']) if scope else None
     if kind == 'not':
         _require_bool(_static_type(item['operand'], bindings, scope), '!')
@@ -239,6 +244,17 @@ def _call_type(name, types):
     return ('UInt',)
 
 
+def _valid_scope(scope):
+    if scope is not None and (not isinstance(scope, dict) or any(
+            not isinstance(name, str) or (type_ is not None and
+            (not isinstance(type_, (tuple, list)) or not type_ or not isinstance(type_[0], str)
+             or (type_[0] == 'Bits' and (len(type_) != 3 or type(type_[1]) is not int
+                                         or type(type_[2]) is not bool))))
+            for name, type_ in scope.items())):
+        return False
+    return True
+
+
 def _typecheck(tree, bindings, scope):
     """Type and operation check of every node, including branches a short circuit would skip."""
     bindings = bindings or {}
@@ -261,6 +277,8 @@ def analyze(source, bindings=None, scope=None, cancelled=None, *, stage_log=None
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
+    if not _valid_scope(scope):
+        return _fail('error', 'BAD_SCOPE', 'invalid declared symbol type', 'scope')
     if isinstance(source, str):
         tree = _parse(source)
         if tree.get('budget'):
@@ -283,7 +301,7 @@ def analyze(source, bindings=None, scope=None, cancelled=None, *, stage_log=None
     if stage_log is not None:
         stage_log.append('scope')
     if scope is not None:
-        missing = [name for name in refs if name not in scope and name not in bindings]
+        missing = [name for name in refs if name not in scope]
         if missing:
             return _fail('error', 'UNRESOLVED_SYMBOL', f'symbol not in scope: {", ".join(missing)}', 'scope')
     if stage_log is not None:

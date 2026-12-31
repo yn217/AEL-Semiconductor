@@ -454,6 +454,24 @@ class NumericOperandsBeforeEvaluationTests(unittest.TestCase):
 
 
 class PublicPathStagingTests(unittest.TestCase):
+    def test_declared_scope_and_context_cannot_be_overridden_by_bindings(self):
+        bits = dict(type='Bits', width=4, signed=False, bits='0001')
+        cases = [
+            (dict(a=I(1)), dict(b=('Int',)), None, 'UNRESOLVED_SYMBOL'),
+            (dict(a=bits), dict(a=('Bits', 8, False)), None, 'WIDTH_MISMATCH'),
+            (dict(a=bits), dict(a=('Bits', 4, True)), None, 'WIDTH_MISMATCH'),
+            (dict(a=I(1)), dict(a=('Bool',)), None, 'TYPE_MISMATCH'),
+            (dict(a=I(1)), dict(a=('Int',)), dict(snapshotId='S'), 'CONTEXT_MISMATCH'),
+            (dict(a=dict(I(1), domain='other')), dict(a=('Int',)), dict(domain='clk'), 'CONTEXT_MISMATCH'),
+        ]
+        for bindings, scope, context, code in cases:
+            with self.subTest(code=code, scope=scope):
+                result = evaluate_condition('a == a', bindings, scope=scope, context=context)
+                self.assertEqual(codes(result), [code])
+        result = evaluate_condition('a == a', dict(a=dict(I(1), snapshotId='S')),
+                                    scope=dict(a=('Int',)), context=dict(snapshotId='S'))
+        self.assertEqual(result['status'], 'value')
+
     def test_case_equality_on_non_bits_is_typecheck_error_in_unevaluated_branch(self):
         result = evaluate_condition('x && (1 === 1)', {'x': B(False)})
         self.assertEqual((result['status'], result['stage']), ('error', 'typecheck'))
