@@ -46,6 +46,17 @@ class ScopedFsmCandidateTest(unittest.TestCase):
         records = good()
         records[2]["encoding"]["value"] = "0"
         self.assertIn("FSM-ENC", [d[0] for d in check(records)["diagnostics"]])
+        self.assertEqual(check(records)["summaries"], {})
+
+    def test_reset_state_must_resolve_in_the_same_instance(self):
+        records = good()
+        records[1]['instancePath'] = ['top', 'other']
+        result = check(records)
+        self.assertEqual(result['status'], 'invalid')
+        self.assertEqual(result['summaries'], {})
+        from model_loader import check_fsm_candidates
+        summary, _ = check_fsm_candidates(records)
+        self.assertIsNone(summary['FSM-A']['initialState'])
 
     def test_missing_scope_is_unknown(self):
         self.assertEqual(check(good(), instance_path=[])["status"], "unknown")

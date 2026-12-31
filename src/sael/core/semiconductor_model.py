@@ -612,7 +612,13 @@ def check_fsm_records(records):
                 ref(tr, action, "Action", "actionRef")
             outgoing.setdefault(tr["fromRef"], []).append(tr)
 
-        if reset["status"] == "defined" and reset["stateRef"] in state_ids and not broken:
+        resolved_state_ids = {state["id"] for state in states}
+        initial_state = (reset.get("stateRef") if reset["status"] == "defined"
+                         and reset.get("stateRef") in resolved_state_ids else None)
+        recovery_state = (policy.get("stateRef") if policy["status"] == "defined"
+                          and policy.get("action") == "recover_to_state"
+                          and policy.get("stateRef") in resolved_state_ids else None)
+        if initial_state is not None and not broken:
             reached, todo = {reset["stateRef"]}, [reset["stateRef"]]
             while todo:
                 for tr in outgoing.get(todo.pop(), []):
@@ -642,7 +648,10 @@ def check_fsm_records(records):
         summaries[fid] = {
             "resetRule": reset["status"],
             "illegalStatePolicy": policy["status"],
-            "initialState": reset.get("stateRef") if reset["status"] == "defined" else None,
+            "initialState": initial_state,
+            "recoveryState": recovery_state,
+            # Numeric priorities alone do not specify which direction wins.
+            "priorityOrder": "unknown",
             "outgoingPriority": priority,
         }
 

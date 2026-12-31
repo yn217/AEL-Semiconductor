@@ -30,7 +30,9 @@ def check_scoped_fsm_candidates(records, *, snapshot, profile, instance_path, an
         return dict(status="invalid", summaries={}, diagnostics=diagnostics, unchecked=[], approved=False)
 
     diagnostics = list(diagnostics)
-    blocked = any(d[0] == "FSM-ANCHOR" for d in diagnostics)
+    # Cross-record errors also invalidate the summary. In particular, an ID
+    # appearing in stateRefs does not establish that its record resolved.
+    blocked = bool(diagnostics)
     for record in records:
         if (record["snapshotId"], record["profileId"], record["instancePath"]) != (
             snapshot, profile, list(instance_path)
