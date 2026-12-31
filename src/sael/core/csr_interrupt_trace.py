@@ -34,6 +34,18 @@ def _rc_read(field, value, clear_at, role, reasons):
     return result["next"]
 
 
+def _write_field(width, field, old, write):
+    """An unknown old bit may become known after a deterministic write."""
+    possibilities = (0, 1) if old is None else (old,)
+    results = []
+    for value in possibilities:
+        word = value << field['lsb']
+        results.append(csr.sw_write(width, [field], word, write['data'], write.get('byteEnable'))[0])
+    values = {r['next'] for r in results}
+    status = 'unknown' if any(r['status'] == 'unknown' for r in results) else results[0]['status']
+    return (next(iter(values)) if len(values) == 1 and status != 'unknown' else None), status
+
+
 def check_setup(width, fields, enable, pending):
     """Structural findings plus role/access mismatches. `enable`/`pending` = {field, expectedAccess, anchorRef?, span?} from the spec."""
     findings = [f for f in csr.check_register(width, fields) if f["code"] != "UNSPECIFIED_BITS"]
@@ -79,24 +91,21 @@ def trace(width, fields, enable, pending, steps, priority=None):
             next_en = _rc_read(en_f, en, read.get("clearAt"), "enable", reasons)
             next_pe = _rc_read(pe_f, pe, read.get("clearAt"), "pending", reasons)
         if write is not None:
-            old = ((en or 0) << en_f["lsb"]) | ((pe or 0) << pe_f["lsb"])
-            out = {r["name"]: r for r in csr.sw_write(width, [en_f, pe_f], old, write["data"], write.get("byteEnable"))}
-            next_en = None if en is None or out[en_f["name"]]["status"] == "unknown" else out[en_f["name"]]["next"]
-            next_pe = None if pe is None or out[pe_f["name"]]["status"] == "unknown" else out[pe_f["name"]]["next"]
-            sw_pe_updated = out[pe_f["name"]]["status"] == "updated"
-            sw_pe_unknown = out[pe_f["name"]]["status"] == "unknown"
-            if en is None:
+            next_en, en_status = _write_field(width, en_f, en, write)
+            next_pe, pe_status = _write_field(width, pe_f, pe, write)
+            sw_pe_updated = pe_status == "updated"
+            sw_pe_unknown = pe_status == "unknown"
+            if next_en is None:
                 reasons.append("enable reset unknown")
             lanes = csr._lane_mask(width, write.get("byteEnable"))
             sw_clear = pe_f.get("access") == "W1C" and bool(write["data"] & lanes & (1 << pe_f["lsb"]))
         if hw or sw_clear:
-            if pe is None:
-                next_pe = None
-                reasons.append("pending reset unknown")
-            elif pe_f.get("access") == "W1C":
-                race = csr.sw_hw_race(pe, sw_clear, hw, priority)
-                next_pe = race["next"]
-                if race["status"] == "undefined":
+            if pe_f.get("access") == "W1C":
+                races = [csr.sw_hw_race(old, sw_clear, hw, priority) for old in ((0, 1) if pe is None else (pe,))]
+                outcomes = {r['next'] for r in races}
+                next_pe = next(iter(outcomes)) if len(outcomes) == 1 else None
+                race = next((r for r in races if r['status'] == 'undefined'), None)
+                if race:
                     reasons.append("SW clear x HW set: " + race["reason"])
             elif hw and sw_pe_unknown:
                 next_pe = None
@@ -110,7 +119,7 @@ def trace(width, fields, enable, pending, steps, priority=None):
                 if race["status"] == "undefined":
                     reasons.append("SW write x HW set: " + race["reason"])
         state[id(en_f)], state[id(pe_f)] = next_en, next_pe
-        irq = None if next_en is None or next_pe is None else next_en & next_pe
+        irq = 0 if next_en == 0 or next_pe == 0 else None if next_en is None or next_pe is None else next_en & next_pe
         rows.append(dict(label=step.get("label"), enable=next_en, pending=next_pe, irq=irq, reasons=reasons,
                          enableRef=csr._field_label(en_f), pendingRef=csr._field_label(pe_f)))
     return rows

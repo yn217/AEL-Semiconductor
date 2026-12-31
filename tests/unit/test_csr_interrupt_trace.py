@@ -72,13 +72,18 @@ class CsrInterruptTrace(unittest.TestCase):
         unknown = {k: v for k, v in PE.items() if k != "reset"}
         rows = run([EN, unknown], [dict(write=dict(data=0b01)), dict(hwEvent=True)])
         self.assertIsNone(rows[0]["pending"])
-        self.assertEqual((rows[1]["pending"], rows[1]["irq"]), (None, None))
+        self.assertEqual((rows[1]["pending"], rows[1]["irq"]), (1, 1))
         self.assertIn("RESET_UNKNOWN", [f["code"] for f in t.check_setup(8, [EN, unknown], ROLE_EN, ROLE_PE)])
+
+    def test_unknown_reset_recovers_after_explicit_write_and_clear(self):
+        fields = [{k: v for k, v in f.items() if k != 'reset'} for f in (EN, PE)]
+        rows = run(fields, [dict(write=dict(data=3))])
+        self.assertEqual((rows[0]['enable'], rows[0]['pending'], rows[0]['irq']), (1, 0, 0))
 
     def test_unknown_access_is_unknown_not_held(self):
         rows = run([dict(EN, access="XYZ"), PE], [dict(write=dict(data=0b01))])
         self.assertIsNone(rows[0]["enable"])
-        self.assertIsNone(rows[0]["irq"])
+        self.assertEqual(rows[0]["irq"], 0)  # pending is known clear
 
     def test_findings_resolve_to_text_in_a_source_file(self):
         import tempfile
