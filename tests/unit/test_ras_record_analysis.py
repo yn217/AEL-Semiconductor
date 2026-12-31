@@ -5,8 +5,9 @@ from sael.core.ras_contract import ASPECTS
 from sael.core.ras_record_analysis import analyze_ras_records
 
 SCOPE = dict(snapshotId="SNAP1", profileId="default", sourceAnchorRefs=["ANC-RAS-1"])
-REFS = {field: [dict(id=rid, snapshotId="SNAP1", profileId="default")]
-        for field, rid in (("protectedRefs", "SIG-DATA"), ("eventRef", "EV-1"))}
+REFS = {field: [dict(id=rid, kind=kind, snapshotId="SNAP1", profileId="default",
+                     instancePath=["top", "mem"], sourceAnchorRefs=["ANC-RAS-1"])]
+        for field, rid, kind in (("protectedRefs", "SIG-DATA", "Signal"), ("eventRef", "EV-1", "FaultEvent"))}
 
 
 def analyze(**kw):
