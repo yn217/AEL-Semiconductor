@@ -3987,15 +3987,23 @@ def prepare_bound_change_scope(project, descriptor, target_paths, *, evidence_pa
     return prepare_session(project, descriptor, target_paths, evidence_paths, non_targets)
 
 
-def check_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120,
+def check_generated_edit(project, changes, *, allowed_paths=None, base_tree_digest=None, timeout=120,
                          scope_manifest=None, current_base=None, current_context=None, trusted_handoff=None):
-    """Check a draft against caller-owned scope. Never apply or approve it."""
+    """Check an AI edit only with a host-prepared handoff. Never apply it."""
+    from sael.core.candidate_check_handoff import check_handoff
+    return check_handoff(project, dict(changes=changes), trusted_handoff,
+                         current_base=current_base, timeout=timeout)
+
+
+def check_legacy_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120,
+                         scope_manifest=None, current_base=None, current_context=None, trusted_handoff=None):
+    """Legacy caller-scoped check. Not an authorized AI edit handoff."""
     import ai_change_gate
     if trusted_handoff is not None:
         from sael.core.candidate_check_handoff import check_handoff
         return check_handoff(project, dict(changes=changes), trusted_handoff,
                              current_base=current_base, timeout=timeout)
-    if isinstance(scope_manifest, dict) and scope_manifest.get("schema") == "change-session/1":
+    if isinstance(scope_manifest, dict) and scope_manifest.get("schema") in ("change-session/1", "change-session/2"):
         from sael.analysis.change_session import verify_session
         check = verify_session(scope_manifest, project, current_context)
         if check["status"] != "verified":

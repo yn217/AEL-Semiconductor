@@ -10,6 +10,18 @@ from sael.core.candidate_check_handoff import prepare_handoff, check_handoff
 
 
 class CandidateHandoffTest(unittest.TestCase):
+    def test_router_rejects_serialized_or_missing_handoff(self):
+        import json
+        from sael.ai.task_router import check_generated_edit
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'rtl.sv').write_text('old', encoding='utf8')
+            handoff = self.setup_project(root)
+            changes = [dict(path='rtl.sv', op='write', content='new')]
+            for value in (None, json.loads(json.dumps(handoff))):
+                out = check_generated_edit(root, changes, trusted_handoff=value, current_base='base')
+                self.assertEqual((out['status'], out['reason']), ('blocked', 'invalid_handoff'))
+
     def setup_project(self, root, path='rtl.sv', checks=None):
         scope = build_manifest('base', [dict(path=path, version=file_version(root, path))])
         policy = dict(protectedPaths=['checks'], checks=checks or [dict(id='sael-check', required=True)])

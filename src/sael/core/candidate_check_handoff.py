@@ -5,6 +5,7 @@ The proposal cannot choose its scope, required checks, runner or review state.
 """
 from hashlib import sha256
 import json
+from pathlib import Path
 
 from sael.analysis import change_scope
 from sael.core import ai_change_gate
@@ -15,6 +16,14 @@ def _digest(value):
                              ensure_ascii=True).encode()).hexdigest()
 
 
+class TrustedHandoff(dict):
+    """Host-side handoff. Serialized candidate data cannot be used as a handoff.
+
+    The host must construct this from its independently controlled policy and
+    scope. This type is an in-process boundary, not an authentication token.
+    """
+
+
 def prepare_handoff(project, scope_manifest, policy, *, current_base):
     """Pin a trusted pre-edit scope and required checks. Store this outside AI output."""
     if not isinstance(policy, dict) or not isinstance(policy.get('checks'), list):
@@ -22,7 +31,7 @@ def prepare_handoff(project, scope_manifest, policy, *, current_base):
     checks = policy['checks']
     if (not checks or any(not isinstance(c, dict) or not isinstance(c.get('id'), str) or not c['id'] or
             type(c.get('required')) is not bool for c in checks) or
-            len({c['id'] for c in checks}) != len(checks)):
+            len({c['id'] for c in checks}) != len(checks) or not any(c['required'] for c in checks)):
         raise ValueError('Distinct typed checks required')
     protected = policy.get('protectedPaths')
     if not isinstance(protected, list):
@@ -32,18 +41,21 @@ def prepare_handoff(project, scope_manifest, policy, *, current_base):
     if verified['status'] != 'verified':
         return dict(status='blocked', reason='scope_' + verified['status'], details=verified)
     body = dict(scope=scope_manifest, policy=policy, baseCommit=current_base,
+                projectIdentity=_digest(str(Path(project).resolve())),
                 baseTreeDigest=ai_change_gate.tree_digest(ai_change_gate.tree_digests(project)),
                 protectedPaths=protected)
-    return dict(status='ready', binding=body, bindingDigest=_digest(body))
+    return TrustedHandoff(status='ready', binding=body, bindingDigest=_digest(body))
 
 
 def check_handoff(project, proposal, handoff, *, current_base, timeout=120):
     """Check only the proposed diff in a temporary copy. Never apply or approve it."""
     out = dict(status='blocked', checks=[], eligible=False, applied=False)
-    if (not isinstance(handoff, dict) or handoff.get('status') != 'ready' or
+    if (not isinstance(handoff, TrustedHandoff) or handoff.get('status') != 'ready' or
             not isinstance(handoff.get('binding'), dict) or _digest(handoff['binding']) != handoff.get('bindingDigest')):
         return dict(out, reason='invalid_handoff')
     bound = handoff['binding']
+    if bound.get('projectIdentity') != _digest(str(Path(project).resolve())):
+        return dict(out, status='stale', reason='project_changed')
     if current_base != bound['baseCommit']:
         return dict(out, status='stale', reason='base_changed')
     verified = change_scope.verify_inputs(bound['scope'], project, current_base)

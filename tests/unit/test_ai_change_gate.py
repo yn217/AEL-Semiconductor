@@ -39,7 +39,7 @@ class AiChangeGateTest(unittest.TestCase):
         with patch.object(gate, '_run_check') as check:
             result = task_router.check_generated_edit(FIXTURE, [dict(path='rtl/x', op='write', content='x')],
                 allowed_paths=['rtl'], base_tree_digest='stale')
-        self.assertEqual(result['status'], 'stale')
+        self.assertEqual(result['status'], 'blocked')
         check.assert_not_called()
 
     def test_unchanged_control_is_no_change(self):
