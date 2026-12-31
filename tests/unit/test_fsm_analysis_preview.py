@@ -10,6 +10,15 @@ from sael.analysis.fsm_analysis_preview import preview_fsm
 
 
 class FsmAnalysisPreviewTests(unittest.TestCase):
+    def test_instance_and_anchor_catalog_boundaries(self):
+        records = good()
+        options = dict(snapshot_id='SNAP1', profile_id='default')
+        self.assertFalse(preview_fsm(records, 'FSM-A', **options)['anchorIdsResolved'])
+        self.assertTrue(preview_fsm(records, 'FSM-A', anchor_ids={'ANC-1', 'ANC-3'}, **options)['anchorIdsResolved'])
+        self.assertEqual(preview_fsm(records, 'FSM-A', anchor_ids={'ANC-1'}, **options)['status'], 'blocked')
+        records[1]['instancePath'] = ['top', 'other']
+        self.assertEqual(preview_fsm(records, 'FSM-A', **options)['status'], 'blocked')
+
     def test_guard_queries_and_separate_effects(self):
         records = good() + [dict(common('G-START', 'Guard'), label='start'),
                             dict(common('G-RESET', 'Guard'), label='reset')]

@@ -45,7 +45,7 @@ def _predicate(guard, signals):
 
 def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard_bindings=None,
                 priority_rule=None, hold_policy=None, hold_anchors=None, effects=None, max_assignments=4096,
-                transition_cases=None):
+                transition_cases=None, anchor_ids=None):
     """Analyze one candidate FSM. Bindings map guard IDs to conjunctions of signal values.
 
     Priority order, hold anchors and per-transition output/resource effects are explicit
@@ -53,7 +53,7 @@ def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard
     """
     if not snapshot_id or not profile_id:
         return dict(status='unknown', reason='scope_undefined')
-    summary, diagnostics = check_fsm_candidates(records)
+    summary, diagnostics = check_fsm_candidates(records, anchor_ids=anchor_ids)
     if diagnostics:
         return dict(status='blocked', diagnostics=diagnostics)
     by_id = {r['id']: r for r in records}
@@ -62,6 +62,8 @@ def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard
         return dict(status='blocked', reason='fsm_not_found')
     if (fsm['snapshotId'], fsm['profileId']) != (snapshot_id, profile_id):
         return dict(status='stale', reason='scope_mismatch')
+    if any(r['instancePath'] != fsm['instancePath'] for r in records):
+        return dict(status='blocked', reason='instance_scope_mismatch')
     states = [by_id[r] for r in fsm['stateRefs']]
     moves = [by_id[r] for r in fsm['transitionRefs']]
     widths = {s['encoding']['width'] for s in states if s['encoding']['status'] == 'defined'}
@@ -119,5 +121,6 @@ def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard
             continue
         evaluations.append(dict(id=case.get('id'), **evaluate_transition(neutral, case.get('state'), case.get('signals'))))
     return dict(status='candidate', fsmId=fsm_id, snapshotId=snapshot_id, profileId=profile_id,
+                instancePath=list(fsm['instancePath']), anchorIdsResolved=anchor_ids is not None,
                 analysis=analysis, guardQueries=queries, expectations=channels,
                 transitionEvaluations=evaluations, reviewState='candidate', behaviorVerified=False)
