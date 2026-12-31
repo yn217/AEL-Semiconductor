@@ -327,7 +327,7 @@ def _review(model, body):
     if body["decision"] not in {"approved", "rejected", "deferred"} | ({"proposed"} if origin else set()):
         raise ValueError("Invalid decision")
     if body["decision"] == "approved":
-        if previous and model.reviews.get(key, {}).get("decision", "stale") == "stale" and _unrefreshed_spec_basis(model, key):
+        if _unrefreshed_spec_basis(model, key):
             raise ValueError("Refresh the specification source evidence before approval")
         if item["kind"] == "Trace" and not _eligible(model, item):
             raise ValueError("Trace is invalid or its anchors are unresolved")

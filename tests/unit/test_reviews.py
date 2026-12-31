@@ -25,10 +25,11 @@ class StaleReviewBasisTest(unittest.TestCase):
         item = dict(kind='Requirement', applicability=dict(profiles=['default']))
         model = SimpleNamespace(records={'REQ': item}, profile='default', reviews={}, target_digest=lambda _: 'D')
         body = dict(targetId='REQ', targetDigest='D', decision='approved', reason='checked')
-        with patch.object(reviews, '_history', return_value='REV-OLD'), \
-             patch.object(reviews, '_unrefreshed_spec_basis', return_value=True):
-            with self.assertRaisesRegex(ValueError, 'Refresh the specification'):
-                reviews._review(model, body)
+        for previous in (None, 'REV-OLD'):
+            with self.subTest(previous=previous), patch.object(reviews, '_history', return_value=previous), \
+                 patch.object(reviews, '_unrefreshed_spec_basis', return_value=True):
+                with self.assertRaisesRegex(ValueError, 'Refresh the specification'):
+                    reviews._review(model, body)
 
 
 class LargeAnchorUpgradeTest(unittest.TestCase):
