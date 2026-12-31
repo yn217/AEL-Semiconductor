@@ -49,8 +49,12 @@ def _async(state, inp):
         if not history or any((a ^ b).bit_count() != 1 for a, b in zip(history, history[1:])):
             raise ValueError("sender history must contain single-bit transitions")
         before, after = (_integer(inp[k], 0, 15) for k in ("before", "after"))
-        if before not in history or after not in history or history.index(after) < history.index(before):
+        before_edges = [i for i, gray in enumerate(history) if gray == before]
+        after_edges = [i for i, gray in enumerate(history) if gray == after]
+        if not before_edges or not after_edges or max(after_edges) < min(before_edges):
             raise ValueError("sample order not supported by sender history")
+        if max(before_edges) > min(after_edges):
+            raise ValueError("sample order ambiguous across pointer wrap")
         return dict(sampleChangedBits=(before ^ after).bit_count(), receiverOneBitRequired=False)
     if operation == "sync_structure":
         stages = _integer(state["stages"], 1, 16)

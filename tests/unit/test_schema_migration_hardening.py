@@ -34,6 +34,14 @@ class MigrationHardeningTest(unittest.TestCase):
             sm.init_store(other, {"a.json": {}}, generation="../bad")
         self.assertFalse(other.exists())
 
+    def test_untracked_generation_files_cannot_be_silently_dropped(self):
+        generation = sm.open_current(self.root)
+        (generation / "unexpected.txt").write_text("keep", encoding="utf8")
+        with self.assertRaises(sm.MigrationRefused):
+            sm.manifest(generation, strict=True)
+        with self.assertRaises(sm.MigrationRefused):
+            sm.plan(self.root, [sm.Step(1, 2, rename)], 2)
+
     def test_plan_binds_transform_validation_and_context(self):
         step = sm.Step(1, 2, rename, validate=lambda r: bool(r.get("text")))
         ctx = dict(snapshotId="S", profileId="P")

@@ -203,7 +203,8 @@ class SyncSession:
 
     def disconnect(self):
         self.online = False
-        self._clear_choices()
+        # Invalidate in-flight responses even if the tool reconnects before they arrive.
+        self.local_selection_changed()
 
     def reconnect(self):
         self.online = True

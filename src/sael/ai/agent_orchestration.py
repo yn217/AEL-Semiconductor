@@ -446,11 +446,17 @@ def dependency_status(task, by_id):
     for item in task.dependencies:
         d = _dep_id(item)
         dep = by_id[d]
-        reviewed = d in task.reviewed_dependencies or (isinstance(item, Dependency) and item.require == "reviewed")
-        need = {"reviewed"} if reviewed else VALID_ARTIFACT_STATES
+        mode = item.require if isinstance(item, Dependency) else "valid"
+        if d in task.reviewed_dependencies:
+            mode = "reviewed"
         if dep.state == "failed" or (dep.state == "blocked" and dep.reason == "dependency_failed"):
             return "failed"
-        if dep.state not in need:
+        valid = bool(dep.outputRefs) and dep.state in VALID_ARTIFACT_STATES
+        if mode == "reviewed":
+            valid = dep.state == "reviewed" and bool(dep.outputRefs)
+        elif mode == "valid_or_blocked" and dep.state == "blocked" and dep.diagnostics:
+            valid = True
+        if not valid:
             waiting = True
     return "waiting" if waiting else "satisfied"
 

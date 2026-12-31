@@ -86,7 +86,7 @@ class SpecCompletenessTest(unittest.TestCase):
 
 
 
-SCOPE = dict(id='S1', snapshotId='snap1', profileId='p', catalogDigest='c', partitionDigest='d', ruleSetDigest='r', bounds={})
+SCOPE = dict(id='S1', snapshotId='snap1', profileId='p', catalogDigest='c', partitionDigest='d', ruleSetDigest='r', bounds={}, approvalState='approved')
 GATE = dict(scopeFixed=True, cursorExhausted=True, missingMaterials=0, undecidedApplicability=0)
 
 

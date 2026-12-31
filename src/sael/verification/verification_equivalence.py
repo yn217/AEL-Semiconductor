@@ -550,12 +550,13 @@ def approve(proposal, catalog, approver, catalog_profile_id=None,
     if (catalog_profile_id != proposal["profileId"]
             or catalog_semantic_version != proposal["semanticVersion"]):
         raise ValueError("Profile or semantic version mismatch")
-    if "inputDigests" in proposal:
-        rebound = bind_merge(proposal, current_snapshot_id, current_signatures, proposal.get('refutations', ()))
-        if current_snapshot_id != proposal["snapshotId"] or rebound["inputDigests"] != proposal["inputDigests"]:
-            raise ValueError("Snapshot or input digest changed")
-        if rebound["unresolved"]:
-            raise ValueError("Obligation mapping changed")
+    if not proposal.get("inputDigests") or not proposal.get("snapshotId"):
+        raise ValueError("Merge must be bound to a snapshot and source signatures before approval")
+    rebound = bind_merge(proposal, current_snapshot_id, current_signatures, proposal.get('refutations', ()))
+    if current_snapshot_id != proposal["snapshotId"] or rebound["inputDigests"] != proposal["inputDigests"]:
+        raise ValueError("Snapshot or input digest changed")
+    if rebound["unresolved"]:
+        raise ValueError("Obligation mapping changed")
     patterns = catalog["patterns"]
     for pid in [proposal["survivorId"]] + proposal["sourceIds"]:
         if patterns.get(pid, {}).get("status") != "active":

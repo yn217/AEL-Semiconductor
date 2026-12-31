@@ -127,10 +127,12 @@ def evaluate_targets(scope, dimensions, *, cursor_exhausted, missing_materials, 
             if state == "evaluated" and evaluation_evidence(row.get("evidenceRef"), key):
                 evaluated.add(key)
                 review = row.get("review")
-                self_review = (row.get("evaluatorKind") == "human" and
-                               (not row.get("evaluatorId") or not isinstance(review, dict)
-                                or row["evaluatorId"] == review.get("reviewerId")))
-                if reviewed_evidence(review, "review", key, row["evidenceRef"]) and not self_review:
+                evaluator_kind, evaluator_id = row.get("evaluatorKind"), row.get("evaluatorId")
+                independent = (evaluator_kind == "ai" or
+                               (evaluator_kind == "human" and isinstance(evaluator_id, str)
+                                and bool(evaluator_id.strip()) and isinstance(review, dict)
+                                and evaluator_id != review.get("reviewerId")))
+                if reviewed_evidence(review, "review", key, row["evidenceRef"]) and independent:
                     reviewed.add(key)
             elif state == "blocked":
                 blocked.add(key)

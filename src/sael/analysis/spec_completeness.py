@@ -274,6 +274,9 @@ def evaluate(scope, dimensions, gate):
     """gate: {scopeFixed, cursorExhausted: bool|None, missingMaterials, undecidedApplicability: int|None}."""
     if not isinstance(scope, dict) or any(scope.get(k) is None for k in SCOPE_KEYS):
         raise ValueError('scope needs ' + ', '.join(SCOPE_KEYS))
+    if (not isinstance(scope['bounds'], dict) or any(not isinstance(scope[k], str) or not scope[k].strip()
+            for k in SCOPE_KEYS if k != 'bounds')):
+        raise ValueError('scope identity must contain nonempty strings and object bounds')
     if not isinstance(dimensions, dict) or not dimensions or any(d not in DIMENSIONS for d in dimensions):
         raise ValueError('dimensions must be a non-empty object keyed by known dimension names')
     if not isinstance(gate, dict):
@@ -288,8 +291,19 @@ def evaluate(scope, dimensions, gate):
             unavailable = dict(rate=None, reason='inconsistent counts')
             rates[name] = dict(applicable=None, enumeration=unavailable, evaluation=unavailable,
                                review=unavailable, unapprovedExclusions=None, counts={})
-    if 'approvalState' in scope and scope['approvalState'] != 'approved':
+    if scope.get('approvalState') is None:
+        unknown.append('scope approvalState')
+    elif scope['approvalState'] != 'approved':
         blockers.append('scope is not approved')
+    required = scope['bounds'].get('dimensions')
+    if required is not None:
+        if (not isinstance(required, list) or not required or any(not isinstance(d, str) or d not in DIMENSIONS for d in required)
+                or len(set(required)) != len(required)):
+            raise ValueError('scope dimensions must be distinct known dimension names')
+        for name in sorted(set(required) - set(dimensions)):
+            unknown.append(name + ': dimension not provided')
+        if set(dimensions) - set(required):
+            raise ValueError('dimensions outside frozen scope')
     for key in ('scopeFixed', 'cursorExhausted'):
         v = gate.get(key)
         if v is None:
@@ -314,7 +328,9 @@ def evaluate(scope, dimensions, gate):
 
 
 def scope_key(scope):
-    return json.dumps({k: scope[k] for k in SCOPE_KEYS}, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    identity = {k: scope[k] for k in SCOPE_KEYS}
+    identity['approvalState'] = scope.get('approvalState')
+    return json.dumps(identity, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
 
 
 def reevaluate(history, scope, dimensions, gate):

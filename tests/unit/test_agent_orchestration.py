@@ -216,7 +216,7 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(aging, ["OLD"])
 
     def test_dependencies_and_reviewed_requirement(self):
-        ts = [T("A", 1, 1, state="proposed"), T("B", 1, 2, dependencies=("A",)),
+        ts = [T("A", 1, 1, state="proposed", outputRefs=("artifact-A",)), T("B", 1, 2, dependencies=("A",)),
               T("C", 1, 3, dependencies=("A",), reviewed_dependencies=frozenset({"A"})),
               T("D", 1, 4, state="stale"), T("E", 1, 5, dependencies=("D",))]
         sel, _ = select_ready(ts, cfg(workers=9), 0)
@@ -228,6 +228,13 @@ class SchedulerTests(unittest.TestCase):
             select_ready(ts, cfg(), 0)
         self.assertEqual(detect_cycle([T("A", 1, 1, dependencies=("A",))]), "A")
         self.assertEqual(detect_cycle([T("A", 1, 1, dependencies=("X",))]), "X")
+
+    def test_dependency_requires_artifact_or_explicit_blocked_diagnostic(self):
+        upstream = T("A", 1, 1, state="proposed")
+        downstream = T("B", 1, 2, dependencies=(Dependency("A", "valid_or_blocked"),))
+        self.assertEqual(select_ready([upstream, downstream], cfg())[0], [])
+        upstream = T("A", 1, 1, state="blocked", diagnostics=("missing evidence",))
+        self.assertEqual(select_ready([upstream, downstream], cfg())[0], ["B"])
 
     def test_failed_dependency_blocks_downstream_only(self):
         ts = [T("A", 1, 1, state="failed"), T("B", 1, 2, dependencies=("A",)),

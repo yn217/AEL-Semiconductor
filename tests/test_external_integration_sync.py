@@ -93,6 +93,19 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["overlay"], dict(target="existing"))
         self.assertTrue(self.session.status()["viewerUsable"])
 
+    async def test_reconnect_discards_response_from_previous_connection(self):
+        session = self.session
+        class ReconnectingTransport(Transport):
+            async def request_selection(self, message, target):
+                session.disconnect()
+                session.reconnect()
+                return await super().request_selection(message, target)
+
+        session.overlay = dict(target="existing")
+        result = await session.synchronize(ReconnectingTransport(session), MSG, {"top/u": ["A"]})
+        self.assertEqual(result["state"], "discarded")
+        self.assertEqual(session.overlay, dict(target="existing"))
+
     async def test_echo_and_unmapped_path_do_not_fire(self):
         result = await self.session.synchronize(self.transport, dict(MSG, cause="programmatic"), {})
         self.assertEqual(result["state"], "ignored")

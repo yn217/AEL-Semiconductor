@@ -15,7 +15,7 @@ HUMAN = dict(state="approved", reviewerKind="human", reviewerId="REV", evidenceR
 
 def target(key, scope=SCOPE, **changes):
     return dict(targetKey=key, scopeDigest=scope_digest(scope), state="evaluated",
-                applicability="applicable", evidenceRef="SRC-" + key,
+                applicability="applicable", evidenceRef="SRC-" + key, evaluatorKind="ai",
                 review=dict(HUMAN, evidenceRef="REVIEW-" + key)) | changes
 
 
@@ -115,12 +115,19 @@ class TargetCompletenessTests(unittest.TestCase):
         result = run(data)
         self.assertTrue(result["complete"])
         self.assertIn("unknown requirements", result["note"])
+        unknown_evaluator = target("A")
+        del unknown_evaluator["evaluatorKind"]
+        self.assertFalse(run(dict(plannedKeys=["A"], targets=[unknown_evaluator]))["complete"])
         data["targets"][0] = target("A", review=dict(HUMAN, reviewerKind="ai"))
         self.assertFalse(run(data)["complete"])
         data["targets"][0] = target("A", review=None)
         self.assertFalse(run(data)["complete"])
         data["targets"][0] = target("A")
-        self.assertFalse(run(data, scope=dict(SCOPE, approvalState="draft"))["complete"])
+        draft_scope = dict(SCOPE, approvalState="draft")
+        with self.assertRaises(ValueError):
+            run(data, scope=draft_scope)
+        data["targets"][0] = target("A", scope=draft_scope)
+        self.assertFalse(run(data, scope=draft_scope)["complete"])
 
     def test_d06_scope_change_retains_old_denominator_and_rejects_stale_records(self):
         first = run(dict(plannedKeys=["A"], targets=[target("A")]))

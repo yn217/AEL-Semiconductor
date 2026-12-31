@@ -17,6 +17,7 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
+import stat
 import tempfile
 from types import CodeType
 
@@ -141,10 +142,32 @@ def current_generation(root):
     return name
 
 
-def manifest(directory):
+def manifest(directory, *, strict=False):
     directory = Path(directory)
-    return {p.relative_to(directory).as_posix(): _sha(p.read_bytes())
-            for p in sorted(directory.rglob("*.json")) if p.is_file()}
+    if not directory.is_dir():
+        raise MigrationRefused("generation directory is missing")
+    result = {}
+    pending = [directory]
+    while pending:
+        parent = pending.pop()
+        for path in (parent, *sorted(parent.iterdir())):
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode) or (getattr(info, "st_file_attributes", 0) &
+                                               getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+                raise MigrationRefused("generation contains a link")
+            if path == parent:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+            elif stat.S_ISREG(info.st_mode) and path.suffix == ".json":
+                h = hashlib.sha256()
+                with path.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        h.update(chunk)
+                result[path.relative_to(directory).as_posix()] = h.hexdigest()
+            elif strict:
+                raise MigrationRefused("generation contains an unsupported file")
+    return dict(sorted(result.items()))
 
 
 def _journals(root):
@@ -231,7 +254,7 @@ def plan(root, steps, target, *, reference_fields=("target", "refs"), expected_c
     steps = list(steps)
     root = Path(root)
     gen = open_current(root)
-    source = manifest(gen)
+    source = manifest(gen, strict=True)
     files, incompatible, diagnostics, total_new = {}, [], [], 0
     converted_all, source_files, review_required, conversion_trace = {}, {}, [], {}
     for name in source:
@@ -469,11 +492,11 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
 
         try:
             fault("lock")
-            source = manifest(gen)
+            source = manifest(gen, strict=True)
             source_files = {n: json.loads((gen / n).read_text("utf-8")) for n in source}
             backup = mig / "backups" / journal["id"]
             shutil.copytree(gen, backup)
-            if manifest(backup) != source:
+            if manifest(backup, strict=True) != source:
                 raise MigrationRefused("backup verification failed")
             mark(step="backup-verified", backupRef=str(backup.relative_to(root)))
             fault("backup")
@@ -495,7 +518,7 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             for name, data in staged.items():
                 (stage / name).parent.mkdir(parents=True, exist_ok=True)
                 (stage / name).write_bytes(_dump(data))
-            stage_digest = digest(manifest(stage))
+            stage_digest = digest(manifest(stage, strict=True))
             mark("staged", "staged", step_output=stage_digest, stagingRoot=str(stage.relative_to(root)))
             fault("staged")
             _check_target(staged, gen, source_files, reference_fields)
@@ -515,10 +538,10 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
                     raise MigrationRefused("migration review notice would overwrite source data")
                 (stage / notice_name).write_bytes(_dump(notice))
                 journal["reviewNotice"] = notice_name
-            mark("validated", "validated", step_input=stage_digest, postDigest=digest(manifest(stage)), reviewRequired=required)
+            mark("validated", "validated", step_input=stage_digest, postDigest=digest(manifest(stage, strict=True)), reviewRequired=required)
             fault("validated")
             mark("publishing")
-            if manifest(gen) != source or current_generation(root) != gen.name:
+            if manifest(gen, strict=True) != source or current_generation(root) != gen.name:
                 raise MigrationRefused("source changed before publication")
             os.rename(stage, root / "generations" / new_name)
             fault("renamed")
@@ -584,8 +607,8 @@ def _verify_publication(root, journal, *, published):
     target = root / "generations" / generation
     if not backup.is_dir() or not target.is_dir():
         raise RecoveryRequired("migration backup or target generation missing")
-    pre = digest(manifest(backup))
-    target_manifest = manifest(target)
+    pre = digest(manifest(backup, strict=True))
+    target_manifest = manifest(target, strict=True)
     post = digest(target_manifest)
     if pre != journal.get("preDigest") or post != journal.get("postDigest"):
         raise RecoveryRequired("migration generation digest mismatch")
@@ -593,7 +616,7 @@ def _verify_publication(root, journal, *, published):
         trace = journal["conversionTrace"]
         if not isinstance(trace, dict) or digest(trace) != journal.get("conversionTraceDigest"):
             raise RecoveryRequired("migration conversion trace digest mismatch")
-        if set(trace) != set(manifest(backup)):
+        if set(trace) != set(manifest(backup, strict=True)):
             raise RecoveryRequired("migration conversion trace files differ")
         try:
             for name, entries in trace.items():
@@ -640,7 +663,7 @@ def recover_store(root):
                     not re.fullmatch(r"[A-Za-z0-9_-]+", journal.get("id", ""))):
                 raise RecoveryRequired("invalid journal generation")
             live = current_generation(root)
-            live_digest = digest(manifest(root / "generations" / live))
+            live_digest = digest(manifest(root / "generations" / live, strict=True))
             if live == new_name:
                 if journal["state"] != "publishing" or not journal.get("postDigest") or live_digest != journal["postDigest"]:
                     raise RecoveryRequired("published generation does not match validated journal")

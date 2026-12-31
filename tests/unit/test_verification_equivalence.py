@@ -274,6 +274,15 @@ def proposal(**over):
 
 
 class MergeTests(unittest.TestCase):
+    def approve_bound(self, p, catalog, reviewer=HUMAN, profile='prof', version='1'):
+        sig = dict(profileId='prof', scopeRef='scope', preconditionRefs=[],
+                   stimulusSequence=[], temporalRelations=[], resourceRelations=[],
+                   expectedChecks=[dict(id='E1', text='check')], obligationRefs=['O2'], semanticVersion='1')
+        signatures = {'P1': sig, 'P2': copy.deepcopy(sig)}
+        bound = ve.bind_merge(p, 'snapshot', signatures)
+        return ve.approve(bound, catalog, reviewer, profile, version,
+                          current_snapshot_id='snapshot', current_signatures=signatures)
+
     def test_proposal_holds_required_fields(self):
         p = proposal()
         self.assertEqual(p["survivorId"], "P1")
@@ -292,7 +301,7 @@ class MergeTests(unittest.TestCase):
     def test_approval_keeps_alias_history_and_no_delete(self):
         cat = ve.new_catalog(["P1", "P2"])
         before = copy.deepcopy(cat)
-        new, approved = ve.approve(proposal(), cat, HUMAN, "prof", "1")
+        new, approved = self.approve_bound(proposal(), cat)
         self.assertEqual(cat, before)
         self.assertIn("P2", new["patterns"])
         self.assertEqual(new["patterns"]["P2"]["status"], "superseded")
@@ -303,7 +312,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(approved["state"], "approved")
 
     def test_old_evidence_not_migrated(self):
-        new, _ = ve.approve(proposal(), ve.new_catalog(["P1", "P2"]), HUMAN, "prof", "1")
+        new, _ = self.approve_bound(proposal(), ve.new_catalog(["P1", "P2"]))
         self.assertEqual(new["legacyEvidence"][0]["ref"], "run-7")
         self.assertFalse(new["legacyEvidence"][0]["migratedToSurvivor"])
 
@@ -311,6 +320,10 @@ class MergeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ve.approve(proposal(), ve.new_catalog(["P1", "P2"]),
                        dict(kind="ai", id="m"), "prof", "1")
+
+    def test_unbound_proposal_cannot_be_approved(self):
+        with self.assertRaisesRegex(ValueError, 'bound to a snapshot'):
+            ve.approve(proposal(), ve.new_catalog(['P1', 'P2']), HUMAN, 'prof', '1')
 
     def test_unmapped_source_is_unresolved_and_blocks_approval(self):
         p = proposal(obligation_map=[])
@@ -345,7 +358,7 @@ class MergeTests(unittest.TestCase):
 
     def test_double_approval_and_reject(self):
         cat = ve.new_catalog(["P1", "P2"])
-        new, approved = ve.approve(proposal(), cat, HUMAN, "prof", "1")
+        new, approved = self.approve_bound(proposal(), cat)
         with self.assertRaises(ValueError):
             ve.approve(approved, new, HUMAN, "prof", "1")
         rejected = ve.reject(proposal(), HUMAN)

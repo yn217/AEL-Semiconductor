@@ -36,6 +36,12 @@ class CatalogVectors(unittest.TestCase):
         selected[1]['expected']['queue'] = [41, 42]
         self.assertEqual([r['status'] for r in evaluate_catalog_vectors(selected)['results']], ['fail', 'fail'])
 
+    def test_async_repeated_gray_values_do_not_establish_sample_order(self):
+        from sael.verification.ip_oracle_contract import _async
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            _async(dict(sentGray=[0, 1, 3, 1, 0]),
+                   dict(operation='receiver_sample', before=0, after=1))
+
     def test_mshr_pre_state_and_refill_faults(self):
         vectors = json.loads((RESOURCE_ROOT / 'tests/contracts/ip-oracle-local-vectors.json').read_text(
             encoding='utf8'))['vectors']
