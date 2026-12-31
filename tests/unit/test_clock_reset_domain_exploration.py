@@ -12,6 +12,15 @@ def cand(cid, category="reset", **kw):
 
 
 class Exploration(unittest.TestCase):
+    def test_registration_preserves_scope_and_evidence(self):
+        from sael.analysis.clock_reset_exploration import register
+        item = dict(id='C1', category='reset', operands={'source_reset': 'asserted'}, profileId='P',
+                    specVersion='v1', snapshotId='S', sourceAnchors=['A'], expectations={'accept': 'unknown'})
+        row = register([item])['candidates'][0]
+        self.assertEqual((row['profileId'], row['specVersion'], row['snapshotId']), ('P', 'v1', 'S'))
+        item['sourceAnchors'].append('B')
+        self.assertEqual(row['sourceAnchors'], ['A'])
+
     def test_registered_unknown_and_out_of_scope_remain_distinct(self):
         result = cx.explore('P', 'v1', out_of_scope={'reset': 'no reset'})
         counts = cx.coverage(result['candidates'], [])['categories']

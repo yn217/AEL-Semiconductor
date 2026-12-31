@@ -4,6 +4,8 @@ Registers hand-listed combination candidates for the eight §8.3 categories, map
 obligations (docs/09), and reports unexplored apart from out_of_scope. Nothing is inferred: MTBF needs a technology
 basis, an out_of_scope entry needs a reason, and an unmapped candidate is reported as unmapped, never as covered.
 """
+from copy import deepcopy
+
 CATEGORIES = ("clock_run_stop", "reset", "pulse_width_interval", "mode", "one_side_reset_in_flight",
               "stop_release", "mux_switch_request", "icg_enable_test_enable")
 STATUSES = ("unexplored", "explored", "out_of_scope", "unknown")
@@ -35,8 +37,13 @@ def register(candidates):
         else:
             refs = item.get("obligationRefs")
             refs = sorted({r for r in refs if _text(r)}) if isinstance(refs, (list, tuple)) else []
-            rows.append(dict(id=cid, category=item["category"], operands=item["operands"], status=status,
-                             reason=item.get("reason"), obligationRefs=refs, review="draft"))
+            row = dict(id=cid, category=item["category"], operands=deepcopy(item["operands"]), status=status,
+                       reason=item.get("reason"), obligationRefs=refs, review="draft")
+            for key in ("profileId", "specVersion", "snapshotId", "instancePath", "sourceAnchors",
+                        "expectations", "unknownChannels"):
+                if key in item:
+                    row[key] = deepcopy(item[key])
+            rows.append(row)
     return dict(candidates=rows, errors=errors)
 
 
