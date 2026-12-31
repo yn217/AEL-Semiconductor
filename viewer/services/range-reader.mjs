@@ -77,7 +77,7 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     }
     cache.set(key,{text,size});bytes+=size
   }
-  return function read(file,span,page,{background=false}={}){
+  function read(file,span,page,{background=false}={}){
     if(signal?.aborted)return Promise.reject(signal.reason)
     const {startLine:lo,startColumn:a,endLine:hi,endColumn:b}=span
     if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
@@ -118,6 +118,17 @@ export function createRangeReader(signal, {maxEntries=128,maxBytes=8*1024*1024,m
     const task=pending.get(key)
     if(!background)task.promote()
     return task.promise
+  }
+  return function measuredRead(file,span,page,options={}){
+    // Measuring is opt-in. Include queue wait and cache hits, while keeping
+    // background prefetch separate from user-facing evidence latency.
+    if(!globalThis.document?.documentElement?.hasAttribute('data-render-metrics'))return read(file,span,page,options)
+    const start=performance.now(),operation=options.background?'source-prefetch':'source-range'
+    const report=outcome=>window.dispatchEvent(new CustomEvent('sael:operation-timing',{
+      detail:{operation,phase:'response',outcome,ms:performance.now()-start}}))
+    return read(file,span,page,options).then(value=>{report('completed');return value},error=>{
+      report(error?.name==='AbortError'?'cancelled':'failed');throw error
+    })
   }
 }
 

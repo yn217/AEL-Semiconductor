@@ -147,8 +147,10 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{},s
     if(highlight&&highlight.id===event.detail.id&&highlight.epoch===event.detail.epoch)finishHighlight('completed')
   },listenerOptions)
   window.addEventListener('sael:operation-timing',({detail:{operation,phase,outcome,ms}})=>{
-    if(!Number.isFinite(ms)||ms<0||!['verification-save'].includes(operation))return
-    const key=[operation,phase,outcome].join('/')
+    if(!Number.isFinite(ms)||ms<0||!['verification-save','source-range','source-prefetch'].includes(operation))return
+    const key=[operation,phase,outcome,cacheMode].join('/')
+    if(operation==='source-range'||operation==='source-prefetch')
+      record(operation.replaceAll('-','_'),outcome,ms,outcome==='completed',cacheMode)
     const values=operations[key]??=[]
     values.push(ms);if(values.length>limit)values.shift()
   },listenerOptions)
@@ -214,7 +216,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{},s
       selectionToRtl:summarizeSamples(samples.selectionToRtl),
       explicitLinkToRtl:summarizeSamples(samples.explicitLinkToRtl),
       byCacheMode:Object.fromEntries(['unknown','cold','warm'].map(mode=>[mode,
-        Object.fromEntries(['selection_highlight','select_counterpart','explicit_link','open_file','open_10k_file'].map(operation=>
+        Object.fromEntries(['selection_highlight','select_counterpart','explicit_link','open_file','open_10k_file','source_range','source_prefetch'].map(operation=>
           [operation,summarizeSamples(trials.filter(t=>t.cacheMode===mode&&t.operationId===operation&&t.state==='success').map(t=>t.elapsedMs))]))])),
       operationTimings:Object.fromEntries(Object.entries(operations).map(([key,values])=>[key,summarizeSamples(values)])),
       outcomes,
