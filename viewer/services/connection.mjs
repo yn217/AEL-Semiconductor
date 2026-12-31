@@ -25,6 +25,9 @@ const persistentRoutes=new Set([
 ])
 export function isPersistentRequest(input,method,body){
   if(method!=='POST'||typeof input!=='string')return false
+  if(input==='/api/v1/spec-review'){
+    try{return JSON.parse(body).operation==='write'}catch{return false}
+  }
   if(input==='/api/v1/formal-workbench'||input==='/api/v1/run-action'){
     try{
       const op=JSON.parse(body).operation

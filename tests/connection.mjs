@@ -39,6 +39,9 @@ for(const [route,write,read] of [
   assert.equal(isPersistentRequest(route,'POST','invalid'),false)
 }
 assert.equal(isPersistentRequest('/api/v1/reviews','GET'),false)
+for(const operation of ['page','history'])
+  assert.equal(isPersistentRequest('/api/v1/spec-review','POST',JSON.stringify({operation})),false)
+assert.equal(isPersistentRequest('/api/v1/spec-review','POST',JSON.stringify({operation:'write'})),true)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'review'})),false)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'publish',confirmed:true})),true)
 assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST','invalid'),false)
