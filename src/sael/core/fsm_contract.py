@@ -111,6 +111,9 @@ def evaluate_transition(fsm, state, inputs):
     states = [s.get('id') for s in fsm.get('states', []) if isinstance(s, dict)]
     if not all(isinstance(s, str) for s in states) or state not in states or len(states) != len(set(states)):
         return unknown('state_unresolved')
+    structural_errors = [d['code'] for d in check_encoding(fsm) + check_references(fsm) if d['severity'] == 'error']
+    if structural_errors:
+        return unknown('invalid_fsm_structure', diagnostics=structural_errors)
     domains = fsm.get('signals')
     if not isinstance(domains, dict):
         return unknown('signal_domains_undefined')

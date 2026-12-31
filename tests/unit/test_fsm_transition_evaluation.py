@@ -25,6 +25,15 @@ class FsmTransitionEvaluationTest(unittest.TestCase):
         self.assertEqual((result['state'], result['transition'], result['output'], result['resource']),
                          ('IDLE', 'reset', ['clear'], ['release']))
 
+    def test_invalid_encoding_or_reference_cannot_produce_a_transition(self):
+        self.fsm.update(stateWidth=1, states=[dict(id='IDLE', encoding=0), dict(id='RUN', encoding=0)])
+        result = evaluate_transition(self.fsm, 'IDLE', dict(start=1, reset=0))
+        self.assertEqual(result['reason'], 'invalid_fsm_structure')
+        self.assertIn('encoding_duplicate', result['diagnostics'])
+        self.fsm['states'][1]['encoding'] = 1
+        self.fsm['transitions'][0]['to'] = 'MISSING'
+        self.assertEqual(evaluate_transition(self.fsm, 'IDLE', dict(start=1, reset=0))['status'], 'unknown')
+
     def test_partial_inputs_and_hold_do_not_invent_effects(self):
         self.assertEqual(evaluate_transition(self.fsm, 'IDLE', dict(start=1))['reason'], 'guard_or_input_unknown')
         self.assertEqual(evaluate_transition(self.fsm, 'IDLE', dict(start=0, reset=0))['reason'], 'hold_undefined')
