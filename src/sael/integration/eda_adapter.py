@@ -162,7 +162,7 @@ def validate_evidence(item, raw_refs):
     for f in ("kind", "recordRef", "rawArtifactRef", "scopeDigest"):
         if not _text(item[f]):
             errors.append(f"invalid {f}")
-    if item["rawArtifactRef"] not in raw_refs:
+    if not _text(item["rawArtifactRef"]) or item["rawArtifactRef"] not in raw_refs:
         errors.append("unknown rawArtifactRef")
     loc = item["rawLocator"]
     has_pos = isinstance(loc, dict) and any(
@@ -264,6 +264,9 @@ def _validate_files(run, manifest, files, capability, max_bytes, complete):
         parts = rel.replace("\\", "/").split("/")
         if not rel or rel.startswith(("/", "\\")) or ":" in parts[0] or ".." in parts or rel not in files:
             return run.fail("validated", "path", "Unsafe or missing artifact path", relativePath=rel)
+    # Preserve declared source references on subsequent hash/version failures.
+    # These are manifest declarations, and are not evidence of a verified file.
+    run.raw_refs.extend({f: art[f] for f in RAW_FIELDS} for art in declared)
     if sum(len(files[art["relativePath"]]) for art in declared
            if isinstance(files[art["relativePath"]], bytes)) > max_bytes:
         return run.fail("validated", "capacity", "Import exceeds size limit")
@@ -287,7 +290,6 @@ def _validate_files(run, manifest, files, capability, max_bytes, complete):
                             relativePath=art["relativePath"])
         if art["format"] not in capability["formatVersions"] or art["format"] not in PARSERS:
             return run.fail("validated", "unsupported", "Unsupported format", relativePath=art["relativePath"])
-        run.raw_refs.append({f: art[f] for f in RAW_FIELDS})
     run.enter("validated")
 
 
@@ -387,7 +389,9 @@ def import_report(manifest, files, capability, context, store, dry_run=False, ma
         return dict(run.result(dry_run, snapshotId=manifest.get("snapshotId"), profileId=manifest.get("profileId")), status=422)
     key = manifest.get("runId") or manifest.get("importId")
     digest = manifest_digest(manifest)
-    prior = store.get(key) if key else None
+    # Invalid JSON values such as arrays must reach manifest validation rather
+    # than raising an unhashable-key error before diagnostics can be returned.
+    prior = store.get(key) if _text(key) else None
     if prior:
         if prior["manifestDigest"] != digest:
             return dict(state="failed", status=409, complete=False, dryRun=dry_run,
@@ -440,7 +444,7 @@ def import_evidence_run(model, manifest_path, dry_run=False, command_artifact=No
     import evidence
     try:
         result = evidence.import_manifest(model, manifest_path, dry_run, command_artifact=command_artifact)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         code = "conflict" if "manifest conflicts with existing run" in str(error) else "invalid"
         return dict(status=409 if code == "conflict" else 422, state="failed", complete=False, dryRun=dry_run,
                     diagnostics=[dict(stage="validated", code=code, message=str(error))])

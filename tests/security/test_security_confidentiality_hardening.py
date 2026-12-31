@@ -9,6 +9,15 @@ import security_confidentiality as security
 
 
 class Hardening(unittest.TestCase):
+    def test_malformed_send_scope_and_clock_are_denied(self):
+        from datetime import datetime
+        policy = security.parse_policy(dict(id='p', allowedProviderIds=['provider'],
+            allowedArtifactIds=['a'], allowedClassification=['internal'], allowExternal=True,
+            expiresAt='2099-01-01T00:00:00Z', approvalRef='review'))
+        self.assertEqual(security.check_send(policy, 'provider', 'a', 'internal'), ['invalid-send-scope'])
+        self.assertEqual(security.check_send(policy, 'provider', ['a'], 'internal', datetime(2026, 1, 1)),
+                         ['current-time-unknown'])
+
     def test_checked_open_regular_file_and_reject_escape(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / 'project'

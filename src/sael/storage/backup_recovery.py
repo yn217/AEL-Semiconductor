@@ -89,7 +89,7 @@ def _git_dirty(root, paths):
         batch = paths[offset:offset + 100]
         try:
             result = subprocess.run(["git", "-C", str(root), "--literal-pathspecs", "status",
-                                     "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+                                     "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored=traditional",
                                      "--", *batch], capture_output=True, check=True, timeout=30)
             for row in result.stdout.split(b"\0"):
                 if row:

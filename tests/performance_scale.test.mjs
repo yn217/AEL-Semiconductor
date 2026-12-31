@@ -35,25 +35,32 @@ test('pyramid upper levels equal direct summary without double counting',()=>{
   const v=[{v:0},{v:0},{v:1},{u:true},{v:1},null,{v:5},{v:5},{v:0},{v:2},{v:2}]
   const levels=buildPyramid(v,3), top=levels.at(-1)[0]
   assert.deepEqual(top,summarizeBucket(v))
-  assert.equal(top.transitions,6);assert.ok(top.hasUnknown)
+  assert.equal(top.transitions,5);assert.ok(top.hasUnknown)
   assert.equal(top.min,0);assert.equal(top.max,5)
   assert.equal(levels[0][5].n,0)
   assert.equal(summarizeBucket([null]).min,null)
   assert.notDeepEqual(summarizeBucket([null]),summarizeBucket([{u:true}]))
   assert.throws(()=>buildPyramid(v,1),RangeError)
 })
+test('dump gaps do not create transitions across missing samples',()=>{
+  const samples=[{v:0},null,null,{v:1}]
+  assert.equal(summarizeBucket(samples).transitions,0)
+  assert.equal(buildPyramid(samples,2).at(-1)[0].transitions,0)
+})
 test('short pulse survives aggregation',()=>{
   const v=Array(100).fill({v:0});v[50]={v:1}
   assert.equal(buildPyramid(v,10).at(-1)[0].transitions,2)
 })
 test('targets stay unknown unless 30 verified successes',()=>{
-  const t=(ms,o={})=>({state:'success',correct:true,ms,...o})
+  const t=(ms,o={})=>({state:'success',correct:true,ms,snapshotId:'s',profileId:'p',
+    fixtureDigest:'fixture',buildDigest:'build',cacheMode:'warm',...o})
   const thirty=ms=>Array.from({length:30},()=>t(ms))
   assert.equal(evaluateTarget('hierarchy',[]).verdict,'unknown')
   assert.equal(evaluateTarget('hierarchy',thirty(10).slice(0,29)).verdict,'unknown')
   assert.equal(evaluateTarget('hierarchy',[...thirty(10).slice(1),t(1,{correct:false})]).verdict,'unknown')
   assert.equal(evaluateTarget('hierarchy',[...thirty(10).slice(1),{state:'timeout'}]).verdict,'unknown')
   assert.equal(evaluateTarget('hierarchy',thirty(10)).verdict,'pass')
+  assert.equal(evaluateTarget('hierarchy',thirty(10).map(t=>({...t,fixtureDigest:null}))).verdict,'unknown')
   assert.equal(evaluateTarget('hierarchy',thirty(51)).verdict,'fail')
   assert.equal(evaluateTarget('nope',thirty(1)).verdict,'unknown')
 })

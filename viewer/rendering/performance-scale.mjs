@@ -62,24 +62,27 @@ export function decodeScene(buffer,{snapshot,profile}){
 }
 
 // Waveform pyramid. Sample: {v:number} known, {u:true} unknown (X/Z), null = no data.
-const EMPTY={n:0,first:null,last:null,transitions:0,hasUnknown:false,min:null,max:null}
+const EMPTY={n:0,length:0,startsPresent:false,endsPresent:false,first:null,last:null,transitions:0,hasUnknown:false,min:null,max:null}
 export function summarizeBucket(samples){
   let s={...EMPTY}
   for(const x of samples)s=mergeBuckets(s,leaf(x))
   return s
 }
 function leaf(x){
-  if(x==null)return {...EMPTY}
+  if(x==null)return {...EMPTY,length:1}
   const known=!x.u
-  return {n:1,first:x,last:x,transitions:0,hasUnknown:!known,min:known?x.v:null,max:known?x.v:null}
+  return {n:1,length:1,startsPresent:true,endsPresent:true,first:x,last:x,transitions:0,hasUnknown:!known,min:known?x.v:null,max:known?x.v:null}
 }
 const same=(a,b)=>!!a.u===!!b.u&&(a.u||a.v===b.v)
 const lo=(a,b)=>a===null?b:b===null?a:Math.min(a,b)
 const hi=(a,b)=>a===null?b:b===null?a:Math.max(a,b)
 // Transition between adjacent buckets is counted exactly once, in the merge.
 export function mergeBuckets(a,b){
-  if(!a.n)return {...b};if(!b.n)return {...a}
-  return {n:a.n+b.n,first:a.first,last:b.last,transitions:a.transitions+b.transitions+(same(a.last,b.first)?0:1),
+  if(!a.length)return {...b};if(!b.length)return {...a}
+  // A dump gap is not a transition between its surrounding samples.
+  const transition=a.endsPresent&&b.startsPresent&&!same(a.last,b.first)?1:0
+  return {n:a.n+b.n,length:a.length+b.length,startsPresent:a.startsPresent,endsPresent:b.endsPresent,
+    first:a.first??b.first,last:b.last??a.last,transitions:a.transitions+b.transitions+transition,
     hasUnknown:a.hasUnknown||b.hasUnknown,min:lo(a.min,b.min),max:hi(a.max,b.max)}
 }
 export function buildPyramid(samples,fanout=4){
@@ -102,11 +105,12 @@ export function evaluateTarget(name,trials,{required=30}={}){
   if(!Number.isSafeInteger(required)||required<1||!Array.isArray(trials))return {verdict:'unknown',reason:'invalid-trials'}
   const ok=trials.filter(t=>t?.state==='success'&&t.correct===true&&Number.isFinite(t.ms)&&t.ms>=0)
   if(ok.length!==required||ok.length!==trials.length)return {verdict:'unknown',reason:'incomplete-or-unverified',samples:ok.length}
-  for(const key of ['snapshotId','profileId','cacheMode']){
-    const values=trials.map(t=>t[key]).filter(v=>v!==undefined)
-    if(values.length&&(values.length!==trials.length||new Set(values).size!==1))
-      return {verdict:'unknown',reason:'mixed-'+key,samples:ok.length}
+  for(const key of ['snapshotId','profileId','fixtureDigest','buildDigest','cacheMode']){
+    const values=trials.map(t=>t[key])
+    if(values.some(v=>typeof v!=='string'||!v.trim()))return {verdict:'unknown',reason:'missing-'+key,samples:ok.length}
+    if(new Set(values).size!==1)return {verdict:'unknown',reason:'mixed-'+key,samples:ok.length}
   }
+  if(!['cold','warm'].includes(trials[0].cacheMode))return {verdict:'unknown',reason:'invalid-cacheMode',samples:ok.length}
   const sorted=ok.map(t=>t.ms).sort((x,y)=>x-y), p95=sorted[Math.ceil(sorted.length*.95)-1]
   return {verdict:p95<=goal?'pass':'fail',p95Ms:p95,goalMs:goal,samples:ok.length}
 }

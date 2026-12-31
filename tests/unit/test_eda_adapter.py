@@ -294,6 +294,25 @@ class Model:
 
 
 class T(unittest.TestCase):
+    def test_malformed_import_id_and_reference_return_diagnostics(self):
+        manifest, files = make("delay,1,ps,top.u,REQ-1\n")
+        manifest["runId"] = ["invalid"]
+        result = eda_adapter.import_report(manifest, files, IMPORT_CAP, CTX, {})
+        self.assertEqual((result["status"], result["state"]), (422, "failed"))
+        item = dict(kind="timing", recordRef="r1", rawArtifactRef=[], rawLocator=dict(line=2),
+                    unit="ps", quality="normalized", diagnostics=[], scopeDigest="s")
+        self.assertIn("unknown rawArtifactRef", eda_adapter.validate_evidence(item, set()))
+
+    def test_hash_failure_retains_declared_source_without_committing(self):
+        manifest, files = make("delay,1,ps,top.u,REQ-1\n")
+        manifest["inputArtifacts"][0]["sha256"] = "0" * 64
+        store = {}
+        result = eda_adapter.import_report(manifest, files, IMPORT_CAP, CTX, store)
+        self.assertEqual(result["diagnostics"][0]["code"], "hash")
+        self.assertEqual(result["rawArtifacts"][0]["artifactRef"], manifest["inputArtifacts"][0]["artifactRef"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(store, {})
+
     def test_read_only_capability(self):
         self.assertTrue(eda_adapter.CAPABILITY["readOnly"])
 

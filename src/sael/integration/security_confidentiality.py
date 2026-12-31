@@ -469,6 +469,12 @@ def check_send(policy, provider_id, artifact_ids, classification, now=None):
     """Return reasons list; empty means allowed. One violation blocks the whole send."""
     if policy is None:
         return ["no-policy"]
+    if (not isinstance(provider_id, str) or not isinstance(classification, str)
+            or not isinstance(artifact_ids, (list, tuple, set, frozenset))
+            or any(not isinstance(a, str) or not a for a in artifact_ids)):
+        return ["invalid-send-scope"]
+    if now is not None and (not isinstance(now, datetime) or now.tzinfo is None):
+        return ["current-time-unknown"]
     reasons = []
     if not policy.approval_ref:
         reasons.append("approval-missing")

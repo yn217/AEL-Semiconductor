@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
 from unittest.mock import patch
 
 import backup_recovery as backup
@@ -11,6 +12,17 @@ from soc_evaluation_fixture import propose_topology
 
 
 class BackupHardening(unittest.TestCase):
+    def test_ignored_source_is_not_treated_as_clean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("generated/\n", encoding="utf8")
+            (root / "generated").mkdir()
+            (root / "generated" / "dirty.sv").write_text("module m; endmodule", encoding="utf8")
+            plan = backup.plan_backup(root, [dict(path="generated/dirty.sv", kind="source")], root.parent)
+            self.assertFalse(plan["ok"])
+            self.assertEqual(plan["dirtySources"], ["generated/dirty.sv"])
+
     def test_git_dirty_scope_requires_decision(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
