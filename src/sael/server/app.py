@@ -7125,11 +7125,26 @@ class Handler(BaseHTTPRequestHandler):
                 start, size = params.get("start", "0"), params.get("size", "50")
                 if not start.isdecimal() or not size.isdecimal() or len(start) > 7 or len(size) > 3:
                     return self.error(400, "Invalid hierarchy page")
-                result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
+                if int(start) > 1_000_000 or not 1 <= int(size) <= 100:
+                    return self.error(400, "Invalid hierarchy page")
                 if url.path.startswith("/api/v1/interface-contract/"):
                     import sael.core.interface_contract as interface_contract
-                    result = interface_contract.connections(
-                        {**result, "snapshot": model.snapshot_id, "profile": model.profile})
+                    cache = getattr(model, "interface_catalog_cache", None)
+                    if cache is None:
+                        cache = model.interface_catalog_cache = {}
+                    result = cache.get(module)
+                    if result is None:
+                        def fetch_page(offset, count):
+                            page = hierarchy.children(model, module, offset, count)
+                            return {**page, "snapshot": model.snapshot_id, "profile": model.profile}
+                        result = interface_contract.connection_catalog(fetch_page)
+                        if len(cache) >= 8:
+                            cache.clear()
+                        cache[module] = result
+                    result = {**result, "items": result["items"][int(start):int(start) + int(size)],
+                              "start": int(start)}
+                else:
+                    result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
             requested = params.get("snapshot")
             if url.path.startswith("/api/v1/") and requested in self.state.retired_snapshot_ids:

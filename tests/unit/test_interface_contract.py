@@ -468,6 +468,16 @@ def page(items, **extra):
 
 
 class ConnectionsTest(unittest.TestCase):
+    def test_catalog_groups_endpoints_across_pages(self):
+        from sael.core.interface_contract import connection_catalog
+        edges = [edge("a", "ip", [("o", "net")]), edge("b", "ip", [("i", "net")])]
+        def fetch(start, size):
+            return page(edges[start:start + 1], total=2, start=start)
+        catalog = connection_catalog(fetch)
+        self.assertTrue(catalog["complete"])
+        self.assertEqual([e["instance"] for e in catalog["items"][0]["endpoints"]], ["a", "b"])
+        self.assertFalse(connection_catalog(fetch, limit=1)["complete"])
+
     def test_same_module_instances_stay_distinct_and_order_kept(self):
         result = connections(page([edge("u1", "ip", [("o", "bus[7:0]")]),
                                    edge("u0", "ip", [("i", "bus[7:0]")])]))

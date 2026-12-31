@@ -422,9 +422,9 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       }
       if(start===0&&ancestors.length===1){
         const button=element('button','接続一覧(契約比較)'), result=element('div')
-        button.onclick=async()=>{
+        const loadConnections=async(offset=0)=>{
           try{
-            const query=new URLSearchParams({snapshot:snapshotId,module,start:'0',size:'50'})
+            const query=new URLSearchParams({snapshot:snapshotId,module,start:String(offset),size:'50'})
             const response=await fetch('/api/v1/interface-contract/connections?'+query,{headers})
             if(!response.ok)throw Error('接続一覧を取得できません。')
             const body=await response.json()
@@ -438,8 +438,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 else if(hit?.artifactId)openSource(hit.artifactId,1)
               }
             })
+            if(offset>0){const prev=element('button','前の接続');prev.onclick=()=>loadConnections(Math.max(0,offset-50));result.append(prev)}
+            if(offset+body.data.items.length<body.data.total){const next=element('button','次の接続');next.onclick=()=>loadConnections(offset+50);result.append(next)}
           }catch(error){result.textContent=error.message}
         }
+        button.onclick=()=>loadConnections()
         container.append(button,result)
       }
       if(start===0&&ancestors.length===1){

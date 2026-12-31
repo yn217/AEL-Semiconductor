@@ -593,12 +593,15 @@ def connections(hierarchy_page):
             for (name, low, high), _ in parts:
                 nets.setdefault((name, low, high), []).append(
                     {**_endpoint(edge, port), "order": order})
-    keys = list(nets)
     flagged = set()
-    for x, a in enumerate(keys):
-        for b in keys[x + 1:]:
-            if _overlaps(a, b):
-                flagged.update((a, b))
+    by_name = {}
+    for key in nets:
+        by_name.setdefault(key[0], []).append(key)
+    for keys in by_name.values():
+        for x, a in enumerate(keys):
+            for b in keys[x + 1:]:
+                if _overlaps(a, b):
+                    flagged.update((a, b))
     context = {"snapshot": hierarchy_page.get("snapshot"), "profile": hierarchy_page.get("profile")}
     items = []
     for key, endpoints in nets.items():
@@ -619,13 +622,37 @@ def connections(hierarchy_page):
             "direction": "unknown", "compatibility": "unknown",
             "reason": "no reviewed producer/consumer contract",
         })
-    covered = hierarchy_page["total"] <= hierarchy_page.get("start", 0) + len(hierarchy_page["items"])
+    # A terminal page alone cannot establish that endpoints from earlier pages were grouped.
+    covered = hierarchy_page.get("start", 0) == 0 and hierarchy_page["total"] <= len(hierarchy_page["items"])
     return {"status": "available", "module": hierarchy_page["module"],
             "artifactId": hierarchy_page.get("artifactId"),
             "profile": hierarchy_page.get("profile"),
             "items": items, "total": len(items), "skipped": skipped,
             "unconnected": unconnected, "tieOffs": tie_offs,
             "complete": covered and not skipped}
+
+
+def connection_catalog(fetch_page, limit=2000):
+    """Group endpoints across contiguous hierarchy pages, bounded to limit instances."""
+    items, first, total = [], None, None
+    while len(items) < limit:
+        page = fetch_page(len(items), min(100, limit - len(items)))
+        if page.get("status") != "available":
+            return connections(page) if first is None else dict(connections(dict(first, items=items)), complete=False)
+        if first is None:
+            first, total = page, page["total"]
+        if (page.get("start", 0) != len(items) or page.get("total") != total or
+                any(page.get(k) != first.get(k) for k in ("module", "artifactId", "snapshot", "profile"))):
+            return dict(connections(dict(first, items=items)), complete=False)
+        batch = page.get("items") or []
+        if not batch:
+            break
+        items.extend(batch)
+        if len(items) >= total:
+            break
+    if first is None:
+        return dict(status="unknown", items=[], total=0, complete=False)
+    return connections(dict(first, start=0, items=items, total=total))
 
 
 def _overlaps(a, b):
