@@ -14,6 +14,17 @@ from sael.verification.async_fifo_workbench import inspect_fifo, receipt_bytes, 
 
 
 class AsyncFifoInspectionEvidenceTests(unittest.TestCase):
+    def test_flag_checks_require_exact_domain_and_property_expression(self):
+        from sael.verification.async_fifo_workbench import _flag_checks
+        rtl = (ROOT / "examples/async_fifo/rtl/async_fifo.sv").read_text(encoding="utf8")
+        sva = (ROOT / "examples/async_fifo/verif/async_fifo_sva.sv").read_text(encoding="utf8")
+        self.assertTrue(all(_flag_checks(rtl, sva).values()))
+        bad = sva.replace("empty == (rgray == rq2_wgray)", "empty == (rgray == rq1_wgray)")
+        self.assertFalse(_flag_checks(rtl, bad)["empty_read_edge"])
+        bad = sva.replace("a_full_flag: assert property (@(posedge wclk)",
+                          "a_full_flag: assert property (@(posedge rclk)")
+        self.assertFalse(_flag_checks(rtl, bad)["full_write_edge"])
+
     def test_sync_stages_require_their_destination_clock_and_reset(self):
         from sael.verification.async_fifo_workbench import _sync_structure
         rtl = (ROOT / "examples/async_fifo/rtl/async_fifo.sv").read_text(encoding="utf8")

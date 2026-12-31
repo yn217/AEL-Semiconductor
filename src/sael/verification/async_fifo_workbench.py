@@ -37,6 +37,24 @@ def _span(lines, span):
     return "\n".join(part)
 
 
+def _compact(text):
+    return re.sub(r"\s+", "", text)
+
+
+def _flag_checks(rtl, sva):
+    rtl, sva = _compact(rtl), _compact(sva)
+    return {
+        "full_write_domain": _compact("assign full = (wgray == {~wq2_rgray[PTR_W-1:PTR_W-2], "
+                                      "wq2_rgray[PTR_W-3:0]});") in rtl,
+        "empty_read_domain": _compact("assign empty = (rgray == rq2_wgray);") in rtl,
+        "full_write_edge": _compact("a_full_flag: assert property (@(posedge wclk) "
+            "disable iff (!w_ready) full == (wgray == {~wq2_rgray[PTR_W-1:PTR_W-2], "
+            "wq2_rgray[PTR_W-3:0]})") in sva,
+        "empty_read_edge": _compact("a_empty_flag: assert property (@(posedge rclk) "
+            "disable iff (!r_ready) empty == (rgray == rq2_wgray)") in sva,
+    }
+
+
 def _sync_structure(text):
     """Conservative structural check of the two first-stage fanouts."""
     clean = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -97,6 +115,11 @@ def inspect_fifo(model):
                     raise ValueError("Unresolved trace: " + link["id"])
                 for span in link["spans"]:
                     if "span" in span:
+                        expected = "rtl" if link["relation"] == "implemented_by" else "sva"
+                        artifact = model.records.get(span["artifactId"], {})
+                        if (link["targetId"] != span["artifactId"]
+                                or artifact.get("artifactKind") != expected):
+                            raise ValueError("Trace span belongs to a different artifact: " + link["id"])
                         fragments[link["relation"]].append(_span(_source(model, span["artifactId"]), span["span"]))
             for pattern in patterns:
                 if not any(l["targetId"] == pattern for l in links):
@@ -121,12 +144,7 @@ def inspect_fifo(model):
                     "read_clock_property": bool(re.search(r"a_write_sync:[^;]*@\(posedge rclk\)[^;]*rq2_wgray == \$past\(rq1_wgray\)", sva, re.S)),
                 }
             else:
-                checks = {
-                    "full_write_domain": bool(re.search(r"assign full =[^;]*\bwq2_rgray\b[^;]*;", rtl)),
-                    "empty_read_domain": bool(re.search(r"assign empty =[^;]*\brq2_wgray\b[^;]*;", rtl)),
-                    "full_write_edge": bool(re.search(r"a_full_flag:[^;]*@\(posedge wclk\)", sva, re.S)),
-                    "empty_read_edge": bool(re.search(r"a_empty_flag:[^;]*@\(posedge rclk\)", sva, re.S)),
-                }
+                checks = _flag_checks(rtl, sva)
             rows.append(dict(id=fx, requirementId=req, patternIds=list(patterns), checks=checks,
                              status="pass" if all(checks.values()) else "fail",
                              links=[dict(id=l["id"], targetId=l["targetId"], spans=l["spans"]) for l in links],
