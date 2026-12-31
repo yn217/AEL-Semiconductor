@@ -38,3 +38,10 @@ class ManualRequirementRevision(unittest.TestCase):
             self.assertEqual(current.records[prior['id']], prior)
             ref = current.records[body['id']]['extensions']['manualDraft']['revises']
             self.assertEqual(ref, dict(id=prior['id'], revision=prior['revision'], digest=model_loader.digest(prior)))
+            prior_path = root / '.sael' / 'requirements' / (prior['id'] + '.json')
+            changed = json.loads(prior_path.read_text(encoding='utf8'))
+            changed['statement'] += ' Changed after revision.'
+            prior_path.write_text(json.dumps(changed), encoding='utf8')
+            reloaded = model_loader.load(root)
+            self.assertTrue(any(d['ruleId'] == 'REV-001' and d['entityId'] == body['id']
+                                for d in reloaded.diagnostics))

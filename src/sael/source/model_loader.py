@@ -2778,6 +2778,19 @@ class Model:
                 self.report("ID-001", rid, "Duplicate field ID")
             if r.get("parent") and self.ref(rid, r["parent"], r["kind"]):
                 parents[rid] = r["parent"]
+            if r["kind"] == "Requirement":
+                draft = r.get("extensions", {}).get("manualDraft", {})
+                if isinstance(draft, dict) and "revises" in draft:
+                    prior = draft["revises"]
+                    if (not isinstance(prior, dict) or not isinstance(prior.get("id"), str)
+                            or prior["id"] == rid or not isinstance(prior.get("revision"), int)
+                            or not isinstance(prior.get("digest"), str)):
+                        self.report("REF-001", rid, "Invalid requirement revision reference")
+                    else:
+                        predecessor = self.ref(rid, prior["id"], "Requirement")
+                        if predecessor and (predecessor["revision"] != prior["revision"]
+                                            or digest(predecessor) != prior["digest"]):
+                            self.report("REV-001", rid, "Requirement revision predecessor changed", partial=True)
             if (r["kind"] == "Anchor" and rid not in self.resolved
                     and rid not in self.sv_checked and rid not in self.range_checked):
                 self.check_anchor(r, cancel_event)
