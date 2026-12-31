@@ -12,15 +12,20 @@ def admit_target(task, *, active_snapshot, active_profile, approved_declarations
         task.get("snapshotId"), task.get("profileId")
     ) != (active_snapshot, active_profile):
         issues.append(dict(code="SCOPE_MISMATCH", status="unknown"))
-    approvals = frozenset(approved_declarations)
+    # The trusted registry binds approval to declaration content, not just an ID.
+    approvals = approved_declarations if isinstance(approved_declarations, dict) else {}
     assumption_approvals = frozenset(approved_assumptions)
     for assumption in task.get("assumptions", []):
         if assumption.get("reviewState") == "approved" and assumption.get("id") not in assumption_approvals:
             issues.append(dict(code="ASSUMPTION_UNAPPROVED", status="unknown", assumption=assumption.get("id")))
     for name, variable in (task.get("variables") or {}).items():
         ref = variable.get("declarationRef") if isinstance(variable, dict) else None
-        if not isinstance(ref, str) or ref not in approvals:
+        approved = approvals.get(ref) if isinstance(ref, str) else None
+        if not isinstance(approved, dict) or approved != {k: v for k, v in variable.items() if k != 'declarationRef'}:
             issues.append(dict(code="DECLARATION_UNAPPROVED", status="unknown", variable=name))
+        elif (approved.get('reviewState') != 'approved' or approved.get('state') != 'two'
+              or (approved.get('type') == 'Bits' and type(approved.get('signed')) is not bool)):
+            issues.append(dict(code="DECLARATION_INCOMPLETE", status="unknown", variable=name))
     classification = solver_target.classify_task(task)
     issues.extend(classification["issues"])
     status = next((s for s in ("unsupported", "unknown") if any(
