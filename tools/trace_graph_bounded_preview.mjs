@@ -42,11 +42,16 @@ export function exploreBoundedGraph(handle, query) {
   if (result.state === 'error' || result.state === 'stale') return result
   const inventoryComplete = prepared.complete
   const unresolved = result.nodes.some(n => !n.quality || n.quality === 'unknown')
-  const complete = result.state === 'ready' && inventoryComplete && !unresolved
+  const scopeComplete = result.state === 'ready' && inventoryComplete && !unresolved
+  // Depth-boundary probing can also stop conservatively at its budget.
+  // Neither case proves that the reachable graph was exhausted.
+  const complete = scopeComplete && !result.depthLimited
   return {...result, state:complete?'ready':'partial', partial:!complete,
     graphDigest:handle.graphDigest, queryDigest:hash(query),
-    inventoryComplete, totalEdges:complete?result.edges.length:null,
+    inventoryComplete, depthScopeComplete:scopeComplete,
+    edgesWithinDepth:scopeComplete?result.edges.length:null,
+    totalEdges:complete?result.edges.length:null,
     stopReasons:[...result.stopReasons, ...(!inventoryComplete?['inventory_incomplete']:[]),
-      ...(unresolved?['unresolved_node']:[])],
+      ...(unresolved?['unresolved_node']:[]), ...(result.depthLimited?['depth_boundary']:[])],
     traversalScanLimit:query.edgeBudget, depthProbeLimit:query.edgeBudget}
 }
