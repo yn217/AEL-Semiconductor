@@ -234,4 +234,7 @@ def window_transactions(transactions, window):
 def compare_to_peak(measured, peak):
     if measured.get("status") != "ok" or peak.get("status") != "ok":
         return unknown("missing-input")
-    return dict(status="ok", ratio=str(Decimal(measured["bitsPerSecond"]) / Decimal(peak["bitsPerSecond"])))
+    actual, ceiling = _num(measured.get("bitsPerSecond")), _num(peak.get("bitsPerSecond"))
+    if actual is None or ceiling is None or actual < 0 or ceiling <= 0:
+        return unknown("invalid-peak-comparison")
+    return dict(status="ok", ratio=str(actual / ceiling))

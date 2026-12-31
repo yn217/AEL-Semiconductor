@@ -12,6 +12,11 @@ def D(v):
 
 
 class PerformanceContractTest(unittest.TestCase):
+    def test_zero_or_missing_peak_cannot_be_a_ratio(self):
+        measured = pc.bandwidth(8, 1)
+        self.assertEqual(pc.compare_to_peak(measured, pc.bandwidth(0, 1))["status"], "unknown")
+        self.assertEqual(pc.compare_to_peak(measured, dict(status="ok"))["status"], "unknown")
+
     def test_malformed_transaction_is_unknown(self):
         import performance_contract as pc
         window = dict(start=0, end=10, includeIncomplete=True)
