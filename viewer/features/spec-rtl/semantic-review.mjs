@@ -586,7 +586,9 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         let result=null
         try{result=await post({operation:'read',snapshotId:ctx.snapshotId,profileId:ctx.profileId,
           traceId:ctx.traceId,instance:ctx.instance})}catch{}
-        if(!matchesJudgmentReceipt(result,judgment))throw Error(error.message+' · 保存結果は未確認です。同じ判断の再試行では同じ要求IDを使用します。')
+        if(result?.context?.snapshotId!==ctx.snapshotId||result?.context?.profileId!==ctx.profileId||
+          result?.context?.traceId!==ctx.traceId||!matchesJudgmentReceipt(result?.judgments?.[aspect],judgment))
+          throw Error(error.message+' · 保存結果は未確認です。同じ判断の再試行では同じ要求IDを使用します。')
         saved=result.judgments[aspect]
       }
       drafts.delete(draftId(aspect))
