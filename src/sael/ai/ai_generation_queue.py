@@ -6,12 +6,42 @@ in `needs_review`; nothing is approved here. Timestamps are caller-supplied UTC 
 """
 import json
 from hashlib import sha256
+from uuid import uuid4
 
 import exploration_queue as q
 from ai_verification_generation import (BATCH_LIMIT, MAX_ATTEMPTS, validate_candidate,
                                         validate_structured_candidate)
 
 QueueError = q.QueueError
+
+
+def process_window(conn, run_id, max_targets, respond, anchors, *, clock, lease_deadline, **options):
+    """Process at most max_targets leases, then persist a pause for later resumption.
+
+    Retries consume the window too. The caller supplies the provider and independent
+    review callbacks through options; a window never grants approval.
+    """
+    if type(max_targets) is not int or max_targets < 1:
+        raise ValueError('positive target window required')
+    attempted = 0
+    while attempted < max_targets:
+        now = clock()
+        keys = process_reviewed_batch(conn, run_id, uuid4().hex, now, lease_deadline(now), respond, anchors,
+                                      clock=clock, limit=min(BATCH_LIMIT, max_targets - attempted), **options)
+        if not keys:
+            break
+        attempted += len(keys)
+    state = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+    if state is None:
+        raise QueueError('Unknown run')
+    progress = counts(conn, run_id)
+    if not progress['partial'] and progress['enumerationComplete'] and state['state'] in ('queued', 'running', 'partial'):
+        state = q.finalize(conn, run_id, clock())
+    elif attempted == max_targets and state['state'] in ('queued', 'running', 'pausing', 'paused'):
+        state = q.pause(conn, run_id, clock())
+    else:
+        state = state['state']
+    return dict(attempted=attempted, state=state, counts=counts(conn, run_id))
 
 
 def start_run(conn, run, keys, now, page_size=BATCH_LIMIT * 10):

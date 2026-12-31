@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import exploration_queue as q
-from ai_generation_queue import counts, process_reviewed_batch, start_run
+from ai_generation_queue import counts, process_reviewed_batch, process_window, start_run
 from ai_verification_generation import target_key
 from unit.test_ai_verification_generation import cand
 
@@ -38,6 +38,23 @@ def process_batch(conn, run_id, token, now, lease_until, respond, anchors, **ove
 
 
 class GenQueue(unittest.TestCase):
+    def test_window_pauses_at_exact_limit_and_resumes_from_disk(self):
+        with TemporaryDirectory() as d:
+            path = str(Path(d) / 'queue.db')
+            conn = q.open_queue(path)
+            start_run(conn, RUN, KEYS[:53], T(0))
+            opts = options()
+            clock = opts.pop('clock')
+            result = process_window(conn, 'G', 50, good, ANCH, clock=clock, lease_deadline=lambda _: T(30), **opts)
+            self.assertEqual((result['attempted'], result['state'], result['counts']['unprocessed']), (50, 'paused', 3))
+            conn.close()
+            conn = q.open_queue(path)
+            q.resume(conn, 'G', T(3))
+            result = process_window(conn, 'G', 50, good, ANCH, clock=lambda: T(4),
+                                    lease_deadline=lambda _: T(30), **opts)
+            self.assertEqual((result['attempted'], result['state'], result['counts']['unprocessed']), (3, 'completed', 0))
+            conn.close()
+
     def test_provider_failure_requeues_and_empty_run_is_exhausted(self):
         conn = q.open_queue()
         start_run(conn, RUN, KEYS[:1], T(0))
