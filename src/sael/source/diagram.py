@@ -150,6 +150,31 @@ def resolve_targets(model, artifact, targets):
     return out
 
 
+def targets_for_anchors(model, artifact, anchor_ids):
+    """Resolve source anchors to current, registered SVG selection targets."""
+    record = model.records.get(artifact, {})
+    if record.get('artifactKind') != 'diagram' or not record.get('diagramView') or artifact not in model.sources:
+        raise ValueError('registered diagram unavailable')
+    if (not isinstance(anchor_ids, (list, tuple)) or not anchor_ids or len(anchor_ids) > 128
+            or any(not isinstance(a, str) or not a for a in anchor_ids)
+            or len(set(anchor_ids)) != len(anchor_ids)):
+        raise ValueError('1-128 distinct anchor IDs required')
+    if artifact in model.stale:
+        return dict(status='stale', targets=[], unresolved=list(anchor_ids), unmapped=[])
+    _, svg_ids = read(model.sources[artifact])
+    wanted = set(anchor_ids)
+    resolved = {a for a in wanted if a in model.resolved and model.records.get(a, {}).get('kind') == 'Anchor'}
+    found, targets = set(), []
+    for element in record['diagramView']['elements']:
+        eid = element['elementId']
+        matches = sorted(resolved.intersection(element.get('anchorIds', [])))
+        if matches and eid in svg_ids:
+            found.update(matches)
+            targets.append(dict(target=target(model, artifact, eid), anchorIds=matches))
+    return dict(status='resolved', targets=targets, unresolved=sorted(wanted - resolved),
+                unmapped=sorted(resolved - found))
+
+
 def links(model, artifact, element_id=None):
     view = model.records[artifact]["diagramView"]
     result = []

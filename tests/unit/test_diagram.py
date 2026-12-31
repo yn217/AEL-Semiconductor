@@ -11,6 +11,17 @@ from source_index import open_source
 
 
 class DiagramTests(unittest.TestCase):
+    def test_source_anchor_returns_current_svg_target(self):
+        model = model_loader.load(ROOT / 'examples/sync_fifo')
+        art = 'ART-FIFO-DIAGRAM'
+        anchor = diagram.links(model, art, 'write_gate')[0]['anchors'][0]['id']
+        result = diagram.targets_for_anchors(model, art, [anchor, 'missing-anchor'])
+        self.assertEqual(result['unresolved'], ['missing-anchor'])
+        target = next(t['target'] for t in result['targets'] if t['target']['elementId'] == 'write_gate')
+        self.assertTrue(diagram.resolve_targets(model, art, [target])['resolved'])
+        model.stale.add(art)
+        self.assertEqual(diagram.targets_for_anchors(model, art, [anchor])['status'], 'stale')
+
     def test_reject_recursive_svg_resources(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "recursive.svg"

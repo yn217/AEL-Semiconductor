@@ -106,6 +106,9 @@ def parse(argv):
     coverage = commands.add_parser("coverage", help="report verification completeness by profile")
     reduction = commands.add_parser('pattern-reduction', help='compare local verification patterns without changing them')
     reduction.add_argument('--input', required=True, help='project-relative JSON reduction job')
+    diagram_targets = commands.add_parser('diagram-targets', help='find versioned SVG targets for source anchors')
+    diagram_targets.add_argument('--diagram', required=True)
+    diagram_targets.add_argument('--anchors', nargs='+', required=True)
     authoring_inventory = commands.add_parser('spec-authoring-inventory', help='page the read-only specification source inventory')
     authoring_inventory.add_argument('--artifact', action='append', help='registered specification artifact ID; default all in profile')
     authoring_inventory.add_argument('--offset', type=int, default=0)
@@ -486,6 +489,10 @@ def execute(args):
             return result, 2
     if m.fatal:
         return result, 2
+    if args.command == 'diagram-targets':
+        from sael.source.diagram import targets_for_anchors
+        data = targets_for_anchors(m, args.diagram, args.anchors)
+        return data, 0 if data['status'] == 'resolved' else 1
     if args.command == 'spec-authoring-inventory':
         from sael.ai.authoring_inventory import project_inventory, inventory_page
         manifest = project_inventory(m, args.artifact)
