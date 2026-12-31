@@ -235,6 +235,14 @@ class NumAt08ReferenceModelStale(unittest.TestCase):
 
 
 class NumAt07BidirectionalCompare(unittest.TestCase):
+    def test_stage_source_anchor_is_preserved_for_comparison(self):
+        from sael.core.datapath_numeric import numeric_view
+        anchor = {'id': 'ANC-REF', 'artifact': 'ART-REF', 'snapshot': {'span': {'startLine': 42, 'endLine': 45}}}
+        vector = dict(id='VEC', snapshotId='S', profileId='P', type='ReferenceVector', anchor=anchor)
+        operation = dict(id='OP', snapshotId='S', profileId='P', type='NumericOperation', referenceModelRef='VEC')
+        view = numeric_view('S', 'P', [], [operation], [], [vector])
+        self.assertEqual(view['operations'][0]['referenceModel']['anchor'], anchor)
+
     def test_bidirectional_scoped_observations(self):
         rows = [dict(id=role, role=role, operationId='OP', snapshotId='S', profileId='P',
                      sampleId='T', formatRef='F', inputDigest='I', sourceRef='SRC-'+role,
