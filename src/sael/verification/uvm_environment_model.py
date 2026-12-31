@@ -28,6 +28,24 @@ def check(doc):
                 problems.append(f"{key}: id {item['id']!r} already used in {ids[item['id']]}")
             ids.setdefault(item['id'], key)
     classes = {c['id'] for c in doc.get('staticClasses', ())}
+    bases = {c['id']: c['baseClassRef'] for c in doc.get('staticClasses', ())}
+    visited = set()
+    for cid in bases:
+        path, positions = [], set()
+        current = cid
+        while current in bases and current not in visited:
+            if current in positions:
+                problems.append(f"staticClasses: inheritance cycle at {current!r}")
+                break
+            positions.add(current)
+            path.append(current)
+            current = bases[current]
+        visited.update(path)
+    for index, override in enumerate(doc.get('factoryOverrides', ())):
+        for field in ('requestedTypeRef', 'replacementTypeRef'):
+            ref = override[field]
+            if ref != 'unknown' and ref not in classes:
+                problems.append(f"factoryOverrides[{index}]: {field} {ref!r} is not a static class")
     for key in ('constructionCandidates', 'runtimeComponents'):
         for item in doc.get(key, ()):
             if item['declaredClassRef'] not in classes:
@@ -53,10 +71,13 @@ def check(doc):
 def unknown_fields(doc):
     """Paths whose value is the literal 'unknown'; callers must show these as unjudged, never as confirmed."""
     found = []
+    classes = {c['id'] for c in doc.get('staticClasses', ())}
     for key, items in doc.items():
         if isinstance(items, list):
             for index, item in enumerate(items):
                 found.extend(f'$.{key}[{index}].{name}' for name, value in item.items() if value == 'unknown')
+                if key == 'staticClasses' and item['baseClassRef'] not in classes | {'unknown'}:
+                    found.append(f'$.{key}[{index}].baseClassRef')
     return found
 
 

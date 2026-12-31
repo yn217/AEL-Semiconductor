@@ -31,6 +31,13 @@ def mutated(fn):
 
 
 class UvmEnvironmentModelTest(unittest.TestCase):
+    def test_factory_types_and_inheritance_cycles(self):
+        self.assertTrue(mutated(lambda d: d['factoryOverrides'][0].update(replacementTypeRef='NOPE')))
+        self.assertTrue(mutated(lambda d: d['staticClasses'][0].update(baseClassRef='C2')))
+        doc = copy.deepcopy(DOC)
+        doc['staticClasses'][0]['baseClassRef'] = 'EXTERNAL'
+        self.assertIn('$.staticClasses[0].baseClassRef', load_candidate(doc)['unknown'])
+
     def test_runtime_identity_and_evidence_quality(self):
         self.assertTrue(mutated(lambda d: d['runtimeComponents'][1].update(pathSegments=['env', 'a0'])))
         self.assertEqual(mutated(lambda d: d['runtimeComponents'][1].update(pathSegments=['env', 'a0'], runId='run2')), [])
