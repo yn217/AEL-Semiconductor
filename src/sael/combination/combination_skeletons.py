@@ -143,7 +143,7 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
     response can be recovered by resending. Same id with other content is a conflict. Any input change
     (snapshot, profile, catalog, selection or kind) stales the run before the step is refused.
     """
-    if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume", "approve", "cancel") or not isinstance(params, dict):
+    if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume", "recover", "approve", "cancel") or not isinstance(params, dict):
         raise ValueError("Invalid work action")
     if action == "finalize" and type(params.get("budgetStopped", False)) is not bool:
         raise queue.QueueError("budgetStopped must be a boolean")
@@ -164,6 +164,9 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
         raise queue.QueueError("Run is no longer active")
 
     def respond():
+        if action == "recover":
+            count = queue.recover_expired_leases(conn, run_id, now)
+            return dict(action=action, recovered=count)
         if action == "retry":
             queue.retry(conn, run_id, params.get("targetKey"), now)
             return dict(action=action, targetKey=params["targetKey"])

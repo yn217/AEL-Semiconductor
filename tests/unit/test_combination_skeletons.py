@@ -23,6 +23,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_recover_expired_paused_worker_through_product_entry(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        ops = ['OP-RD', 'OP-WR']
+        t0, t1, expired = '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z', '2026-01-01T00:02:00Z'
+        with closing(queue.open_queue(':memory:')) as conn:
+            register_page(model, entries, 'ordered_pair', ops, conn, 'R', 4)
+            def work(request, action, params, now):
+                return work_run(model, entries, 'ordered_pair', ops, conn, 'R', request, action, params, now)
+            lease = work('acquire', 'acquire', dict(token='old', leaseSeconds=60), t0)['response']['item']
+            self.assertEqual(work('pause', 'pause', {}, t1)['response']['state'], 'pausing')
+            recovered = work('recover', 'recover', {}, expired)
+            self.assertEqual(recovered['response']['recovered'], 1)
+            self.assertEqual(work('recover', 'recover', {}, expired)['response'], recovered['response'])
+            with self.assertRaises(queue.QueueError):
+                work('late', 'commit', dict(targetKey=lease['targetKey'], token='old', status='proposed', output='{}'), expired)
+            self.assertEqual(work('resume', 'resume', {}, expired)['response']['state'], 'running')
+            new = work('new', 'acquire', dict(token='new', leaseSeconds=60), expired)['response']['item']
+            self.assertEqual(new['targetKey'], lease['targetKey'])
+            self.assertEqual(new['attempt'], 2)
+
     def test_finalize_rejects_non_boolean_budget_flag(self):
         from sael.core.exploration_queue import QueueError, finalize
         for value in ("false", 0, 1, None):
