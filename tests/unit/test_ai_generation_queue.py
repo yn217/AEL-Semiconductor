@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import subprocess
 import sys
 import unittest
 
@@ -35,6 +36,24 @@ def options(**over):
 
 def process_batch(conn, run_id, token, now, lease_until, respond, anchors, **over):
     return process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, **options(**over))
+
+
+def generation_worker(path, phase):
+    """Run the public window entry in a separate process with a local fake provider."""
+    conn = q.open_queue(path)
+    try:
+        if phase == 'start':
+            start_run(conn, RUN, KEYS, T(0))
+        else:
+            q.resume(conn, 'G', T(3))
+        opts = options()
+        opts.pop('clock')
+        result = process_window(conn, 'G', 50 if phase == 'start' else 120, good, ANCH,
+                                clock=lambda: T(2 if phase == 'start' else 4),
+                                lease_deadline=lambda _: T(30), **opts)
+        print(json.dumps(result))
+    finally:
+        conn.close()
 
 
 class GenQueue(unittest.TestCase):
@@ -74,24 +93,19 @@ class GenQueue(unittest.TestCase):
     def test_stop_after_50_resume_from_file_completes_120_without_double_count(self):
         with TemporaryDirectory() as d:
             db = str(Path(d) / 'g.db')
+            def worker(phase):
+                output = subprocess.check_output([sys.executable, '-B', str(Path(__file__).resolve()),
+                                                  '--worker', db, phase], text=True)
+                return json.loads(output)
+            first = worker('start')
+            self.assertEqual((first['state'], first['counts']['targetsProcessed'],
+                              first['counts']['unprocessed']), ('paused', 50, 70))
+            # The first worker has exited before a new interpreter opens the ledger.
+            second = worker('resume')
+            self.assertEqual((second['attempted'], second['state']), (70, 'completed'))
             conn = q.open_queue(db)
-            start_run(conn, RUN, KEYS, T(0))
-            done, n = 0, 0
-            while done < 50:
-                done += len(process_batch(conn, 'G', f'a{n}', T(1), T(30), good, ANCH))
-                n += 1
-            self.assertEqual(done, 50)
-            self.assertEqual((counts(conn, 'G')['targetsProcessed'], counts(conn, 'G')['unprocessed']), (50, 70))
-            conn.close()  # process stop
-            conn = q.open_queue(db)
-            c = counts(conn, 'G')
-            self.assertEqual((c['targetsProcessed'], c['unprocessed'], c['partial']), (50, 70, True))
-            n = 0
-            while process_batch(conn, 'G', f'b{n}', T(2), T(30), good, ANCH):
-                n += 1
             c = counts(conn, 'G')
             self.assertEqual((c['targetsProcessed'], c['unprocessed'], c['partial'], c['humanApproved']), (120, 0, False, 0))
-            self.assertEqual(q.finalize(conn, 'G', T(3)), 'completed')
             self.assertEqual(conn.execute('SELECT MAX(attempts) FROM exploration_item').fetchone()[0], 1)
             conn.close()
 
@@ -203,4 +217,7 @@ class GenQueue(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    if len(sys.argv) == 4 and sys.argv[1] == '--worker':
+        generation_worker(sys.argv[2], sys.argv[3])
+    else:
+        unittest.main()
