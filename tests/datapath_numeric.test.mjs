@@ -52,6 +52,8 @@ assert.equal(m.OP2[3],'参照モデル: 未判定 / 原文: 未判定')
 assert.deepEqual(m.T1,['T1','入力 -128 / 中間 unknown','期待 unknown','実測 -128'])
 m=by('hex')
 assert.equal(m.T1[1],'入力 0x80 / 中間 unknown')
+assert.deepEqual(m['T1-format'],['T1 形式','8bit / 符号付き','小数部 未判定','表示 hex / 操作 未判定'])
+assert.equal(m['T1-sources'][2],'期待 未記録')
 assert.equal(m.excluded[1],'別profile/版の記録 2 件')
 
 // whole-view unknown / missing

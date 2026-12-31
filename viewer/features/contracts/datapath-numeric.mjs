@@ -64,7 +64,16 @@ export function numericRows(result,radix='signed'){
   }
   ;(result.traceRows||[]).forEach((r,i)=>{
     const t=traceRow(r,radix)
-    rows.push({kind:'trace',id:r.id||'trace'+i,cells:[r.id||'trace'+i,'入力 '+t.input+' / 中間 '+t.intermediate,'期待 '+t.expected,'実測 '+t.actual]})
+    const id=r.id||'trace'+i
+    rows.push({kind:'trace',id,cells:[id,'入力 '+t.input+' / 中間 '+t.intermediate,'期待 '+t.expected,'実測 '+t.actual]})
+    const width=Number.isInteger(r.width)?r.width+'bit':'幅 未判定'
+    const sign=typeof r.signed==='boolean'?(r.signed?'符号付き':'符号なし'):'符号 未判定'
+    const fraction=Number.isInteger(r.fractionBits)?r.fractionBits+'bit':'未判定'
+    const sources=key=>typeof r.sources?.[key]?.sourceRef==='string'?r.sources[key].sourceRef:'未記録'
+    rows.push({kind:'trace-format',id:id+'-format',cells:[id+' 形式',width+' / '+sign,
+      '小数部 '+fraction,'表示 '+radix+' / 操作 '+text(r.operationRef)]})
+    rows.push({kind:'trace-evidence',id:id+'-sources',cells:[id+' 根拠',
+      '入力 '+sources('input')+' / 中間 '+sources('intermediate'),'期待 '+sources('expected'),'実測 '+sources('actual')]})
   })
   if(result.excluded)rows.push({kind:'status',id:'excluded',cells:['除外','別profile/版の記録 '+result.excluded+' 件','','']})
   if(!rows.length)rows.push({kind:'status',id:'none',cells:['記録なし','','','']})
