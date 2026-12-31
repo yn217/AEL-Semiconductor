@@ -996,7 +996,7 @@ export function mappedFocusIndex(index,count,key){
 
 // Avoid AltGraph text entry and browser/OS shortcuts without both modifiers.
 export function paneFocusShortcut(event,bindings={spec:'Ctrl+Alt+1',right:'Ctrl+Alt+2'}){
-  if(event.isComposing||event.metaKey||!event.ctrlKey||!event.altKey||
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.metaKey||!event.ctrlKey||!event.altKey||
     event.shiftKey||event.getModifierState?.('AltGraph'))return null
   const digit=/^Digit([1-4])$/.exec(event.code||'')?.[1]
   const binding=digit?'Ctrl+Alt+'+digit:null

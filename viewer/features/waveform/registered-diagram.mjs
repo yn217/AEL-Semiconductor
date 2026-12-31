@@ -1,4 +1,12 @@
 import {mountDiagramWaveCandidates} from './diagram-wave-candidates.mjs'
+// A bounded keyboard alternative to selecting SVG elements by pointer.
+export function diagramElementPage(ids,query='',offset=0,size=100){
+  const term=String(query).normalize('NFKC').toLowerCase().trim()
+  const matches=term?ids.filter(id=>id.normalize('NFKC').toLowerCase().includes(term)):ids
+  const start=Math.max(0,Math.min(offset,Math.max(0,Math.floor((matches.length-1)/size)*size)))
+  return {items:matches.slice(start,start+size),total:matches.length,offset:start,
+    previous:start?Math.max(0,start-size):null,next:start+size<matches.length?start+size:null}
+}
 // Read-only registered diagram. Selection uses registered SVG element IDs only.
 export function mountRegisteredDiagram(host,{request,context,openSource,openWaveSignal}){
   const doc=host.ownerDocument, ns='http://www.w3.org/2000/svg'
@@ -8,10 +16,28 @@ export function mountRegisteredDiagram(host,{request,context,openSource,openWave
   load.type='button';status.setAttribute('role','status')
   const plus=el('button','拡大'),minus=el('button','縮小'),reset=el('button','全体表示'),links=el('section')
   const trace=el('button','追跡経路を原文アンカーで重ねる')
+  const picker=el('select'),filter=el('input'),previous=el('button','前の要素一覧'),next=el('button','次の要素一覧'),count=el('span')
+  filter.type='search';filter.placeholder='要素 ID';filter.setAttribute('aria-label','図の要素 ID を検索')
+  picker.setAttribute('aria-label','登録図の要素を選択')
+  previous.type=next.type='button';picker.disabled=filter.disabled=previous.disabled=next.disabled=true
   for(const b of [plus,minus,reset,trace])b.type='button'
   surface.style.cssText='overflow:hidden;min-height:160px;height:300px;background:#17212b;position:relative'
-  host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,trace,status,surface,links)
+  host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,trace,status,surface,filter,picker,previous,count,next,links)
   let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer,waveCandidates=null,panFrame=null
+  let elementIds=[],elementOffset=0,selectedElement=''
+  function drawPicker(){
+    const page=diagramElementPage(elementIds,filter.value,elementOffset)
+    elementOffset=page.offset;picker.replaceChildren()
+    const placeholder=el('option','要素を選択');placeholder.value='';picker.append(placeholder)
+    for(const id of page.items){const option=el('option',id);option.value=id;picker.append(option)}
+    picker.value=page.items.includes(selectedElement)?selectedElement:''
+    count.textContent=page.total?` ${page.offset+1}–${page.offset+page.items.length} / ${page.total} `:' 0 件 '
+    previous.disabled=page.previous===null;next.disabled=page.next===null
+    previous.onclick=()=>{if(page.previous!==null){elementOffset=page.previous;drawPicker()}}
+    next.onclick=()=>{if(page.next!==null){elementOffset=page.next;drawPicker()}}
+  }
+  filter.oninput=()=>{elementOffset=0;drawPicker()}
+  picker.onchange=()=>{if(picker.value)void select(picker.value)}
   const valid=()=>pin&&context().snapshotId===pin.snapshotId&&context().profileId===pin.profileId
   async function json(url,signal,ctx){
     const r=await request(url,{signal,headers:{'X-SAEL-Session':ctx.session||''}})
@@ -105,6 +131,10 @@ export function mountRegisteredDiagram(host,{request,context,openSource,openWave
   function clearWaveCandidates(){waveCandidates?.dispose();waveCandidates=null}
   async function select(id){
     if(!valid()||!known.has(id))return
+    selectedElement=id
+    if(![...picker.options].some(option=>option.value===id)){
+      filter.value='';elementOffset=Math.floor(elementIds.indexOf(id)/100)*100;drawPicker()
+    }else picker.value=id
     linkController?.abort();const owner=linkController=new AbortController(),ctx=pin
     clearWaveCandidates();overlay?.remove();links.replaceChildren()
     const node=nodes.get(id)
@@ -155,6 +185,8 @@ export function mountRegisteredDiagram(host,{request,context,openSource,openWave
       const bounds=root.getAttribute('viewBox')?.trim().split(/[ ,]+/).map(Number)
       if(bounds?.length!==4||!bounds.every(Number.isFinite)||bounds[2]<=0||bounds[3]<=0)throw Error('図の範囲が不正です。')
       svg=doc.importNode(root,true);original=bounds;box=[...bounds];known=new Set(data.mapped||[])
+      elementIds=[...known].sort();elementOffset=0;selectedElement='';filter.value=''
+      picker.disabled=filter.disabled=!elementIds.length;drawPicker()
       nodes=new Map([...svg.querySelectorAll('[id]')].filter(n=>known.has(n.id)).map(n=>[n.id,n]))
       pin={snapshotId:ctx.snapshotId,profileId:ctx.profileId,id}
       svg.setAttribute('width','100%');svg.setAttribute('height','100%')

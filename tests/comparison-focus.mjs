@@ -12,6 +12,9 @@ const key={ctrlKey:true,altKey:true,key:'ArrowDown'}
 assert.equal(comparisonShortcut(key),1)
 assert.equal(comparisonShortcut({...key,target:{tagName:'TEXTAREA'}}),0)
 assert.equal(comparisonShortcut({...key,isComposing:true}),0)
+assert.equal(comparisonShortcut({...key,keyCode:229}),0)
+assert.equal(comparisonShortcut({...key,getModifierState:name=>name==='AltGraph'}),0)
+assert.equal(comparisonShortcut({...key,defaultPrevented:true}),0)
 const trace={id:'T',from:{id:'REQ-1'},relation:'implemented_by',scope:['p'],
   reviewState:'proposed',anchors:[{anchorId:'A'}]}
 const context={requirementId:'REQ-1',profileId:'p',specAnchors:[{id:'S'}],

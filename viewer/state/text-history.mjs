@@ -37,7 +37,7 @@ export function bindTextHistory(field,onChange){
   }
   field.addEventListener('input',()=>{history.push(field.value);update()})
   field.addEventListener('keydown',event=>{
-    if(!(event.ctrlKey||event.metaKey)||event.altKey)return
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||!(event.ctrlKey||event.metaKey)||event.altKey)return
     const key=event.key.toLowerCase()
     if(key==='z'||key==='y'){
       event.preventDefault();move(key==='y'||event.shiftKey?'redo':'undo')

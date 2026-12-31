@@ -54,7 +54,8 @@ export function comparisonModel(context){
 }
 
 export function comparisonShortcut(event){
-  if(event.isComposing||!event.ctrlKey||!event.altKey||event.shiftKey||event.metaKey)return 0
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.getModifierState?.('AltGraph')||
+    !event.ctrlKey||!event.altKey||event.shiftKey||event.metaKey)return 0
   const tag=event.target?.tagName?.toLowerCase()
   if(['input','textarea','select'].includes(tag)||event.target?.isContentEditable)return 0
   return event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0
