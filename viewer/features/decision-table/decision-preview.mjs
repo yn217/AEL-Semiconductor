@@ -451,13 +451,15 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     content.textContent='読み込み中…';diffDialog.showModal()
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId})
+      if(canonicalTable)query.set('table',canonicalTable)
+      const endpoint=canonicalTable?'/api/v1/decision-record-draft?':'/api/v1/decision-draft?'
       const options={headers:{'X-SAEL-Session':snapshot.session||''}}
-      const draft=await request('/api/v1/decision-draft?'+query,options)
+      const draft=await request(endpoint+query,options)
       if(!draft.ok)throw Error('候補を取得できません。')
       const context=await draft.json()
       if(!context.revision||context.stale)throw Error('現行版の保存候補がありません。')
       query.set('diff',String(context.revision))
-      const response=await request('/api/v1/decision-draft?'+query,options)
+      const response=await request(endpoint+query,options)
       if(!response.ok)throw Error('候補の版が変わりました。')
       const diff=await response.json()
       if(ticket!==diffTicket)return
@@ -465,6 +467,11 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       const summary=document.createElement('p')
       summary.textContent='候補版 '+diff.revision+' · 追加座標 '+diff.newCoordinates.count+' · 削除座標 '+diff.removedCoordinates.count
       content.append(summary)
+      if(diff.recordFields&&Object.keys(diff.recordFields).length){
+        const heading=document.createElement('h3'),fields=document.createElement('pre')
+        heading.textContent='レコード属性・ドメイン制約の変更'
+        fields.textContent=JSON.stringify(diff.recordFields,null,2);content.append(heading,fields)
+      }
       if(diff.titleChange){
         const title=document.createElement('p');title.textContent='表題: '+diff.titleChange.before+' → '+diff.titleChange.after;content.append(title)
       }
@@ -474,6 +481,10 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         const counts=document.createElement('p')
         counts.textContent='追加座標 '+previous.newCoordinates.count+' · 削除座標 '+previous.removedCoordinates.count
         details.append(summary,counts)
+        if(previous.recordFields&&Object.keys(previous.recordFields).length){
+          const fields=document.createElement('pre')
+          fields.textContent=JSON.stringify(previous.recordFields,null,2);details.append(fields)
+        }
         appendChangedCells(details,previous.changedCells)
         for(const [kind,changes] of Object.entries(previous.changes)){
           const line=document.createElement('p')
@@ -1494,7 +1505,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       }
       draftView.disabled=false
       dialog.querySelector('[data-edit]').disabled=false
-      dialog.querySelector('[data-diff]').disabled=recordSource(data.sourceKind)
+      dialog.querySelector('[data-diff]').disabled=false
       partitions=data.partitions
       lastData=data
       scanStart.disabled=false

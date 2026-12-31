@@ -129,3 +129,40 @@ def preview(model, table_id, revision, start=0, size=20, *, filters=None, gaps=F
                 relatedLinks=related_links(model, anchors), relatedPatterns=related_patterns(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],
                 partitions={a["id"]: [p["id"] for p in a["partitions"]] for a in table["axes"]})
+
+
+def diff(model, table_id, revision):
+    """Compare a saved record with its source and the immediately preceding draft."""
+    from sael.combination.decision_diff import compare
+    original, base_digest = source(model, table_id)
+    draft = load(model, table_id)
+    if type(revision) is not int or revision < 1 or draft["revision"] != revision or draft["stale"]:
+        raise DecisionDraftConflict("Draft revision changed")
+
+    def comparison(before, after):
+        result = compare(before, after)
+        excluded = {"axes", "outputs", "rules", "title"}
+        result["recordFields"] = {
+            key: dict(before=before.get(key), after=after.get(key))
+            for key in sorted(before.keys() | after.keys())
+            if key not in excluded and before.get(key) != after.get(key)
+        }
+        return result
+
+    result = comparison(original, draft["table"])
+    review = model.reviews.get(table_id, {})
+    approved = original["lifecycle"] == "approved" and review.get("decision") == "approved"
+    result.update(revision=revision, baseDigest=base_digest,
+                  baseApprovals=dict(count=int(approved), ids=[table_id] if approved else []),
+                  approvalNote="正規レコード全体の承認は候補に継承されません。候補版の再レビューが必要です。")
+    if revision > 1:
+        path = _path(model.root)
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT payload FROM decision_record_revision WHERE table_id=? AND profile=? AND revision=?",
+                             (table_id, model.profile, revision - 1)).fetchone()
+        if not row:
+            raise DecisionDraftConflict("Previous draft unavailable")
+        previous = json.loads(row[0])
+        result["previousVersion"] = dict(comparison(previous["table"], draft["table"]),
+                                         fromRevision=revision - 1, toRevision=revision)
+    return result
