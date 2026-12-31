@@ -93,7 +93,9 @@ class NocCreditVersionedEvidence(unittest.TestCase):
         import tempfile
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = shutil.copytree(PROJECT, Path(temp.name) / 'noc_credit')
+        # Synthetic runs must not compete with the committed structural report.
+        self.root = shutil.copytree(PROJECT, Path(temp.name) / 'noc_credit',
+                                    ignore=shutil.ignore_patterns('evidence'))
         config = self.root / 'sael.project.yaml'
         data = json.loads(config.read_text('utf8'))
         data['profiles'].append(dict(data['profiles'][0], id='alt'))
@@ -219,7 +221,12 @@ class NocCreditVersionedEvidence(unittest.TestCase):
         self.assertFalse(linked & set(patterns))
 
     def test_committed_fixture_has_no_execution_evidence(self):
-        self.assertFalse((PROJECT / '.sael/evidence').exists())
+        records = [json.loads(p.read_text(encoding='utf8'))
+                   for p in (PROJECT / '.sael/evidence').glob('*.json')]
+        self.assertTrue(records)
+        for record in records:
+            self.assertEqual(record['tool']['name'], 'noc-credit-structural')
+            self.assertTrue(all(r['status'] == 'inconclusive' for r in record['results']))
         self.assertFalse((PROJECT / '.sael/runs').exists())
 
 
