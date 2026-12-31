@@ -2,7 +2,12 @@
 import {request} from '../services/connection.mjs'
 let panel=null
 
-export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
+export function matchesOcrSource(data,snapshot,page,hash){
+  return typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)&&data?.snapshotId===snapshot&&
+    data.page===page&&data.sourceHash===hash&&data.origin==='local_ocr'&&data.reviewState==='needs_review'
+}
+
+export function showOriginalPdf(snapshot,artifact,page,label,total,line=null,sourceHash=null){
   if(!/^[a-f0-9]{64}$/.test(snapshot)||!/^[A-Z][A-Z0-9_-]*$/.test(artifact)||
     !Number.isSafeInteger(page)||!Number.isSafeInteger(total)||page<1||page>total)throw Error('原PDFの位置が無効です。')
   if(panel)panel.close()
@@ -82,7 +87,8 @@ export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
         '?language='+encodeURIComponent(ocrLanguage.value),{signal:task.signal})
       if(!response.ok)throw Error('OCRを実行できません。Tesseractと言語データを確認してください。')
       const data=await response.json()
-      if(task.signal.aborted||current!==requested||data.snapshotId!==snapshot)return
+      if(task.signal.aborted||current!==requested)return
+      if(!matchesOcrSource(data,snapshot,requested,sourceHash))throw Error('OCR候補の原文版またはページが一致しません。')
       overlay.replaceChildren()
       const summary=document.createElement('summary'),list=document.createElement('div')
       summary.textContent='OCR候補（要レビュー） · '+data.words.length+'語（表示は最大1000語）'

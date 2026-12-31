@@ -3802,7 +3802,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
           if(data.format==='pdf'&&jumpable){
             const preview=document.createElement('button')
             preview.type='button';preview.textContent='原PDFを並べて表示'
-            preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount,target)
+            preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount,target,data.documentHash)
             name.append(preview)
           }
           if(data.format==='docx'){
