@@ -256,6 +256,16 @@ def verified_review_evidence(review, root):
         return False
 
 
+def verified_obligation_approvals(approvals, baseline, root):
+    """Human decisions, including N/A, must have a verifiable review artifact."""
+    from release_gate import identified_human_approval
+    binding = ("commitSha", "specRevision", "fixtureDigest")
+    return [a for a in approvals if isinstance(a, dict) and identified_human_approval(a)
+            and all(a.get(k) == baseline.get(k) and baseline.get(k) for k in binding)
+            and isinstance(a.get("evidenceDigest"), str) and DIGEST.fullmatch(a["evidenceDigest"])
+            and verified_review_evidence(a, root)]
+
+
 def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True, evidence_root=None, test_inventory=None):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
@@ -287,8 +297,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     if any(not baseline.get(k) for k in binding):
         raise ValueError("complete GUI baseline required")
     current_runs = [r for r in runs if all(r.get(k) == baseline[k] for k in binding)]
-    current_approvals = [a for a in approvals if all(a.get(k) == baseline[k] for k in binding)
-                         and identified_human_approval(a)]
+    current_approvals = verified_obligation_approvals(approvals, baseline, evidence_root)
     denominator_review = baseline.get('denominatorReview') or {}
     denominator_verified = (identified_human_approval(denominator_review)
                             and denominator_review.get('scopeComplete') is True
