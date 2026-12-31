@@ -139,7 +139,10 @@ def classify(a, b):
     elif a.get("normalized") == b.get("normalized"):
         kinds.append("CHG-004")
     else:
-        kinds.extend(k for k, pattern in HINTS.items() if re.search(pattern, b.get("text", ""), re.I))
+        # Removed constraints matter as much as newly introduced constraints.
+        # These are candidate labels and do not establish semantic impact.
+        text = (a.get("text") or "") + "\n" + (b.get("text") or "")
+        kinds.extend(k for k, pattern in HINTS.items() if re.search(pattern, text, re.I))
         kinds.append("CHG-024")
     return sorted(set(kinds))
 
@@ -174,8 +177,10 @@ def correspond(root, old, new):
                 state = "MOVED" if x.get("locator") != y.get("locator") else "UNCHANGED"
             else: state = "MODIFIED"
             if y and x and x.get("content") != y.get("content") and x.get("normalized") != y.get("normalized"):
-                row = identity.execute("SELECT text FROM occurrences WHERE occurrence_id=?", (y["occurrenceId"],)).fetchone()
-                y = dict(y, text=(row[0] or "") if row else "")
+                def with_text(item):
+                    row = identity.execute("SELECT text FROM occurrences WHERE occurrence_id=?", (item["occurrenceId"],)).fetchone()
+                    return dict(item, text=(row[0] or "") if row else "")
+                x, y = with_text(x), with_text(y)
             kinds = [] if state == "UNCHANGED" else classify(x, y)
         result.append(dict(sourceId=sid, state=state, kinds=kinds,
                            before=[{k:v for k,v in x.items() if k != "text"} for x in a],
