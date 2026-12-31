@@ -226,7 +226,10 @@ def evaluate_rollback(plan):
         value = plan.get(field)
         if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
             reasons.append(field + " required")
-    if not plan.get("stopConditions") or not plan.get("recoveryProcedure"):
+    stops = plan.get("stopConditions")
+    procedure = plan.get("recoveryProcedure")
+    if (not isinstance(stops, list) or not stops or any(not isinstance(v, str) or not v.strip() for v in stops)
+            or not isinstance(procedure, str) or not procedure.strip()):
         reasons.append("stop conditions and recovery procedure required")
     return dict(status="BLOCKED" if reasons else "REQUIRES_EVIDENCE_REVIEW", reasons=reasons)
 

@@ -1,9 +1,17 @@
 import unittest
 
-from sael.core.gui_migration_ledger import evaluate_data_preview, evaluate_migration_evidence
+from sael.core.gui_migration_ledger import evaluate_data_preview, evaluate_migration_evidence, evaluate_rollback
 
 
 class MigrationPreservationTests(unittest.TestCase):
+    def test_rollback_requires_actionable_stop_conditions_and_procedure(self):
+        plan = dict(layers=['ui-flag'], targetCanReadCurrentSchema=True, preservationTestDigest='a'*64,
+                    stopConditions=['誤承認を検出'], recoveryProcedure='切替を停止して記録を確認')
+        self.assertEqual(evaluate_rollback(plan)['status'], 'REQUIRES_EVIDENCE_REVIEW')
+        for change in (dict(stopConditions=True), dict(stopConditions=[' ']), dict(recoveryProcedure=True),
+                       dict(recoveryProcedure=' ')):
+            self.assertEqual(evaluate_rollback(dict(plan, **change))['status'], 'BLOCKED')
+
     def test_evidence_requires_all_rollback_layers_and_preserved_data(self):
         row = dict(id='R', sourceDigest='a'*64, references=[], approvalHistory=[], evidence=[], expectedSet=[])
         preview = dict(before=[row], after=[dict(row)])
