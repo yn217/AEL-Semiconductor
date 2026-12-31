@@ -17,10 +17,11 @@ from run_fifo_interactions import ORACLE, RTL, UI, SPEC, RULES, BENCH, digest
 
 
 def check_report(report, project):
+    helper = ROOT / 'tests/build_verilator_fifo.py'
     paths = (ORACLE, project / 'analysis/interaction-preview.json', project / 'specs/fifo.md',
-             RULES, BENCH, ROOT / 'tests/run_fifo_interactions.py', project / 'rtl/sync_fifo.sv')
+             RULES, BENCH, ROOT / 'tests/run_fifo_interactions.py', helper, project / 'rtl/sync_fifo.sv')
     # Use canonical repository keys while reading the copied project's bytes.
-    original = (ORACLE, UI, SPEC, RULES, BENCH, ROOT / 'tests/run_fifo_interactions.py', RTL)
+    original = (ORACLE, UI, SPEC, RULES, BENCH, ROOT / 'tests/run_fifo_interactions.py', helper, RTL)
     basis = {p.relative_to(ROOT).as_posix(): digest(copy) for p, copy in zip(original, paths)}
     if report.get('passed') is not True or report.get('inputSha256') != basis:
         raise ValueError('RTL report is failed or belongs to different inputs')

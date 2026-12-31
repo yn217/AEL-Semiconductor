@@ -1,0 +1,138 @@
+{
+  "status": "passed",
+  "passed": true,
+  "tool": "rev vUNKNOWN-built20260516-4e853d8",
+  "inputSha256": {
+    "tests/contracts/fifo-interaction-oracle.json": "6af315d66b51ef17c80d4e045788b905fcc3b22a0fdc82b87d24569ef922abde",
+    "examples/sync_fifo/analysis/interaction-preview.json": "328f26a31ba5d410adf8584a983d922e61492d38ec6e1a53b224ac5a711f8d3e",
+    "examples/sync_fifo/specs/fifo.md": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+    "docs/34-operation-combination-workbench.md": "d9d9451d15941331c71be11a9318b59eb0510344e3b6126fe0cc95818c5ccfd4",
+    "tests/rtl/fifo_interaction.cpp": "374b27a4938e6054c7693deb1cdc1a1a8056ef930730a59c685e769e7d6703ac",
+    "tests/run_fifo_interactions.py": "1fda07c57a692505d7c6d62bf3d9c6b7ee218d3caac9c7eb3b2a331704e84266",
+    "tests/build_verilator_fifo.py": "af38eb003410a5eeaf31becbd1f9f7558fee84c44f2d88d1ccd9b439708d3a98",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad"
+  },
+  "rows": [
+    {
+      "caseId": "OPC-FIFO-01",
+      "stepId": "S0",
+      "input": {
+        "rst_n": 1,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "pre": {
+          "occupancy": 8
+        },
+        "sample": {
+          "wr_accept": 0,
+          "rd_accept": 1
+        },
+        "post": {
+          "occupancy": 7,
+          "rd_valid": 1,
+          "write_pointer_changed": 0
+        }
+      },
+      "observed": {
+        "pre": {
+          "occupancy": 8
+        },
+        "sample": {
+          "wr_accept": 0,
+          "rd_accept": 1
+        },
+        "post": {
+          "occupancy": 7,
+          "rd_valid": 1,
+          "write_pointer_changed": 0
+        }
+      },
+      "matches": true
+    },
+    {
+      "caseId": "OPC-FIFO-02",
+      "stepId": "S0",
+      "input": {
+        "rst_n": 1,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "pre": {
+          "occupancy": 8
+        },
+        "sample": {
+          "wr_accept": 0,
+          "rd_accept": 1
+        },
+        "post": {
+          "occupancy": 7,
+          "rd_valid": 1
+        }
+      },
+      "observed": {
+        "pre": {
+          "occupancy": 8
+        },
+        "sample": {
+          "wr_accept": 0,
+          "rd_accept": 1
+        },
+        "post": {
+          "occupancy": 7,
+          "rd_valid": 1,
+          "write_pointer_changed": 0
+        }
+      },
+      "matches": true
+    },
+    {
+      "caseId": "OPC-FIFO-02",
+      "stepId": "S1",
+      "input": {
+        "rst_n": 1,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "pre": {
+          "occupancy": 7
+        },
+        "sample": {
+          "wr_accept": 1,
+          "rd_accept": 0
+        },
+        "post": {
+          "occupancy": 8,
+          "rd_valid": 0
+        }
+      },
+      "observed": {
+        "pre": {
+          "occupancy": 7
+        },
+        "sample": {
+          "wr_accept": 1,
+          "rd_accept": 0
+        },
+        "post": {
+          "occupancy": 8,
+          "rd_valid": 0,
+          "write_pointer_changed": 1
+        }
+      },
+      "matches": true
+    }
+  ],
+  "verification": {
+    "issue": 161,
+    "baseCommit": "511e615e606ec1c070b432d9e70a61798a7411a8",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "browser": "Edge/Playwright",
+    "uiComparison": "pass",
+    "command": "python tests/browser_fifo_interaction_rtl.py --rtl-report REPORT",
+    "scope": "Full simultaneous read/write and next-edge write, pre/sample/post"
+  }
+}
