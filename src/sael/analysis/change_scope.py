@@ -68,7 +68,7 @@ def build_manifest(base_commit, targets, *, required_evidence=(), non_targets=()
         items.append({"path": p, "version": t.get("version")})
     if not items:
         problems.append({"code": "no_targets"})
-    evidence, excluded = [], []
+    evidence, excluded, evidence_paths = [], [], set()
     for e in required_evidence:
         try:
             p = normalize_path(e.get("path"))
@@ -77,7 +77,12 @@ def build_manifest(base_commit, targets, *, required_evidence=(), non_targets=()
             continue
         if not e.get("version"):
             problems.append({"code": "evidence_version_missing", "path": p})
-        evidence.append({"path": p, "version": e.get("version"), "reason": e.get("reason")})
+        if p in evidence_paths:
+            problems.append({"code": "duplicate_evidence", "path": p})
+            continue
+        evidence_paths.add(p)
+        evidence.append({"path": p, "version": e.get("version"), "reason": e.get("reason"),
+                         "sourceRef": e.get("sourceRef")})
     for n in non_targets:
         try:
             excluded.append(normalize_path(n))
