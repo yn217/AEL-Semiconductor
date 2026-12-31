@@ -98,6 +98,10 @@ def _priority_winner(fsm, ids):
 
 
 def evaluate_transition(fsm, state, inputs):
+    return _evaluate_transition(fsm, state, inputs, check_structure=True)
+
+
+def _evaluate_transition(fsm, state, inputs, *, check_structure):
     """Evaluate one concrete pre-state and signal assignment from the spec.
 
     Unknown guards or missing inputs can conceal another enabled transition.
@@ -111,7 +115,8 @@ def evaluate_transition(fsm, state, inputs):
     states = [s.get('id') for s in fsm.get('states', []) if isinstance(s, dict)]
     if not all(isinstance(s, str) for s in states) or state not in states or len(states) != len(set(states)):
         return unknown('state_unresolved')
-    structural_errors = [d['code'] for d in check_encoding(fsm) + check_references(fsm) if d['severity'] == 'error']
+    structural_errors = ([d['code'] for d in check_encoding(fsm) + check_references(fsm) if d['severity'] == 'error']
+                         if check_structure else [])
     if structural_errors:
         return unknown('invalid_fsm_structure', diagnostics=structural_errors)
     domains = fsm.get('signals')
@@ -295,6 +300,8 @@ def semantic_reachability(fsm, *, budget=MAX_GUARD_ASSIGNMENTS):
             or any(not isinstance(k, str) or not k or not isinstance(v, list) or not v
                    or any(type(x) not in (bool, int, str) for x in v) for k, v in domains.items())):
         return dict(status='unknown', reason='reset_or_domains_undefined', states=[], checked=0)
+    if any(d['severity'] == 'error' for d in check_encoding(fsm) + check_references(fsm)):
+        return dict(status='unknown', reason='invalid_fsm_structure', states=[], checked=0)
     names = sorted(domains)
     width = prod(len(domains[n]) for n in names)
     parents = {initial: None}
@@ -307,7 +314,7 @@ def semantic_reachability(fsm, *, budget=MAX_GUARD_ASSIGNMENTS):
                 break
             checked += 1
             inputs = dict(zip(names, values))
-            result = evaluate_transition(fsm, state, inputs)
+            result = _evaluate_transition(fsm, state, inputs, check_structure=False)
             target = result.get('state')
             if result['status'] not in ('transition', 'held') or target not in states:
                 unresolved = True
