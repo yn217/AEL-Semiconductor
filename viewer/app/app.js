@@ -36,7 +36,7 @@ import {setupDiagramPreviews} from '../features/spec-rtl/diagram-preview.mjs'
 import {createLazySourceSearch} from '../components/lazy-source-search.mjs'
 import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
-import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
+import {rtlAvailability,rtlLinkSummary} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
 import {setupReverseTarget,setupForwardTarget,setupReverseSelectionDetails} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
@@ -6037,6 +6037,13 @@ function render(jump){
   const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
     explicitTarget.anyProposed
   showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
+  let rtlSummary=$('rtl-link-summary')
+  if(!rtlSummary){
+    rtlSummary=document.createElement('p');rtlSummary.id='rtl-link-summary'
+    rtlSummary.className='independent-source-notice';$('rtl').before(rtlSummary)
+  }
+  rtlSummary.hidden=rightKind!=='rtl'
+  if(!rtlSummary.hidden)rtlSummary.textContent=rtlLinkSummary(impact,code)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=selectionContext.canReveal('rtl')&&autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey

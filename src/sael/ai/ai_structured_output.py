@@ -359,6 +359,21 @@ def check_obligation(rec, manifest, policy=Policy()):
         for i, c in enumerate(rec["conflicts"]):
             if not isinstance(c, dict) or not isinstance(c.get("evidence"), list) or len(c["evidence"]) < 2:
                 raise Reject("L2", "CONFLICT_NEEDS_TWO_EVIDENCE", f"/conflicts/{i}")
+            seen = set()
+            for j, e in enumerate(c["evidence"]):
+                p = f"/conflicts/{i}/evidence/{j}"
+                if not isinstance(e, dict):
+                    raise Reject("L2", "TYPE_MISMATCH", p)
+                _keys(e, ("occurrenceId", "locatorRef", "quote"), (), p)
+                for k in ("occurrenceId", "locatorRef", "quote"):
+                    _str(e[k], p + "/" + k, policy)
+                locators = manifest["occurrences"].get(e["occurrenceId"], {}).get("locators", {})
+                source = locators.get(e["locatorRef"])
+                if source is None or e["quote"] not in source:
+                    raise Reject("L5", "CONFLICT_EVIDENCE_UNVERIFIED", p)
+                seen.add((e["occurrenceId"], e["locatorRef"], e["quote"]))
+            if len(seen) < 2:
+                raise Reject("L5", "CONFLICT_NEEDS_DISTINCT_EVIDENCE", f"/conflicts/{i}")
     if d in ("NO_REQUIREMENT", "NOT_APPLICABLE") and manifest.get("requireScopeEvidence"):
         refs = rec.get("scopeChecked")
         locators = manifest["occurrences"][rec["occurrenceId"]]["locators"]

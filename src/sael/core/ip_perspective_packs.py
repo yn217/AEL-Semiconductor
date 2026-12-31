@@ -294,16 +294,19 @@ class PackHistory:
         self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=1, sort_keys=True), "utf8")
 
     def record(self, packs):
+        pending = []
+        known = {(r["packId"], r["revision"]): r["digest"] for r in self.data["revisions"]}
         for pack in packs.values():
             digest = pack_digest(pack)
-            for r in self.data["revisions"]:
-                if r["packId"] == pack["packId"] and r["revision"] == pack["revision"]:
-                    if r["digest"] != digest:
-                        raise ValueError(f"{pack['packId']} revision {pack['revision']} changed without a new revision")
-                    break
+            key = (pack["packId"], pack["revision"])
+            if key in known:
+                if known[key] != digest:
+                    raise ValueError(f"{pack['packId']} revision {pack['revision']} changed without a new revision")
             else:
-                self.data["revisions"].append({"packId": pack["packId"], "revision": pack["revision"],
-                                               "digest": digest, "snapshot": pack})
+                known[key] = digest
+                pending.append({"packId": pack["packId"], "revision": pack["revision"],
+                                "digest": digest, "snapshot": json.loads(json.dumps(pack))})
+        self.data["revisions"].extend(pending)
         self._save()
 
     def preserves(self, packs):
@@ -316,7 +319,8 @@ class PackHistory:
         self.record(old_packs)
         preview = change_preview(old_packs, new_packs, scopes, common_ids, reason, history=self)
         entry = {"changeId": len(self.data["changes"]) + 1, "status": "pending", "preview": preview,
-                 "newRevisions": {k: v["revision"] for k, v in new_packs.items()}}
+                 "newRevisions": {k: v["revision"] for k, v in new_packs.items()},
+                 "newDigests": {k: pack_digest(v) for k, v in new_packs.items()}}
         self.data["changes"].append(entry)
         self._save()
         return entry
@@ -327,12 +331,14 @@ class PackHistory:
         entry = next((c for c in self.data["changes"] if c["changeId"] == change_id), None)
         if entry is None or entry["status"] != "pending":
             raise ValueError("change is not pending")
-        entry["status"] = "approved" if approve else "rejected"
-        entry["decidedBy"] = approver
         if approve:
             if new_packs is None:
                 raise ValueError("new_packs required to approve")
+            if entry.get("newDigests") != {k: pack_digest(v) for k, v in new_packs.items()}:
+                raise ValueError("approved packs do not match the proposed change")
             self.record(new_packs)
+        entry["status"] = "approved" if approve else "rejected"
+        entry["decidedBy"] = approver
         self._save()
         return entry
 

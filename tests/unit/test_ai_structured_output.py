@@ -101,6 +101,15 @@ class SchemaTests(unittest.TestCase):
     def test_extension_area_accepted(self):
         so.check_obligation(rec(1, extension={"x": 1}, metadata={"provider": "p"}), manifest())
 
+    def test_conflict_requires_distinct_verified_evidence(self):
+        evidence = {"occurrenceId": "OCC-001", "locatorRef": "LOC-001", "quote": SRC}
+        r = rec(1, disposition="CONFLICT", requirements=[], conflicts=[{"evidence": [evidence, evidence]}])
+        check_code(self, r, "CONFLICT_NEEDS_DISTINCT_EVIDENCE")
+        r["conflicts"][0]["evidence"] = [evidence, dict(evidence, quote="invented")]
+        check_code(self, r, "CONFLICT_EVIDENCE_UNVERIFIED")
+        r["conflicts"][0]["evidence"] = [evidence, dict(evidence, quote="他の文")]
+        so.check_obligation(r, manifest())
+
     def test_disposition_rules(self):
         check_code(self, rec(1, requirements=[]), "DISPOSITION_FIELD_MISSING")
         check_code(self, rec(1, disposition="NO_REQUIREMENT", requirements=[]), "DISPOSITION_FIELD_MISSING")

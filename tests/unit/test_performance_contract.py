@@ -12,6 +12,10 @@ def D(v):
 
 
 class PerformanceContractTest(unittest.TestCase):
+    def test_negative_components_cannot_be_hidden_by_aggregation(self):
+        self.assertEqual(pc.add_cycles([(-2, "clk"), (5, "clk")], {"clk": 10})["status"], "unknown")
+        self.assertEqual(pc.latency_summary([-1, 5])["status"], "unknown")
+
     def test_zero_or_missing_peak_cannot_be_a_ratio(self):
         measured = pc.bandwidth(8, 1)
         self.assertEqual(pc.compare_to_peak(measured, pc.bandwidth(0, 1))["status"], "unknown")

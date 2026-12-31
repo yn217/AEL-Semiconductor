@@ -133,6 +133,8 @@ def add_cycles(items, clocks):
     nums = [_num(c) for c, _ in items]
     if None in nums:
         return unknown("missing-input")
+    if any(n < 0 for n in nums):
+        return unknown("invalid-input")
     return cycles_to_seconds(sum(nums), items[0][1], clocks)
 
 
@@ -170,6 +172,8 @@ def latency_summary(samples, percentiles=(), method=None):
     xs = [_num(s) for s in samples]
     if not xs or None in xs:
         return unknown("missing-input")
+    if any(x < 0 for x in xs):
+        return unknown("negative-latency")
     if percentiles and method not in PERCENTILE_METHODS:
         return unknown("percentile-method-required")
     return dict(status="ok", mean=str(sum(xs) / len(xs)), max=str(max(xs)), count=len(xs),

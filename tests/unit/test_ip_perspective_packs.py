@@ -182,6 +182,18 @@ class History(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.record(silent)
 
+    def test_approval_is_bound_to_proposal_and_failed_approval_stays_pending(self):
+        history = ipp.PackHistory(self.path)
+        entry = history.propose(self.old, self.rev, self.scopes, COMMON, 'review')
+        changed = deepcopy(self.rev)
+        changed['IP-FIFO']['perspectives'][0]['question'] = 'unreviewed change'
+        for candidate in (None, changed):
+            with self.assertRaises(ValueError):
+                history.decide(entry['changeId'], 'reviewer', True, candidate)
+            self.assertEqual(entry['status'], 'pending')
+            self.assertEqual(ipp.PackHistory(self.path).data['changes'][0]['status'], 'pending')
+        history.decide(entry['changeId'], 'reviewer', True, self.rev)
+
 
 class ContractAndManifest(unittest.TestCase):
     def setUp(self):

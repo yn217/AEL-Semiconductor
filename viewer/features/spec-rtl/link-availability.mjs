@@ -1,5 +1,15 @@
 // Explain absence using only indexed facts. A missing preview is not evidence
 // that a link is absent, and a candidate is never treated as approved.
+export function rtlLinkSummary(impact,requirement){
+  const states=impact?.rtlLinkStates
+  if(!states)return 'RTL 関連状態 · 未判定'
+  const labels={approved:'承認',candidate:'候補',stale:'変更後要確認',unresolved:'欠損',inactive:'無効'}
+  const parts=Object.entries(labels).map(([key,label])=>label+' '+(states[key]??0))
+  if(!Object.values(states).some(n=>n>0))parts.unshift('未登録')
+  if(requirement?.outOfProfileRtlLinkCount)parts.push('profile 外 '+requirement.outOfProfileRtlLinkCount)
+  return 'RTL 関連 · '+parts.join(' / ')
+}
+
 export function rtlAvailability(impact,requirement){
   if(impact.followAnchor)return {state:'approved',label:'承認済み RTL 関連範囲'}
   if(impact.previewAnchor)return {state:'candidate',label:'RTL 候補のみ · 未承認'}
