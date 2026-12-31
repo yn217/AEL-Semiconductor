@@ -111,6 +111,8 @@ class Tests(unittest.TestCase):
             status="unsat", assumptionStatus="inconsistent", inputDigest="digest", solverVersion="v1"))
         self.assertEqual(result["state"], "unknown")
         self.assertFalse(result["candidate"]["skipDescendants"])
+        incomplete = ep.evaluate_prefix(dict(task, profileId=None), constraints, source="spec", execute=solve)
+        self.assertFalse(incomplete['candidate']['skipDescendants'])
 
     def test_partitions_register_and_map_to_obligations(self):
         import coverage_report

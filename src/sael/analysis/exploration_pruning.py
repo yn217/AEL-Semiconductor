@@ -35,8 +35,10 @@ def prune_candidate(*, state, assumptions_approved, monotone, query_digest, solv
     """Descendant skipping is only a candidate: same approved assumptions and monotone added constraints."""
     if state not in STATES:
         raise ValueError("Unknown state")
-    ok = (state == "proven_unsat" and assumptions_approved and monotone and source != "rtl"
-          and bool(query_digest) and bool(solver_version))
+    ok = (state == "proven_unsat" and assumptions_approved is True and monotone is True
+          and source in ("spec", "approved_model")
+          and isinstance(query_digest, str) and bool(query_digest.strip())
+          and isinstance(solver_version, str) and bool(solver_version.strip()))
     return dict(skipDescendants=ok, state=state,
                 proof=dict(scope=scope, queryDigest=query_digest, solverVersion=solver_version,
                            descendants=None if descendants is None else str(descendants)),
@@ -64,6 +66,8 @@ def evaluate_prefix(task, constraints, *, source, descendants=None, execute=None
     if result.get("assumptionStatus") != "consistent":
         state = "unknown"
     scope = {key: request.get(key) for key in ("snapshotId", "profileId", "modelDigest", "adapterVersion")}
+    if not all(isinstance(value, str) and value.strip() for value in scope.values()):
+        state = "unknown"
     candidate = prune_candidate(state=state, assumptions_approved=result.get("assumptionStatus") == "consistent",
                                 monotone=True, query_digest=result.get("inputDigest"),
                                 solver_version=result.get("solverVersion"), scope=scope,
