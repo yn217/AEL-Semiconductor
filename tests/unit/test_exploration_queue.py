@@ -30,6 +30,12 @@ def rows(conn):
 
 
 class ExplorationQueueTests(unittest.TestCase):
+    def test_page_accepts_one_shot_iterator_without_losing_items(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        self.assertEqual(save_page(conn, 'R', '0', iter(page(0, 3)), '3', False, T1), 3)
+        self.assertEqual([r[0] for r in rows(conn)], ['T0', 'T1', 'T2'])
+
     def test_stale_items_invalidates_transitive_dependents(self):
         conn = fresh()
         self.addCleanup(conn.close)

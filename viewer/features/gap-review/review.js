@@ -20,6 +20,10 @@ export async function readReviewConflictSnapshot(fetcher){
   return latest
 }
 
+export function reviewQueueExport(snapshotId,profileId,records){
+  return JSON.stringify({expectedSnapshotId:snapshotId,profileId,records},null,2)
+}
+
 function add(parent, tag, text) {
   const el = document.createElement(tag)
   el.textContent = text
@@ -122,6 +126,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     </div>
     <section id="review-batch" hidden>
       <strong>関連付けの保存待ち</strong><div id="review-batch-list"></div>
+  <button id="review-batch-export" type="button">保存待ち草案を表示・コピー</button>
+  <textarea id="review-batch-export-text" aria-label="保存待ち草案の JSON" readonly hidden></textarea>
       <label><input type="checkbox" id="review-batch-confirm"> 保存待ちの全草案を確認しました。</label>
       <button id="review-batch-save">まとめて保存</button>
     </section>`
@@ -516,6 +522,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   function renderQueue() {
     el('batch').hidden = !queue.length
+    el('batch-export-text').hidden=true
+    el('batch-export-text').value=''
     const list = el('batch-list')
     list.replaceChildren()
     queue.forEach((record, index) => {
@@ -1332,6 +1340,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     status.textContent = '保存待ちに追加しました。次の関連付けを選択できます。'
   }
   el('batch-confirm').onchange = update
+  function showQueueExport(){
+    const output=el('batch-export-text')
+    output.value=reviewQueueExport(snapshotId,profileId,queue)
+    output.disabled=false;output.hidden=false;output.focus();output.select()
+  }
+  el('batch-export').onclick=showQueueExport
   el('batch-save').onclick = async () => {
     if (writing || frozen || !queue.length || !el('batch-confirm').checked) return
     lock(true, false)
@@ -1350,6 +1364,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       } else {
         status.textContent = result.message || '保存できませんでした。'
         lock(false, res.status === 409 || res.status === 401)
+        if(res.status===409){
+          status.textContent='409 版競合で保存は拒否されました。保存待ち草案をコピーしてから最新版を読み込んでください。'
+          showQueueExport()
+        }
         el('batch-confirm').checked = false
         update()
       }

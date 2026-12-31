@@ -12,6 +12,19 @@ from source_index import Changed, IndexCancelled, ValidationReader, open_source
 
 
 class AnchorRelocationTest(unittest.TestCase):
+    def test_oversized_sv_relocation_window_is_unresolved(self):
+        old, new = self.root / 'old.sv', self.root / 'new.sv'
+        old.write_text('assign x = y;\n', encoding='utf8')
+        baseline = open_source(old)
+        anchor = dict(locator=dict(type='range', textHash=sha256(b'assign x = y;').hexdigest()),
+                      snapshot=dict(contentHash=baseline.hash,
+                                    span=dict(startLine=1, startColumn=1, endLine=1, endColumn=14)))
+        self.assertEqual(resolve(baseline, anchor)['status'], 'resolved')
+        new.write_text(' ' * (2**20 + 1) + 'assign x = y;\n', encoding='utf8')
+        result = resolve(open_source(new), anchor)
+        self.assertEqual(result['status'], 'unsupported')
+        self.assertIsNone(result['span'])
+
     def test_resolve_single_line_after_oversized_markdown_line(self):
         anchor = dict(locator=dict(type='range', textHash=sha256('要件😀'.encode()).hexdigest()),
                       snapshot=dict(contentHash=self.baseline.hash,

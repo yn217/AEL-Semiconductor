@@ -157,13 +157,17 @@ def _windows(source, count):
             total += len(raw)
             sizes.append(len(raw))
             if total > LIMIT:
-                raise ValueError("Anchor window exceeds 1 MiB")
+                raise _AnchorWindowLimit("Anchor window exceeds 1 MiB")
             rows.append(raw.removesuffix(b"\n").removesuffix(b"\r").decode("utf8"))
             if len(rows) == count:
                 yield n - count + 1, rows
                 rows.popleft()
                 total -= sizes.popleft()
         source.check(stream)
+
+
+class _AnchorWindowLimit(ValueError):
+    """A lexical relocation window exceeds the bounded scan budget."""
 
 
 def _search_single_line_text(source, needle, original_line, cancel_event):
@@ -322,6 +326,15 @@ def _search_multiline_hash(source, span, digest, cancel_event, budget=250000):
 
 
 def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None):
+    try:
+        return _resolve(source, anchor, search, verify_span=verify_span, cancel_event=cancel_event)
+    except _AnchorWindowLimit:
+        # An incomplete scan cannot establish uniqueness or absence. Keep the
+        # anchor unresolved instead of turning a large valid source into an API error.
+        return _result("unsupported")
+
+
+def _resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None):
     """Return an internal status. 'changed' never authorizes an automatic jump."""
     if cancel_event is not None and cancel_event.is_set():
         raise IndexCancelled("Anchor relocation canceled")

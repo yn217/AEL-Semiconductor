@@ -141,6 +141,8 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
     _utc(now, 'now')
     if type(exhausted) is not bool:
         raise QueueError('Exhausted must be a boolean')
+    # Validation and insertion both traverse the page; preserve one-shot iterators.
+    items = tuple(items)
     # The page is exactly the ordinals the cursor passes over, in order, once each.
     cursor = expected_next
     for ordinal, _ in items:

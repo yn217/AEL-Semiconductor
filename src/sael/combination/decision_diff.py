@@ -71,29 +71,32 @@ def changed_cell_examples(before, after, limit=20, scan_limit=1000):
                                      priorityAnchorRefs=preview.rules[candidate['ruleId']].get('priorityAnchorRefs', []))
                                 for candidate in c['candidateBasis']] for c in row['cells']}
 
-    for key in changed:
-        for rule in (old_rules.get(key), new_rules.get(key)):
-            if rule is None:
+    selectors = [rule['selector'] for key in changed for rule in (old_rules.get(key), new_rules.get(key))
+                 if rule is not None]
+    # Adding or removing an output changes the cell set even if no rule was
+    # edited. Inspect the shared domain under the same bounded scan budget.
+    if {o['id'] for o in before['outputs']} != {o['id'] for o in after['outputs']}:
+        selectors.insert(0, {})
+    for selector in selectors:
+        values = [([v for v in shared[a] if v in selector[a]]
+                   if a in selector else shared[a]) for a in axes]
+        for coordinate in product(*values):
+            visits += 1
+            if visits > scan_limit:
+                return dict(examples=examples, scanned=len(seen), complete=False)
+            if coordinate in seen:
                 continue
-            values = [([v for v in shared[a] if v in rule['selector'][a]]
-                       if a in rule['selector'] else shared[a]) for a in axes]
-            for coordinate in product(*values):
-                visits += 1
-                if visits > scan_limit:
-                    return dict(examples=examples, scanned=len(seen), complete=False)
-                if coordinate in seen:
-                    continue
-                if len(seen) >= scan_limit or len(examples) >= limit:
-                    return dict(examples=examples, scanned=len(seen), complete=False)
-                seen.add(coordinate)
-                selection = dict(zip(axes, coordinate))
-                old_cells, new_cells = cells(old_preview, selection), cells(new_preview, selection)
-                outputs = [dict(outputId=o, before=old_cells.get(o, [])[:5], after=new_cells.get(o, [])[:5],
-                                beforeCount=len(old_cells.get(o, [])), afterCount=len(new_cells.get(o, [])))
-                           for o in sorted(old_cells.keys() | new_cells.keys())
-                           if old_cells.get(o, []) != new_cells.get(o, [])]
-                if outputs:
-                    examples.append(dict(selections=selection, outputs=outputs[:20], outputCount=len(outputs)))
+            if len(seen) >= scan_limit or len(examples) >= limit:
+                return dict(examples=examples, scanned=len(seen), complete=False)
+            seen.add(coordinate)
+            selection = dict(zip(axes, coordinate))
+            old_cells, new_cells = cells(old_preview, selection), cells(new_preview, selection)
+            outputs = [dict(outputId=o, before=old_cells.get(o, [])[:5], after=new_cells.get(o, [])[:5],
+                            beforeCount=len(old_cells.get(o, [])), afterCount=len(new_cells.get(o, [])))
+                       for o in sorted(old_cells.keys() | new_cells.keys())
+                       if o not in old_cells or o not in new_cells or old_cells[o] != new_cells[o]]
+            if outputs:
+                examples.append(dict(selections=selection, outputs=outputs[:20], outputCount=len(outputs)))
     return dict(examples=examples, scanned=len(seen), complete=True)
 
 

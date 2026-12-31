@@ -11,6 +11,15 @@ from decision_diff import changed_cell_examples, difference, overlapping_approva
 
 
 class DecisionDiffTests(unittest.TestCase):
+    def test_new_output_is_visible_even_without_rule_edits(self):
+        root = Path(__file__).resolve().parents[2]
+        before = json.loads((root / 'examples/sync_fifo/analysis/decision-table-preview.json').read_text(encoding='utf8'))
+        after = deepcopy(before)
+        after['outputs'].append(dict(id='new_signal'))
+        result = changed_cell_examples(before, after, limit=1)
+        self.assertTrue(result['examples'])
+        self.assertEqual(result['examples'][0]['outputs'][0]['outputId'], 'new_signal')
+
     def test_changed_cells_show_candidate_values_without_approval(self):
         root = Path(__file__).resolve().parents[2]
         before = json.loads((root / 'examples/sync_fifo/analysis/decision-table-preview.json').read_text(encoding='utf8'))
