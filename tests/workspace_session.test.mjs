@@ -9,3 +9,13 @@ assert.equal(readWorkspaceManifest(manifest,context).ok,true)
 assert.equal(readWorkspaceManifest(manifest,{...context,snapshot:'S2'}).reason,'context-changed')
 assert.equal(readWorkspaceManifest({...manifest,schema:99},context).reason,'unsupported-schema')
 assert.equal(createWorkspaceManifest(context,'secret text',{}).target,null)
+
+assert.equal(readWorkspaceManifest({schema:1,positions:{}},{}).reason,'invalid-manifest')
+assert.equal(readWorkspaceManifest({...manifest,positions:[]},context).reason,'invalid-manifest')
+assert.equal(readWorkspaceManifest({...manifest,context:{...context,instance:'other'}},context).reason,'context-changed')
+assert.throws(()=>createWorkspaceManifest({},'REQ-1',{}))
+const bounded=createWorkspaceManifest(context,'REQ-1',{
+  spec:{...positions.spec,x:-1},rtl:{...positions.spec,offset:1e9},
+  verification:{...positions.spec,line:1e10}
+})
+assert.deepEqual(bounded.positions,{})
