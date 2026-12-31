@@ -39,6 +39,8 @@ test('compare recorded revisions and artifact references independent of ordering
 
 test('retest distinguishes changed RTL from changed reproduction conditions', () => {
   const before={runId:'R1',patternId:'P',checkpointId:'C',profileId:'F',manifest:{seed:0,
+    test:'fifo_test',instanceId:'top.dut',compileConfiguration:{defines:['SIM']},
+    elaborationConfiguration:{width:8},timebase:'1ns',clockDomain:'clk',
     tool:{name:'sim',version:'1'},inputs:{specDigest:'s',rtlDigest:'old',testDigest:'t',
       traceDigest:'x',profileDigest:'p',commandDigest:'c'}}}
   const after=structuredClone(before)
@@ -50,4 +52,14 @@ test('retest distinguishes changed RTL from changed reproduction conditions', ()
   assert.deepEqual(assessRetestConditions(before,after).missing,['tool.version'])
   after.runId='R1'
   assert.ok(assessRetestConditions(before,after).differences.some(x=>x.includes('同一 Run')))
+})
+
+test('retest refuses mismatched or missing simulation configuration',()=>{
+  const before={runId:'a',manifest:{compileConfiguration:{defines:['A']},timebase:'1ns'}}
+  const after={runId:'b',manifest:{compileConfiguration:{defines:['B']},timebase:'10ns'}}
+  const result=assessRetestConditions(before,after)
+  assert.ok(result.differences.includes('compileConfiguration'))
+  assert.ok(result.differences.includes('timebase'))
+  assert.ok(result.missing.includes('clockDomain'))
+  assert.equal(result.state,'different')
 })

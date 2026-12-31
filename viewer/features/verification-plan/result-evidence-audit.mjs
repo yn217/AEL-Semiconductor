@@ -66,6 +66,10 @@ export function assessRetestConditions(before, after) {
     ['checkpointId', before.checkpointId, after.checkpointId],
     ['profileId', before.profileId, after.profileId],
     ['seed', before.manifest?.seed, after.manifest?.seed],
+    // A changed simulator configuration or timebase changes reproduction
+    // conditions even if the seed and source digests are unchanged.
+    ...['test','instanceId','compileConfiguration','elaborationConfiguration','timebase','clockDomain']
+      .map(key=>[key,before.manifest?.[key],after.manifest?.[key]]),
     ['tool.name', before.manifest?.tool?.name, after.manifest?.tool?.name],
     ['tool.version', before.manifest?.tool?.version, after.manifest?.tool?.version],
     ...['specDigest','testDigest','traceDigest','profileDigest','commandDigest'].map(key =>
