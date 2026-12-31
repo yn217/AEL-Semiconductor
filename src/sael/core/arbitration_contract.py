@@ -392,7 +392,7 @@ def timeline(contract, events, snapshot=None, profile=None):
         else:
             issues.append({"cycle": cyc, "issue": "unknown event kind %r" % kind})
         out.append({"cycle": cyc, "kind": kind, "requester": req, "pointerPre": pre,
-                    "pointerPost": pointer, "owner": owner})
+                    "pointerPost": pointer, "owner": owner, "presented": presented})
     return {"status": "stale" if stale else "current", "events": out, "issues": issues}
 
 

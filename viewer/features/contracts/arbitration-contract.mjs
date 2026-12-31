@@ -20,7 +20,9 @@ export function timelineRows(timeline) {
   return timeline.events.map(e => {
     const unknownPointer = e.pointerPre === UNKNOWN || e.pointerPost === UNKNOWN
     const pointer = unknownPointer ? UNJUDGED : e.pointerPre === e.pointerPost ? String(e.pointerPost) : `${e.pointerPre} -> ${e.pointerPost}`
-    return { cycle: e.cycle, kind: e.kind, requester: e.requester ?? '-', pointer, stale }
+    const participant = value => value === undefined ? UNJUDGED : value === null ? '-' : String(value)
+    return { cycle: e.cycle, kind: e.kind, requester: e.requester ?? '-', pointer, stale,
+      presented: participant(e.presented), owner: participant(e.owner) }
   })
 }
 
@@ -56,7 +58,8 @@ export function renderArbitrationContract(host, payload, context) {
     host.append(none)
     return
   }
-  const stale = contract.snapshot !== context.snapshot || contract.profile !== context.profile
+  const stale = contract.snapshot !== context.snapshot || contract.profile !== context.profile ||
+    (context.artifact != null && payload.artifactId !== context.artifact)
   host.dataset.state = stale ? 'stale' : 'current'
   const head = document.createElement('p')
   head.dataset.role = 'status'
@@ -119,11 +122,13 @@ export function renderArbitrationContract(host, payload, context) {
 
   const tl = document.createElement('table')
   tl.dataset.role = 'timeline'
-  tl.innerHTML = '<thead><tr><th>cycle</th><th>event</th><th>requester</th><th>pointer</th></tr></thead><tbody></tbody>'
+  tl.innerHTML = '<thead><tr><th>cycle</th><th>event</th><th>requester</th><th>提示中 grant</th><th>owner</th><th>pointer</th></tr></thead><tbody></tbody>'
   for (const r of timelineRows(payload.timeline)) {
     const tr = document.createElement('tr')
     tr.dataset.cycle = String(r.cycle)
     cell(tr, String(r.cycle)); cell(tr, r.kind, null, 'kind'); cell(tr, String(r.requester))
+    cell(tr, r.presented, stale ? 'stale' : null, 'presented')
+    cell(tr, r.owner, stale ? 'stale' : null, 'owner')
     const pointerState = r.stale || stale ? 'stale' : r.pointer === UNJUDGED ? UNKNOWN : 'known'
     cell(tr, r.pointer, pointerState, 'pointer')
     tl.tBodies[0].append(tr)
@@ -191,6 +196,7 @@ export function setupArbitrationContract(button, { request, snapshot, files, onA
       if (controller.signal.aborted) return
       $('[data-status]').textContent = ''
       renderArbitrationContract($('[data-host]'), result.data, { snapshot: snapshot.snapshotId, profile: snapshot.profileId,
+        artifact: $('[data-file]').value,
         onAnchor: id => { dialog.close(); onAnchor?.(id) } })
     } catch (error) {
       if (!controller.signal.aborted) { $('[data-status]').textContent = error.message; $('[data-host]').replaceChildren() }

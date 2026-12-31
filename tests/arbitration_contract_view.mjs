@@ -16,6 +16,12 @@ const unknownRows = timelineRows({status:'current', events:[
   {cycle:5, kind:'complete', requester:1, pointerPre:0, pointerPost:'unknown'},
   {cycle:6, kind:'reset', pointerPre:'unknown', pointerPost:0}]})
 assert.deepEqual(unknownRows.map(r => [r.pointer, r.stale]), [['未判定', false], ['未判定', false]])
+const ownership = timelineRows({status:'current', events:[
+  {cycle:1, kind:'grant_present', requester:0, presented:0, owner:null},
+  {cycle:2, kind:'accept', requester:0, presented:null, owner:0},
+  {cycle:3, kind:'complete', requester:0, presented:null, owner:null},
+  {cycle:4, kind:'reset'}]})
+assert.deepEqual(ownership.map(r => [r.presented, r.owner]), [['0','-'], ['-','0'], ['-','-'], ['未判定','未判定']])
 assert.equal(parseTimelineEvents(''), null)
 assert.equal(parseTimelineEvents(' [] ').length, 0)
 assert.throws(() => parseTimelineEvents('{"a":1}'), /JSON配列/)
