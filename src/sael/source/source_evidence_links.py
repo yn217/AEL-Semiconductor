@@ -242,7 +242,9 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
     if review == 'REJECTED' and not (isinstance(link.get('reviewedBy'), str) and link['reviewedBy'].strip()):
         review = 'PENDING'
         diags.append('REVIEW_REJECTION_NOT_HUMAN')
-    if review == 'APPROVED' and loc != 'VERIFIED':
+    invalid_evidence = (loc != 'VERIFIED' or quote not in ('EXACT', 'NORMALIZED', 'NOT_TEXT')
+                        or any(d.startswith(('L1_', 'L5_')) for d in diags))
+    if review == 'APPROVED' and invalid_evidence:
         review = 'STALE' if loc == 'STALE' else 'PENDING'
         diags.append('REVIEW_APPROVAL_DROPPED')
     semantic = link.get('semanticStatus', 'PENDING')

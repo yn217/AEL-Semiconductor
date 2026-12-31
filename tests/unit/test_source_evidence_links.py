@@ -37,6 +37,15 @@ REQS = {'R1': req(**{'/condition': 'EXPLICIT', '/effect': 'EXPLICIT'}),
 
 
 class LinkTest(unittest.TestCase):
+    def test_approval_dropped_when_quote_or_field_is_invalid(self):
+        for candidate in (link('E1', 'R1', '/effect', *A, quote='別の引用',
+                               reviewStatus='APPROVED', approvedBy='reviewer'),
+                          link('E2', 'R1', '/missing', *A,
+                               reviewStatus='APPROVED', approvedBy='reviewer')):
+            result = inspect_link(candidate, MANIFEST, REQS)
+            self.assertEqual(result['reviewStatus'], 'PENDING')
+            self.assertIn('REVIEW_APPROVAL_DROPPED', result['diagnostics'])
+
     def test_batched_quote_ambiguity_matches_native_search(self):
         unique = [f"節{i:04d}の条件と動作を確認する。" for i in range(250)]
         text = "".join(unique) + "重複重複重複重複重複"
