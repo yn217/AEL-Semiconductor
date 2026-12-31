@@ -251,6 +251,9 @@ const linkReviewLabel=state=>({approved:'承認済み',proposed:'候補',reviewe
 export function expectationFindings(findings,id){
   return (findings||[]).filter(f=>f.expectationIds.includes(id)).map(f=>findingNames[f.code]||f.code)
 }
+export function canRestoreGapReview(saved,id,snapshot,revision,digest){
+  return !!saved&&saved.id===id&&saved.snapshot===snapshot&&saved.revision===revision&&saved.digest===digest
+}
 export function gapFocusIndex(key,index,count){
   if(index<0||index>=count)return null
   if(key==='Home')return 0
@@ -373,6 +376,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, sourceKind='candidate', gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
   let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set()
+  let reviewCapture=null, reviewResume=null
   let draftRevision=null, exportController=null, recordMode=false
   const recordSource=kind=>kind==='canonical'||kind==='record-draft'
   function requestInteractionPage(query,options){
@@ -979,6 +983,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   async function reviewGap(id){
     gapPos.view='review'
+    reviewCapture=null
     const signal=begin(), panel=el('detail')
     panel.replaceChildren(node('p','レビュー情報を取得中…'))
     try{
@@ -1167,6 +1172,21 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         refLabel.hidden=decision.value==='reject'||decision.value==='draft_ready'
       }
       decision.onchange=showRisk;showRisk()
+      // Source navigation can close this dialog. Restore only against the same
+      // gap revision, and require a fresh confirmation before submitting.
+      if(reviewResume?.id===id){
+        const saved=reviewResume;reviewResume=null
+        if(canRestoreGapReview(saved,id,data.snapshotId,state.revision,state.digest)){
+          actor.value=saved.actor;reason.value=saved.reason
+          if(data.actions.includes(saved.action))decision.value=saved.action
+          ref.value=saved.ref;draftRef.value=saved.draft;counterRef.value=saved.counter
+          limited.checked=false;consent.checked=false;showRisk()
+          panel.append(node('p','原文から戻りました。判断内容を再確認してください。'))
+        }else panel.append(node('p','版が変わったため、以前の入力は復元していません。'))
+      }
+      reviewCapture=()=>({id,snapshot:data.snapshotId,digest:state.digest,revision:state.revision,
+        actor:actor.value,reason:reason.value,action:decision.value,ref:ref.value,
+        draft:draftRef.value,counter:counterRef.value})
       form.append(label('担当者名',actor),label('判断',decision),refLabel,counterLabel,counterPicker,label('理由',reason),
         riskNotice,draftLabel,choices,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
       let pending=null
@@ -1194,6 +1214,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(!result.applied){status.textContent='限定範囲の確認が必要です。';return}
           if(stale){reviewGap(id);return}
           status.textContent=result.state.review+' · '+result.state.disposition+' · 記録済み'
+          reviewCapture=null;reviewResume=null
           form.remove()
           panel.append(action('次のレビュー操作',()=>reviewGap(id)))
         }catch(error){if(!signal.aborted)status.textContent=error.message}
@@ -1298,6 +1319,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapPos.resume=gapPos.group!==null
     if(!gapPos.resume)offerCaseReturn()
     if(gapPos.resume){
+      const captured=gapPos.view==='review'&&reviewCapture?reviewCapture():null
+      reviewResume=captured?.id===gapPos.id?captured:null
       restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
         .map(item=>item.dataset.sourceAnchor))
       returnToGap?.remove()

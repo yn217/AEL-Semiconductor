@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
 import {gapFocusIndex} from '../viewer/features/operation-combination/interaction-preview.mjs'
+import {canRestoreGapReview} from '../viewer/features/operation-combination/interaction-preview.mjs'
+
+const saved={id:'G',snapshot:'S',revision:2,digest:'D'}
+assert.equal(canRestoreGapReview(saved,'G','S',2,'D'),true)
+assert.equal(canRestoreGapReview(saved,'G','S',3,'D'),false)
+assert.equal(canRestoreGapReview(saved,'G','S',2,'changed'),false)
+assert.equal(canRestoreGapReview(saved,'other','S',2,'D'),false)
 
 assert.equal(gapFocusIndex('ArrowRight',0,5),1)
 assert.equal(gapFocusIndex('ArrowDown',2,5),3)
