@@ -246,11 +246,11 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
-    def descendants(scope, depth, parent, segs):
-        return [(child, depth, parent, segs) for child in scope if isinstance(child, scopes)]
-    pending = [(inst, 0, None, ()) for inst in reversed(root.topInstances)]
+    def descendants(scope, depth, parent, segs, parent_segments):
+        return [(child, depth, parent, segs, parent_segments) for child in scope if isinstance(child, scopes)]
+    pending = [(inst, 0, None, (), None) for inst in reversed(root.topInstances)]
     while pending and len(rows) < MAX_NODES:
-        symbol, depth, parent, segs = pending.pop()
+        symbol, depth, parent, segs, parent_segments = pending.pop()
         if depth > 32:
             return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True, **carried)
         if isinstance(symbol, slang.ast.InstanceSymbol):
@@ -264,7 +264,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True, **carried)
             filename = str(manager.getFileName(loc))
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
-            rows.append(dict(path=path, parent=parent, module=definition.name,
+            rows.append(dict(path=path, parent=parent, parentSegments=parent_segments, module=definition.name,
                 artifactId=artifact, line=manager.getLineNumber(loc),
                 parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters
                             if not isinstance(p, slang.ast.TypeParameterSymbol)},
@@ -280,10 +280,10 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 processes=_processes(slang, symbol, manager, file_ids, root_dir),
                 active=True))
             _collect_drivers(slang, symbol.body, path, drivers, manager)
-            pending.extend(reversed(descendants(symbol.body, depth + 1, path, own)))
+            pending.extend(reversed(descendants(symbol.body, depth + 1, path, own, list(own))))
         elif isinstance(symbol, slang.ast.GenerateBlockArraySymbol):
             inner = segs + (dict(kind="generate", name=symbol.name or _tail(symbol.hierarchicalPath)),)
-            pending.extend((entry, depth + 1, parent, inner) for entry in reversed(list(symbol.entries)))
+            pending.extend((entry, depth + 1, parent, inner, parent_segments) for entry in reversed(list(symbol.entries)))
         elif isinstance(symbol, slang.ast.GenerateBlockSymbol):
             if not symbol.isUninstantiated:
                 if symbol.name:
@@ -292,7 +292,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     index = _int(symbol.arrayIndex)
                     inner = segs + ((dict(kind="array_index", name=segs[-1]["name"], index=index),)
                                     if segs and index is not None and segs[-1]["kind"] == "generate" else ())
-                pending.extend(reversed(descendants(symbol, depth + 1, parent, inner)))
+                pending.extend(reversed(descendants(symbol, depth + 1, parent, inner, parent_segments)))
             elif len(unselected) >= MAX_NODES:
                 unselected_truncated = True
             else:
@@ -310,7 +310,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             children = list(symbol.elements)
             low = symbol.range.lower
             pending.extend((child, depth + 1, parent,
-                            inner + (dict(kind="array_index", name=name, index=low + i),))
+                            inner + (dict(kind="array_index", name=name, index=low + i),), parent_segments)
                            for i, child in reversed(list(enumerate(children))))
     result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
                   diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",

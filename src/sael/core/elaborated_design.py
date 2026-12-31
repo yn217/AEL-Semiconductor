@@ -109,11 +109,12 @@ def attach_macro_spans(result, sources):
 
 
 def quality_problems(result):
-    """Reference/span checks a snapshot must pass before publication."""
-    problems, paths, identities = [], set(), set()
-    if result.get("status") == "elaborated" and not result.get("items"):
+    """Validate hierarchy using structured identities; display paths are diagnostic labels."""
+    problems, identities, display = [], set(), {}
+    items = result.get("items") or []
+    if result.get("status") == "elaborated" and not items:
         problems.append(dict(problem="hierarchy_empty"))
-    for number, item in enumerate(result.get("items") or []):
+    for number, item in enumerate(items):
         path = item.get("path")
         if not isinstance(path, str) or not path:
             problems.append(dict(item=number, problem="path_missing"))
@@ -122,20 +123,33 @@ def quality_problems(result):
         if key in identities:
             problems.append(dict(item=number, path=path, problem="path_duplicate"))
         identities.add(key)
-        paths.add(path)
+        display.setdefault(path, []).append(key)
         if item.get("artifactId") is None:
             problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
         line = item.get("line")
         if isinstance(line, bool) or not isinstance(line, int) or line < 1:
             problems.append(dict(item=number, path=path, problem="span_missing"))
-    for item in result.get("items") or []:
+    parents = {}
+    for item in items:
+        if not isinstance(item.get("path"), str) or not item["path"]:
+            continue
         parent = item.get("parent")
-        if parent is not None and parent not in paths:
-            problems.append(dict(path=item.get("path"), parent=parent, problem="parent_unresolved"))
-    parents = {item["path"]: [item["parent"]] for item in result.get("items") or []
-               if isinstance(item.get("path"), str) and isinstance(item.get("parent"), str)}
+        segments = item.get("parentSegments")
+        if segments is not None:
+            key = elaboration.identity(dict(path=parent, pathSegments=segments))
+            candidates = [key] if key in identities else []
+        else:
+            candidates = display.get(parent, []) if parent is not None else []
+        if parent is None and segments is None:
+            continue
+        if not candidates:
+            problems.append(dict(path=item["path"], parent=parent, problem="parent_unresolved"))
+        elif len(candidates) != 1:
+            problems.append(dict(path=item["path"], parent=parent, problem="parent_ambiguous"))
+        else:
+            parents[repr(elaboration.identity(item))] = [repr(candidates[0])]
     for cycle in include_cycles(parents):
-        problems.append(dict(path=cycle[0], cycle=cycle, problem="parent_cycle"))
+        problems.append(dict(cycle=cycle, problem="parent_cycle"))
     return problems
 
 

@@ -200,6 +200,17 @@ class QualityGateTests(unittest.TestCase):
     def result(self, *items):
         return dict(status="elaborated", items=list(items))
 
+    def test_structured_parent_disambiguates_equal_display_paths(self):
+        a = [dict(kind="instance", name="top.a")]
+        b = [dict(kind="instance", name="top"), dict(kind="instance", name="a")]
+        first = dict(self.ITEM, path="top.a", pathSegments=a)
+        second = dict(self.ITEM, path="top.a", pathSegments=b)
+        child = dict(self.ITEM, path="top.a.u", parent="top.a", parentSegments=a,
+                     pathSegments=a + [dict(kind="instance", name="u")])
+        self.assertEqual(ed.quality_problems(self.result(first, second, child)), [])
+        del child["parentSegments"]
+        self.assertIn("parent_ambiguous", [p["problem"] for p in ed.quality_problems(self.result(first, second, child))])
+
     def test_sound_snapshot_passes(self):
         child = dict(self.ITEM, path="top.u", parent="top", line=2)
         self.assertTrue(ed.publishable(self.result(self.ITEM, child)))
