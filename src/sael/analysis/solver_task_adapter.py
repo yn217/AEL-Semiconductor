@@ -30,6 +30,14 @@ def _query(kind, terms):
         return _op("ne", terms["a"], terms["b"])
     if kind == "inclusion":
         return _op("and", terms["a"], _op("not", terms["b"]))
+    if kind == 'expectation_conflict':
+        a, b = terms['expectations']
+        if (not all(k in a and k in b for k in ('observation', 'type', 'time', 'value')) or
+                any(a[k] != b[k] for k in ('observation', 'type', 'time'))):
+            raise ValueError('expectations must share observation, type and time')
+        return _op('and', terms['a'], terms['b'],
+                   _op('ne', dict(op='lit', type=a['type'], value=a['value']),
+                       dict(op='lit', type=b['type'], value=b['value'])))
     raise ValueError("unsupported condition kind")
 
 
@@ -129,7 +137,8 @@ def execute(task, solve=backend.solve):
         return finish("unsupported")
 
 
-REFERENCE_ARITY = {"satisfiability": 1, "overlap": 2, "equivalence": 2, "inclusion": 2}
+REFERENCE_ARITY = {"satisfiability": 1, "overlap": 2, "equivalence": 2, "inclusion": 2,
+                   'expectation_conflict': 2}
 
 
 def _rejected(task, reason):
@@ -185,6 +194,8 @@ def execute_reference(task, exprs, models, solve=backend.solve):
         terms = dict(condition=queries[0])
     else:
         terms = dict(a=queries[0], b=queries[1])
+        if kind == 'expectation_conflict':
+            terms['expectations'] = task.get('expectations')
     assumptions = task.get("assumptions")
     if not isinstance(assumptions, list) or any(
             not isinstance(a, dict) or a.get("exprRef") not in exprs for a in assumptions):

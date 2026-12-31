@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from sael.analysis.solver_task_adapter import execute, execute_reference
+from sael.analysis.solver_task_adapter import execute, execute_reference, _query
 
 
 BOOL = {"kind": "bool"}
@@ -29,6 +29,16 @@ def task(**changes):
 
 
 class SolverTaskAdapterTests(unittest.TestCase):
+    def test_expectation_conflict_requires_same_observation_type_and_time(self):
+        a = dict(observation='out', type=U8, time=2, value=1)
+        b = dict(a, value=2)
+        terms = dict(a=lit(BOOL, True), b=lit(BOOL, True), expectations=[a, b])
+        query = _query('expectation_conflict', terms)
+        self.assertEqual(query['args'][2]['op'], 'ne')
+        for change in (dict(observation='other'), dict(type=BOOL), dict(time=3)):
+            with self.assertRaises(ValueError):
+                _query('expectation_conflict', dict(terms, expectations=[a, dict(b, **change)]))
+
     def test_consistency_and_query_share_task_deadline(self):
         clock = [10.0]
         budgets = []
