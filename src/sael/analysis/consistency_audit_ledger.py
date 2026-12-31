@@ -5,13 +5,19 @@ RESULTS = {"pass", "fail", "unknown", "unsupported", "waived", "na", "not_run"}
 
 
 def merge_conflict(a, b):
-    """Differing answers for one key: any fail stays a fail, otherwise unresolved; every flag must hold."""
-    result = "fail" if "fail" in (a.get("result"), b.get("result")) else "unknown"
-    merged = dict(a, result=result, fresh=bool(a.get("fresh") and b.get("fresh")),
-                  evidence=bool(a.get("evidence") and b.get("evidence")),
-                  review=bool(a.get("review") and b.get("review")))
-    merged.pop("waiver", None)
-    merged.pop("naApproved", None)
+    """Keep confirmed evidence intact when a later response is unconfirmed."""
+    confirmed = lambda r: all(r.get(k) is True for k in ("fresh", "evidence", "review"))
+    candidates = [r for r in (a, b) if confirmed(r)]
+    if candidates:
+        chosen = next((r for r in candidates if r.get("result") == "fail"), candidates[0])
+        merged = dict(chosen)
+    else:
+        merged = dict(a, result="unknown", fresh=False, evidence=False, review=False)
+        merged.pop("waiver", None)
+        merged.pop("naApproved", None)
+    merged["responseConflictPending"] = (a.get("responseConflictPending", False) or
+        b.get("responseConflictPending", False) or not confirmed(a) or not confirmed(b) or
+        a.get("result") != b.get("result"))
     return merged
 
 
@@ -26,12 +32,12 @@ def adopt_responses(plan, responses):
             rejected.append((r["key"], "AUD-E03 snapshot_mismatch"))
         elif r.get("attempt") != item["attempt"] or r.get("inputDigest") != item["inputDigest"]:
             rejected.append((r["key"], "AUD-E09 stale_attempt"))
+        elif r.get("result") not in RESULTS:
+            rejected.append((r["key"], "AUD-E10 invalid_result"))
         elif r["key"] in adopted:
             rejected.append((r["key"], "AUD-E08 duplicate_key"))
             if r != adopted[r["key"]]:
                 adopted[r["key"]] = merge_conflict(adopted[r["key"]], r)
-        elif r.get("result") not in RESULTS:
-            rejected.append((r["key"], "AUD-E10 invalid_result"))
         else:
             adopted[r["key"]] = r
     return adopted, rejected
@@ -55,6 +61,8 @@ def gate(inp):
     pending, raw, violations, waived, closed_na = [], 0, [], [], 0
     for it in items:
         res = it.get("result")
+        if it.get("responseConflictPending"):
+            pending.append(it["key"])
         if not it.get("fresh") or not it.get("evidence") or not it.get("review"):
             pending.append(it["key"])
         elif res == "pass":
@@ -90,7 +98,7 @@ def gate(inp):
     else:
         conformance = "scoped_conformant"
     return dict(completion="partial" if pending_state else "complete", conformance=conformance,
-                pendingKeys=pending, rawFailures=raw, confirmedViolationKeys=violations, waivedFailureKeys=waived,
+                pendingKeys=list(dict.fromkeys(pending)), rawFailures=raw, confirmedViolationKeys=violations, waivedFailureKeys=waived,
                 warnings=warnings)
 
 

@@ -65,7 +65,7 @@ class LedgerTest(unittest.TestCase):
     def test_conflicting_answers_for_one_key_keep_violation(self):
         for first, second in (("pass", "fail"), ("fail", "pass")):
             out = ledger.aggregate(plan(1), [resp("K01", first), resp("K01", second)])
-            self.assertEqual((out["completion"], out["conformance"]), ("complete", "nonconforming"), (first, second))
+            self.assertEqual((out["completion"], out["conformance"]), ("partial", "nonconforming"), (first, second))
             self.assertEqual((out["rawFailures"], out["confirmedViolationKeys"]), (1, ["K01"]))
 
     def test_conflicting_pass_and_unknown_stays_pending(self):
@@ -74,6 +74,15 @@ class LedgerTest(unittest.TestCase):
                           dict(key="K1", result="unknown", fresh=True, evidence=True, review=True)])
         out = ledger.gate(inp)
         self.assertEqual((out["pendingKeys"], out["conformance"]), (["K1"], "indeterminate"))
+
+    def test_unconfirmed_or_invalid_duplicate_cannot_erase_confirmed_failure(self):
+        failure = resp("K01", "fail")
+        for other in (resp("K01", "pass", review=False), resp("K01", "fail", evidence=False),
+                      resp("K01", "invalid")):
+            for responses in ([failure, other], [other, failure]):
+                out = ledger.aggregate(plan(1), responses)
+                self.assertEqual((out["rawFailures"], out["confirmedViolationKeys"], out["conformance"]),
+                                 (1, ["K01"], "nonconforming"))
 
     def test_missing_freshness_and_review_block_closure(self):
         response = resp("K01")
