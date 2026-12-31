@@ -30,6 +30,12 @@ def build(path, with_m2, rows=True, bad_rev=None):
 
 
 class IndexMigration(unittest.TestCase):
+    def test_hashing_cancels_between_chunks(self):
+        self.src.write_bytes(b'x' * (2 * 1024 * 1024))
+        checks = iter((False, True))
+        with self.assertRaises(im.Cancelled):
+            im._sha(self.src, lambda: next(checks))
+
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)

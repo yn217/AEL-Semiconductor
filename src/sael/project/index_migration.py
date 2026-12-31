@@ -33,11 +33,15 @@ class Cancelled(MigrationRejected):
         super().__init__("cancelled")
 
 
-def _sha(path):
+def _sha(path, cancel=None):
     h = hashlib.sha256()
     with Path(path).open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            if cancel and cancel():
+                raise Cancelled()
             h.update(chunk)
+    if cancel and cancel():
+        raise Cancelled()
     return h.hexdigest()
 
 
@@ -442,8 +446,8 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
         raise MigrationRejected("already_typed")
     if variant not in ("v1", "m2_old"):
         raise MigrationRejected("unknown_variant")
-    before = _sha(source)
     cancel = cancel or (lambda: False)
+    before = _sha(source, cancel)
     try:
         stage.open("xb").close()
     except FileExistsError:
@@ -479,12 +483,12 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
             _check(dst)
         if classify(stage) != "m2_typed":
             raise MigrationRejected("postcheck")
-        if _sha(source) != before:
+        if _sha(source, cancel) != before:
             raise MigrationRejected("source_changed")
         _offline(source)
         with _receipt(stage).open("x", encoding="utf8") as stream:
             receipt_created = True
-            json.dump(dict(sourceSha256=before, stageSha256=_sha(stage), stagePath=stage.resolve().as_posix()),
+            json.dump(dict(sourceSha256=before, stageSha256=_sha(stage, cancel), stagePath=stage.resolve().as_posix()),
                       stream, sort_keys=True)
     except BaseException:
         for suffix in ("", "-journal", "-wal", "-shm"):

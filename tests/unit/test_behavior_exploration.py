@@ -42,6 +42,9 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(be.check_relation(x, z, "before", min_gap=2, max_gap=2)["status"], "satisfied")
         self.assertEqual(be.check_relation(x, z, "before", max_gap=1)["status"], "violated")
         self.assertEqual(be.check_relation(z, x, "after")["status"], "satisfied")
+        self.assertEqual(be.check_relation(x, y, "same_edge", min_gap=1)["status"], "violated")
+        with self.assertRaises(ValueError):
+            be.check_relation(x, z, "before", min_gap=3, max_gap=1)
 
     def test_unspecified_time_is_not_zero(self):
         x, y = E("x", "k", "i", "clk", None), E("y", "k", "i", "clk", 0)

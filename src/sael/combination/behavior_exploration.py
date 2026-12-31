@@ -65,6 +65,9 @@ def check_relation(a, b, rel, *, timebase=None, min_gap=None, max_gap=None, gap_
     """a,b は event または interval。判定不能は unknown(0扱いにしない)。"""
     if rel not in REL:
         raise ValueError(f"invalid relation: {rel!r}")
+    if (any(type(v) is not int or v < 0 for v in (min_gap, max_gap) if v is not None)
+            or min_gap is not None and max_gap is not None and min_gap > max_gap):
+        raise ValueError("invalid gap bounds")
     if len(_domains([a, b])) > 1 and timebase is not None:
         from .clock_schedule import compare_events
         return compare_events(a, b, rel, timebase, min_gap=min_gap, max_gap=max_gap, gap_unit=gap_unit)
@@ -97,7 +100,7 @@ def check_relation(a, b, rel, *, timebase=None, min_gap=None, max_gap=None, gap_
     if rel == "interrupted_by":
         return unknown("interrupted_by-needs-interval")
     if rel == "same_edge":
-        sat = ca == cb
+        sat = ca == cb and (min_gap is None or min_gap <= 0) and (max_gap is None or max_gap >= 0)
     elif rel == "before":
         gap = cb - ca
         sat = gap > 0 and (min_gap is None or gap >= min_gap) and (max_gap is None or gap <= max_gap)

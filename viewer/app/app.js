@@ -1659,6 +1659,7 @@ function chooseLinkedRequirement(target){
   const fromSearch=hitFromSearch
   // A unique reverse match navigates automatically. Keep the source viewport
   // just as when the user chooses an owner from the result list.
+  if(fromSpec&&hitArtifact===mounted.get('spec')?.art)preserveSpecScroll=true
   if(fromSearch||(hitArtifact&&hitArtifact===mounted.get('rtl')?.art))preserveRTLScroll=true
   hitFromSearch=false
   choose(target)

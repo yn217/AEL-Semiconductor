@@ -132,6 +132,7 @@ class ReconcileTest(unittest.TestCase):
             path.write_text(json.dumps(trace), encoding='utf8')
             model = model_loader.load(root)
             self.assertNotIn(trace['id'], model.valid_traces)
+            self.assertFalse(any(edge[3] == trace['id'] for edge in link_reconciliation._edges(model)[0]))
             self.assertTrue(any(d['entityId'] == trace['id'] and d['message'] == 'Duplicate trace anchor'
                                 for d in model.diagnostics))
 

@@ -16,6 +16,13 @@ def _is_req(records, rid):
     return records.get(rid, {}).get("kind") == "Requirement"
 
 
+def _active_traces(model):
+    """Only current, structurally valid, non-rejected traces contribute links."""
+    return [r for r in model.records.values() if r.get("kind") == "Trace"
+            and r["id"] in model.valid_traces
+            and model.reviews.get(r["id"], {}).get("decision") != "rejected"]
+
+
 def _edges(model):
     """Return (edges, problems, unlinked); edge = (requirement, category, target, via, anchors, (targetRevision, targetDigest))."""
     records = model.records
@@ -36,7 +43,7 @@ def _edges(model):
         edges.append((req, cat, art_id, via, tuple(sorted(anchors)),
                       (art.get("revision"), art.get("contentHash"))))
 
-    traces = [r for r in records.values() if r.get("kind") == "Trace"]
+    traces = _active_traces(model)
     by_pattern = defaultdict(list)
     for t in traces:
         if t["from"]["id"] in records and records[t["from"]["id"]].get("kind") == "VerificationPattern":
@@ -100,7 +107,7 @@ def _edges(model):
 def _reverse_from_targets(model):
     """Target-first walk over raw records, sharing no code path with _edges: {(requirement, category, target)}."""
     records = model.records
-    traces = [r for r in records.values() if r.get("kind") == "Trace"]
+    traces = _active_traces(model)
 
     def reqs_verifying(target):
         return {t["from"]["id"] for t in traces
