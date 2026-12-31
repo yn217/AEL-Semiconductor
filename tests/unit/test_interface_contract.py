@@ -15,6 +15,7 @@ def ep(id, direction, width=8, **kw):
 
 def bind(**kw):
     d = {"id": "b1", "producerRef": "p", "consumerRef": "c",
+         "snapshot": "s1", "profile": "p1",
          "bitMappings": [{"from": [0, 7], "to": [0, 7]}]}
     d.update(kw)
     return d
@@ -29,6 +30,13 @@ def check(result, name):
 
 
 class BindingTest(unittest.TestCase):
+    def test_binding_scope_must_match_endpoints(self):
+        result = self.ev(b=bind(snapshot="old"))
+        self.assertEqual(check(result, "profile")["reason"], "profile_or_snapshot_differs")
+        missing = bind()
+        del missing["snapshot"]
+        self.assertEqual(check(self.ev(b=missing), "profile")["reason"], "profile_or_snapshot_missing")
+
     def test_approved_same_event_contracts_use_bounded_inclusion(self):
         from interface_contract import compatibility
         common = dict(domain='clk', snapshot='s', profile='p', event='sample', reviewState='approved')
@@ -339,7 +347,7 @@ class Issue311Test(unittest.TestCase):
             eps = [ep("p", "out", snapshot="s", profile="p"), ep("c", "in", snapshot="s", profile="p")]
             clauses = [dict(common, kind="guarantee", endpointRef="p", predicateRef=guarantee_pred),
                        dict(common, kind="assumption", endpointRef="c", predicateRef=assumption_pred)]
-            model = {"endpoints": eps, "bindings": [bind()], "clauses": clauses, "solverContext": ctx}
+            model = {"endpoints": eps, "bindings": [bind(snapshot="s", profile="p")], "clauses": clauses, "solverContext": ctx}
             return analyze(model)["results"][0]
 
         self.assertEqual(check(run("g", "a"), "contract")["status"], "ok")

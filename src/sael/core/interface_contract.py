@@ -236,7 +236,7 @@ def _source(endpoint):
 
 
 def _check_profile(b, p, c, clauses):
-    items = [p, c, *clauses]
+    items = [b, p, c, *clauses]
     snaps = {x.get("snapshot", x.get("baseSnapshotId")) for x in items}
     profs = {x.get("profile", x.get("profileId")) for x in items}
     if None in snaps or None in profs:
@@ -306,7 +306,7 @@ def _check_contract(b, p, c, clauses, solver_context=None):
         missing = [n for n, v in (("producerGuarantee", guarantees),
                                   ("consumerAssumption", assumptions)) if not v]
         return _finding(b, "contract", UNKNOWN, "clause_missing", missing=missing)
-    scopes = {_scope_of(x) for x in (p, c, *guarantees, *assumptions)}
+    scopes = {_scope_of(x) for x in (b, p, c, *guarantees, *assumptions)}
     if any(None in s for s in scopes):
         return _finding(b, "contract", UNKNOWN, "clause_scope_missing")
     if len(scopes) > 1:
