@@ -22,8 +22,8 @@ sael --project "D:\chip\my_soc" serve
 
 ```powershell
 python -m pip download --only-binary=:all: --dest wheelhouse -r requirements.txt
-python release_bundle.py build wheelhouse sael-offline
-python release_bundle.py verify sael-offline
+python src/sael/core/release_bundle.py build wheelhouse sael-offline
+python src/sael/core/release_bundle.py verify sael-offline
 & ./sael-offline/install.ps1
 & ./.venv-sael/Scripts/python.exe -B ./sael-offline/sael.py --project ./sael-offline/examples/sync_fifo check
 ```
@@ -87,3 +87,13 @@ OPS-WEB-03: port競合、空き容量不足、パーサ欠落で正本不変。
 OPS-WEB-04: キャッシュ削除後に再索引し同一入力の判定一致。
 OPS-WEB-05: version変更、未知schema、migration dry-runを確認。
 OPS-WEB-06: アプリ停止と再起動で設定/保存済みリンク維持、未保存操作を誤承認しない。
+
+### 隔離配布の起動確認
+
+配布物の外に新しい作業ディレクトリを指定し、インストール済み環境の Python で実行します。同期 FIFO を複製し、新規起動と再起動、原文不変、manifest を確認します。
+
+```powershell
+python tools/verify_offline_bundle.py BUNDLE VENV_PYTHON NEW_WORKSPACE
+```
+
+Windows での実行結果は [C25 証跡](../evidence/distribution/c25-windows.json) を参照してください。

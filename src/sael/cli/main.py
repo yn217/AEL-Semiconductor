@@ -812,14 +812,14 @@ def execute(args):
             return result, 0
         if args.action in {"fifo-manifest", "noc-manifest", "axi-manifest", "mshr-manifest"}:
             if args.action == "fifo-manifest":
-                from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo as inspect
+                from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo as inspect_ip
             elif args.action == "noc-manifest":
-                from sael.verification.noc_credit_workbench import evidence_manifest, inspect_noc as inspect
+                from sael.verification.noc_credit_workbench import evidence_manifest, inspect_noc as inspect_ip
             elif args.action == "axi-manifest":
-                from sael.verification.axi_arbiter_workbench import evidence_manifest, inspect_arbiter as inspect
+                from sael.verification.axi_arbiter_workbench import evidence_manifest, inspect_arbiter as inspect_ip
             else:
-                from sael.verification.mshr_workbench import evidence_manifest, inspect_mshr as inspect
-            receipt = inspect(m)
+                from sael.verification.mshr_workbench import evidence_manifest, inspect_mshr as inspect_ip
+            receipt = inspect_ip(m)
             run = evidence_manifest(m, receipt, args.artifact, args.run, args.started_at, args.ended_at)
             args.output.write_text(json.dumps(run, ensure_ascii=False, sort_keys=True), encoding="utf8")
             return dict(output=str(args.output), runId=args.run,

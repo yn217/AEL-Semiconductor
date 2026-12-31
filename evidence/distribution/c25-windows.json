@@ -1,0 +1,41 @@
+{
+  "issue": 153,
+  "execution": "C25",
+  "baseCommit": "36b82c745b8f60adf096943b62e8834f91d23a45",
+  "os": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "manifestSha256": "8102e3bfc271a42118d955dc2ac707f9c29cc2a8a349bd09025070d952a24b5e",
+  "sourceDiffCounts": {
+    "added": 15,
+    "removed": 4673,
+    "modified": 0
+  },
+  "sourceDiffSha256": "d9ea7d913810a9d967d24a13124cef7e544f3c93bd7d8b65e0ec6c4343c7cce4",
+  "results": {
+    "wheelhouseClosure": "pass",
+    "manifest": "pass",
+    "freshOfflineInstall": "pass",
+    "existingEnvironmentOverwrite": "rejected",
+    "newProjectLaunch": "pass",
+    "existingProjectRestart": "pass",
+    "sameSnapshot": true,
+    "sourceUnchanged": true,
+    "html": "pass"
+  },
+  "commands": [
+    "python -m pip download --only-binary=:all: -r requirements.txt -d WHEELHOUSE",
+    "python src/sael/core/release_bundle.py build WHEELHOUSE BUNDLE",
+    "python BUNDLE/src/sael/core/release_bundle.py verify BUNDLE",
+    "BUNDLE/install.ps1",
+    "python tools/verify_offline_bundle.py BUNDLE VENV_PYTHON NEW_WORKSPACE"
+  ],
+  "limitations": [
+    "Windows Python 3.10 x64 only; Linux installer and independent acceptance not run.",
+    "Bundle built from working tree; unrelated local modifications excluded only where not bundled."
+  ],
+  "postBuildRegression": {
+    "command": "python -m unittest tests.unit.test_release_bundle.ReleaseBundleTest.test_offline_fixture_inspection_from_staged_sources",
+    "result": "pass",
+    "note": "CLI inspect name collision fixed after the recorded bundle build; rebuilt bundle not yet independently accepted."
+  }
+}

@@ -1,16 +1,20 @@
 """Build and verify a platform-specific offline SAEL distribution."""
 
+from pathlib import Path
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from sael.project.resources import RESOURCE_ROOT
 import argparse
 import ast
 from email.parser import BytesParser
 import hashlib
 import json
-from pathlib import Path
 import platform
 import shutil
 import subprocess
-import sys
 import tempfile
 from zipfile import ZipFile
 
@@ -44,7 +48,14 @@ def wheel_info(path):
 
 def runtime_sources():
     """Resolve imports of local modules, including imports inside functions."""
-    pending = list(RUNTIME)
+    def locate(name):
+        if (ROOT / name).is_file():
+            return name
+        if (ROOT / "compat" / "python" / name).is_file():
+            return "compat/python/" + name
+        return name
+
+    pending = [locate(name) for name in RUNTIME]
     pending += [p.relative_to(ROOT).as_posix() for p in (ROOT / "src" / "sael").rglob("*.py")]
     included = set()
     while pending:
@@ -64,7 +75,7 @@ def runtime_sources():
             else:
                 continue
             for module in modules:
-                candidate = module.split(".")[0] + ".py"
+                candidate = locate(module.split(".")[0] + ".py")
                 if candidate not in included and (ROOT / candidate).is_file():
                     pending.append(candidate)
     return [ROOT / name for name in sorted(included)]
@@ -168,7 +179,7 @@ def build(wheelhouse, output):
             '$ErrorActionPreference = "Stop"\n'
             '$envPath = Join-Path (Split-Path $PSScriptRoot -Parent) ".venv-sael"\n'
             'if (Test-Path -LiteralPath $envPath) { throw "Environment already exists: $envPath" }\n'
-            'python -B "$PSScriptRoot/release_bundle.py" verify "$PSScriptRoot"\n'
+            'python -B "$PSScriptRoot/src/sael/core/release_bundle.py" verify "$PSScriptRoot"\n'
             'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
             'python -m venv "$envPath"\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
             '& "$envPath/Scripts/python.exe" -m pip install --no-index --find-links "$PSScriptRoot/wheels" --require-hashes -r "$PSScriptRoot/requirements.lock"\n'
@@ -177,7 +188,7 @@ def build(wheelhouse, output):
             '#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
             'envpath="$(dirname "$root")/.venv-sael"\n'
             '[ ! -e "$envpath" ] || { echo "Environment already exists: $envpath" >&2; exit 1; }\n'
-            'python3 -B "$root/release_bundle.py" verify "$root"\n'
+            'python3 -B "$root/src/sael/core/release_bundle.py" verify "$root"\n'
             'python3 -m venv "$envpath"\n'
             '"$envpath/bin/python" -m pip install --no-index --find-links "$root/wheels" --require-hashes -r "$root/requirements.lock"\n',
             encoding="utf8")
