@@ -12,7 +12,7 @@ def entry(**kw):
             'familyId': 'F1', 'split': 'HOLDOUT', 'ipKinds': ['FIFO'], 'difficulty': ['L3'],
             'sourceArtifactRef': 'S', 'sourceDigest': 'sha256-x', 'goldObligationSetRef': 'G',
             'oracleRef': 'O', 'knownFindingsRefs': ['GAP-001'], 'reviewState': 'APPROVED',
-            'licenseRef': 'L'}
+            'licenseRef': 'L', 'author': 'author', 'approver': 'reviewer'}
     base.update(kw)
     return base
 
@@ -37,6 +37,8 @@ class GoldenTest(unittest.TestCase):
 
     def test_author_approver_separation(self):
         self.assertTrue(g.validate_manifest([entry(author='a', approver='a')]))
+        self.assertTrue(g.validate_manifest([entry(author='', approver='reviewer')]))
+        self.assertTrue(g.validate_manifest([entry(author=' A ', approver='a')]))
 
     def test_public_package_isolation(self):
         pub = g.public_package(entry())

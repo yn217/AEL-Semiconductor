@@ -41,8 +41,12 @@ def validate_manifest(entries):
             errors.append(f'{where}: ipKinds must be a list of strings')
         else:
             errors += [f'{where}: bad ipKind {k}' for k in kinds if k not in IP_KINDS]
-        if e.get('reviewState') == 'APPROVED' and e.get('author') and e.get('author') == e.get('approver'):
-            errors.append(f'{where}: author and approver must differ')
+        if e.get('reviewState') == 'APPROVED':
+            author, approver = e.get('author'), e.get('approver')
+            if not all(isinstance(v, str) and v.strip() for v in (author, approver)):
+                errors.append(f'{where}: approved entry needs author and approver')
+            elif author.strip().casefold() == approver.strip().casefold():
+                errors.append(f'{where}: author and approver must differ')
         if e.get('familyId') and e.get('split'):
             families.setdefault(e['familyId'], {}).setdefault(e['split'], []).append(where)
     for fam, by_split in families.items():
