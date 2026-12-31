@@ -242,24 +242,37 @@ def check_trace(config, inputs, observed):
                     rule = "ARB-D01"
                 finding = {"rule": rule, "cycle": cycle, "key": key, "expected": exp[key],
                            "observed": obs[key], "basis": TENTATIVE_BASIS[rule]}
-                findings.append(dict(finding, **locate(finding)))
+                findings.append(dict(finding, **locate(finding, config.get("navigation"),
+                                                     config.get("snapshot"), config.get("profile"))))
     return {"findings": findings, "unjudged": unjudged, "tentative": True}
 
 
-def locate(finding):
-    """Forward navigation: finding -> spec / RTL / pattern anchors. The RTL anchor is rule-level only (no line
-    span is established); no verification pattern is registered, so pattern_anchor is None (unresolved)."""
+def locate(finding, navigation=None, snapshot=None, profile=None):
+    """Resolve optional scoped pattern links. RTL anchors remain rule-level only.
+
+    Multiple patterns are returned separately for user selection.
+    """
     rule = finding["rule"]
     if rule not in TENTATIVE_BASIS:
         raise ValueError("unknown rule")
-    return {"spec_anchor": f"{_SPEC_PATH}#{rule}", "rtl_anchor": f"{_RTL_PATH}#{rule}", "pattern_anchor": None}
+    patterns = []
+    if (navigation and snapshot and profile and navigation.get("snapshot") == snapshot
+            and navigation.get("profile") == profile):
+        patterns = list(navigation.get("patternForward", {}).get(rule, []))
+    return {"spec_anchor": f"{_SPEC_PATH}#{rule}", "rtl_anchor": f"{_RTL_PATH}#{rule}",
+            "pattern_anchor": patterns[0] if len(patterns) == 1 else None, "pattern_anchors": patterns}
 
 
-def locate_from_anchor(anchor):
+def locate_from_anchor(anchor, navigation=None, snapshot=None, profile=None):
     """Reverse navigation: anchor -> rule. Unknown anchors return None."""
     path, _, rule = str(anchor).partition("#")
     if path in (_SPEC_PATH, _RTL_PATH) and rule in TENTATIVE_BASIS:
         return {"rule": rule, "anchor": anchor}
+    if (navigation and snapshot and profile and navigation.get("snapshot") == snapshot
+            and navigation.get("profile") == profile):
+        rules = navigation.get("patternReverse", {}).get(anchor, [])
+        if len(rules) == 1 and rules[0] in TENTATIVE_BASIS:
+            return {"rule": rules[0], "anchor": anchor}
     return None
 
 
