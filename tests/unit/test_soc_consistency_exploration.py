@@ -19,7 +19,8 @@ def contract():
         addressRegions=[dict(id="RA", instanceRef="A", base=0, size=16), dict(id="RB", instanceRef="B", base=8, size=16),
                         dict(id="RC", instanceRef="C", base=100, size=4), dict(id="RC2", instanceRef="C", base=104, size=4)],
         backpressureLinks=[dict(id="L1", producerRef="A", consumerRef="B")],
-        interruptRoutes=[dict(sourceRef="A", line="IRQ0"), dict(sourceRef="B", line="IRQ0"), dict(sourceRef="C", line="IRQ1")],
+        interruptRoutes=[dict(sourceRef="A", target="INTC", line="IRQ0"), dict(sourceRef="B", target="INTC", line="IRQ0"),
+                         dict(sourceRef="C", target="INTC", line="IRQ1")],
         configurations=[dict(instanceRef="A", peerRef="B", variants=["w32", "w64"])],
         obligationRefs={"concurrent_operation": "OB1", "shared_resource": "OB2", "reset_power_boundary": "OB3",
                         "address_overlap": "OB4", "backpressure_propagation": "OB5", "irq_conflict": "OB6",
@@ -27,6 +28,16 @@ def contract():
 
 
 class SocExplorationTest(unittest.TestCase):
+    def test_irq_lines_are_scoped_to_controller_and_drafts_are_individual(self):
+        c = contract()
+        c["interruptRoutes"][1]["target"] = "OTHER_INTC"
+        candidates = generate_candidates(c)
+        self.assertFalse(any(x["category"] == "irq_conflict" for x in candidates))
+        report = evaluate(c)
+        drafts = report["obligationDrafts"]
+        self.assertEqual(len({d["id"] for d in drafts}), len(candidates))
+        self.assertTrue(all(d["reviewState"] == "draft" and d["expected"] == "unknown" for d in drafts))
+
     def test_old_candidate_list_and_truncated_plan_cannot_complete(self):
         c = contract()
         old = generate_candidates(c)

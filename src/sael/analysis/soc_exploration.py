@@ -130,10 +130,13 @@ def generate_candidates(contract):
     lines = {}
     for route in _list(contract, "interruptRoutes"):
         src = refs([route["sourceRef"]], "interruptRoutes")[0]
-        lines.setdefault(_text(route.get("line"), "line"), set()).add(src)
-    for line, sources in sorted(lines.items()):
+        # A line number is local to its interrupt controller.
+        target = route.get("target", route.get("targetRef"))
+        lines.setdefault((target, _text(route.get("line"), "line")), set()).add(src)
+    for (target, line), sources in sorted(lines.items(), key=lambda item: repr(item[0])):
         for a, b in combinations(sorted(sources), 2):
-            out.append(_make("irq_conflict", [a, b], dict(line=line), contract))
+            unknown = [] if target else ["interrupt target is not declared"]
+            out.append(_make("irq_conflict", [a, b], dict(line=line, target=target), contract, unknown))
 
     for cfg in _list(contract, "configurations"):
         ip = refs([cfg["instanceRef"]], "configurations")[0]
@@ -203,7 +206,14 @@ def evaluate(contract, candidates=None, results=None, exclusions=None):
     counts = {}
     for r in rows:
         counts[r["state"]] = counts.get(r["state"], 0) + 1
-    return dict(rows=rows, counts=counts, completion=comp, behaviorVerified=False, socPass=False)
+    drafts = [dict(id="SOC-OBD-" + _digest([c["id"], c["digest"]]), candidateId=c["id"],
+                   candidateDigest=c["digest"], category=c["category"], ipRefs=c["ipRefs"],
+                   profileRef=c["profileRef"], snapshotRef=c["snapshotRef"],
+                   existingObligationRef=obligation_map.get(c["category"]),
+                   reviewState="draft", expected="unknown")
+              for c in candidates if c["id"] not in exclusions]
+    return dict(rows=rows, counts=counts, completion=comp, obligationDrafts=drafts,
+                behaviorVerified=False, socPass=False)
 
 
 def plan_targets(candidates):
