@@ -535,8 +535,9 @@ def execute(args):
             raise ValueError('Unknown or invalid operation')
         if not all(catalog.get(key, 'DomainDefinition') for key in args.domain):
             raise ValueError('Unknown or invalid clock domain')
-        if not 4 <= args.arity <= args.max_arity <= 256 or len(args.domain) != args.arity:
-            raise ValueError('M3 requires 4 <= arity <= max-arity <= 256 and one domain per occurrence')
+        minimum = 3 if args.kind == 'ordered_k' else 4
+        if not minimum <= args.arity <= args.max_arity <= 256 or len(args.domain) != args.arity:
+            raise ValueError('M3 requires ordered triples or arity >= 4, within max-arity <= 256, and one domain per occurrence')
         resources = json.loads(args.resources) if args.resources else None
         if resources is not None and (not isinstance(resources, dict) or not resources or any(
                 not isinstance(k, str) or not isinstance(v, list) or not all(type(x) in (str, int) for x in v)

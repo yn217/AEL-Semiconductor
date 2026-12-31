@@ -170,6 +170,12 @@ class CombinationSkeletonTests(unittest.TestCase):
             high = json.loads(subprocess.check_output(high_command, text=True, encoding="utf8"))["data"]
             self.assertEqual((high["stage"], high["skeletonTotal"], high["resourceAssignments"]), ("M3", "16", "2"))
             self.assertFalse(high["evaluated"] or high["approved"])
+            triple_command = high_command.copy()
+            triple_command[triple_command.index("--arity") + 1] = "3"
+            triple_command.remove("--domain")
+            triple_command.remove("CLK-FIFO")
+            triple = json.loads(subprocess.check_output(triple_command, text=True, encoding="utf8"))["data"]
+            self.assertEqual((triple["stage"], triple["skeletonTotal"]), ("M3", "8"))
 
     def test_catalog_paging_and_scope_binding(self):
         model, entries, _, _ = fixture()
