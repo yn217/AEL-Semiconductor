@@ -637,7 +637,8 @@ signalFlowButton.textContent='信号・データフロー追跡'
 profileHierarchy.after(signalFlowButton)
 bindLazyButton(signalFlowButton,async()=>{
   const {setupSignalDataflow}=await import('../features/waveform/signal-dataflow-workbench.mjs')
-  setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,openSource:async span=>{
+  setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,
+    openWaveSignal:args=>ensureWaveform().then(view=>view.openSignal(args)),openSource:async span=>{
     if(span.span){
       const file=filesById.get(span.artifactId)
       if(!file?.hash)throw Error('原文の版を確認できません。')

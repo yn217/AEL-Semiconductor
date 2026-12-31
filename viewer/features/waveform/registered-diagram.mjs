@@ -1,5 +1,6 @@
+import {mountDiagramWaveCandidates} from './diagram-wave-candidates.mjs'
 // Read-only registered diagram. Selection uses registered SVG element IDs only.
-export function mountRegisteredDiagram(host,{request,context,openSource}){
+export function mountRegisteredDiagram(host,{request,context,openSource,openWaveSignal}){
   const doc=host.ownerDocument, ns='http://www.w3.org/2000/svg'
   const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n}
   const input=el('input'), load=el('button','登録図を表示'), status=el('p'), surface=el('div')
@@ -10,7 +11,7 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
   for(const b of [plus,minus,reset,trace])b.type='button'
   surface.style.cssText='overflow:hidden;min-height:160px;height:300px;background:#17212b;position:relative'
   host.append(el('h3','登録済み回路図'),input,load,plus,minus,reset,trace,status,surface,links)
-  let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer,panFrame=null
+  let controller,linkController,traceController,serial=0,svg,box,original,overlay,known=new Set(),nodes=new Map(),pin,path,traceLayer,waveCandidates=null,panFrame=null
   const valid=()=>pin&&context().snapshotId===pin.snapshotId&&context().profileId===pin.profileId
   async function json(url,signal,ctx){
     const r=await request(url,{signal,headers:{'X-SAEL-Session':ctx.session||''}})
@@ -101,10 +102,11 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
       await highlightTrace(data.items||[],owner.signal,selectedPath)
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
+  function clearWaveCandidates(){waveCandidates?.dispose();waveCandidates=null}
   async function select(id){
     if(!valid()||!known.has(id))return
     linkController?.abort();const owner=linkController=new AbortController(),ctx=pin
-    overlay?.remove();links.replaceChildren()
+    clearWaveCandidates();overlay?.remove();links.replaceChildren()
     const node=nodes.get(id)
     try{
       const rect=node?.getBBox(), base=svg.getScreenCTM(), matrix=node?.getScreenCTM()
@@ -130,10 +132,17 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
         if(item.unresolvedAnchorIds?.length)links.append(el('p','未解決アンカー: '+item.unresolvedAnchorIds.join(', ')))
       }
       if(!links.childNodes.length)links.append(el('p','登録された根拠はありません。'))
+      const anchors=(data.items||[]).flatMap(item=>item.anchors||[])
+      const snapshot=context(), files=(snapshot.records||[]).filter(r=>r.kind==='Artifact')
+      if(openWaveSignal&&anchors.some(a=>files.some(f=>f.id===a.artifactId&&f.artifactKind==='rtl'))){
+        waveCandidates=mountDiagramWaveCandidates(links,{request,snapshot,files,anchors,
+          openSignal:args=>openWaveSignal({...args,returnToDiagram:()=>valid()&&linkController===owner})})
+      }
+
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
   load.onclick=async()=>{
-    controller?.abort();linkController?.abort();clearTrace()
+    controller?.abort();linkController?.abort();clearWaveCandidates();clearTrace()
     const owner=controller=new AbortController(),seq=++serial,ctx=context(),id=input.value.trim()
     if(!/^[A-Z][A-Z0-9_-]*$/.test(id)){status.textContent='登録図 ID を確認してください。';return}
     status.textContent='取得中…'
@@ -177,6 +186,6 @@ export function mountRegisteredDiagram(host,{request,context,openSource}){
     }catch(e){if(!owner.signal.aborted)status.textContent=e.message}
   }
   return {setPath(value){if(path!==value){path=value;clearTrace()}},dispose(){
-    controller?.abort();linkController?.abort();finishPan();clearTrace();pin=null;surface.replaceChildren();links.replaceChildren()
+    controller?.abort();linkController?.abort();clearWaveCandidates();finishPan();clearTrace();pin=null;surface.replaceChildren();links.replaceChildren()
   }}
 }

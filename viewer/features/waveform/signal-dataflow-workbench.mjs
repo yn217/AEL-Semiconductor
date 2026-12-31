@@ -3,7 +3,7 @@ import {createPathSession} from './signal-dataflow.mjs'
 import {mountRegisteredDiagram} from './registered-diagram.mjs'
 
 // The host supplies the existing elaboration loader and source navigation.
-export function setupSignalDataflow({button,context,request,openSource}){
+export function setupSignalDataflow({button,context,request,openSource,openWaveSignal}){
   const doc=button.ownerDocument, make=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n}
   const dialog=make('dialog'), heading=make('h2','信号・データフロー追跡'), close=make('button','閉じる')
   dialog.className='relation-dialog';dialog.setAttribute('aria-label','信号・データフロー追跡')
@@ -29,7 +29,18 @@ export function setupSignalDataflow({button,context,request,openSource}){
   const pathSelect=make('select');pathSelect.setAttribute('aria-label','強調する依存経路')
   const history=make('button','前の経路へ');history.disabled=true
   const diagram=make('details');diagram.append(make('summary','回路図と登録根拠を確認'))
-  const disposeDiagram=mountRegisteredDiagram(diagram,{request,context,openSource:async anchor=>{
+  let suspended=false
+  const disposeDiagram=mountRegisteredDiagram(diagram,{request,context,openWaveSignal:openWaveSignal?async args=>{
+    const restore=args.returnToDiagram
+    suspended=true;dialog.close()
+    try{
+      const opened=await openWaveSignal({...args,returnToDiagram:()=>{
+        if(!restore())return false
+        suspended=false;dialog.showModal();return true
+      }})
+      if(opened===false)throw Error('波形を開けませんでした。')
+    }catch(error){suspended=false;dialog.showModal();status.textContent=error.message}
+  }:null,openSource:async anchor=>{
     await openSource(anchor)
     dialog.close()
   }})
@@ -112,6 +123,7 @@ export function setupSignalDataflow({button,context,request,openSource}){
   prevPage.onclick=()=>void inventoryPage(Math.max(0,offset-100))
   nextPage.onclick=()=>{if(nextOffset!=null)void inventoryPage(nextOffset)}
   button.onclick=async()=>{
+    suspended=false
     const c=context(), seq=++generation
     dialog.showModal();search.value='';run.disabled=true;status.textContent='エラボレーションを取得中…'
     try{
@@ -146,6 +158,6 @@ export function setupSignalDataflow({button,context,request,openSource}){
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()
-  dialog.onclose=()=>{++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);disposeDiagram.dispose();button.focus()}
+  dialog.onclose=()=>{if(suspended)return;++generation;++inventorySeq;pathRequest?.abort();inventoryRequest?.abort();clearTimeout(searchTimer);disposeDiagram.dispose();button.focus()}
   return dialog
 }
