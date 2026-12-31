@@ -93,8 +93,11 @@ function interactionExportRow(c,includeStatus){
     ...(includeStatus?{status:c.status??null}:{})}
 }
 function interactionCsvRow(row,includeStatus){
+  const status=row.status||{},state=value=>typeof value==='string'?value:value?.state??''
   return [row.id,row.title,row.specificationGaps.join(' '),
-    ...(includeStatus?[row.status?.specification??'',row.status?.plan??'',row.status?.execution??'']:[])]
+    ...(includeStatus?[state(status.specification),state(status.plan),state(status.execution),
+      (status.plan?.requirementIds||[]).join(' '),(status.plan?.patternIds||[]).join(' '),
+      (status.plan?.candidatePatternIds||[]).join(' '),(status.execution?.stalePatternIds||[]).join(' ')]:[])]
     .map(formatDecisionCsvCell).join(',')
 }
 export function crossDomainMarker(c){return c.crossDomain?' · 別domain・時刻未展開':''}
@@ -107,9 +110,10 @@ export function interactionExportScope({pair,kind,multiOps=null}){
 export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false,scope=null){
   const rows=cases.map(c=>interactionExportRow(c,includeStatus))
   if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,...(scope?{scope}:{}),count:rows.length,cases:rows},null,2)+'\n'
-  const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','plan_state','execution_state']:[])].map(formatDecisionCsvCell).join(',')]
+  const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','plan_state','execution_state',
+    'requirement_ids','pattern_ids','candidate_pattern_ids','stale_pattern_ids']:[])].map(formatDecisionCsvCell).join(',')]
   for(const r of rows)lines.push(interactionCsvRow(r,includeStatus))
-  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?['','','']:[])].map(formatDecisionCsvCell).join(','))
+  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?Array(7).fill(''):[])].map(formatDecisionCsvCell).join(','))
   return lines.join('\r\n')+'\r\n'
 }
 
