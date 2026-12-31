@@ -59,6 +59,18 @@ class DecisionDraftTests(unittest.TestCase):
         self.model = SimpleNamespace(root=root, profile='default', snapshot_id='snapshot',
                                      resolved=anchors, records={a: {'kind': 'Anchor'} for a in anchors})
 
+    def test_lost_save_response_replays_only_identical_revision(self):
+        initial = drafts.load(self.model)
+        args = dict(expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=initial['table'], reason='Review')
+        first = drafts.save(self.model, **args)
+        self.assertEqual(drafts.save(self.model, **args), first)
+        with self.assertRaises(drafts.DecisionDraftConflict):
+            drafts.save(self.model, **dict(args, reason='Different'))
+        drafts.save(self.model, **dict(args, expected_revision=1, reason='Second'))
+        with self.assertRaises(drafts.DecisionDraftConflict):
+            drafts.save(self.model, **args)
+
     def test_saved_diff_reports_new_coordinates_and_changed_rules(self):
         initial = drafts.load(self.model)
         table = copy.deepcopy(initial['table'])

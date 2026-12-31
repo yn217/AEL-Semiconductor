@@ -197,6 +197,18 @@ def save(model, *, expected_snapshot, expected_digest, expected_revision, table,
         current = db.execute('SELECT COALESCE(MAX(revision),0) FROM decision_revision WHERE table_id=? AND profile=?',
                              (original['id'], model.profile)).fetchone()[0]
         if current != expected_revision:
+            # A response may have been lost after COMMIT. Replay only the
+            # immediately following revision with exactly the same inputs.
+            # A later edit still requires the caller to reload.
+            if current == expected_revision + 1:
+                row = db.execute('SELECT payload FROM decision_revision WHERE table_id=? AND profile=? AND revision=?',
+                                 (original['id'], model.profile, current)).fetchone()
+                committed = json.loads(row[0]) if row else None
+                if (committed and committed['snapshotId'] == model.snapshot_id
+                        and committed['baseDigest'] == digest and _json(committed['table']) == _json(table)
+                        and committed['reason'] == reason.strip()
+                        and committed['rebasedFromRevision'] == (expected_revision if rebase else None)):
+                    return committed
             raise DecisionDraftConflict('Draft revision changed')
         previous = db.execute('SELECT payload FROM decision_revision WHERE table_id=? AND profile=? AND revision=?',
                               (original['id'], model.profile, current)).fetchone()
