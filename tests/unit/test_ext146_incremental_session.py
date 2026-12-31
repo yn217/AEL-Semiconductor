@@ -56,6 +56,16 @@ class IncrementalSessionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.session.begin(src, 'S3', dict(CONTEXT, profileId='other'))
 
+    def test_session_byte_budget_prevents_reuse_of_oversized_entries(self):
+        with self.assertRaises(ValueError):
+            IncrementalRtlSession(max_bytes=0)
+        session = IncrementalRtlSession(max_units=10, max_bytes=1)
+        src = self.source(A + B)
+        session.run(session.begin(src, 'S1', CONTEXT), src)
+        result = session.run(session.begin(src, 'S2', CONTEXT), src)
+        self.assertEqual(result['fullComparison'], 'equal')
+        self.assertEqual(result['analysis']['stats']['reused'], 0)
+
     def test_mismatch_disables_cache_and_cancellation_does_not_publish(self):
         src = self.source(A + B)
         ticket = self.session.begin(src, 'S1', CONTEXT)

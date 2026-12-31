@@ -44,8 +44,11 @@ class IncrementalRtlSession:
     context must bind projectId, profileId, compileManifestDigest and any other
     relevant frontend settings. No snapshot is published on a partial parse.
     """
-    def __init__(self, max_units=10000):
+    def __init__(self, max_units=10000, max_bytes=64 * 1024**2):
+        # Validate limits immediately, including before the first analysis.
+        engine.UnitCache(max_units, max_bytes)
         self._max_units = max_units
+        self._max_bytes = max_bytes
         self._lock = Lock()
         self._analysis_lock = Lock()
         self._ticket = None
@@ -84,7 +87,7 @@ class IncrementalRtlSession:
                 return dict(status='stale', published=False)
             with self._analysis_lock:
                 if self._cache_context != ticket.context_digest:
-                    self._cache = engine.UnitCache(self._max_units)
+                    self._cache = engine.UnitCache(self._max_units, self._max_bytes)
                     self._cache_context = ticket.context_digest
                 cache = None if ticket.context_digest in self._disabled else self._cache
                 incremental = engine.analyze(source, cache, cancel=cancel)
@@ -93,7 +96,7 @@ class IncrementalRtlSession:
                 equivalent = not compared or engine.projection(incremental) == engine.projection(full)
                 if not equivalent:
                     self._disabled.add(ticket.context_digest)
-                    self._cache = engine.UnitCache(self._max_units)
+                    self._cache = engine.UnitCache(self._max_units, self._max_bytes)
                 chosen = incremental if equivalent else full
             if _source_digest(source, cancel) != ticket.source_digest:
                 return dict(status='stale', published=False)
