@@ -28,6 +28,23 @@ def study():
 
 
 class UsabilityObservations(unittest.TestCase):
+    def test_design_checks_counterbalance_and_equivalent_fixtures(self):
+        data = study()
+        data['design'] = dict(baseline='A', candidate='B', equivalenceReview='review1',
+            participants=[dict(participantId=p, experience='novice', input='keyboard',
+                               layout='horizontal', assistance='human-first') for p in ('P01', 'P02')],
+            sessions=[dict(**row, position=i + 1, fixtureId=f'fixture{i}', equivalenceGroup='fifo')
+                      for i, row in enumerate(data['assignments'][:2])])
+        design = analyze(data)['studyDesign']
+        self.assertEqual(design['orderCounts'], {'AB': 1})
+        self.assertEqual(design['problems'], {'missingSession': 1})
+        self.assertNotIn('P01', json.dumps(design))
+        data['design']['sessions'][1]['fixtureId'] = 'fixture0'
+        self.assertEqual(analyze(data)['studyDesign']['problems']['fixtureEquivalenceUnconfirmed'], 1)
+        data['design']['sessions'][1]['position'] = 1
+        with self.assertRaises(ValueError):
+            analyze(data)
+
     def test_late_completion_is_not_scored_as_completed(self):
         data = study()
         limit = data['tasks'][0]['time_limit_s']

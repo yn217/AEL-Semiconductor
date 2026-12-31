@@ -4,6 +4,7 @@ import re
 from collections import Counter, defaultdict
 
 from . import usability_eval as evaluation
+from .usability_design import analyze_design
 
 
 _KEY = ("participantId", "taskId", "condition")
@@ -105,7 +106,7 @@ def analyze(document):
     Missing attempts remain in the accuracy denominator. Provenance is declared by
     the supplier and is never independently verified by this function.
     """
-    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison", "gaze"))
+    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison", "gaze", "design"))
     if document.get("measurementType") not in ("observed", "synthetic"):
         raise ValueError("measurementType must be observed or synthetic")
     context = document.get("context")
@@ -230,7 +231,13 @@ def analyze(document):
         quality = dict(outcome=outcome, conditions=by_condition, tasks=by_task, unpairedAssignments=unpaired,
                        missingOrIncompleteEvidence=missing_evidence,
                        note="Descriptive quality check only; independent human acceptance is required.")
+    design = None
+    if "design" in document:
+        if ("comparison" not in document or not isinstance(document["design"], dict) or
+            any(document["design"].get(k) != document["comparison"].get(k) for k in ("baseline", "candidate"))):
+            raise ValueError("Study design must match comparison conditions")
+        design = analyze_design(document["design"], assigned, attempts, evaluation)
     gaze = _gaze_summary(document["gaze"], assigned, attempts) if "gaze" in document else None
     return dict(measurementType=document["measurementType"], context=context, groups=results, gaze=gaze,
-                pairedTimeComparison=comparison, qualityComparison=quality,
+                pairedTimeComparison=comparison, qualityComparison=quality, studyDesign=design,
                 interpretation="Declared observations only; no human acceptance or causal improvement is established.")
