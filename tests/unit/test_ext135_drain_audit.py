@@ -30,6 +30,12 @@ class DrainAuditTest(unittest.TestCase):
         self.assertEqual(result['status'], 'quiescent_scoped')
         self.assertEqual(result['observedCounts']['success'], 1)
 
+    def test_unaccepted_completion_cannot_be_hidden_by_drained_transaction(self):
+        result = self.audit([event('accept'), event('complete', order=2),
+                             event('release', order=3), event('complete', ordinal=2, order=4)])
+        self.assertEqual(result['status'], 'fail')
+        self.assertIn('event_without_accept', [f.get('obligationRef') for f in result['violations']])
+
     def test_successful_test_cannot_hide_pending_or_cancelled(self):
         pending = self.audit([event('accept')])
         self.assertEqual(pending['status'], 'fail')

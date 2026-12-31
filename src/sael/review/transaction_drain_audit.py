@@ -67,6 +67,11 @@ def audit_drain(events, *, contract, window, test_status=None):
     pending, aborted, cancelled, errors, unreleased = [], [], [], [], []
     for tx in actual['transactions']:
         key = tuple(tx['transactionKey'])
+        for finding in tx['findings']:
+            if finding['status'] == 'fail':
+                violations.append(finding)
+            elif finding['status'] == 'unknown':
+                missing.append(finding['obligationRef'])
         if not tx['accepted']:
             continue
         if tx['state'] == 'accepted':
@@ -79,11 +84,6 @@ def audit_drain(events, *, contract, window, test_status=None):
             errors.append(list(key))
         if tx['state'] != 'accepted' and not tx['released']:
             unreleased.append(list(key))
-        for finding in tx['findings']:
-            if finding['status'] == 'fail':
-                violations.append(finding)
-            elif finding['status'] == 'unknown':
-                missing.append(finding['obligationRef'])
     stop = window.get('stopOrder')
     if type(stop) is int and window.get('admissionStopped') is True:
         for event in observed:
