@@ -25,6 +25,7 @@ def analyze_ras_records(records, protection_id, injection_id, *, snapshot, profi
     anchors = set(anchor_ids)
     def current(value):
         return (isinstance(value, dict) and (value.get("snapshotId"), value.get("profileId")) == (snapshot, profile)
+                and value.get("instancePath") == protection["instancePath"]
                 and isinstance(value.get("sourceAnchorRefs"), list) and bool(value["sourceAnchorRefs"])
                 and all(isinstance(a, str) and a in anchors for a in value["sourceAnchorRefs"]))
     if not current(context) or context.get("point") not in ras_contract.POINTS:
@@ -35,6 +36,8 @@ def analyze_ras_records(records, protection_id, injection_id, *, snapshot, profi
         return unknown("expectation aspects are missing")
     if observed is not None and not isinstance(observed, dict):
         return unknown("observation is not an object")
+    if observed is not None and not current(observed):
+        observed = {}  # an unscoped observation cannot establish a match
     layout = None
     supplied_layout = context.get("layout")
     if (isinstance(supplied_layout, dict) and current(supplied_layout)

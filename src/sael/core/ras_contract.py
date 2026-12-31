@@ -69,8 +69,12 @@ def check_injection_case(protection, injection, layout=None):
     if bad:
         findings.append(dict(code="BIT_OUT_OF_RANGE", positions=bad, **label))
         return findings, None, None
-    if layout is None or protection.get("layoutRef") in (None, "unknown") \
-            or len(layout) != data + check or any(k not in ("data", "check") for k in layout):
+    layout_valid = (isinstance(layout, (list, tuple)) and len(layout) == data + check
+                    and all(k in ("data", "check") for k in layout)
+                    and layout.count("data") == data and layout.count("check") == check)
+    if layout is not None and not layout_valid:
+        findings.append(dict(code="LAYOUT_WIDTH_MISMATCH", **label))
+    if not layout_valid or protection.get("layoutRef") in (None, "unknown"):
         kinds = "unknown"
     else:
         kinds = sorted({layout[p] for p in positions})
@@ -152,7 +156,8 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
     guarantee = guarantee_for_weight(protection, weight) if weight is not None else "unknown"
     invalid_input = any(f["code"] in ("BAD_WIDTH", "BAD_GUARANTEE", "GUARANTEE_EXCEEDS_WIDTH",
                          "CORRECTION_EXCEEDS_DETECTION", "BAD_BIT_POSITIONS", "DUPLICATE_BIT_POSITION",
-                         "BIT_OUT_OF_RANGE", "TARGET_NOT_PROTECTED", "INJECTION_POINT_UNKNOWN") for f in findings)
+                         "BIT_OUT_OF_RANGE", "TARGET_NOT_PROTECTED", "INJECTION_POINT_UNKNOWN",
+                         "LAYOUT_WIDTH_MISMATCH") for f in findings)
     aspects = {}
     for name in ASPECTS:
         if stale:
