@@ -7759,6 +7759,11 @@ class Handler(BaseHTTPRequestHandler):
                             p.get("offset", 0), p.get("limit", 50), target=p.get("target"))
                     elif body["operation"] == "summary":
                         result = human_review_store.review_summary(self.state.project, scope, p["metric"])
+                    elif body["operation"] == "history":
+                        if set(p) - {"metric", "target", "before", "limit"}:
+                            return self.error(400, "Invalid review history query")
+                        result = human_review_store.decision_history(self.state.project, scope, p["metric"],
+                            p["target"], p.get("before"), p.get("limit", 25))
                     elif body["operation"] == "receipt":
                         if set(p) != {"metric", "target", "key", "previewDigest"}:
                             return self.error(400, "Invalid decision receipt query")

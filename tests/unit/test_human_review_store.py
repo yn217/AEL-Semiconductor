@@ -11,6 +11,24 @@ from reference_workbench import scope_binding
 
 
 class HumanReviewStoreTest(unittest.TestCase):
+    def test_decision_history_is_target_bound_and_paged(self):
+        scope = dict(coverageScopeId='s', snapshotId='snap', profileId='p', generation=1, documents=[])
+        binding = scope_binding(scope)
+        src, db = sqlite3.connect(':memory:'), sqlite3.connect(':memory:')
+        src.execute('CREATE TABLE members(binding,snapshot,id)')
+        src.execute('INSERT INTO members VALUES(?,?,?)', (binding, 'm', 'T'))
+        db.execute('CREATE TABLE decisions(binding,metric,member,version,body)')
+        member = reviews.digest([binding, 'm', 'T', 'policy'])
+        for v in (1, 2, 3):
+            db.execute('INSERT INTO decisions VALUES(?,?,?,?,?)',
+                       (binding, 'm', member, v, json.dumps(dict(record=dict(decision='REOPEN', actor='human')))))
+        with patch.object(reviews, 'policy', return_value=({}, 'policy')), \
+             patch.object(reviews.dashboard, 'selected', return_value=({'status': 'PUBLISHED'}, True)), \
+             patch.object(reviews.dashboard, 'readonly', return_value=src), patch.object(reviews, 'store', return_value=db):
+            page = reviews.decision_history('unused', scope, 'm', 'T', limit=2)
+        self.assertEqual([r['version'] for r in page['items']], [3, 2])
+        self.assertEqual(page['nextBefore'], 2)
+
     def test_summary_batches_latest_decisions_across_boundary(self):
         scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1,
                      documents=[dict(sourceId="doc")])

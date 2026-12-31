@@ -371,6 +371,41 @@ def read_page(root, scope, sid, offset=0, limit=50, target=None):
         db.close()
 
 
+def decision_history(root, scope, sid, target, before=None, limit=25):
+    """Page immutable decisions for the current policy-bound obligation."""
+    if (not isinstance(target, str) or not target or len(target) > 256 or
+            type(limit) is not int or not 1 <= limit <= 100 or
+            (before is not None and (type(before) is not int or before < 1))):
+        raise ValueError("invalid decision history page")
+    _, pd = policy(root)
+    snap, _ = dashboard.selected(root, scope, sid)
+    if snap["status"] != "PUBLISHED":
+        raise ValueError("published metric required")
+    binding = scope_binding(scope)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    try:
+        exists = src.execute("SELECT 1 FROM members WHERE binding=? AND snapshot=? AND id=?",
+                             (binding, sid, target)).fetchone()
+    finally:
+        src.close()
+    if not exists:
+        raise ValueError("review target unavailable")
+    member = digest([binding, sid, target, pd])
+    db = store(root)
+    try:
+        rows = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? "
+                          "AND (? IS NULL OR version<?) ORDER BY version DESC LIMIT ?",
+                          (binding, sid, member, before, before, limit + 1)).fetchall()
+        items = []
+        for version, body in rows[:limit]:
+            record = json.loads(body)["record"]
+            items.append(dict(version=version, **{k: record.get(k) for k in
+                ("decision", "actor", "reason", "at", "targetRevision", "policyRevision", "evidenceDigest")}))
+        return dict(items=items, nextBefore=items[-1]["version"] if len(rows) > limit else None)
+    finally:
+        db.close()
+
+
 def decision_receipt(root, scope, sid, target, key, preview):
     """Read the exact committed decision after a response was lost."""
     if (not all(isinstance(v, str) and 0 < len(v) <= 256 for v in (sid, target, key, preview))

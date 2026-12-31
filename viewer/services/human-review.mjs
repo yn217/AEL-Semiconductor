@@ -93,6 +93,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<section><h3 data-target-heading>対象未選択</h3><div data-target-warnings role="status"></div>'+
     '<nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<p data-followup role="status"></p><details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
+    '<details data-history><summary>判断履歴（現行ポリシー）</summary><button data-history-load>履歴を取得</button> '+
+    '<button data-history-older disabled>古い判断</button><pre data-history-result style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details>'+
     '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
     '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section></section></div>'+
     '<section data-decision-band aria-label="判断操作">'+
@@ -369,9 +371,27 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(key!=='z'&&key!=='y')return
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
   })
+  let historyBefore=null,historySeq=0
+  function resetDecisionHistory(){
+    historySeq++;historyBefore=null;$('[data-history-result]').textContent='';$('[data-history-older]').disabled=true
+  }
+  async function readDecisionHistory(before=null){
+    if(!chosen)return
+    const row=chosen,seq=++historySeq
+    $('[data-history-result]').textContent='取得中…';$('[data-history-older]').disabled=true
+    try{
+      const r=await post('history',{metric:metric.value,target:row.target,...(before==null?{}:{before})})
+      if(seq!==historySeq||chosen!==row)return
+      historyBefore=r.nextBefore
+      $('[data-history-result]').textContent=r.items.length?JSON.stringify(r.items,null,2):'記録なし'
+      $('[data-history-older]').disabled=historyBefore==null
+    }catch(e){if(seq===historySeq)$('[data-history-result]').textContent=e.message}
+  }
+  $('[data-history-load]').onclick=()=>readDecisionHistory()
+  $('[data-history-older]').onclick=()=>{if(historyBefore!=null)readDecisionHistory(historyBefore)}
   function selectRow(row,button){
     if(!remember())return
-    chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
+    resetDecisionHistory();chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     $('[data-target-heading]').textContent=row.target+' · 版 '+row.version+' · '+row.state
     const warnings=$('[data-target-warnings]');warnings.replaceChildren()
     function note(text){
