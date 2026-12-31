@@ -16,6 +16,13 @@ def M(e, gs, ok=True, state='MATCHED'):
 
 
 class T(unittest.TestCase):
+    def test_unassessed_evidence_is_not_removed_from_denominator(self):
+        r = X.evaluate(G(2), [dict(id='E0', evidenceOk=True), dict(id='E1')],
+                       [M('E0', ['G0']), M('E1', ['G1'])])
+        evidence = r['metrics']['EVAL-020']
+        self.assertEqual((evidence['denominator'], evidence['state']), (2, 'UNRESOLVED'))
+        self.assertEqual((evidence['lower'], evidence['upper']), (.5, 1.0))
+
     def test_200_190_170(self):
         ext = [{'id': f'E{i}'} for i in range(190)]
         ms = [M(f'E{i}', [f'G{i}']) for i in range(170)]

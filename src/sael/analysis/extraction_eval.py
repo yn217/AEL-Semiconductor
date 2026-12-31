@@ -97,7 +97,7 @@ def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD'):
     metrics = {
         'EVAL-001': recall, 'EVAL-002': precision, 'EVAL-003': f1(recall, precision),
         'EVAL-020': metric(sum(1 for e in ext_ids if ext_by[e].get('evidenceOk') is True and ext_ok.get(e)),
-                           sum(1 for e in ext_ids if 'evidenceOk' in ext_by[e])),
+                           len(ext_ids), sum(1 for e in ext_ids if type(ext_by[e].get('evidenceOk')) is not bool)),
         'EVAL-023': metric(len(unsupported), len(ext_ids)),
         'EVAL-025': metric(len(dup), len(ext_ids)),
     }
