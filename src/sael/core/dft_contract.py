@@ -154,6 +154,8 @@ def memory_result(started, done, fail):
     if started is None:
         return UNKNOWN
     if not started:
+        if done is True or fail is True:
+            return UNKNOWN
         return "not_run"
     if done is None:
         return UNKNOWN

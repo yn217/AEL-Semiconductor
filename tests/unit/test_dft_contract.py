@@ -68,6 +68,8 @@ class DftAnalysis(unittest.TestCase):
 
     def test_d04_fail_vs_not_run(self):
         self.assertEqual(d.memory_result(False, None, None), "not_run")
+        self.assertEqual(d.memory_result(False, True, False), "unknown")
+        self.assertEqual(d.memory_result(False, False, True), "unknown")
         self.assertEqual(d.memory_result(True, True, True), "fail")
         self.assertEqual(d.memory_result(True, True, False), "pass")
         self.assertEqual(d.memory_result(True, False, None), "incomplete")
