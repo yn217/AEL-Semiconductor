@@ -1,5 +1,6 @@
 """Deterministic AI task planner for SEC-009 (candidate contract, no AI/API calls)."""
 from hashlib import sha256
+from collections import Counter
 from copy import deepcopy
 import json
 import os
@@ -533,6 +534,14 @@ def check_assignment(plan, expected=None):
     to_plan = {k for k, o in by_key.items() if o.get("state", "pending") != "valid"}
     pass_ids = {p["passId"] for p in plan["passes"]}
     findings, assigned = [], {}
+    for key, count in Counter(obligation_key(o) for o in expected).items():
+        if count > 1:
+            findings.append(dict(code="DUPLICATE_EXPECTED", occurrenceId=key[0], perspectiveId=key[1]))
+    for field, values in (("PASS", [p["passId"] for p in plan["passes"]]),
+                          ("TASK", [t["taskId"] for t in plan["tasks"]])):
+        for identifier, count in Counter(values).items():
+            if count > 1:
+                findings.append(dict(code="DUPLICATE_" + field + "_ID", id=identifier))
     pass_matches = {p["passId"]: pass_predicate(p) for p in plan["passes"]}
     for task in plan["tasks"]:
         if task["status"] == "SUPERSEDED":

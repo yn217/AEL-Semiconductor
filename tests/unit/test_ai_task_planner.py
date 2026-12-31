@@ -35,6 +35,13 @@ def codes(plan):
 
 
 class PlannerTest(unittest.TestCase):
+    def test_assignment_rejects_duplicate_identity_records(self):
+        plan = P.plan_tasks(base())
+        plan['expected'].append(deepcopy(plan['expected'][0]))
+        plan['passes'].append(deepcopy(plan['passes'][0]))
+        plan['tasks'].append(dict(plan['tasks'][0], status='SUPERSEDED'))
+        self.assertTrue({'DUPLICATE_EXPECTED', 'DUPLICATE_PASS_ID', 'DUPLICATE_TASK_ID'} <= set(codes(plan)))
+
     def test_assignment_matches_expected_and_supplementary_not_counted(self):
         plan = P.plan_tasks(base())
         self.assertEqual(P.check_assignment(plan), [])
