@@ -124,10 +124,9 @@ def queue(root, scope, sid, request_id, preview_digest):
     if proposal['previewDigest'] != preview_digest:
         raise ValueError('再処理キューの内容が変更されました。')
     p = proposal['plan']
-    results = []
-    for target in p['targets']:
-        result = perspective_workbench.request_requeue(root, scope['snapshotId'], scope['profileId'],
-            scope['coverageScopeId'], p['generation'], target['occurrenceId'], target['perspectiveId'],
-            p['actor'], p['reason'], expected_library=p['libraryDigest'])
-        results.append(dict(memberId=target['memberId'], **result))
+    outcomes = perspective_workbench.request_requeues(root, scope['snapshotId'], scope['profileId'],
+        scope['coverageScopeId'], p['generation'],
+        [(t['occurrenceId'], t['perspectiveId']) for t in p['targets']],
+        p['actor'], p['reason'], expected_library=p['libraryDigest'])
+    results = [dict(memberId=t['memberId'], **r) for t, r in zip(p['targets'], outcomes)]
     return dict(items=results, externalSend=False, execution='NOT_STARTED')

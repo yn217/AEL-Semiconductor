@@ -105,7 +105,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
                 try{
                   const r=await api('queue',{snapshotId:metricId,requestId:item.requestId,previewDigest:p.previewDigest})
                   output.textContent=JSON.stringify(r,null,2);enqueue.remove()
-                }catch(error){output.textContent=error.message+' · 一部登録済みの場合があります。再確認してください。';enqueue.replaceWith(prepare);prepare.disabled=false}
+                }catch(error){output.textContent=error.message+' · 登録状態を再確認してください。';enqueue.replaceWith(prepare);prepare.disabled=false}
               })
               prepare.replaceWith(enqueue)
             }catch(error){if(!signal.aborted){output.textContent=error.message;prepare.disabled=false}}

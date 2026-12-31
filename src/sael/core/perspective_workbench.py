@@ -52,17 +52,26 @@ def pending_requeues(db, scope, library_digest):
 
 def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, perspective, actor, reason,
                     expected_library=None):
+    return request_requeues(root, snapshot, profile, scope_id, generation, [(occurrence, perspective)],
+                            actor, reason, expected_library)[0]
+
+
+def request_requeues(root, snapshot, profile, scope_id, generation, targets, actor, reason, expected_library=None):
+    """Validate and register a bounded assignment in one transaction."""
     import security_confidentiality
     import readonly_scope_cache
     import time
     import uuid
-    if not all(isinstance(s, str) and s.strip() and len(s) <= 500 for s in
-               (scope_id, occurrence, perspective, actor, reason)):
+    if (not isinstance(targets, (list, tuple)) or not 1 <= len(targets) <= 200 or
+            any(not isinstance(t, (list, tuple)) or len(t) != 2 for t in targets) or
+            not all(isinstance(s, str) and s.strip() and len(s) <= 500 for s in
+                    (scope_id, actor, reason, *(v for t in targets for v in t)))):
         raise ValueError('scope, occurrence, perspective, actor and reason required')
     _, scope = readonly_scope_cache.current_scope(root, snapshot, profile, scope_id)
     if type(generation) is not int or scope['generation'] != generation:
         raise ValueError('scope generation changed')
-    if not any(e['occurrenceId'] == occurrence for e in primary(scope)):
+    occurrences = {e['occurrenceId'] for e in primary(scope)}
+    if any(occurrence not in occurrences for occurrence, _ in targets):
         raise ValueError('occurrence outside scope')
     path = security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3')
     for suffix in ('-wal', '-shm'):
@@ -78,23 +87,30 @@ def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, p
         row = db.execute('SELECT body FROM selections JOIN libraries USING(scope,generation,digest) '
                          'WHERE scope=? AND generation=?', key).fetchone()
         library = json.loads(row[0]) if row else model.common_library()
-        p = next((p for p in model.active_perspectives(library) if p['perspectiveId'] == perspective), None)
-        if not p:
+        active = {p['perspectiveId']: p['revision'] for p in model.active_perspectives(library)}
+        if any(perspective not in active for _, perspective in targets):
             raise ValueError('unknown active perspective')
-        digest, revision = model.library_digest(library), p['revision']
+        digest = model.library_digest(library)
         if expected_library is not None and digest != expected_library:
             raise ValueError('perspective library changed; preview again')
-        if (occurrence, perspective, revision) in pending_requeues(db, scope, digest):
-            db.execute('COMMIT')
-            return dict(status='ALREADY_QUEUED')
-        attempt = db.execute('SELECT COALESCE(MAX(attempt),0) FROM results WHERE scope=? AND generation=? '
-                             'AND library=? AND occurrence=? AND perspective=? AND revision=?',
-                             (*key, digest, occurrence, perspective, revision)).fetchone()[0]
-        request_id = 'RQ-' + uuid.uuid4().hex
-        db.execute('INSERT INTO requeue_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                   (request_id, *key, digest, occurrence, perspective, revision, attempt, actor, reason, time.time()))
+        pending = pending_requeues(db, scope, digest)
+        results = []
+        for occurrence, perspective in targets:
+            revision = active[perspective]
+            identity = (occurrence, perspective, revision)
+            if identity in pending:
+                results.append(dict(status='ALREADY_QUEUED'))
+                continue
+            attempt = db.execute('SELECT COALESCE(MAX(attempt),0) FROM results WHERE scope=? AND generation=? '
+                                 'AND library=? AND occurrence=? AND perspective=? AND revision=?',
+                                 (*key, digest, occurrence, perspective, revision)).fetchone()[0]
+            request_id = 'RQ-' + uuid.uuid4().hex
+            db.execute('INSERT INTO requeue_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                       (request_id, *key, digest, occurrence, perspective, revision, attempt, actor, reason, time.time()))
+            pending.add(identity)
+            results.append(dict(status='QUEUED', requestId=request_id, afterAttempt=attempt))
         db.execute('COMMIT')
-        return dict(status='QUEUED', requestId=request_id, afterAttempt=attempt)
+        return results
     except Exception:
         if db.in_transaction:
             db.execute('ROLLBACK')

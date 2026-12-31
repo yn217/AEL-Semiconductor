@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 import extraction_perspectives as model
-from perspective_workbench import import_results, page, pending_requeues, request_requeue, SCHEMA
+from perspective_workbench import import_results, page, pending_requeues, request_requeue, request_requeues, SCHEMA
 from planner_workbench import completed_results
 from source_coverage_store import SourceCoverageStore
 
@@ -42,7 +42,14 @@ class RequeueTest(unittest.TestCase):
             generation = scope['generation']
             with self.assertRaises(ValueError):
                 request_requeue(root, 'SN', 'p', 'S', generation+1, 'O', 'PER-001', 'a', 'retry')
-            queued = request_requeue(root, 'SN', 'p', 'S', generation, 'O', 'PER-001', 'a', 'retry')
+            with self.assertRaises(ValueError):
+                request_requeues(root, 'SN', 'p', 'S', generation,
+                                 [('O', 'PER-001'), ('O', 'MISSING')], 'a', 'retry')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM requeue_requests').fetchone()[0], 0)
+            batch = request_requeues(root, 'SN', 'p', 'S', generation,
+                                     [('O', 'PER-001'), ('O', 'PER-001')], 'a', 'retry')
+            self.assertEqual([r['status'] for r in batch], ['QUEUED', 'ALREADY_QUEUED'])
+            queued = batch[0]
             self.assertEqual(queued['status'], 'QUEUED')
             self.assertEqual(request_requeue(root, 'SN', 'p', 'S', generation, 'O', 'PER-001', 'a', 'retry')['status'],
                              'ALREADY_QUEUED')
