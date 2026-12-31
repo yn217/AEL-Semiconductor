@@ -284,10 +284,10 @@ class View:
             spans.append(ref)
         if t["id"] in self.model.valid_traces:
             state = "resolved"
-        elif any("span" in ref for ref in spans):
-            state = "partial"
         elif any(ref["anchorId"] in self.model.ambiguous_anchors for ref in spans):
             state = "ambiguous"
+        elif any("span" in ref for ref in spans):
+            state = "partial"
         else:
             state = "missing"
         link = dict(id=t["id"], relation=t["relation"], direct=not path, reviewState=self._state(t),

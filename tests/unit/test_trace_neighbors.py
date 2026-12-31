@@ -32,6 +32,19 @@ def fixture(count=1200):
 
 
 class TraceNeighborTest(unittest.TestCase):
+    def test_ambiguous_anchor_is_visible_even_when_another_span_resolves(self):
+        v = fixture(1)
+        trace = v.records['TR-0000']
+        trace.update(rationale='reason', anchors=[dict(anchorId='ANC', role='primary', order=0),
+                                                dict(anchorId='ANC2', role='output', order=1)])
+        v.records['ANC2'] = dict(id='ANC2', kind='Anchor', artifact='DOC')
+        v.model.valid_traces = set()
+        v.model.anchor_spans = {'ANC': dict(startLine=1)}
+        v.model.ambiguous_anchors = {'ANC2'}
+        self.assertEqual(v._link(trace, False, [])['resolutionState'], 'ambiguous')
+        v.model.ambiguous_anchors.clear()
+        self.assertEqual(v._link(trace, False, [])['resolutionState'], 'partial')
+
     def test_edges_preserve_recorded_reason_and_missing_reason(self):
         v = fixture(2)
         v.records['TR-0000']['rationale'] = '受付条件を確認'
