@@ -16,6 +16,15 @@ def codes(findings):
 
 
 class CsrModel(unittest.TestCase):
+    def test_masked_reset_never_fills_unknown_bits(self):
+        field = dict(name='F', lsb=0, msb=3, access='RW', resetValue=0b1011, resetKnownMask=0b0101)
+        self.assertIn('RESET_PARTIAL', [f['code'] for f in csr.check_register(8, [field])])
+        result = csr.same_edge_update(8, field, 15, reset=True)
+        self.assertEqual((result['status'], result['next'], result['resetKnownMask'], result['resetValue']),
+                         ('undefined', None, 0b0101, 0b0001))
+        known = csr.same_edge_update(8, dict(field, resetKnownMask=15), 0, reset=True)
+        self.assertEqual(known['next'], 11)
+
     def test_reset_must_fit_field_width(self):
         field = dict(lsb=2, msb=4, access="RW", reset=8)
         result = csr.same_edge_update(8, field, 0, reset=True)

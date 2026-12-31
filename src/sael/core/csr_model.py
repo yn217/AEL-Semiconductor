@@ -18,6 +18,19 @@ def _is_int(value):
     return type(value) is int
 
 
+def _reset_bits(field, width):
+    """Return the stated value and known mask; legacy reset is a fully known value."""
+    full = (1 << width) - 1
+    if 'resetValue' in field or 'resetKnownMask' in field:
+        value, mask = field.get('resetValue'), field.get('resetKnownMask')
+    else:
+        value = field.get('reset')
+        mask = full if value is not None else 0
+    valid = (value is None or _is_int(value) and 0 <= value <= full) and (
+        mask is None or _is_int(mask) and 0 <= mask <= full)
+    return value, (mask if valid and value is not None and mask is not None else 0), valid
+
+
 def check_register(width, fields):
     """Structural findings: bad range, overlap (a declared alias is legal), unspecified bits, unknown access/reset."""
     findings, seen, names = [], [], {}
@@ -37,12 +50,16 @@ def check_register(width, fields):
             continue
         if msb >= width:
             findings.append(dict(code="OUT_OF_RANGE", **label, width=width))
+            continue
         if field.get("access") not in ACCESS:
             findings.append(dict(code="UNKNOWN_ACCESS", **label, access=field.get("access")))
-        if "reset" not in field or field["reset"] is None:
-            findings.append(dict(code="RESET_UNKNOWN", **label))          # unknown is not zero
-        elif type(field["reset"]) is not int or not 0 <= field["reset"] < 1 << (msb - lsb + 1):
+        value, mask, valid = _reset_bits(field, msb - lsb + 1)
+        if not valid:
             findings.append(dict(code="RESET_OUT_OF_RANGE", **label))
+        elif not mask:
+            findings.append(dict(code="RESET_UNKNOWN", **label))
+        elif mask != (1 << (msb - lsb + 1)) - 1:
+            findings.append(dict(code="RESET_PARTIAL", knownMask=mask, **label))
         for other in seen:
             if lsb <= other["msb"] and other["lsb"] <= msb:
                 declared = (field.get("aliasOf") is not None and field.get("aliasOf") == other["name"]) or \
@@ -257,8 +274,12 @@ def same_edge_update(width, field, old, sw=None, hw=None, reset=None, order=None
             raise ValueError("hw must be a non-negative integer within the field width")
         proposals["hw"] = hw
     if reset:
-        value = field.get("reset")
-        if not _is_int(value) or not 0 <= value < 1 << (field["msb"] - lsb + 1):
+        field_width = field["msb"] - lsb + 1
+        value, mask, valid = _reset_bits(field, field_width)
+        if valid and 0 < mask < (1 << field_width) - 1:
+            return dict(status="undefined", next=None, display=None, sources=sorted(proposals) + ["reset"],
+                        reason="reset value partially known", resetKnownMask=mask, resetValue=value & mask)
+        if not valid or mask != (1 << field_width) - 1:
             return dict(status="undefined", next=None, display=None, sources=sorted(proposals) + ["reset"],
                         reason="reset value unknown or outside field width")
         proposals["reset"] = value
