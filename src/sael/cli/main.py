@@ -159,6 +159,8 @@ def parse(argv):
     high.add_argument("--max-arity", type=int, required=True)
     high.add_argument("--domain", action="append", required=True, help="clock domain per occurrence")
     high.add_argument("--resources", help="JSON object mapping occurrence IDs to finite resource values")
+    high.add_argument("--resource-ordinal", help="inspect one resource assignment by zero-based decimal ordinal")
+    high.add_argument("--time-points", help="JSON pair of domain/edge points to compare")
     history = commands.add_parser("operation-history", help="read-only display of an operation history JSON Lines file")
     history.add_argument("--input", required=True, help="project-relative JSON Lines history file")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
@@ -563,9 +565,26 @@ def execute(args):
             raise ValueError('Invalid resource axes')
         plan = build_record(m.snapshot_id, args.operation, args.kind, args.arity, args.max_arity,
                             resources, args.domain, approved_schedule=False)
+        if args.resource_ordinal is not None:
+            from sael.analysis.high_order_exploration import resource_case_at
+            if not resources or not args.resource_ordinal.isascii() or not args.resource_ordinal.isdecimal() or len(args.resource_ordinal) > 256:
+                raise ValueError('Resource ordinal requires finite resource axes and a decimal index')
+            plan['resourceCase'] = resource_case_at(resources, int(args.resource_ordinal))
+        if args.time_points is not None:
+            from sael.analysis.high_order_exploration import temporal_relation
+            points = json.loads(args.time_points)
+            if (not isinstance(points, list) or len(points) != 2 or any(
+                    not isinstance(p, dict) or p.get('domain') not in args.domain for p in points)):
+                raise ValueError('Time points must use declared occurrence domains')
+            plan['timeRelation'] = temporal_relation(*points)
         plan['profileId'] = m.profile
         plan['catalogDigest'] = input_digest
-        plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
+        digest_inputs = [plan['inputDigest'], m.profile, input_digest]
+        if args.resource_ordinal is not None:
+            digest_inputs.append(args.resource_ordinal)
+        if args.time_points is not None:
+            digest_inputs.append(args.time_points)
+        plan['planDigest'] = digest(digest_inputs)
         plan['entryPoint'] = 'high-order-plan'
         return dict(data=plan, inputDigest=input_digest), 0
     if args.command == "decision-enumerate":

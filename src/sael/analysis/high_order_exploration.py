@@ -180,6 +180,30 @@ def classify_time(domains, approved_schedule=False):
     return dict(status="unknown", relations=[], reason="cross_domain_time_model_undefined")
 
 
+def temporal_relation(left, right, approved_schedule=False):
+    """Compare explicit (domain, edge) points only within an approved time model."""
+    for point in (left, right):
+        if (not isinstance(point, dict) or not isinstance(point.get('domain'), str) or not point['domain']
+                or type(point.get('edge')) is not int or point['edge'] < 0):
+            raise ValueError('A domain and non-negative edge are required')
+    a, b = left['domain'], right['domain']
+    if a == b:
+        x, y = left['edge'], right['edge']
+        relation = 'same_edge' if x == y else 'before' if x < y else 'after'
+        return dict(status='known', relation=relation, basis='domain_edges')
+    timing = classify_time([a, b], approved_schedule)
+    if timing['status'] != 'expandable':
+        return dict(status='unknown', relation=None, basis=timing['reason'])
+    ticks = approved_schedule['tickByDomain']
+    def tick(domain, edge):
+        return ticks[domain].get(edge, ticks[domain].get(str(edge)))
+    x, y = tick(a, left['edge']), tick(b, right['edge'])
+    if x is None or y is None:
+        return dict(status='unknown', relation=None, basis='edge_not_in_approved_schedule')
+    return dict(status='known', relation='same_tick' if x == y else 'before' if x < y else 'after',
+                basis='approved_common_schedule', reviewRef=timing['reviewRef'])
+
+
 def _limit(value):
     if value is not None and (type(value) is not int or value < 0):
         raise ValueError("Limit must be a non-negative integer or None")

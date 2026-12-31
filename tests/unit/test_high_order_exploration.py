@@ -66,6 +66,10 @@ assert h.classify_time(["wclk", "rclk"], dict(schedule, reviewRef=""))["status"]
 assert h.classify_time(["wclk", "missing"], schedule)["status"] == "unknown"
 assert h.classify_time(["wclk", "rclk"], dict(schedule, tickByDomain={
     "wclk": {"0": 4, "1": 2}, "rclk": {"0": 2}}))["status"] == "unknown"
+assert h.temporal_relation(dict(domain='wclk', edge=1), dict(domain='rclk', edge=1), schedule)['relation'] == 'same_tick'
+assert h.temporal_relation(dict(domain='wclk', edge=0), dict(domain='rclk', edge=1), schedule)['relation'] == 'before'
+assert h.temporal_relation(dict(domain='wclk', edge=2), dict(domain='rclk', edge=1), schedule)['status'] == 'unknown'
+assert h.temporal_relation(dict(domain='wclk', edge=0), dict(domain='rclk', edge=0))['status'] == 'unknown'
 
 # record
 rec = h.build_record("snap", ["b", "a", "c"], "simultaneous_k", 4, 6, {"o1": [0, 1]}, ["wclk", "rclk"])
