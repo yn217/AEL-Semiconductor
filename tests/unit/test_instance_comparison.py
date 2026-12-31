@@ -1,9 +1,21 @@
 import unittest
 
-from sael.core.instance_comparison import definition_index, definition_instances
+from sael.core.instance_comparison import definition_index, definition_instances, instance_identity
 
 
 class InstanceComparisonTests(unittest.TestCase):
+    def test_structured_selection_distinguishes_equal_display_paths(self):
+        paths = [[dict(kind='instance', name='top'), dict(kind='instance', name='a.b')],
+                 [dict(kind='instance', name='top'), dict(kind='instance', name='a'),
+                  dict(kind='instance', name='b')]]
+        rows = [dict(path='top.a.b', pathSegments=p, definitionRef='A#leaf', ports=[]) for p in paths]
+        result = dict(status='elaborated', items=rows)
+        index = definition_index(result)
+        self.assertFalse(definition_instances(result, 'A#leaf', selected='top.a.b', index=index)['selectionFound'])
+        page = definition_instances(result, 'A#leaf', limit=1, selected_id=instance_identity(paths[1]), index=index)
+        self.assertEqual((page['selectionFound'], page['offset']), (True, 1))
+        self.assertEqual(page['items'][0]['instanceId'], instance_identity(paths[1]))
+
     def test_definition_filter_pagination_and_unknown_width(self):
         rows = [dict(path=f'top.u{i}', definitionRef='A#leaf' if i != 2 else 'B#leaf',
                      parameters={'WIDTH': str(i)}, ports=[dict(name='a', width={'resolved': i if i else None})],

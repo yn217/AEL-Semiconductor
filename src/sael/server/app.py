@@ -4792,9 +4792,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid offset")
             query = dict(pairs)
-            if (len(query) != len(pairs) or set(query) - {"offset", "definition", "selected"}
+            if (len(query) != len(pairs) or set(query) - {"offset", "definition", "selected", "selectedSegments"}
                     or not re.fullmatch(r"[0-9]{1,5}", query.get("offset", "0"))
                     or ("definition" in query and not 1 <= len(query["definition"]) <= 512)
+                    or ("selectedSegments" in query and ("definition" not in query or "offset" in query
+                        or "selected" in query or not 1 <= len(query["selectedSegments"]) <= 8192))
                     or ("selected" in query and ("definition" not in query or "offset" in query
                                                  or not 1 <= len(query["selected"]) <= 512))):
                 return self.error(400, "Invalid offset")
@@ -4831,13 +4833,26 @@ class Handler(BaseHTTPRequestHandler):
                     ELABORATION_SLOT.release()
             items = result["items"]
             if "definition" in query:
-                from sael.core.instance_comparison import definition_index, definition_instances
+                from sael.core.instance_comparison import definition_index, definition_instances, instance_identity
                 cached = getattr(model, "definition_instance_index", None)
                 if cached is None or cached[0] is not result:
                     cached = (result, definition_index(result))
                     model.definition_instance_index = cached
+                selected_id = None
+                if "selectedSegments" in query:
+                    try:
+                        raw = query["selectedSegments"]
+                        if len(raw) > 8192:
+                            raise ValueError("Selection too large")
+                        segments = json.loads(raw)
+                        if not isinstance(segments, list) or not segments or not all(isinstance(s, dict) for s in segments):
+                            raise ValueError("Invalid selection")
+                        selected_id = instance_identity(segments)
+                    except (ValueError, TypeError):
+                        return self.error(422, "Invalid instance selection")
                 comparison = definition_instances(result, query["definition"], offset, limit=8, index=cached[1],
-                                                  selected=query.get("selected"))
+                                                  selected=query.get("selected"), selected_id=selected_id)
+                comparison['selectedInstanceId'] = selected_id
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **comparison)))
             impact = None
             # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.

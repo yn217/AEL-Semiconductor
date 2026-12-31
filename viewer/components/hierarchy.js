@@ -320,7 +320,10 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
               panel.textContent='比較を取得中…'
               try{
                 const params=new URLSearchParams({definition:item.definitionRef})
-                if(offset===null)params.set('selected',item.path)
+                if(offset===null){
+                  if(item.pathSegments?.length)params.set('selectedSegments',JSON.stringify(item.pathSegments))
+                  else params.set('selected',item.path)
+                }
                 else params.set('offset',String(offset))
                 const response=await fetch('/api/elaboration/'+snapshotId+'?'+params,{headers})
                 if(!response.ok)throw Error('インスタンスを取得できません。')
@@ -333,8 +336,9 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 head.append(element('th','項目'))
                 if(data.selectionFound===false)panel.append(element('p','選択インスタンスは比較結果にありません。'))
                 for(const instance of data.items){
-                  const cell=element('th',instance.path+(instance.path===item.path?' · 選択中':''))
-                  if(instance.path===item.path)cell.setAttribute('aria-current','true')
+                  const isSelected=data.selectedInstanceId?instance.instanceId===data.selectedInstanceId:instance.path===item.path
+                  const cell=element('th',instance.path+(isSelected?' · 選択中':''))
+                  if(isSelected)cell.setAttribute('aria-current','true')
                   head.append(cell)
                 }
                 table.append(head)

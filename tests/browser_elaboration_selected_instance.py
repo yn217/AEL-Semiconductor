@@ -64,7 +64,7 @@ def main(evidence=None):
                             evidence.mkdir(parents=True, exist_ok=True)
                             page.screenshot(path=str(evidence / 'dark.png'))
                             dialog.press('Escape')
-                            page.get_by_text('表示', exact=True).click(); page.locator('#theme').click()
+                            page.locator('[data-command-menu] > summary:text-is("表示")').click(); page.locator('#theme').click()
                             dialog, row = open_comparison()
                             expect(row.locator('th[aria-current=true]')).to_contain_text('top.u10')
                             page.screenshot(path=str(evidence / 'light.png'))
