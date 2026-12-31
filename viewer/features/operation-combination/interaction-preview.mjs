@@ -1665,7 +1665,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
           cross_domain_unexpanded:'別domain・時刻未展開',unknown:'不明',unbound:'未指定'}
         function update(){
-          const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
+          const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations,
+            c.resourceIdentity,c.distinctResourcePairs)
           endpoints.replaceChildren()
           if(pair)endpoints.append(occurrenceButton(left.value),' / ',occurrenceButton(right.value))
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
@@ -2084,7 +2085,7 @@ export function occurrenceComparisonData(caseData){
   }
   return {steps,occurrences}
 }
-export function compareOccurrencePair(a,b,steps,relations){
+export function compareOccurrencePair(a,b,steps,relations,identities={},distinctPairs=[]){
   if(!a||!b||a.id===b.id)return null
   const sa=steps.get(a.stepRef),sb=steps.get(b.stepRef)
   const timing=!sa?.domainRef||!sb?.domainRef||!Number.isSafeInteger(sa.edge)||!Number.isSafeInteger(sb.edge)?'unknown':sa.domainRef!==sb.domainRef?'cross_domain_unexpanded':
@@ -2092,6 +2093,7 @@ export function compareOccurrencePair(a,b,steps,relations){
   const ta=a.transactionLabel??a.transactionRef,tb=b.transactionLabel??b.transactionRef
   const transaction=ta==null||tb==null?'unknown':ta===tb?'same':'distinct'
   const parent=new Map()
+  for(const [label,identity] of Object.entries(identities||{}))if(label!==identity)parent.set(label,identity)
   function root(label){
     let current=label
     while(parent.has(current)&&parent.get(current)!==current)current=parent.get(current)
@@ -2101,7 +2103,8 @@ export function compareOccurrencePair(a,b,steps,relations){
     const x=root(r.leftLabel),y=root(r.rightLabel)
     if(x!==y)parent.set(y,x)
   }
-  const distinct=relations.filter(r=>r.kind==='distinct').map(r=>[root(r.leftLabel),root(r.rightLabel)])
+  const distinct=[...(distinctPairs||[]).map(([a,b])=>[root(a),root(b)]),
+    ...relations.filter(r=>r.kind==='distinct').map(r=>[root(r.leftLabel),root(r.rightLabel)])]
   const labels=o=>[...new Set([...(o.resourceLabels||[]),...(o.resourceLabel==null?[]:[o.resourceLabel])])]
   const left=labels(a),right=labels(b),states=new Set()
   for(const x of left)for(const y of right){

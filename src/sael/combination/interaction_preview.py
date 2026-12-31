@@ -95,8 +95,15 @@ def _case_index(case):
         for key in finding['expectationIds']:
             sequence_by_id[key].append(i)
     expectation_positions = {e['id']: i for i, e in enumerate(case['expectations'])}
+    root, distinct = resolve_resource_relations(case)
+    resource_roots = {binding['label']: root(binding['label']) for binding in case.get('resourceBindings', [])}
+    distinct_neighbors = defaultdict(set)
+    for pair in distinct:
+        left, right = tuple(pair)
+        distinct_neighbors[left].add(right)
+        distinct_neighbors[right].add(left)
     return (steps, positions, occurrences, observations, actions, relations, resources,
-            sequence, sequence_by_id, expectation_positions)
+            sequence, sequence_by_id, expectation_positions, resource_roots, distinct_neighbors)
 
 
 class InteractionIndexes(dict):
@@ -456,7 +463,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         raise KeyError('Unknown interaction case')
     case = cases[case_id]
     (steps, step_positions, by_occurrence, observation_index, action_index, relation_index,
-     resource_index, sequence, sequence_by_id, expectation_positions) = indexes[case_id]
+     resource_index, sequence, sequence_by_id, expectation_positions, resource_roots, distinct_neighbors) = indexes[case_id]
     window = steps[start:start+size]
     step_ids = {step['id'] for step in window}
     observation_ids = sorted(i for step in window for i in observation_index.get(step['id'], ()))
@@ -484,13 +491,18 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     labels = {label for occurrence in [*occurrences, *related_occurrences.values()]
               for label in occurrence_labels(occurrence)}
     resources = resource_relation_window(case['resourceRelations'], resource_index, labels)
+    identities = {label: resource_roots[label] for label in sorted(labels) if label in resource_roots}
+    visible_roots = set(identities.values())
+    distinct_pairs = sorted((a, b) for a in visible_roots for b in distinct_neighbors.get(a, ())
+                            if a < b and b in visible_roots)
     cross_domain = None
     if _cross_domain(steps):
         cross_domain = dict(domains=sorted({s['domainRef'] for s in steps}), expansion='cross_domain_unexpanded',
                             classification=classify_interaction_pairs(case, data['operations']))
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
-                   relatedOccurrences=related_occurrences, resourceRelations=resources)
+                   relatedOccurrences=related_occurrences, resourceRelations=resources,
+                   resourceIdentity=identities, distinctResourcePairs=distinct_pairs)
     refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
     refs.update(a for relation in relations for a in relation.get('sourceAnchorRefs', []))
     if case.get('kind') == 'InteractionCase':

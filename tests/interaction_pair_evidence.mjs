@@ -7,10 +7,14 @@ const a={id:'A',stepRef:'S0',transactionLabel:'T1',resourceLabel:'a'}
 const b={id:'B',stepRef:'S1',transactionLabel:'T2',resourceLabel:'b'}
 const relations=[{leftLabel:'a',rightLabel:'alias',kind:'same'},
   {leftLabel:'alias',rightLabel:'b',kind:'distinct'}]
-assert.deepEqual(compareOccurrencePair(a,b,steps,relations),{timing:'before',transaction:'distinct',resource:'distinct'})
-assert.deepEqual(compareOccurrencePair(b,a,steps,relations),{timing:'after',transaction:'distinct',resource:'distinct'})
+assert.deepEqual(compareOccurrencePair(a,b,steps,relations),{timing:'before',transaction:'distinct',resource:'distinct',sampleOrder:'before'})
+assert.deepEqual(compareOccurrencePair(b,a,steps,relations),{timing:'after',transaction:'distinct',resource:'distinct',sampleOrder:'after'})
 assert.deepEqual(compareOccurrencePair(a,{...b,stepRef:'S2',transactionLabel:'T1',resourceLabel:'alias'},steps,relations),
-  {timing:'cross_domain_unexpanded',transaction:'same',resource:'same'})
+  {timing:'cross_domain_unexpanded',transaction:'same',resource:'same',sampleOrder:'unknown'})
+assert.equal(compareOccurrencePair(a,{...b,resourceLabel:'alias'},steps,[],
+  {a:'a',alias:'a'},[]).resource,'same')
+assert.equal(compareOccurrencePair(a,b,steps,[],{a:'root-a',b:'root-b'},
+  [['root-a','root-b']]).resource,'distinct')
 assert.equal(compareOccurrencePair(a,{...b,resourceLabel:undefined},steps,relations).resource,'unbound')
 assert.equal(compareOccurrencePair(a,a,steps,relations),null)
 // Identical start-edge ordering can represent a declared overlap or an

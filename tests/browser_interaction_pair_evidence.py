@@ -23,9 +23,9 @@ def main():
         case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
         case['occurrences'][0].update(transactionLabel='T1', resourceLabel='a')
         case['occurrences'][1].update(transactionLabel='T2', resourceLabel='b')
-        case['resourceBindings'] = [dict(label=x) for x in ('a', 'alias', 'b')]
-        case['resourceRelations'] = [dict(leftLabel='a', rightLabel='alias', kind='same'),
-                                     dict(leftLabel='alias', rightLabel='b', kind='distinct')]
+        case['resourceBindings'] = [dict(label=label, resourceRef='line', coordinates=dict(index=index))
+                                    for label, index in [('a', 1), ('alias', 1), ('b', 2)]]
+        case['resourceRelations'] = [dict(leftLabel='alias', rightLabel='b', kind='distinct')]
         path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
@@ -49,11 +49,13 @@ def main():
                         panel = dialog.get_by_text('動作ペアの時刻・transaction・資源を比較', exact=True)
                         panel.click()
                         result = panel.locator('..').locator('[data-pair-result]')
-                        expect(result).to_contain_text('時刻 Aが先 · transaction 別 · 資源 別')
+                        expect(result).to_contain_text('時刻 Aが先 · transaction 別')
+                        expect(result).to_contain_text('資源 別')
                         dialog.get_by_label('動作ペア A').select_option('W')
                         dialog.get_by_label('動作ペア B').select_option('R')
-                        expect(result).to_contain_text('時刻 Bが先 · transaction 別 · 資源 別')
-                        out = ROOT / 'docs/screenshots/interaction-pair-evidence'
+                        expect(result).to_contain_text('時刻 Bが先 · transaction 別')
+                        expect(result).to_contain_text('資源 別')
+                        out = ROOT / 'evidence/browser/interaction-coordinate-pair'
                         out.mkdir(parents=True, exist_ok=True)
                         page.screenshot(path=str(out / 'dark.png'))
                         dialog.locator('[data-close]').first.click()
@@ -70,7 +72,7 @@ def main():
                         dialog.locator('[data-kind=before]').click()
                         dialog.get_by_role('button', name='OPC-FIFO-02', exact=False).first.click()
                         dialog.get_by_text('動作ペアの時刻・transaction・資源を比較', exact=True).click()
-                        expect(dialog.get_by_text('時刻 Aが先 · transaction 別 · 資源 別')).to_be_visible()
+                        expect(dialog.locator('[data-pair-result]')).to_contain_text('資源 別')
                         page.screenshot(path=str(out / 'light.png'))
                     finally:
                         browser.close()

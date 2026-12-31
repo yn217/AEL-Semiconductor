@@ -9,7 +9,7 @@ const {steps,occurrences}=occurrenceComparisonData({steps:[{id:'S0',edge:0,domai
 assert.equal(occurrences.size,3)
 assert.deepEqual(compareOccurrencePair(occurrences.get('A'),occurrences.get('B'),steps,
   [{kind:'distinct',leftLabel:'line1',rightLabel:'line2'}]),
-  {timing:'before',transaction:'distinct',resource:'distinct'})
+  {timing:'before',transaction:'distinct',resource:'distinct',sampleOrder:'before'})
 assert.equal(compareOccurrencePair(a,c,steps,[]).timing,'cross_domain_unexpanded')
 assert.equal(compareOccurrencePair(a,{...b,stepRef:'missing'},steps,[]).timing,'unknown')
 console.log('Paged operation pair comparison: PASS')
