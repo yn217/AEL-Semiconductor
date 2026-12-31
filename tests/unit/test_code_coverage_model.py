@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from model_loader import load_code_coverage_candidate
+from sael.verification.code_coverage import import_document, regions_for_source_line, summarize
 
 D = 'sha256:' + 'a' * 64
 
@@ -39,6 +40,15 @@ def base():
 
 
 class CodeCoverageModel(unittest.TestCase):
+    def test_candidate_import_resolves_only_verified_source(self):
+        doc = base()
+        run = import_document(doc, {'rtl/fifo.sv': 20}, source_digest=D)
+        self.assertEqual(summarize(run['regions'])['line']['covered'], 1)
+        self.assertEqual(len(regions_for_source_line(run, 'rtl/fifo.sv', 11)), 2)
+        stale = import_document(doc, {'rtl/fifo.sv': 20}, source_digest='sha256:' + 'b' * 64)
+        self.assertEqual(summarize(stale['regions'])['line']['unknown'], 1)
+        self.assertEqual(regions_for_source_line(stale, 'rtl/fifo.sv', 11), [])
+
     def load(self, doc):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'cov.json'

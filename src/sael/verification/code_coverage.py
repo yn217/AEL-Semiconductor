@@ -11,6 +11,52 @@ def _digest(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def _span_lines(span):
+    """Accept candidate-schema spans and native adapter line pairs."""
+    if isinstance(span, dict):
+        start, end = span.get('startLine'), span.get('endLine')
+        if (start == end and type(span.get('startColumn')) is int and
+                type(span.get('endColumn')) is int and span['endColumn'] < span['startColumn']):
+            return None
+    elif isinstance(span, (list, tuple)) and len(span) == 2:
+        start, end = span
+    else:
+        return None
+    return (start, end) if type(start) is int and type(end) is int else None
+
+
+def import_document(doc, source_lengths, *, source_digest, approved_exclusions=()):
+    """Import a validated candidate document against independently verified source.
+
+    The caller supplies the current source digest and independently approved
+    exclusion IDs. Candidate approval fields alone never establish approval.
+    """
+    from .coverage_report import check_code_coverage
+    errors = check_code_coverage(doc)
+    if errors:
+        raise ValueError('; '.join(errors))
+    header = doc['report']
+    measurements = {m['regionRef']: m for m in doc['measurements']}
+    approved_ids = set(approved_exclusions)
+    approved = {e['id']: e for e in doc.get('exclusions', []) if e['id'] in approved_ids
+                and e.get('approval') == 'approved' and e.get('origin') != 'ai_candidate'}
+    regions = []
+    for region in doc['regions']:
+        m = measurements.get(region['id'], {})
+        status = m.get('status', 'unmeasured')
+        if status == 'excluded':
+            ex = approved.get(m.get('exclusionRef'), {}).get('anchor', {})
+            spans = [_span_lines(s) for s in region['sourceSpans']]
+            if (ex.get('artifactRef') != region['artifactRef'] or not spans or
+                    not all(s and ex.get('startLine', 0) <= s[0] <= s[1] <= ex.get('endLine', -1)
+                            for s in spans)):
+                status = 'unknown'
+        regions.append(dict(region, status=status, hitCount=m.get('hitCount') if status == 'measured' else None,
+                            measurement=dict(m)))
+    lengths = source_lengths if source_digest and source_digest == header['sourceDigest'] else {}
+    return import_run(dict(header, snapshotId=doc['snapshotId'], profileId=doc['profileId'], regions=regions), lengths)
+
+
 def import_run(report, source_lengths=None):
     """Validate one CodeCoverageReport; unresolvable spans keep the tool region as unknown.
 
@@ -36,9 +82,9 @@ def import_run(report, source_lengths=None):
             raise ValueError(f"invalid hitCount for {key}")
         spans = reg.get("sourceSpans") or []
         limit = lengths.get(reg.get("artifactRef"))
-        resolved = bool(spans) and type(limit) is int and all(
-            isinstance(s, (list, tuple)) and len(s) == 2 and all(type(n) is int for n in s)
-            and 1 <= s[0] <= s[1] <= limit for s in spans)
+        bounds = [_span_lines(s) for s in spans]
+        resolved = bool(bounds) and type(limit) is int and all(
+            b is not None and 1 <= b[0] <= b[1] <= limit for b in bounds)
         status = reg.get("status")
         if status is None:
             status = "unmeasured" if hit is None else "measured"
@@ -161,7 +207,8 @@ def regions_for_source_line(run, artifact_ref, line):
     """Reverse lookup: resolved regions of one run whose span covers the source line."""
     return [dict(r, runId=run["runId"]) for r in run["regions"].values()
             if r["spanResolved"] and r.get("artifactRef") == artifact_ref
-            and any(s[0] <= line <= s[1] for s in r["sourceSpans"])]
+            and any((b := _span_lines(s)) is not None and b[0] <= line <= b[1]
+                    for s in r["sourceSpans"])]
 
 
 def _is_covered(reg):

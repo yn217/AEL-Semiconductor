@@ -20,7 +20,10 @@ def read_registered_view(model, line_counts, run_id=None):
     """Read explicitly registered local candidates and require current execution evidence."""
     from sael.source.model_loader import safe_path, load_code_coverage_candidate
 
-    base = read_view(model.snapshot_id, model.profile, line_counts)
+    # Stale sources must not produce source jumps or RTL gutter highlights.
+    stale = set(getattr(model, 'stale', ()))
+    counts = {ref: count for ref, count in (line_counts or {}).items() if ref not in stale}
+    base = read_view(model.snapshot_id, model.profile, counts)
     base.update(runs=[], diagnostics=[])
     try:
         root = safe_path(model.root, ".sael-workbench/code-coverage")

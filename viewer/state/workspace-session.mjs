@@ -23,5 +23,9 @@ export function readWorkspaceManifest(saved,context){
      typeof saved.positions!=='object'||Array.isArray(saved.positions))return {ok:false,reason:'invalid-manifest'}
   for(const key of contextKeys)
     if((saved.context?.[key]??null)!==(context[key]??null))return {ok:false,reason:'context-changed'}
-  return {ok:true,manifest:createWorkspaceManifest(context,saved.target,saved.positions)}
+  const manifest=createWorkspaceManifest(context,saved.target,saved.positions)
+  if((saved.target!=null&&!identifier(saved.target))||
+     Object.keys(manifest.positions).length!==Object.keys(saved.positions).length)
+    return {ok:false,reason:'invalid-position-or-target'}
+  return {ok:true,manifest}
 }
