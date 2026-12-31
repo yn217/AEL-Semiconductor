@@ -288,6 +288,10 @@ def compare_index_models(incremental, full):
     def section(model, name):
         if name == 'records':
             return index_digest(model.records), len(model.records)
+        if name == 'anchorSpans':
+            return index_digest(model.anchor_spans), len(model.anchor_spans)
+        if name == 'profile':
+            return digest_rows([model.profile])
         if name == 'sources':
             return digest_rows((key, model.sources[key].hash) for key in sorted(model.sources))
         if name == 'resolved':
@@ -299,7 +303,7 @@ def compare_index_models(incremental, full):
         return digest_rows([model.snapshot_id])
 
     results = {}
-    for name in ('records', 'sources', 'resolved', 'validTraces', 'diagnostics', 'snapshot'):
+    for name in ('records', 'sources', 'anchorSpans', 'resolved', 'validTraces', 'diagnostics', 'profile', 'snapshot'):
         a, count_a = section(incremental, name)
         b, count_b = section(full, name)
         results[name] = dict(match=a == b, incrementalCount=count_a,

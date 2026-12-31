@@ -107,6 +107,17 @@ class MillionCandidatesOnRealEnumeration(unittest.TestCase):
 
 
 class IncrementalVsFullOnRealIndex(unittest.TestCase):
+    def test_anchor_span_difference_blocks_performance_comparison(self):
+        with TemporaryDirectory() as tmp:
+            project = shutil.copytree(serve.PROJECT, Path(tmp) / 'project')
+            incremental = model_loader.load(project)
+            full = model_loader.load(project, full=True)
+            anchor = next(iter(incremental.anchor_spans))
+            incremental.anchor_spans[anchor] = dict(incremental.anchor_spans[anchor], startLine=999999)
+            result = ps.compare_index_models(incremental, full)
+            self.assertFalse(result['sections']['anchorSpans']['match'])
+            self.assertFalse(result['performanceEvaluable'])
+
     def test_real_incremental_output_gates_performance_evaluation(self):
         with TemporaryDirectory() as tmp:
             project = shutil.copytree(serve.PROJECT, Path(tmp) / 'project')
