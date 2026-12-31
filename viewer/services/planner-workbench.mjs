@@ -1441,7 +1441,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let queueOffset=0,queueNext=null,queueRequest,queueTimer
   let queueLocation=null
   const queuePanel=$('[data-queue-panel]')
-  async function queueRead(locate=false){
+  async function queueRead(locate=false, focusLocation=false){
     if(!dialog.open||!queuePanel.open||!task)return
     queueRequest?.abort()
     const owner=queueRequest=new AbortController(),selected=task
@@ -1482,7 +1482,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         button.type='button';button.textContent=item.task_id
         button.dataset.queueFocus=item.task_id
         button.setAttribute('aria-current',String(item.task_id===task))
-        button.onclick=async()=>{task=item.task_id;await load();if(task===item.task_id)void queueRead(true)}
+        button.onclick=async()=>{task=item.task_id;await load();if(task===item.task_id)void queueRead(true,true)}
         cell.append(button);tr.append(cell)
         for(const value of [item.state,item.priority,item.attempts]){
           const td=document.createElement('td');td.textContent=String(value);tr.append(td)
@@ -1524,7 +1524,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(focusKey&&document.activeElement===document.body)
         [...rows.querySelectorAll('[data-queue-focus]')].find(n=>n.dataset.queueFocus===focusKey)?.focus({preventScroll:true})
       if(scroll!=null)rows.closest('.decision-scroll').scrollTop=scroll
-      if(locate){
+      if(focusLocation){
         const active=[...rows.querySelectorAll('[data-queue-focus]')].find(n=>n.dataset.queueFocus===selected)
         active?.focus();active?.scrollIntoView({block:'nearest',inline:'nearest'})
       }
@@ -1544,14 +1544,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-queue-follow]').onchange=queueFollow
   $('[data-queue-refresh]').onclick=()=>void queueRead()
   $('[data-queue-locate]').onclick=()=>{
-    $('[data-queue-state]').value='';queueOffset=0;void queueRead(true)
+    $('[data-queue-state]').value='';queueOffset=0;void queueRead(true,true)
   }
   async function stepQueueTask(direction){
     const destination=queueLocation?.task===task?queueLocation[direction]:null
     if(!destination)return
     task=destination
     await load()
-    if(task===destination&&queuePanel.open)await queueRead(true)
+    if(task===destination&&queuePanel.open)await queueRead(true,true)
   }
   $('[data-task-prev]').onclick=()=>void stepQueueTask('previous')
   $('[data-task-next]').onclick=()=>void stepQueueTask('next')
