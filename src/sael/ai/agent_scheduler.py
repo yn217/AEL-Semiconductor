@@ -20,6 +20,7 @@ class Scheduler:
         self.engine, self.budget, self.config = orchestrator, budget, config
         self._lock = RLock()
         self._not_before = {}
+        self._paused = False
 
     def materialize_context(self, task_id, manifest, *, capabilities=(), resolve_ref=None, current_digest=None):
         """Validate the manifest before any caller sends references to a provider."""
@@ -90,6 +91,9 @@ class Scheduler:
         if self.config.priority_order not in ("high_first", "low_first"):
             return dict(status="unknown", reason="priority_order", leases=[])
         with self._lock, self.engine._lock:
+            if self._paused:
+                return dict(status="paused", leases=[], running=[t.id for t in self.engine._tasks.values()
+                                                              if t.state == "running"])
             changed = True
             while changed:
                 changed = False
@@ -130,6 +134,27 @@ class Scheduler:
                 t.id for t in ready if now - t.registered_at >= self.config.aging_after_s]
             return dict(status="partial" if partial else "ready", leases=leases,
                         budgetBlocked=partial, agingCandidates=aging)
+
+    def pause(self):
+        """Stop new dispatch; existing workers retain their leases and may finish."""
+        with self._lock, self.engine._lock:
+            self._paused = True
+            return dict(status="paused", running=[t.id for t in self.engine._tasks.values() if t.state == "running"],
+                        runningStopped=False)
+
+    def resume(self, current_digests, current_snapshots=None):
+        """Resume only after checking the current input digest of every pending task."""
+        with self._lock, self.engine._lock:
+            if not isinstance(current_digests, dict):
+                raise OrchestrationError("context_rejected", "current input digests are required")
+            for task in self.engine._tasks.values():
+                if task.state in ("queued", "running"):
+                    if current_digests.get(task.id) != task.inputDigest:
+                        raise OrchestrationError("context_rejected", "missing or changed input: " + task.id)
+                    if task.snapshotId is not None and (not isinstance(current_snapshots, dict)
+                            or current_snapshots.get(task.id) != task.snapshotId):
+                        raise OrchestrationError("context_rejected", "missing or changed snapshot: " + task.id)
+            self._paused = False
 
     def heartbeat(self, task_id, revision, token, now):
         """Renew a worker lease; callers must use the returned revision for subsequent calls."""
@@ -224,7 +249,7 @@ class Scheduler:
                                for t in self.engine._tasks.values()],
                         log=list(self.engine.attempt_log()), artifacts=dict(artifacts), cursor=cursor,
                         remaining=self.budget.remaining, held=dict(self.budget._held),
-                        notBefore=dict(self._not_before), config=asdict(self.config))
+                        notBefore=dict(self._not_before), paused=self._paused, config=asdict(self.config))
 
     @classmethod
     def restore(cls, data):
@@ -240,6 +265,9 @@ class Scheduler:
         for task_id in tuple(budget._held):
             budget.settle(task_id, budget._held[task_id])
         scheduler = cls(engine, budget, SchedulerConfig(**data["config"]))
+        if type(data.get("paused", False)) is not bool:
+            raise ValueError("invalid checkpoint pause state")
+        scheduler._paused = data.get("paused", False)
         scheduler._not_before = dict(data["notBefore"])
         for task_id, when in scheduler._not_before.items():
             if task_id not in engine._tasks:

@@ -12,6 +12,21 @@ def task(key, role="author", deps=(), cost=2):
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_pause_preserves_running_and_requires_current_inputs_to_resume(self):
+        engine = Orchestrator()
+        engine.add_tasks([task("A"), task("B")])
+        scheduler = Scheduler(engine, Budget(10), SchedulerConfig(workers=1, priority_order="high_first"))
+        lease = scheduler.dispatch(0)["leases"][0]
+        self.assertEqual(scheduler.pause()["running"], ["A"])
+        scheduler.finish("A", lease.revision, lease.leaseToken, 1, "fatal", actual_cost=0)
+        restored, _, _ = Scheduler.restore(json.loads(json.dumps(scheduler.checkpoint({}, None))))
+        self.assertEqual(restored.dispatch(2)["status"], "paused")
+        with self.assertRaises(OrchestrationError):
+            restored.resume({"B": "changed"})
+        self.assertEqual(restored.dispatch(2)["status"], "paused")
+        restored.resume({"B": "D"})
+        self.assertEqual(restored.dispatch(2)["leases"][0].id, "B")
+
     def test_heartbeat_fences_old_revision_and_expired_workers(self):
         engine = Orchestrator()
         engine.add_tasks([task("A")])
