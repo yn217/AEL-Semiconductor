@@ -179,7 +179,7 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
   state.filters=metadata(raw.filters,['kind','status','profileId','scopeId','includeUnresolved',
     'rightKind','selectionId','follow','selectionSync','pinned','pinnedId'])
   state.paneFocus=workspacePaneFocus(raw.paneFocus)
-  state.history=Array.isArray(raw.history)?raw.history.filter(v=>identifier(v)||object(v))
+  state.history=Array.isArray(raw.history)?raw.history.slice(-256).filter(v=>identifier(v)||object(v))
     .map(v=>identifier(v)?v:metadata(v,['id','artifactId','anchorId','snapshotId','profileId','instanceId','selectionId'])):[]
   state.updatedAt=typeof raw.updatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(raw.updatedAt)?raw.updatedAt:null
   const snapshots=new Set(availableSnapshots)
@@ -272,4 +272,15 @@ export function createLayoutSaver(storage,onFailure,delay=LAYOUT_SAVE_DEBOUNCE_M
     },
     pendingCount:()=>pending.size
   }
+}
+
+// Keep the most recently visited distinct targets when persisting a session.
+export function recentWorkspaceHistory(previous,visits,current,limit=256){
+  const capacity=Math.max(1,Math.min(256,Number.isSafeInteger(limit)?limit:256))
+  const ordered=new Map()
+  for(const id of [...previous.slice(-capacity),...visits.slice(-capacity),current]){
+    if(!identifier(id))continue
+    ordered.delete(id);ordered.set(id,true)
+  }
+  return [...ordered.keys()].slice(-capacity)
 }

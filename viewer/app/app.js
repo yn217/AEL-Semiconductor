@@ -4,7 +4,7 @@ import {clearManualSessionDrafts} from '../features/gap-review/session-draft.mjs
 import {clearReviewSessionDrafts} from '../features/spec-rtl/review-session-drafts.mjs'
 import {showOriginalPdf} from '../components/original-pdf.mjs'
 import {showOriginalDocx} from '../components/original-docx.mjs'
-import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus} from '../state/workspace-layout.mjs'
+import {recentWorkspaceHistory,readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -7874,12 +7874,10 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       for(const tab of unavailable.get(i)||[])if(!tabs.some(t=>t.id===tab.id))tabs.push(tab)
       return {id:i?'right':'left',tabs,activeTab:manager.current?.file.id||null}
     })
-    let historyChanged=false
-    for(const visit of visits){
-      const id=visit.current?.id
-      if(id&&!savedHistory.includes(id)){savedHistory.push(id);historyChanged=true}
+    const recent=recentWorkspaceHistory(savedHistory,visits.map(v=>v.current?.id),current?.id)
+    if(JSON.stringify(recent)!==JSON.stringify(savedHistory)){
+      savedHistory=recent;showSavedHistory()
     }
-    if(historyChanged)showSavedHistory()
     const candidate={formatVersion:1,projectId:context.projectId,context,
       paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,paneFocus:lastWorkspaceFocus,
       filters:{rightKind,selectionId:current?.id,follow,selectionSync,pinned:!!pinned,...(pinned?{pinnedId:pinned.id}:{})},

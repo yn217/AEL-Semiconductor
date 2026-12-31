@@ -53,9 +53,9 @@ def main():
                     if menu.evaluate('el => el.open'):
                         menu.locator('summary').click()
                     page.screenshot(path=str(output / 'pinned-comparison-light.png'))
-                page.wait_for_function("""() => Object.keys(localStorage)
+                page.wait_for_function("""() => Object.keys(sessionStorage)
                   .filter(k=>k.startsWith('sael:workspace:v1:'))
-                  .some(k=>{const f=JSON.parse(localStorage.getItem(k)).filters
+                  .some(k=>{const f=JSON.parse(sessionStorage.getItem(k)).filters
                     return f?.selectionId==='REQ-FIFO-003'&&f?.pinnedId==='REQ-FIFO-002'})""")
                 page.goto(url)
                 expect(page.locator('#jump')).to_have_value('REQ-FIFO-003')

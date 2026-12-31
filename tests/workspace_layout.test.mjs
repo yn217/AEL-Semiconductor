@@ -56,3 +56,7 @@ const sw=L.switchSinglePane(st,'right')
 assert.deepEqual({...sw,activePane:'left'},st)
 assert.equal(L.switchSinglePane(st,'x'),st)
 console.log('workspace layout ok')
+
+assert.deepEqual(L.recentWorkspaceHistory(['REQ-A','REQ-B'],['REQ-C','REQ-A'],'REQ-B',3),
+  ['REQ-C','REQ-A','REQ-B'])
+assert.deepEqual(L.recentWorkspaceHistory(['REQ-A'],['invalid id','REQ-B'],'REQ-C',2),['REQ-B','REQ-C'])
