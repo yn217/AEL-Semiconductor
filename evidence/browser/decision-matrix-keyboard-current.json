@@ -1,6 +1,6 @@
 {
   "issue": 163,
-  "commit": "de935dc718af9bfb8ccc037aefc59f2d1ea8a408",
+  "commit": "b59b42efd36186a04786ca86bde9fd060834aa83",
   "fixture": "examples/sync_fifo copy",
   "browser": "msedge 159.0.4402.55",
   "platform": "Windows-10-10.0.19045-SP0",
