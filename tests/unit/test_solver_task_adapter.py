@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from sael.analysis.solver_task_adapter import execute, execute_reference
 
@@ -28,6 +29,35 @@ def task(**changes):
 
 
 class SolverTaskAdapterTests(unittest.TestCase):
+    def test_consistency_and_query_share_task_deadline(self):
+        clock = [10.0]
+        budgets = []
+
+        def solve(request):
+            budgets.append(request['timeoutMs'])
+            clock[0] += 0.6
+            return dict(result='SAT' if len(budgets) == 1 else 'UNKNOWN', reason='budget')
+
+        with patch('sael.analysis.solver_task_adapter.monotonic', side_effect=lambda: clock[0]):
+            result = execute(task(), solve=solve)
+        self.assertEqual(result['status'], 'unknown')
+        self.assertEqual(budgets[0], 1000)
+        self.assertLessEqual(budgets[1], 400)
+
+    def test_expired_deadline_does_not_start_query(self):
+        clock = [10.0]
+        calls = []
+
+        def solve(request):
+            calls.append(request)
+            clock[0] += 1.1
+            return dict(result='SAT')
+
+        with patch('sael.analysis.solver_task_adapter.monotonic', side_effect=lambda: clock[0]):
+            result = execute(task(), solve=solve)
+        self.assertEqual(result['status'], 'timeout')
+        self.assertEqual(len(calls), 1)
+
     def test_invalid_timeout_never_starts_solver(self):
         for timeout in (None, 0, -1, True, 30001):
             result = execute(task(timeoutMs=timeout), solve=lambda _: self.fail('solver started'))

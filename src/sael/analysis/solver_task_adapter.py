@@ -64,6 +64,14 @@ def execute(task, solve=backend.solve):
         timeout = task['timeoutMs']
         if type(timeout) is not int or not 1 <= timeout <= 30000:
             raise ValueError('timeoutMs must be 1..30000')
+        deadline = started + timeout / 1000
+
+        def solve_with_budget(request):
+            remaining = int((deadline - monotonic()) * 1000)
+            if remaining <= 0:
+                return dict(result="TIMEOUT", reason="task deadline")
+            return solve(dict(request, timeoutMs=min(timeout, remaining)))
+
         common = dict(types=task["types"], assumptions=[task["domain"]] + [a["expression"] for a in assumptions],
                       timeoutMs=task["timeoutMs"], resourceLimit=task["resourceLimit"])
         if kind in ("reachability", "invariant_bounded"):
@@ -80,7 +88,7 @@ def execute(task, solve=backend.solve):
             consistency_query = _and([])
             request = dict(common, kind="static", query=_query(kind, task["terms"]))
         # Empty or inconsistent assumptions must not turn a downstream UNSAT into a proof.
-        check = solve(dict(common, kind="static", query=consistency_query))
+        check = solve_with_budget(dict(common, kind="static", query=consistency_query))
         result["solverVersion"] = check.get("solver")
         if check["result"] != "SAT":
             if check["result"] == "UNSAT" or check.get("assumptionStatus") == "inconsistent":
@@ -90,7 +98,7 @@ def execute(task, solve=backend.solve):
             result["diagnostics"].append(check.get("reason", "consistency check did not finish"))
             return finish(_status(check["result"]))
         result["assumptionStatus"] = "consistent"
-        raw = solve(request)
+        raw = solve_with_budget(request)
         result["solverVersion"] = raw.get("solver", result["solverVersion"])
         if raw.get("inputDigest"):
             result["backendInputDigest"] = raw["inputDigest"]
