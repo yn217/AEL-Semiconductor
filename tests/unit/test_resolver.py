@@ -19,6 +19,21 @@ def record(path):
 
 
 class ResolverTest(unittest.TestCase):
+    def test_cold_multiline_macro_definition_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / 'old.sv', Path(tmp) / 'new.sv'
+            directive = '`define BODY ' + chr(92) + '\nassign x = y;'
+            old.write_text(directive + '\n', encoding='utf8')
+            baseline = open_source(old)
+            anchor = dict(locator=dict(type='range', textHash=sha256(directive.encode()).hexdigest()),
+                          snapshot=dict(contentHash=baseline.hash, span=dict(startLine=1, startColumn=1,
+                                        endLine=2, endColumn=14)))
+            new.write_text('// moved\n' + directive + '\n', encoding='utf8')
+            with patch('resolver._known', {}):
+                result = resolve(open_source(new), anchor)
+            self.assertEqual(result['status'], 'resolved')
+            self.assertEqual(result['span']['startLine'], 2)
+
     def test_cold_macro_definition_relocates_only_directive(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / 'old.sv', Path(tmp) / 'new.sv'

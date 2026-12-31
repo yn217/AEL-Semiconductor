@@ -282,16 +282,22 @@ def _search_multiline_hash(source, span, digest, cancel_event, budget=250000):
         first, last = rows[0], rows[-1]
         code = first
         excluded = False
+        directive_start = None
         if sv:
             code, in_comment = _code(first, in_comment)
             directive = bool(_directive.match(code))
             excluded = directive or continuation
+            was_continuation = continuation
             continuation = excluded and first.rstrip().endswith("\\")
-        if excluded or end > len(last):
+            if directive and not was_continuation:
+                directive_start = len(first) - len(first.lstrip())
+        if excluded and directive_start is None or end > len(last):
             continue
         tail = "\n" + "\n".join(list(rows)[1:-1]) + ("\n" if count > 2 else "") + last[:end]
         token = 0
         for start in range(len(first) + 1):
+            if directive_start is not None and start not in (0, directive_start):
+                continue
             checked += 1
             if checked > budget:
                 return finish("changed")
