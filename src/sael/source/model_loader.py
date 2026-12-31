@@ -1787,9 +1787,11 @@ class Model:
                 continue
             self.paths[rid] = path
 
-    def ref(self, owner, target, kind=None, field=None):
+    def ref(self, owner, target, kind=None, field=None, field_kind=None):
         obj = self.records.get(target)
-        if not obj or (kind and obj["kind"] != kind) or (field and field not in fields(obj)):
+        field_types = fields(obj) if obj and field else {}
+        if (not obj or (kind and obj["kind"] != kind) or
+                (field and (field not in field_types or field_kind and field_types[field] != field_kind))):
             self.report("REF-001", owner, f"Invalid reference: {target}" + (f"/{field}" if field else ""))
             return None
         return obj
@@ -2874,7 +2876,7 @@ class Model:
         self.check_reviews()
         for r in self.by_kind["VerificationObligation"]:
             rid = r["id"]
-            req = self.ref(rid, r["requirementId"], "Requirement", r["acceptanceId"])
+            req = self.ref(rid, r["requirementId"], "Requirement", r["acceptanceId"], "acceptance")
             if req and r["profileId"] not in profiles(req):
                 self.report("REF-001", rid, "Incompatible obligation profile")
             if r["reviewId"]:
