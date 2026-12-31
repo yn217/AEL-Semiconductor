@@ -26,6 +26,8 @@ def _known(value):
 
 def _typed(value):
     if isinstance(value, dict) and value.get("state") in fm.VALUE_STATES:
+        if value.get("state") == "known" and value.get("value") is None:
+            return {"state": "unavailable"}
         return value
     if value is None:
         return {"state": "unavailable"}

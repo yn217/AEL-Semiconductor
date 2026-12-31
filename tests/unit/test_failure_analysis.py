@@ -25,6 +25,10 @@ def path_edge(src, dst, kind="data", selection="whole", certainty="exact"):
 
 
 class FailureAnalysisTest(unittest.TestCase):
+    def test_null_known_value_is_unavailable(self):
+        row = dict(ROW, actual=dict(state='known', value=None))
+        self.assertEqual(fa.restore_failure(row, 'R1')['actual'], dict(state='unavailable'))
+
     def test_scoped_evidence_and_foreign_mismatch_are_excluded(self):
         foreign = dict(runId="R2", snapshotId=SESSION["snapshotId"], profileId=SESSION["profileId"],
                        values={"W1": {100: 4}})
