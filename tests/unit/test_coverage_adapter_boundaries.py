@@ -7,6 +7,16 @@ from coverage_adapter import normalize_report
 
 
 class CoverageAdapterBoundaryTest(unittest.TestCase):
+    def test_empty_non_list_collections_are_rejected(self):
+        for bad in ({}, '', None, False):
+            with self.assertRaises(ValueError):
+                normalize_report(self.report(bad), 'S', 'P')
+            scope = self.scope()
+            scope['measurements'] = bad
+            result = normalize_report(self.report([scope]), 'S', 'P')
+            self.assertEqual(result['scopes'], [])
+            self.assertTrue(result['rejected'])
+
     def report(self, scopes, provenance="tool"):
         return dict(kind="coverage", snapshotId="S", profileId="P", runId="R",
                     provenance=provenance, scopes=scopes)

@@ -19,7 +19,8 @@ def _scope(scope, run_id, profile_id, snapshot_id, countable):
     digest, instance = scope.get("definitionDigest"), scope.get("instanceRef")
     if not all(isinstance(v, str) and v for v in (digest, instance)):
         raise ValueError("definitionDigest and instanceRef are required")
-    bins, measurements = scope.get("bins"), scope.get("measurements") or []
+    bins = scope.get("bins")
+    measurements = scope.get("measurements", [])
     if not isinstance(bins, list) or not all(isinstance(b, dict) and isinstance(b.get("id"), str) for b in bins):
         raise ValueError("bins must be a list of objects with an id")
     if not isinstance(measurements, list) or not all(isinstance(m, dict) for m in measurements):
@@ -51,12 +52,12 @@ def normalize_report(report, snapshot_id, profile_id):
     run_id = report.get("runId")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("runId is required")
-    if not isinstance(report.get("scopes") or [], list):
+    if not isinstance(report.get("scopes"), list):
         raise ValueError("scopes must be a list")
     provenance = report.get("provenance")
     countable = (isinstance(provenance, str) and provenance.strip().lower() in COUNTABLE_PROVENANCE)
     scopes, rejected, seen = [], [], set()
-    for index, entry in enumerate(report.get("scopes") or []):
+    for index, entry in enumerate(report["scopes"]):
         try:
             if not isinstance(entry, dict) or not all(
                     isinstance(entry.get(k), str) and entry[k] for k in ("definitionDigest", "instanceRef")):
