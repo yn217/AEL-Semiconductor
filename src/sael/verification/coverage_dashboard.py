@@ -33,7 +33,7 @@ def published_state_counts(root, binding, sid, group, document):
             counts.setdefault(dimension, {})[value] = n
         for dimension in ("processing", "semantic", "review", "reachability", "execution"):
             values = counts.setdefault(dimension, {})
-            values["unrecorded"] = den - sum(values.values())
+            values["unrecorded"] = values.get("unrecorded", 0) + den - sum(values.values())
         return counts
     finally:
         db.close()
@@ -156,14 +156,14 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
         if view == "dimension":
             if dimension not in ("processing", "semantic", "review", "reachability", "execution") or not isinstance(value, str) or len(value) > 80:
                 raise ValueError("invalid state dimension")
-            clause = ("COALESCE(json_type(m.states, ?) = 'text', 0) = 0" if value == "unrecorded"
+            clause = ("(COALESCE(json_type(m.states, ?) = 'text', 0) = 0 OR json_extract(m.states, ?) = 'unrecorded')" if value == "unrecorded"
                       else "json_extract(m.states, ?) = ? AND json_type(m.states, ?) = 'text'")
         if clause is None: raise ValueError("invalid view")
         view_clause = clause
         clause_args = []
         if view == "dimension":
             path = "$." + dimension
-            clause_args = [path] if value == "unrecorded" else [path, value, path]
+            clause_args = [path, path] if value == "unrecorded" else [path, value, path]
         args = [scope_binding(scope), sid, *clause_args]
         if group:
             clause += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"

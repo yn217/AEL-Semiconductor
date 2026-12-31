@@ -29,7 +29,8 @@ class DashboardTest(unittest.TestCase):
                     db.execute("INSERT INTO groups VALUES (?,?,?,?)", (binding, "metric", "subset", str(i)))
                 db.execute("UPDATE members SET states=? WHERE binding=? AND snapshot=? AND id=?",
                            (json.dumps({"execution": ["PASS", "FAIL", "NOT_RUN", "NOT_RUN"][i],
-                                        "semantic": "UNKNOWN" if i == 3 else "DEFINED"}),
+                                        "semantic": "UNKNOWN" if i == 3 else "DEFINED",
+                                        **({"review": "unrecorded"} if i == 0 else {})}),
                             binding, "metric", str(i)))
             db.close()
             with patch.object(dashboard, "describe", return_value=({"token": "token"}, None)):
