@@ -1,6 +1,7 @@
 """Resumable M3 skeleton registration. Registration never implies evaluation."""
 from contextlib import closing
 import json
+import re
 import sqlite3
 
 from sael.source.model_loader import safe_path
@@ -14,16 +15,18 @@ def _path(model):
     return safe_path(model.root, '.sael-workbench/high-order.sqlite')
 
 
-def _scope(model, record):
+def _scope(model, record, catalog_digest=None):
     inputs = record['inputs']
     if inputs['snapshotId'] != model.snapshot_id:
         raise Conflict('Snapshot changed')
-    return high.digest([model.profile, record['inputDigest']])
+    if catalog_digest is not None and (not isinstance(catalog_digest, str) or not re.fullmatch(r'[a-f0-9]{64}', catalog_digest)):
+        raise ValueError('Invalid catalog digest')
+    return high.digest([model.profile, record['inputDigest'], catalog_digest])
 
 
-def page(model, record, *, start=0, limit=50):
+def page(model, record, *, start=0, limit=50, catalog_digest=None):
     """Read registered skeletons from the current snapshot and profile."""
-    scope = _scope(model, record)
+    scope = _scope(model, record, catalog_digest)
     if type(start) is not int or start < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('Invalid page')
     path = _path(model)
@@ -49,7 +52,7 @@ def page(model, record, *, start=0, limit=50):
                 next=str(end) if end < cursor else None)
 
 
-def advance(model, record, *, expected_next, budget, limit=50):
+def advance(model, record, *, expected_next, budget, limit=50, catalog_digest=None):
     """Atomically register a page of skeletons and advance its cursor.
 
     The record is rebuilt to reject altered counts or stale snapshot inputs.
@@ -68,7 +71,7 @@ def advance(model, record, *, expected_next, budget, limit=50):
     if (type(expected_next) is not int or expected_next < 0 or type(budget) is not int or budget < 1
             or type(limit) is not int or not 1 <= limit <= 100):
         raise ValueError('Invalid cursor, budget or page size')
-    scope = _scope(model, fresh)
+    scope = _scope(model, fresh, catalog_digest)
     total = int(fresh['skeletonTotal'])
     path = _path(model)
     path.parent.mkdir(exist_ok=True)

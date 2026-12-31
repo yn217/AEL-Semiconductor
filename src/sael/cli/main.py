@@ -166,6 +166,10 @@ def parse(argv):
     high.add_argument("--resources", help="JSON object mapping occurrence IDs to finite resource values")
     high.add_argument("--resource-ordinal", help="inspect one resource assignment by zero-based decimal ordinal")
     high.add_argument("--time-points", help="JSON pair of domain/edge points to compare")
+    high.add_argument("--register", action="store_true", help="register a page in the local M3 ledger")
+    high.add_argument("--expected-next", type=int, default=0, help="expected registration cursor")
+    high.add_argument("--budget", type=int, help="cumulative registration budget")
+    high.add_argument("--registered-start", type=int, help="read registered skeletons from this ordinal")
     history = commands.add_parser("operation-history", help="read-only display of an operation history JSON Lines file")
     history.add_argument("--input", required=True, help="project-relative JSON Lines history file")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
@@ -572,6 +576,14 @@ def execute(args):
             raise ValueError('Invalid resource axes')
         plan = build_record(m.snapshot_id, args.operation, args.kind, args.arity, args.max_arity,
                             resources, args.domain, approved_schedule=False)
+        registration_plan = plan
+        plan = dict(plan)
+        registration = None
+        if args.register:
+            if args.budget is None:
+                raise ValueError('--register requires --budget')
+        elif args.budget is not None or args.expected_next != 0:
+            raise ValueError('--budget and --expected-next require --register')
         if args.resource_ordinal is not None:
             from sael.analysis.high_order_exploration import resource_case_at
             if not resources or not args.resource_ordinal.isascii() or not args.resource_ordinal.isdecimal() or len(args.resource_ordinal) > 256:
@@ -593,7 +605,19 @@ def execute(args):
             digest_inputs.append(args.time_points)
         plan['planDigest'] = digest(digest_inputs)
         plan['entryPoint'] = 'high-order-plan'
-        return dict(data=plan, inputDigest=input_digest), 0
+        if args.register:
+            from sael.analysis.high_order_frontier import advance
+            registration = advance(m, registration_plan, expected_next=args.expected_next, budget=args.budget,
+                                   catalog_digest=input_digest)
+        if args.registered_start is not None:
+            from sael.analysis.high_order_frontier import page
+            if args.register:
+                raise ValueError('Read and registration must be separate requests')
+            registration = page(m, registration_plan, start=args.registered_start, catalog_digest=input_digest)
+        result = dict(data=plan, inputDigest=input_digest)
+        if registration is not None:
+            result['registration'] = registration
+        return result, 0
     if args.command == "decision-enumerate":
         from contextlib import closing
         from sael.combination.decision_enumeration import compare_run, inspect_run, register_page, control_run

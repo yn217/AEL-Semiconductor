@@ -201,6 +201,12 @@ class CombinationSkeletonTests(unittest.TestCase):
             high = json.loads(subprocess.check_output(high_command, text=True, encoding="utf8"))["data"]
             self.assertEqual((high["stage"], high["skeletonTotal"], high["resourceAssignments"]), ("M3", "16", "2"))
             self.assertFalse(high["evaluated"] or high["approved"])
+            registered = json.loads(subprocess.check_output(high_command + ["--register", "--budget", "2"],
+                                                            text=True, encoding="utf8"))["registration"]
+            self.assertEqual(registered["next"], "2")
+            page = json.loads(subprocess.check_output(high_command + ["--registered-start", "0"],
+                                                      text=True, encoding="utf8"))["registration"]
+            self.assertEqual([row["ordinal"] for row in page["rows"]], ["0", "1"])
             triple_command = high_command.copy()
             triple_command[triple_command.index("--arity") + 1] = "3"
             triple_command.remove("--domain")

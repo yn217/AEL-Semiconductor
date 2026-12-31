@@ -16,10 +16,10 @@ class HighOrderJobs:
         self.lock = threading.Lock()
         self.jobs = OrderedDict()
 
-    def start(self, model, record, *, expected_next, budget):
+    def start(self, model, record, *, expected_next, budget, catalog_digest=None):
         record = deepcopy(record)
         root = str(Path(model.root).resolve())
-        scope = frontier._scope(model, record)
+        scope = frontier._scope(model, record, catalog_digest)
         with self.lock:
             active = [j for j in self.jobs.values() if j['state'] == 'RUNNING']
             if len(active) >= self.capacity or any(j['root'] == root and j['scope'] == scope for j in active):
@@ -36,7 +36,8 @@ class HighOrderJobs:
             cursor = expected_next
             try:
                 while not job['cancel'].is_set():
-                    result = frontier.advance(model, record, expected_next=cursor, budget=budget)
+                    result = frontier.advance(model, record, expected_next=cursor, budget=budget,
+                                              catalog_digest=catalog_digest)
                     cursor = int(result['next'])
                     with self.lock:
                         job.update(next=str(cursor), result=result)
