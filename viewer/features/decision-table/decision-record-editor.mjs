@@ -1,3 +1,5 @@
+import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
+
 // Local draft editor for canonical DecisionTable records. Source records are read-only.
 export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved=()=>{}}){
   const dialog=document.createElement('dialog')
@@ -9,11 +11,13 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   text.style.cssText='width:100%;height:36vh;font-family:monospace'
   const reason=make('input'),save=make('button','候補を保存'),rebase=make('button','現行版と照合して再設定')
   reason.placeholder='変更理由';reason.setAttribute('aria-label','変更理由')
+  const comparison=make('details'),summary=make('summary','基準版・現行版・候補の差分'),diff=make('pre')
+  comparison.append(summary,diff);comparison.hidden=true
   const preview=make('button','保存候補を評価'),next=make('button','次の評価ページ'),output=make('pre')
   const close=make('button','閉じる'),controller=new AbortController()
   let draft=null,dirty=false,saving=false,offset=0
   rebase.hidden=true;save.disabled=preview.disabled=next.disabled=true
-  dialog.append(title,status,text,reason,save,rebase,preview,next,close,output)
+  dialog.append(title,status,comparison,text,reason,save,rebase,preview,next,close,output)
   document.body.append(dialog);dialog.showModal()
   const headers={'X-SAEL-Session':snapshot.session||''}
   const query=extra=>new URLSearchParams({snapshot:snapshot.snapshotId,table:tableId,...extra})
@@ -25,17 +29,26 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   function show(d){
     draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);dirty=false
     status.textContent='候補版 '+d.revision+' · '+(d.stale?'元の版が変更されています。':'未承認')
+    comparison.hidden=true
     rebase.hidden=!d.stale;save.disabled=d.stale
+    if(d.stale){
+      comparison.hidden=false
+      if(d.sourceBase&&d.currentSource){
+        const changes=threeWayChanges(JSON.stringify(d.sourceBase,null,2),JSON.stringify(d.currentSource,null,2),text.value)
+        diff.textContent=changes.map(c=>`L${c.startLine}–${c.endLine} · ${c.state}\n旧版: ${c.base}\n現行: ${c.current}\n候補: ${c.draft}`).join('\n')||'差分なし'
+      }else diff.textContent='旧基準版の内容が保存されていません。現行版を別途確認してください。'
+    }
     preview.disabled=!d.revision||d.stale;next.disabled=true;output.textContent='';offset=0
   }
   text.oninput=reason.oninput=()=>{dirty=true;preview.disabled=next.disabled=true}
   rebase.onclick=()=>{
     if(!draft?.stale)return
     try{
+      if(!confirm('基準版と現行版を確認しましたか？ 候補の内容は自動統合されません。'))return
       const table=JSON.parse(text.value);table.baseSnapshotId=snapshot.snapshotId;table.lifecycle='draft'
       text.value=JSON.stringify(table,null,2)
       draft.baseDigest=draft.currentBaseDigest;draft.stale=false;draft.rebase=true;dirty=true
-      rebase.hidden=true;save.disabled=false;status.textContent='候補を現行版と照合し、変更理由を入力してください。'
+      comparison.hidden=true;rebase.hidden=true;save.disabled=false;status.textContent='候補を現行版と照合し、変更理由を入力してください。'
     }catch{status.textContent='JSONを確認してください。'}
   }
   save.onclick=async()=>{

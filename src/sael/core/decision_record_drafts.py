@@ -59,7 +59,8 @@ def load(model, table_id):
     if row:
         payload = json.loads(row[0])
         return dict(payload, stale=payload["baseDigest"] != base_digest or payload["snapshotId"] != model.snapshot_id,
-                    currentBaseDigest=base_digest)
+                    currentBaseDigest=base_digest,
+                    currentSource=dict(original, lifecycle="draft", baseSnapshotId=model.snapshot_id))
     draft = dict(original, lifecycle="draft", baseSnapshotId=model.snapshot_id)
     return dict(table=draft, revision=0, baseDigest=base_digest, snapshotId=model.snapshot_id, stale=False)
 
@@ -93,6 +94,7 @@ def save(model, table_id, *, snapshot, base_digest, revision, table, reason, reb
         if changed != rebase:
             raise DecisionDraftConflict("Explicit rebase required")
         payload = dict(table=table, revision=current + 1, baseDigest=base_digest, snapshotId=snapshot,
+                       sourceBase=dict(original, lifecycle="draft", baseSnapshotId=model.snapshot_id),
                        reason=reason.strip(), rebase=rebase, status="draft",
                        createdAt=datetime.now(timezone.utc).isoformat())
         db.execute("INSERT INTO decision_record_revision VALUES (?,?,?,?)",
