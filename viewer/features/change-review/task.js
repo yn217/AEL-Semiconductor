@@ -1,6 +1,6 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {taskPicker,taskPageWindow,buildTaskCatalogs} from './task-catalog.mjs'
-import {manualAiReview} from './manual-ai-review.mjs'
+import {manualAiReview,manualQuestionBundle} from './manual-ai-review.mjs'
 export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   const button=document.getElementById('ai-open')
   const dialog=document.createElement('dialog')
@@ -22,7 +22,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     <div class="task-actions"><button data-run hidden>明示確認して実行</button><button data-cancel hidden>現在の割当後にキャンセル</button></div>
     <div data-candidates></div>`
   document.body.append(dialog)
-  dialog.append(manualAiReview(snapshot,getCurrent,()=>dialog.close()))
+  dialog.append(manualQuestionBundle(snapshot,getCurrent),manualAiReview(snapshot,getCurrent,()=>dialog.close()))
   const el=key=>dialog.querySelector('[data-'+key+']')
   const summary=el('summary'), assignments=el('assignments'), candidates=el('candidates')
   const artifact=el('artifact'), traceSelect=el('trace'), external=el('external'), run=el('run'), cancel=el('cancel')

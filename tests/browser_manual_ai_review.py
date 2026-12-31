@@ -35,6 +35,23 @@ def main():
                 page.locator('#jump').select_option(answer['requirementId'], timeout=60000)
                 page.locator('#ai-open').evaluate('(el) => el.click()')
                 dialog = page.get_by_role('dialog', name='AI設計候補の処理')
+                dialog.get_by_text('手動質問の根拠パッケージ').click()
+                dialog.get_by_label('質問', exact=True).fill('条件と反証を確認してください')
+                dialog.get_by_label('対象リンク ID（任意）').fill(trace['id'])
+                dialog.get_by_role('button', name='質問と根拠を確認').click()
+                expect(dialog.get_by_role('button', name='確認した JSON を保存')).to_be_enabled()
+                if output := os.environ.get('SAEL_QUESTION_EVIDENCE'):
+                    folder = Path(output)
+                    folder.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(folder / 'dark.png'))
+                    page.locator('#theme').evaluate('(el) => el.click()')
+                    page.screenshot(path=str(folder / 'light.png'))
+                    page.locator('#theme').evaluate('(el) => el.click()')
+                with page.expect_download() as download:
+                    dialog.get_by_role('button', name='確認した JSON を保存').click()
+                exported = json.loads(Path(download.value.path()).read_text(encoding='utf8'))
+                assert exported['answerTemplate']['requirementId'] == answer['requirementId']
+                assert any(c['anchorId'] == anchor for c in exported['bundle']['citations'])
                 dialog.get_by_text('手動回答の検査・判断一覧へ表示').click()
                 dialog.get_by_label('回答 JSON').fill(json.dumps(answer, ensure_ascii=False))
                 dialog.get_by_role('button', name='ローカルで根拠を検査').click()
