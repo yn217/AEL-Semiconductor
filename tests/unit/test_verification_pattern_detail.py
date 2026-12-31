@@ -86,6 +86,12 @@ GOOD = {"CP1": {1: 0, 2: 0, 3: 0}, "CP2": {i: HOLD for i in (1, 2, 3)},
 
 
 class FifoDetailTest(unittest.TestCase):
+    def test_sparse_large_repeat_does_not_materialize_iterations(self):
+        result = evaluate_checkpoint(FULL_WRITE_ONLY['checkpoints'][0],
+                                     dict(FULL_WRITE_ONLY, repeat=10**12), {1: 0}, 'all')
+        self.assertEqual((result['status'], result['missingCount']), ('unknown', 10**12 - 1))
+        self.assertEqual(result['evaluated'], [1])
+
     def test_fixture_matches_spec(self):
         p = FULL_WRITE_ONLY
         self.assertEqual(p["pre"], dict(rst_n=1, occupancy=8, rd_en=0))

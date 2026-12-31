@@ -209,15 +209,21 @@ def evaluate_checkpoint(cp, pattern, observations, repeat_policy):
     n = pattern["repeat"]
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
         return dict(id=cp["id"], status="unknown", reason="invalid repeat", evaluated=[])
-    wanted = {"all": list(range(1, n + 1)), "first": [1], "last": [n]}[repeat_policy]
+    if repeat_policy == "all":
+        # Inspect supplied iterations only; a large repeat must not allocate a full range.
+        wanted = sorted(i for i in observations if type(i) is int and 1 <= i <= n)
+        missing = n - len(wanted)
+    else:
+        wanted = [1 if repeat_policy == "first" else n]
+        missing = int(wanted[0] not in observations)
     results = [_eval_one(cp, observations.get(i, _MISSING)) for i in wanted]
     if "fail" in results:
         status = "fail"
-    elif "unknown" in results:
+    elif missing or "unknown" in results:
         status = "unknown"
     else:
         status = "pass"
-    return dict(id=cp["id"], status=status, evaluated=wanted,
+    return dict(id=cp["id"], status=status, evaluated=wanted, missingCount=missing,
                 reason=None if status != "unknown" else "observation missing or malformed")
 
 
