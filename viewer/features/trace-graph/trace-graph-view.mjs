@@ -128,6 +128,8 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
     const edge=g.edges.get(sel.id)
     if(!edge){detail.append(make('p','選択中の関連は'+UNKNOWN+'です。'));return}
     detail.append(make('strong',edge.traceId+' · '+directness(edge.direct)),
+      make('p','役割 · '+shown(edge.role)),
+      make('p','関連付け理由 · '+(edge.rationale?.trim()||'未登録')),
       make('p','解決状態 · '+shown(edge.resolutionState)))
     for(const [name,ref] of [['起点',edge.from],['終点',edge.to]]){
       const side=make('section',null,{'data-graph-compare':name==='起点'?'from':'to'})

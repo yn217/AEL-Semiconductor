@@ -127,7 +127,8 @@ def neighbors(view, params, offset=0, limit=100):
                 nodes.add(key)
                 result["nodes"].append(_node(view, endpoint))
         result["edges"].append(dict(traceId=trace["id"], **{"from": trace["from"], "to": trace["to"]},
-            relation=trace["relation"], role=trace.get("role") or "unknown", reviewState=state,
+            relation=trace["relation"], role=trace.get("role") or "unknown",
+            rationale=trace.get("rationale") or "", reviewState=state,
             resolutionState="resolved" if trace["id"] in view.model.valid_traces else
                 "stale" if state == "stale" else "unknown", direct=True))
         pos += 1

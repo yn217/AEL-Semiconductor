@@ -32,6 +32,13 @@ def fixture(count=1200):
 
 
 class TraceNeighborTest(unittest.TestCase):
+    def test_edges_preserve_recorded_reason_and_missing_reason(self):
+        v = fixture(2)
+        v.records['TR-0000']['rationale'] = '受付条件を確認'
+        page, _ = neighbors(v, dict(entity='REQ'))
+        self.assertEqual(page['edges'][0]['rationale'], '受付条件を確認')
+        self.assertEqual(page['edges'][1]['rationale'], '')
+
     def test_bounded_pages_preserve_real_edges_and_signed_cursor(self):
         v = fixture()
         params = dict(snapshot="S", profile="P", entity="REQ", limit="500")
