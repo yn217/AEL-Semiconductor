@@ -34,6 +34,15 @@ class ImpactStepTests(unittest.TestCase):
         self.assertEqual(step('REQ', -1, 'ANC-4')['anchor']['id'], 'ANC-0')
         self.assertEqual(step('REQ', -1)['anchor']['id'], 'ANC-300')
 
+    def test_file_ranges_keep_global_positions_across_pages(self):
+        page = self.index.impact_file_ranges('REQ', 'RTL', 100)
+        self.assertEqual(page['total'], 298)
+        self.assertEqual(page['items'][0]['position'], 103)
+        self.assertEqual(page['items'][0]['anchorId'], 'ANC-103')
+        self.assertEqual(page['next'], 200)
+        with self.assertRaises(KeyError):
+            self.index.impact_file_ranges('REQ', 'MISSING')
+
     def test_invalid_request(self):
         with self.assertRaises(KeyError):
             self.index.impact_step('UNKNOWN', 1)

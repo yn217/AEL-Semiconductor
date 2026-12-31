@@ -5788,15 +5788,19 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self.error(400, "Invalid trace dock page")
             if action == "impact-files" and key:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
                 params = dict(pairs)
                 start = params.get("start", "0")
-                if len(params) != len(pairs) or set(params) - {"start"} or not start.isdecimal() or len(start) > 10:
+                if (len(params) != len(pairs) or set(params) - {"start", "artifact"} or not start.isascii()
+                        or not start.isdecimal() or len(start) > 10
+                        or "artifact" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["artifact"])):
                     return self.error(400, "Invalid impact file page")
                 try:
+                    if "artifact" in params:
+                        return self.send(encode(index.impact_file_ranges(key, params["artifact"], int(start))))
                     return self.send(encode(index.impact_files(key, int(start))))
                 except KeyError:
-                    return self.error(404, "Unknown requirement")
+                    return self.error(404, "Unknown requirement or artifact")
                 except ValueError:
                     return self.error(400, "Invalid impact file page")
             if action == "impact" and key:

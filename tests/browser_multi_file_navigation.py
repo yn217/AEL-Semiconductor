@@ -44,6 +44,8 @@ def main():
                     page.screenshot(path=str(directory / 'light.png'))
                     page.locator('body').evaluate("body => body.classList.remove('light')")
                 files.get_by_role('button', name='rtl/extra.sv', exact=False).click()
+                expect(files.get_by_role('status')).to_contain_text(f'/ {EXTRA} 範囲')
+                files.get_by_role('button', name='ANC-EXTRA-000', exact=False).click()
                 expect(page.locator('#rtl mark')).to_have_text('wire r000;')
                 page.locator('[data-impact-files]').click()
                 files.get_by_role('button', name='閉じる').click()

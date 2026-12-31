@@ -1858,48 +1858,77 @@ async function showImpactFiles(){
   const dialog=document.createElement('dialog'),body=document.createElement('div')
   dialog.setAttribute('aria-label','関連範囲のファイル別一覧')
   const title=document.createElement('h2'),close=document.createElement('button'),status=document.createElement('p')
-  const prev=document.createElement('button'),next=document.createElement('button')
+  const prev=document.createElement('button'),next=document.createElement('button'),back=document.createElement('button')
   title.textContent='関連範囲のファイル別一覧';close.textContent='閉じる';prev.textContent='前へ';next.textContent='次へ'
-  status.setAttribute('role','status');dialog.append(title,close,status,body,prev,next);document.body.append(dialog)
+  back.textContent='ファイル一覧へ';back.hidden=true
+  status.setAttribute('role','status');dialog.append(title,close,back,status,body,prev,next);document.body.append(dialog)
   const controller=new AbortController()
   const currentOwner=()=>!controller.signal.aborted&&$('links').dataset.owner===owner.id&&implementation(owner)===result
-  let offset=0
+  let offset=0,loadVersion=0
   async function loadFiles(start){
+    const version=++loadVersion
     prev.disabled=next.disabled=true;status.textContent='取得中…'
     try{
       const response=await fetch(browse+'impact-files/'+impactId+'?start='+start,{signal:controller.signal})
       if(!response.ok)throw Error('ファイル一覧を取得できません。')
       const page=await response.json()
-      if(!currentOwner())return
+      if(!currentOwner()||version!==loadVersion)return
+      if(!back.hidden)return
       offset=page.offset;body.replaceChildren()
       status.textContent=page.total+' ファイル · '+page.targetCount+' 範囲 · 範囲未解決 '+page.unresolved
       for(const file of page.items){
         const item=document.createElement('button');item.type='button'
         item.textContent=(file.path||file.artifact)+' · '+file.count+' 範囲 / 有効 '+file.activeCount
-        item.disabled=!file.firstAnchor
-        item.onclick=async()=>{
-          item.disabled=true
-          try{
-            if(result.remoteId){
-              const response=await fetch(browse+'impact/'+impactId+'?start='+file.firstOffset,{signal:controller.signal})
-              if(!response.ok)throw Error('関連範囲を取得できません。')
-              const page=await response.json()
-              if(!currentOwner())return
-              result.targets=page.targets;result.offset=file.firstOffset
-            }
-            linkOffset=file.firstOffset
-            updateRelatedLinks(owner,result,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
-            const link=[...$('links').querySelectorAll('[data-id]')].find(el=>el.dataset.id===file.firstAnchor)
-            dialog.close();link?.click()
-          }catch(error){if(!controller.signal.aborted)status.textContent=error.message}
-          finally{item.disabled=false}
-        }
+        item.disabled=!file.count
+        item.onclick=()=>loadRanges(file,0)
         body.append(item)
       }
       prev.disabled=offset===0;next.disabled=page.next==null
       prev.onclick=()=>loadFiles(Math.max(0,offset-100));next.onclick=()=>loadFiles(page.next)
     }catch(error){if(!controller.signal.aborted){status.textContent=error.message;prev.disabled=offset===0;next.disabled=true}}
   }
+  async function loadRanges(file,start){
+    const version=++loadVersion
+    back.hidden=false;title.textContent='関連範囲のファイル別一覧 · '+(file.path||file.artifact)
+    prev.disabled=next.disabled=true;status.textContent='取得中…';body.replaceChildren()
+    try{
+      const query=new URLSearchParams({artifact:file.artifact,start:String(start)})
+      const response=await fetch(browse+'impact-files/'+impactId+'?'+query,{signal:controller.signal})
+      if(!response.ok)throw Error('ファイル内の範囲を取得できません。')
+      const page=await response.json()
+      if(!currentOwner()||version!==loadVersion||back.hidden)return
+      status.textContent=(page.offset+1)+'–'+(page.offset+page.items.length)+' / '+page.total+' 範囲'
+      for(const range of page.items){
+        const item=document.createElement('button')
+        item.textContent=range.anchorId+(range.span?.startLine?' · L'+range.span.startLine:'')
+        item.disabled=!range.active
+        item.onclick=async()=>{
+          item.disabled=true
+          try{
+            const offset=Math.floor(range.position/100)*100
+            if(result.remoteId){
+              const response=await fetch(browse+'impact/'+impactId+'?start='+offset,{signal:controller.signal})
+              if(!response.ok)throw Error('関連範囲を取得できません。')
+              const linked=await response.json()
+              if(!currentOwner())return
+              result.targets=linked.targets;result.offset=offset
+            }
+            if(!currentOwner())return
+            linkOffset=offset
+            updateRelatedLinks(owner,result,offset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
+            const link=[...$('links').querySelectorAll('[data-id]')].find(el=>el.dataset.id===range.anchorId)
+            if(!link)throw Error('関連範囲が変わりました。')
+            dialog.close();link.click()
+          }catch(error){if(!controller.signal.aborted&&version===loadVersion)status.textContent=error.message}
+          finally{item.disabled=!range.active}
+        }
+        body.append(item)
+      }
+      prev.disabled=start===0;next.disabled=page.next==null
+      prev.onclick=()=>loadRanges(file,Math.max(0,start-100));next.onclick=()=>loadRanges(file,page.next)
+    }catch(error){if(!controller.signal.aborted&&version===loadVersion)status.textContent=error.message}
+  }
+  back.onclick=()=>{back.hidden=true;title.textContent='関連範囲のファイル別一覧';loadFiles(0)}
   close.onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{controller.abort();dialog.remove()},{once:true})
   dialog.showModal();loadFiles(0)

@@ -1215,13 +1215,14 @@ class BrowseIndex:
             raise ValueError("Invalid impact file page")
         impact = self.implementation(rid)
         def build():
-            files, unresolved = {}, 0
+            files, positions, unresolved = {}, {}, 0
             for position, target in enumerate(impact["targets"]):
                 anchor = target.get("anchor")
                 if not anchor or not anchor.get("valid"):
                     unresolved += 1
                     continue
                 aid = anchor["artifact"]
+                positions.setdefault(aid, array("Q")).append(position)
                 item = files.setdefault(aid, dict(artifact=aid, path=self.records.get(aid, {}).get("path"),
                     count=0, activeCount=0, firstAnchor=None, firstOffset=position // IMPACT_PAGE * IMPACT_PAGE))
                 item["count"] += 1
@@ -1229,11 +1230,30 @@ class BrowseIndex:
                     item["activeCount"] += 1
                     if item["firstAnchor"] is None:
                         item.update(firstAnchor=anchor["id"], firstOffset=position // IMPACT_PAGE * IMPACT_PAGE)
-            return list(files.values()), unresolved
-        files, unresolved = self._navigation_index(impact, "impactFileDistribution", build)
+            return list(files.values()), unresolved, positions
+        files, unresolved, _ = self._navigation_index(impact, "impactFileDistribution", build)
         return dict(items=files[start:start + IMPACT_PAGE], total=len(files), unresolved=unresolved,
                     targetCount=len(impact["targets"]), offset=start,
                     next=start + IMPACT_PAGE if start + IMPACT_PAGE < len(files) else None)
+
+    def impact_file_ranges(self, rid, artifact, start=0):
+        """Page linked ranges within one file, retaining their global navigation positions."""
+        if type(start) is not int or not 0 <= start <= 10**9:
+            raise ValueError("Invalid impact range page")
+        self.impact_files(rid)
+        impact = self.implementation(rid)
+        _, _, positions = impact["impactFileDistribution"]
+        if artifact not in positions:
+            raise KeyError(artifact)
+        indexes = positions[artifact]
+        items = []
+        for position in indexes[start:start + IMPACT_PAGE]:
+            target = impact["targets"][position]
+            anchor = target["anchor"]
+            items.append(dict(anchorId=anchor["id"], span=anchor.get("snapshot", {}).get("span"),
+                              active=target.get("anyActive", True), position=position))
+        return dict(items=items, total=len(indexes), offset=start,
+                    next=start + IMPACT_PAGE if start + IMPACT_PAGE < len(indexes) else None)
 
     @staticmethod
     def _navigation_index(impact, key, build):
