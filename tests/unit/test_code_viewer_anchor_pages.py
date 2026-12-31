@@ -6,6 +6,22 @@ from sael.server.code_viewer_view import _end_tree, anchor_window_page, anchor_p
 
 
 class CodeViewerAnchorPagesTest(unittest.TestCase):
+    def test_geometry_is_materialized_only_for_requested_artifact(self):
+        span = dict(startLine=1, startColumn=1, endLine=1, endColumn=4)
+        anchors = [dict(id='A', artifact='rtl', snapshot=dict(contentHash='h')),
+                   dict(id='B', artifact='uvm', snapshot=dict(contentHash='h'))]
+        source = SimpleNamespace(hash='h', lf_hash='lf')
+        model = SimpleNamespace(by_kind={'Anchor': anchors, 'Trace': [dict(id='T', scope=['P'],
+                                lifecycle='approved', anchors=[dict(anchorId='A', role='implementation')])]},
+            resolved={'A', 'B'}, stale=set(), sources={'rtl': source, 'uvm': source},
+            anchor_spans={'A': span, 'B': span}, profile='P', valid_traces={'T'})
+        page, _ = anchor_window_page(model, 'rtl', 'h', 1, 1)
+        self.assertEqual(page[0]['state'], 'approved')
+        self.assertEqual(set(model._code_view_anchor_index), {'rtl'})
+        page, _ = anchor_window_page(model, 'uvm', 'h', 1, 1)
+        self.assertEqual(page[0]['state'], 'unknown')
+        self.assertEqual(set(model._code_view_anchor_index), {'rtl', 'uvm'})
+
     def test_point_pages_skip_unrelated_columns_and_respect_exclusive_ends(self):
         rows = []
         for i in range(10000):

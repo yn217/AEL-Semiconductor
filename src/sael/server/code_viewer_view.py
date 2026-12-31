@@ -66,9 +66,23 @@ def _anchor_index(model, artifact):
 
 
 def _build_anchor_index(model, artifact):
-    """Index validated, current anchors once per immutable snapshot."""
+    """Group once per snapshot; materialize geometry only for the viewed artifact."""
     index = getattr(model, "_code_view_anchor_index", None)
+    if index is not None and artifact in index:
+        return index[artifact]
     if index is None:
+        index = model._code_view_anchor_index = {}
+    groups = getattr(model, "_code_view_anchor_groups", None)
+    if groups is None:
+        groups = {}
+        for anchor in model.by_kind["Anchor"]:
+            aid, art = anchor["id"], anchor["artifact"]
+            if aid not in model.resolved or art in model.stale or art not in model.sources:
+                continue
+            source = model.sources[art]
+            if (anchor["snapshot"]["contentHash"] in (source.hash, source.lf_hash)
+                    and model.anchor_spans.get(aid)):
+                groups.setdefault(art, []).append(anchor)
         roles = {}
         for trace in model.by_kind["Trace"]:
             if model.profile not in trace.get("scope", []):
@@ -76,29 +90,23 @@ def _build_anchor_index(model, artifact):
             for ref in trace.get("anchors", []):
                 roles.setdefault(ref["anchorId"], []).append((trace["id"], ref.get("role"),
                     trace.get("lifecycle") if trace["id"] in model.valid_traces else "candidate"))
-        groups = {}
-        for anchor in model.by_kind["Anchor"]:
-            aid, art = anchor["id"], anchor["artifact"]
-            if aid not in model.resolved or art in model.stale or art not in model.sources:
-                continue
-            source = model.sources[art]
-            if anchor["snapshot"]["contentHash"] not in (source.hash, source.lf_hash):
-                continue
+        model._code_view_anchor_groups = groups
+        model._code_view_anchor_roles = roles
+    if artifact not in index and artifact in groups:
+        rows = []
+        source = model.sources[artifact]
+        for anchor in groups[artifact]:
+            aid = anchor["id"]
             span = model.anchor_spans.get(aid)
-            if not span:
-                continue
-            refs = roles.get(aid, [])
-            groups.setdefault(art, []).append(dict(id=aid, span=span, startLine=span["startLine"],
+            refs = model._code_view_anchor_roles.get(aid, [])
+            rows.append(dict(id=aid, span=span, startLine=span["startLine"],
                 endLine=span["endLine"] - (span["endColumn"] == 1 and span["endLine"] > span["startLine"]),
                 state="approved" if any(r[2] == "approved" for r in refs) else "candidate" if refs else "unknown",
                 role=", ".join(sorted({r[1] for r in refs if isinstance(r[1], str)})) or None,
                 traceIds=sorted({r[0] for r in refs}), version=source.hash))
-        index = {}
-        for art, rows in groups.items():
-            rows.sort(key=lambda a: (a["startLine"], a["span"]["startColumn"], a["id"]))
-            starts = [a["startLine"] for a in rows]
-            index[art] = rows, starts, _end_tree(rows)
-        model._code_view_anchor_index = index
+        rows.sort(key=lambda a: (a["startLine"], a["span"]["startColumn"], a["id"]))
+        starts = [a["startLine"] for a in rows]
+        index[artifact] = rows, starts, _end_tree(rows)
     return index.get(artifact, ([], [], []))
 
 
