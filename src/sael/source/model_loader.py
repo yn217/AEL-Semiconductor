@@ -1215,14 +1215,14 @@ def missing_pattern_expectation(record):
 
     def missing_checkpoint_text(cp):
         if not isinstance(cp, dict):
-            return False  # The schema reports the wrong type.
+            return True  # A malformed checkpoint cannot supply an expectation.
         observations = cp.get("observables")
         return (not has_text(cp.get("expected")) or not has_text(cp.get("timing"))
                 or not isinstance(observations, list) or not observations
                 or any(not has_text(value) for value in observations))
 
-    return ("expected" not in record or expected == [] or isinstance(expected, list)
-            and any(missing_checkpoint_text(cp) for cp in expected))
+    return (not isinstance(expected, list) or not expected
+            or any(missing_checkpoint_text(cp) for cp in expected))
 
 
 PROVENANCE_KEYS = {"instanceRef", "artifactDigest", "sourceRef", "approvalState", "sourceAnchorRefs"}
@@ -1675,7 +1675,8 @@ class Model:
                 self.report("SCH-001", entity, str(validation_error), fatal=True)
                 # A rejected bundle remains atomic. Surface missing expectations
                 # by pattern ID as well as the bundle's schema error.
-                members = record.get("records") if "kind" not in record else [record]
+                members = (record.get("records") if isinstance(record, dict) and "kind" not in record
+                           else [record])
                 for member in members if isinstance(members, list) else [record]:
                     if missing_pattern_expectation(member):
                         pattern_id = member.get("id")

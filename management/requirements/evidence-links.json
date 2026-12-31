@@ -1534,7 +1534,7 @@
       "id": "PRD-017",
       "implementation": {
         "files": [
-          "elaboration.py"
+          "src/sael/analysis/elaboration.py"
         ],
         "completeness": "partial"
       },
@@ -1704,7 +1704,7 @@
       "id": "REM-032",
       "implementation": {
         "files": [
-          "elaboration.py"
+          "src/sael/analysis/elaboration.py"
         ],
         "completeness": "partial"
       },

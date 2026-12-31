@@ -1472,7 +1472,7 @@
       "stage": null,
       "state": "部分",
       "implementationFiles": [
-        "elaboration.py"
+        "src/sael/analysis/elaboration.py"
       ],
       "testEvidence": [
         {
@@ -11238,7 +11238,7 @@
       "stage": "M3",
       "state": "部分",
       "implementationFiles": [
-        "elaboration.py"
+        "src/sael/analysis/elaboration.py"
       ],
       "testEvidence": [
         {

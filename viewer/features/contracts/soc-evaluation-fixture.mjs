@@ -43,6 +43,33 @@ function linkedChain(records){
   return records.some(r=>r.stage==='waveform'&&linked(r,chainStages.length-1))
 }
 
+// Traverse only recorded directed connections. This is a structural impact
+// candidate, not a claim that a requirement or verification result changed.
+export function impactFrom(scenario,instancePath){
+  const assessment=evaluateScenario(scenario)
+  if(scenario?.kind!=='multi-ip-impact'||assessment.status!=='ok')
+    return result('unknown',['impact_context_unavailable'])
+  const records=scenario.records.filter(r=>!isNonEvidence(r))
+  const instances=new Map(records.filter(r=>r.stage==='rtl'&&r.instancePath&&r.ip)
+    .map(r=>[r.instancePath,r]))
+  if(!instances.has(instancePath))return result('unknown',['unknown_instance'])
+  const outgoing=new Map()
+  for(const edge of records.filter(r=>r.stage==='connection')){
+    if(!instances.has(edge.from)||!instances.has(edge.to))continue
+    if(!outgoing.has(edge.from))outgoing.set(edge.from,[])
+    outgoing.get(edge.from).push(edge)
+  }
+  const visited=new Set([instancePath]), queue=[instancePath], affected=[]
+  for(let i=0;i<queue.length;i++){
+    for(const edge of outgoing.get(queue[i])||[]){
+      if(visited.has(edge.to))continue
+      visited.add(edge.to);queue.push(edge.to)
+      affected.push({instancePath:edge.to,ip:instances.get(edge.to).ip,connectionRef:edge.id,from:edge.from})
+    }
+  }
+  return result('ok',[],{source:instancePath,affected})
+}
+
 export function evaluateScenario(scenario){
   if(!scenario||!scenarioKinds.includes(scenario.kind))return result('unsupported',['unknown_scenario_kind'])
   const records=Array.isArray(scenario.records)?scenario.records:[]
@@ -128,6 +155,12 @@ export function renderScenarioResult(host,scenario,outcome,onSelect=()=>{}){
     connections.textContent='接続候補 · '+outcome.connections.join(', ')
     box.append(connections)
   }
+  const impact=document.createElement('section')
+  if(scenario?.kind==='multi-ip-impact'){
+    impact.setAttribute('aria-live','polite')
+    impact.textContent='RTL instance を選択すると記録済み接続の下流候補を表示します。'
+    box.append(impact)
+  }
   const list=document.createElement('ul')
   for(const record of scenario?.records||[]){
     const item=document.createElement('li')
@@ -139,7 +172,15 @@ export function renderScenarioResult(host,scenario,outcome,onSelect=()=>{}){
     select.setAttribute('aria-expanded','false')
     select.onclick=()=>{
       detail.hidden=!detail.hidden;select.setAttribute('aria-expanded',String(!detail.hidden))
-      if(!detail.hidden){box.dataset.socSelected=record.id||'';onSelect(record)}
+      if(!detail.hidden){
+        box.dataset.socSelected=record.id||'';onSelect(record)
+        if(scenario?.kind==='multi-ip-impact'&&record.stage==='rtl'){
+          const projection=impactFrom(scenario,record.instancePath)
+          impact.textContent=projection.status==='ok'
+            ?'下流候補 · '+(projection.affected.map(a=>`${a.instancePath} (${a.connectionRef})`).join(' · ')||'記録済み接続なし')
+            :'影響範囲は未判定です。'
+        }
+      }
     }
     item.append(select,detail)
     list.append(item)

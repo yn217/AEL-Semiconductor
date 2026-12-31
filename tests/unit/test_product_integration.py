@@ -10,7 +10,7 @@ from release_gate import scope_digest
 
 def evidence(**over):
     base = dict(testId="t", commit="c1", fixtureDigest="f1", environment="env", command="cmd",
-                expected="e", actual="a", result="pass",
+                expected="e", actual="e", result="pass", provenance="execution",
                 artifactRefs=[{"kind": "execution_log", "ref": "log.txt"}])
     base.update(over)
     return base
@@ -64,6 +64,8 @@ class ProductIntegrationTest(unittest.TestCase):
 
     def test_declared_pass_without_support_is_not_pass(self):
         self.assertNotEqual(run(gate(), evidence(command=""))["status"], "pass")
+        self.assertNotEqual(run(gate(), evidence(provenance=None))["status"], "pass")
+        self.assertNotEqual(run(gate(), evidence(actual="different"))["status"], "pass")
 
     def test_declared_status_not_trusted(self):
         self.assertEqual(run(gate(status="fail"))["status"], "incomplete")

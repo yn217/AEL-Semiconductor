@@ -13,7 +13,7 @@ class EvidenceContract(unittest.TestCase):
         self.gate = dict(requirementId="R1", acceptanceId="A1", devTaskId="D1", stage="M2",
                          applicability="required", status="pass", evidenceRefs=["E1"], blockingReason=None)
         self.evidence = dict(testId="T1", commit="C1", fixtureDigest="F1", environment="local",
-                             command="python test.py", expected="ok", actual="ok", result="pass",
+                             command="python test.py", expected="ok", actual="ok", result="pass", provenance="execution",
                              profileId="P1", snapshotId="S1", requirementId="R1", acceptanceId="A1",
                              artifactRefs=[dict(kind="execution_log", ref="run.log")])
 

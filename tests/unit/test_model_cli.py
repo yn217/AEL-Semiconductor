@@ -20,6 +20,13 @@ import sael
 
 
 class TestModelCLI(unittest.TestCase):
+    def test_missing_or_malformed_pattern_expectations(self):
+        for expected in (None, '', {}, [], [None], [{'expected': 'ok', 'timing': 'edge'}]):
+            with self.subTest(expected=expected):
+                self.assertTrue(model_loader.missing_pattern_expectation(
+                    {'kind': 'VerificationPattern', 'expected': expected}))
+        self.assertFalse(model_loader.missing_pattern_expectation({'kind': 'Requirement'}))
+
     def test_independent_parent_cycles_report_members_only(self):
         self.assertEqual([], self.cli(0, "check", "--rule", "HIER-001")["diagnostics"])
         parents = {"REQ-FIFO-001": "REQ-FIFO-001",

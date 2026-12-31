@@ -31,6 +31,19 @@ def state_of(out, iid):
 
 
 class ProgressLedgerTests(unittest.TestCase):
+    def test_external_paths_cannot_promote_progress(self):
+        from tools.build_progress_ledger import item_state
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / 'checkout'
+            root.mkdir()
+            outside = Path(d) / 'outside.py'
+            outside.write_text('pass', encoding='utf8')
+            entry = {'_id': 'R', 'implementation': {'files': ['../outside.py'], 'completeness': 'complete'},
+                     'tests': [{'path': str(outside), 'command': 'run', 'result': 'pass'}]}
+            problems = []
+            self.assertEqual(item_state(entry, root, problems), '未着手')
+            self.assertTrue(problems)
+
     def test_relocation_chains_and_cycles(self):
         from tools.build_progress_ledger import evidence_path_map
         with tempfile.TemporaryDirectory() as d:
@@ -82,13 +95,15 @@ class ProgressLedgerTests(unittest.TestCase):
         self.assertEqual(rem['受入完了'], 0)
 
     def test_real_evidence_links_point_to_existing_files_with_commands(self):
+        from tools.build_progress_ledger import evidence_path_map
+        paths = evidence_path_map(ROOT)
         links = json.loads((ROOT / 'management/requirements/evidence-links.json').read_text(encoding='utf8'))
         self.assertTrue(links['entries'])
         for e in links['entries']:
             for f in e['implementation']['files']:
-                self.assertTrue((ROOT / f).is_file(), f)
+                self.assertTrue((ROOT / paths.get(f, f)).is_file(), f)
             for t in e['tests']:
-                self.assertTrue((ROOT / t['path']).is_file(), t['path'])
+                self.assertTrue((ROOT / paths.get(t['path'], t['path'])).is_file(), t['path'])
                 self.assertTrue(t['command'])
                 self.assertIn(t['result'], ('pass', 'not_run', 'fail'))
 

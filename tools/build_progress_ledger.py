@@ -8,7 +8,7 @@ import argparse
 import json
 import sys
 from collections import Counter, defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 STATES = ['未着手', '部分', '実装', '試験合格', '受入完了']
 KNOWN_SCOPES = {'MVP', 'MVP_PARTIAL', 'LATER'}
@@ -63,6 +63,17 @@ def evidence_path_map(root):
     return resolved
 
 
+def evidence_file(root, name):
+    """Only files inside the checkout can support an implementation or test claim."""
+    if not isinstance(name, str) or not name or "\\" in name or ":" in name:
+        return False
+    path = PurePosixPath(name)
+    if path.is_absolute() or ".." in path.parts or PureWindowsPath(name).is_absolute():
+        return False
+    resolved = (root / name).resolve()
+    return resolved.is_relative_to(root.resolve()) and resolved.is_file()
+
+
 def item_state(entry, root, problems, paths=None):
     """証跡から状態を導く。根拠不足の昇格は問題として記録し、降格した状態を返す。"""
     if not entry:
@@ -72,18 +83,18 @@ def item_state(entry, root, problems, paths=None):
     paths = paths or {}
     files = [paths.get(f, f) for f in (impl.get('files') or [])]
     for f in files:
-        if not (root / f).is_file():
+        if not evidence_file(root, f):
             problems.append({'id': iid, 'problem': 'implementation file missing', 'path': f})
     if not files:
-        return '部分' if any((root / t.get('path', '')).is_file() for t in entry.get('tests', [])) else '未着手'
-    if any(not (root / f).is_file() for f in files):
+        return '部分' if any(evidence_file(root, t.get('path', '')) for t in entry.get('tests', [])) else '未着手'
+    if any(not evidence_file(root, f) for f in files):
         return '未着手'
     state = '実装' if impl.get('completeness') == 'complete' else '部分'
     tests = entry.get('tests') or []
     ok = bool(tests)
     for t in tests:
         test_path = paths.get(t.get('path', ''), t.get('path', ''))
-        if not (root / test_path).is_file():
+        if not evidence_file(root, test_path):
             problems.append({'id': iid, 'problem': 'test file missing', 'path': t.get('path')})
             ok = False
         if t.get('result') != 'pass' or not t.get('command'):

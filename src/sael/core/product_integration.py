@@ -23,7 +23,7 @@ def validate_evidence(evidence):
     if not isinstance(evidence, dict):
         return ["evidence is not an object"]
     problems = [f"missing {name}" for name in EVIDENCE_FIELDS if not _text(evidence.get(name))]
-    if "provenance" in evidence and evidence["provenance"] != "execution":
+    if evidence.get("provenance") != "execution":
         problems.append("evidence is not an execution record")
     if evidence.get("freshness") == "stale":
         problems.append("evidence is stale")
@@ -31,6 +31,8 @@ def validate_evidence(evidence):
         problems.append("synthetic or demo evidence cannot satisfy a requirement")
     if _text(evidence.get("result")) and evidence["result"] not in RESULTS:
         problems.append("result is not pass/fail")
+    if evidence.get("result") == "pass" and evidence.get("expected") != evidence.get("actual"):
+        problems.append("passing evidence contradicts expected and actual")
     if evidence.get("reviewRef") is not None and not _text(evidence.get("reviewRef")):
         problems.append("reviewRef is empty")
     refs = evidence.get("artifactRefs")
