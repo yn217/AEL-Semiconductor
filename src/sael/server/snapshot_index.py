@@ -417,6 +417,9 @@ def recover_interrupted(db_path, *, apply=False, workbench_stopped=False):
     marker = db_path.with_name(db_path.name + ".lock")
     staging = db_path.with_name(db_path.name + ".staging")
     candidates = [staging.with_name(staging.name + suffix) for suffix in ("", "-journal", "-wal", "-shm")]
+    publish_live = db_path.with_name(db_path.name + ".publish-live")
+    publish_prev = db_path.with_name(db_path.name + ".publish-prev")
+    candidates.extend((publish_live, publish_prev))
     candidates.append(marker)
 
     def inspect():
@@ -436,6 +439,26 @@ def recover_interrupted(db_path, *, apply=False, workbench_stopped=False):
                 if files:
                     raise IndexBuildError("build marker missing; inspect staging manually")
                 return {"files": [], "applied": False, "status": status(db_path)}
+            # A crash between rotating the previous image and replacing live
+            # leaves live and prev identical. Restore the older retained image
+            # before quarantining publication temporaries.
+            previous = _snapshot_prev(db_path) if _legacy_migration_backup(db_path) else _prev(db_path)
+            if previous.is_symlink() or (previous.exists() and not previous.is_file()):
+                raise IndexBuildError("unsafe retained snapshot")
+            if publish_prev.exists() and db_path.exists() and previous.exists():
+                def identity(path):
+                    with closing(_open_ro(path)) as db:
+                        return db.execute("SELECT project_id, snapshot_id, state FROM snapshot").fetchone()
+                try:
+                    live_id, prev_id, backup_id = map(identity, (db_path, previous, publish_prev))
+                except sqlite3.Error as exc:
+                    raise IndexBuildError("unreadable publication backup") from exc
+                if (not live_id or not prev_id or not backup_id or
+                        live_id[0] != backup_id[0] or backup_id[2] not in ("ready", "partial")):
+                    raise IndexBuildError("invalid publication backup")
+                if live_id == prev_id:
+                    os.replace(publish_prev, previous)
+                    files = [path for path in files if path != publish_prev]
             last = status(db_path)["lastAttempt"] or {}
             _record_attempt(db_path, "failed", last.get("snapshotId", "unknown"), "interrupted")
             token = uuid.uuid4().hex

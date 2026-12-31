@@ -37,6 +37,21 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_recovery_restores_previous_if_publication_interrupted_after_rotation(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'index.db'
+            si.build_index(path, snap('S1'), tables())
+            si.build_index(path, snap('S2'), tables())
+            previous = si._prev(path)
+            backup = path.with_name(path.name + '.publish-prev')
+            backup.write_bytes(previous.read_bytes())
+            previous.write_bytes(path.read_bytes())
+            path.with_name(path.name + '.lock').write_text('', encoding='utf8')
+            si.recover_interrupted(path, apply=True, workbench_stopped=True)
+            self.assertEqual(sids(path), ['S2'])
+            self.assertEqual(sids(previous), ['S1'])
+            self.assertFalse(si.status(path)['latestSucceeded'])
+
     def test_recover_interrupted_quarantines_only_unpublished_files(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "index.db"
