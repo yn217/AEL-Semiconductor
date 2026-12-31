@@ -65,6 +65,11 @@ export function reviewConflict(row,page,policy){
   return !page?.fresh||page.policy!==policy||!latest||latest.version!==row.version
 }
 
+export function reviewDraftReapplyIndex(conflict,page,scope,metric){
+  if(!conflict||!page?.fresh||page.policy!==conflict.policy||scope!==conflict.scope||metric!==conflict.metric)return -1
+  return page.items?.findIndex(row=>row.target===conflict.target&&row.version===conflict.version)??-1
+}
+
 export function reviewFollowupText(followup){
   if(!followup||typeof followup.due!=='string'||typeof followup.owner!=='string')return ''
   return (followup.overdue?'期限超過 · ':'保留 · ')+followup.due+' · 担当 '+followup.owner
@@ -99,7 +104,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<p data-followup role="status"></p><details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
     '<details data-conflict hidden open><summary>他の判断との競合</summary><p>入力中の下書きは保持されます。最新の対象と比較してください。</p>'+
-    '<pre data-conflict-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre><button data-conflict-reload>一覧を再取得</button></details>'+
+    '<pre data-conflict-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre><button data-conflict-reload>一覧を再取得</button> '+
+    '<button data-conflict-reapply disabled>最新の対象へ下書きを再適用</button></details>'+
     '<details data-history><summary>判断履歴（現行ポリシー）</summary><button data-history-load>履歴を取得</button> '+
     '<button data-history-older disabled>古い判断</button><pre data-history-result style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details>'+
     '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
@@ -379,9 +385,10 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
   })
   let historyBefore=null,historySeq=0
-  let conflictSeq=0
+  let conflictSeq=0,conflictTarget=null
   function resetConflict(){
-    conflictSeq++;$('[data-conflict]').hidden=true;$('[data-conflict-detail]').textContent=''
+    conflictSeq++;conflictTarget=null;$('[data-conflict]').hidden=true;$('[data-conflict-detail]').textContent=''
+    $('[data-conflict-reapply]').disabled=true
   }
   async function inspectConflict(row){
     const ticket=++conflictSeq,scope=sc.value,m=metric.value
@@ -391,8 +398,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       const latest=page.items?.[0]
       if(reviewConflict(row,page,queuePage?.policy)){
         clear();needsRefresh=true;$('[data-conflict]').hidden=false
+        const canReapply=page.fresh&&page.policy===queuePage?.policy&&latest&&latest.version!==row.version
+        conflictTarget=canReapply?{target:row.target,version:latest.version,policy:page.policy,scope,metric:m}:null
+        $('[data-conflict-reapply]').disabled=!conflictTarget
         $('[data-conflict-detail]').textContent=JSON.stringify({target:row.target,
           displayed:{version:row.version,state:row.state,refs:row.refs},
+          local:draftValue(),
           current:latest?{version:latest.version,state:latest.state,refs:latest.refs,policy:page.policy}:null,
           fresh:page.fresh},null,2)
         status.textContent='対象が変更されました。下書きを保持しています。一覧を再取得してください。'
@@ -400,6 +411,27 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     }catch{}
   }
   $('[data-conflict-reload]').onclick=()=>{if(remember()){resetConflict();void load()}}
+  $('[data-conflict-reapply]').onclick=async()=>{
+    const conflict=conflictTarget
+    if(!conflict||!remember())return
+    const local=draftValue()
+    $('[data-conflict-reapply]').disabled=true
+    d.inert=true
+    try{await load()}finally{d.inert=false}
+    if(sc.value!==conflict.scope||metric.value!==conflict.metric||!queuePage?.fresh||queuePage.policy!==conflict.policy){
+      status.textContent='対象範囲が変更されました。旧版の下書きは保持しています。';return
+    }
+    const index=reviewDraftReapplyIndex(conflict,queuePage,sc.value,metric.value)
+    const button=[...$('[data-list]').querySelectorAll('button')][index]
+    if(!button){status.textContent='最新対象を一覧で確認してください。旧版の下書きは保持しています。';return}
+    button.click()
+    if(chosen?.target!==conflict.target||chosen.version!==conflict.version)return
+    if(drafts.get(chosenKey)){
+      status.textContent='最新版に別の下書きがあります。上書きせず現在の下書きを表示しました。';return
+    }
+    restoreDraft(local);recordDraft()
+    status.textContent='最新の対象へ下書きをコピーしました。根拠を再確認してから判断を記録してください。'
+  }
   function resetDecisionHistory(){
     historySeq++;historyBefore=null;$('[data-history-result]').textContent='';$('[data-history-older]').disabled=true
   }

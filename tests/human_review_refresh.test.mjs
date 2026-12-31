@@ -2,6 +2,16 @@ import {requiresReviewReopen} from '../viewer/services/human-review.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {refreshedReviewIndex,reviewFollowupText} from '../viewer/services/human-review.mjs'
+import {reviewDraftReapplyIndex} from '../viewer/services/human-review.mjs'
+
+test('draft reapplication requires the exact refreshed target and policy',()=>{
+  const conflict={target:'A',version:2,policy:'p',scope:'s',metric:'m'}
+  const page={fresh:true,policy:'p',items:[{target:'A',version:2}]}
+  assert.equal(reviewDraftReapplyIndex(conflict,page,'s','m'),0)
+  assert.equal(reviewDraftReapplyIndex(conflict,{...page,fresh:false},'s','m'),-1)
+  assert.equal(reviewDraftReapplyIndex(conflict,{...page,items:[{target:'A',version:3}]},'s','m'),-1)
+  assert.equal(reviewDraftReapplyIndex(conflict,page,'other','m'),-1)
+})
 import {reviewConflict} from '../viewer/services/human-review.mjs'
 
 test('conflict detection checks target, version, freshness and policy',()=>{
