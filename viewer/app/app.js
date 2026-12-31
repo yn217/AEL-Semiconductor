@@ -7436,6 +7436,7 @@ for(const [id,label,binding,enabled,execute] of [
   }]
 ])paneCommands.register({id,label,scope:'workbench',ariaLabel:label,defaultBinding:binding,
   palette:id.startsWith('related.'),target:id.startsWith('related.')?'related':null,
+  repeatable:id.startsWith('related.'),
   disabledReason:'RTL・SVA・テストコードの比較時に利用できます。',enabledPredicate:enabled,execute})
 for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','比較へ','Ctrl+Alt+2']]){
   paneCommands.register({id:'pane.'+side,label,scope:'workbench',ariaLabel:label,

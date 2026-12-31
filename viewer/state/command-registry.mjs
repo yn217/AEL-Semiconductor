@@ -121,6 +121,12 @@ export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}=
     if(Array.isArray(hit))return {handled:false,reason:'ambiguous',ids:hit}
     const status=availability(hit,context)
     if(status!=='enabled')return {handled:false,reason:status,id:hit}
+    // Holding a shortcut must not repeatedly save, toggle or open dialogs.
+    // Navigation commands can explicitly opt into key repeat.
+    if(event.repeat&&commands.get(hit).repeatable!==true){
+      event.preventDefault?.()
+      return {handled:true,id:hit,reason:'repeat-suppressed'}
+    }
     // Browser default actions run before an asynchronous command settles.
     event.preventDefault?.()
     const result=await execute(hit,context)

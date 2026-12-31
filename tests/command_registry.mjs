@@ -163,3 +163,15 @@ const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagNam
   assert.deepEqual(errors,['broken','broken'])
 }
 console.log('command registry ok')
+{
+  const r=createCommandRegistry(),calls=[]
+  for(const [id,binding,repeatable] of [['save','F3',false],['next','F4',true]])
+    r.register({id,label:id,scope:'s',ariaLabel:id,defaultBinding:binding,repeatable,
+      enabledPredicate:()=>true,execute:()=>calls.push(id)})
+  await r.handleKey(key('F3'))
+  const repeated=key('F3',{repeat:true})
+  assert.equal((await r.handleKey(repeated)).reason,'repeat-suppressed')
+  assert.ok(repeated.prevented)
+  await r.handleKey(key('F4',{repeat:true}))
+  assert.deepEqual(calls,['save','next'])
+}
