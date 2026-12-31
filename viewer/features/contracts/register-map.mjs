@@ -8,24 +8,27 @@ export function selectField(view,registerId,fieldName){
   const field=reg&&reg.fields.find(f=>f.name===fieldName)
   if(!field)return null
   const links={}
-  for(const k of ['rtl','ral','fw','spec'])links[k]=reg.links[k]
+  for(const k of ['rtl','ral','fw','spec'])links[k]=(field.links||reg.links)[k]
   return {registerId,field:field.name,anchorRef:field.anchorRef,links,
-    mirror:reg.values.mirror,actual:reg.values.actual}
+    linkScope:field.linkScope,mirror:reg.values.mirror,actual:reg.values.actual}
 }
 export function valueText(v,radix){
   return !v||!v.known?'unknown':radix==='dec'?String(v.value):'0x'+v.value.toString(16).toUpperCase()
 }
 const kinds=['rtl','ral','fw','spec']
 
-async function loadSide(request,snapshot,profileId,link){
+async function loadSide(request,snapshot,profileId,link,index=0){
   if(!link||link.status!=='linked'||!link.refs.length)return {state:'unknown',text:'unknown'}
-  const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId,start:'1',end:'40'})
+  const target=link.targets?.[index]||{artifactRef:link.refs[index]}
+  if(!target.artifactRef)return {state:'unknown',text:'unknown'}
+  const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId,
+    start:String(target.startLine||1),end:String(target.endLine||40)})
   try{
-    const response=await request('/api/v1/source/'+encodeURIComponent(link.refs[0])+'?'+query)
-    if(!response.ok)return {state:'unresolved',text:'unresolved: '+link.refs[0]}
+    const response=await request('/api/v1/source/'+encodeURIComponent(target.artifactRef)+'?'+query)
+    if(!response.ok)return {state:'unresolved',text:'unresolved: '+target.artifactRef}
     const payload=await response.json()
     if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)return {state:'unresolved',text:'版またはprofileが一致しません'}
-    return {state:'loaded',text:payload.data.text,ref:link.refs[0]}
+    return {state:'loaded',text:payload.data.text,ref:target.artifactRef}
   }catch{return {state:'unresolved',text:'unresolved: '+link.refs[0]}}
 }
 
@@ -38,6 +41,7 @@ export function setupRegisterMap(button,{request,snapshot,profileId}){
     '<p role="status" data-rm-status></p><div data-rm-table></div><div data-rm-band></div><div data-rm-fields></div>'+
     '<div data-rm-values></div>'+
     '<div data-rm-compare hidden><label>左 <select data-rm-left></select></label> <label>右 <select data-rm-right></select></label> '+
+    '<label>左の根拠 <select data-rm-left-target></select></label> <label>右の根拠 <select data-rm-right-target></select></label> '+
     '<button data-rm-run>比較</button><div style="display:flex;gap:8px"><pre data-rm-left-pane></pre><pre data-rm-right-pane></pre></div></div>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
@@ -45,12 +49,13 @@ export function setupRegisterMap(button,{request,snapshot,profileId}){
   for(const k of kinds){left.append(new Option(k,k));right.append(new Option(k,k))}
   left.value='spec';right.value='rtl'
   const log=[];dialog.dataset.rmLog='[]'
-  let view=null,selected=null
+  let view=null,selected=null,compareGeneration=0
   const record=e=>{log.push(e);dialog.dataset.rmLog=JSON.stringify(log)}
   const radix=()=>q('[data-rm-radix]').value
   const clear=()=>{for(const s of ['[data-rm-table]','[data-rm-band]','[data-rm-fields]','[data-rm-values]'])q(s).replaceChildren();q('[data-rm-compare]').hidden=true;selected=null}
 
   function showRegister(registerId){
+    compareGeneration++
     const reg=view.registers[registerId]
     selected={registerId,field:null}
     const band=q('[data-rm-band]');band.replaceChildren()
@@ -79,6 +84,7 @@ export function setupRegisterMap(button,{request,snapshot,profileId}){
     record({select:'register',registerId})
   }
   function showField(registerId,name){
+    compareGeneration++
     const s=selectField(view,registerId,name)
     if(!s)return
     selected={registerId,field:name,links:s.links}
@@ -88,14 +94,20 @@ export function setupRegisterMap(button,{request,snapshot,profileId}){
   }
   async function compare(){
     if(!selected||!selected.field)return
-    const sides=[[left.value,'[data-rm-left-pane]'],[right.value,'[data-rm-right-pane]']]
+    const generation=++compareGeneration, selection=selected
+    const sides=[[left.value,'[data-rm-left-pane]','[data-rm-left-target]'],[right.value,'[data-rm-right-pane]','[data-rm-right-target]']]
     const states=[]
-    for(const [kind,sel] of sides){
-      const r=await loadSide(request,snapshot,profileId,selected.links[kind])
+    for(const [kind,sel,targetSel] of sides){
+      const link=selection.links[kind], picker=q(targetSel), previous=picker.dataset.kind===kind?picker.value:'0'
+      picker.replaceChildren()
+      for(const [i,t] of (link?.targets||[]).entries())picker.append(new Option(t.artifactRef+(t.startLine?` L${t.startLine}–${t.endLine}`:' (artifact)'),String(i)))
+      picker.dataset.kind=kind;picker.value=previous||'0'
+      const r=await loadSide(request,snapshot,profileId,link,Number(picker.value||0))
+      if(generation!==compareGeneration)return
       const pane=q(sel);pane.textContent=r.text;pane.dataset.rmState=r.state;pane.dataset.rmKind=kind
       states.push(kind+':'+r.state)
     }
-    record({compare:states,registerId:selected.registerId,field:selected.field})
+    record({compare:states,registerId:selection.registerId,field:selection.field})
   }
   async function load(){
     clear()

@@ -16,9 +16,15 @@ def _int(v):
 
 def _link_state(register, kind):
     refs = (register.get("links") or {}).get(kind)
-    if isinstance(refs, list) and refs and all(isinstance(r, str) and r for r in refs):
-        return dict(status="linked", refs=list(refs))
-    return dict(status="unknown", refs=[])
+    targets = []
+    for ref in refs if isinstance(refs, list) else []:
+        if isinstance(ref, str) and ref:
+            targets.append(dict(artifactRef=ref))
+        elif isinstance(ref, dict) and isinstance(ref.get("artifactRef"), str) and ref["artifactRef"]:
+            start, end = ref.get("startLine"), ref.get("endLine")
+            if _int(start) and _int(end) and 1 <= start <= end:
+                targets.append(dict(artifactRef=ref["artifactRef"], startLine=start, endLine=end))
+    return dict(status="linked" if targets else "unknown", refs=[t["artifactRef"] for t in targets], targets=targets)
 
 
 def _valid_range(f):
@@ -74,7 +80,9 @@ def _register(reg):
     out_fields = [dict(name=f.get("name"), lsb=f.get("lsb"), msb=f.get("msb"),
                        width=f["msb"] - f["lsb"] + 1 if _valid_range(f) else None,
                        access=f.get("access") if f.get("access") in csr_model.ACCESS else "unknown",
-                       reset=_reset(f), anchorRef=f.get("anchorRef"), links=f.get("links") or {}) for f in prepared]
+                       reset=_reset(f), anchorRef=f.get("anchorRef"),
+                       links={k: _link_state(f if "links" in f else reg, k) for k in LINK_KINDS},
+                       linkScope="field" if "links" in f else "register") for f in prepared]
     mirror = reg.get("mirror") if isinstance(reg.get("mirror"), dict) else {}
     actual = reg.get("actual") if isinstance(reg.get("actual"), dict) else {}
     mv = mirror.get("value") if _int(mirror.get("value")) else None

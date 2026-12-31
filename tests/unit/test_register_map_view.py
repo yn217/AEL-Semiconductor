@@ -15,6 +15,14 @@ def block(**kw):
 
 
 class View(unittest.TestCase):
+    def test_field_links_preserve_exact_ranges_without_using_register_links(self):
+        reg = dict(STATUS, fields=[dict(name="F", lsb=0, msb=0, links={
+            "rtl": [{"artifactRef": "RTL-2", "startLine": 51, "endLine": 54}], "spec": []})])
+        field = rmv.build_register_map_view(dict(block(), registers=[reg]))["registers"]["R-STATUS"]["fields"][0]
+        self.assertEqual(field["linkScope"], "field")
+        self.assertEqual(field["links"]["rtl"]["targets"][0]["startLine"], 51)
+        self.assertEqual(field["links"]["spec"]["status"], "unknown")
+
     def test_out_of_range_field_never_allocates_a_giant_mask(self):
         from sael.core.register_map_view import _register
         result = _register(dict(id="R", widthBits=8, fields=[
