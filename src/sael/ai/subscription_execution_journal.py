@@ -46,9 +46,12 @@ class SubscriptionJournal:
         with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE name='provider_holds'").fetchone():
                 return []
-            rows = db.execute('''SELECT h.provider_id,h.token,h.reason,h.attempt FROM provider_holds h
-                JOIN attempts a ON a.id=h.attempt WHERE a.work_digest=? ORDER BY h.provider_id''',
-                              (work_digest,)).fetchall()
+            has_links = db.execute("SELECT 1 FROM sqlite_master WHERE name='held_dispatches'").fetchone()
+            linked = (' OR EXISTS(SELECT 1 FROM held_dispatches d WHERE d.attempt=a.id '
+                      'AND d.provider_id=h.provider_id)' if has_links else '')
+            rows = db.execute('''SELECT DISTINCT h.provider_id,h.token,h.reason,h.attempt FROM provider_holds h
+                JOIN attempts a ON (a.id=h.attempt''' + linked + ''')
+                WHERE a.work_digest=? ORDER BY h.provider_id''', (work_digest,)).fetchall()
         return [dict(providerId=p, token=t, reason=r, attempt=a) for p, t, r, a in rows]
     @staticmethod
     def work_history(path, work_digest, limit=20):
@@ -96,6 +99,8 @@ class SubscriptionJournal:
                 CREATE TABLE IF NOT EXISTS provider_holds (
                     provider_id TEXT PRIMARY KEY, token TEXT NOT NULL,
                     reason TEXT NOT NULL, attempt TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS held_dispatches (
+                    attempt TEXT PRIMARY KEY, provider_id TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS attempts (
                     id TEXT PRIMARY KEY, identity TEXT NOT NULL, state TEXT NOT NULL,
                     token TEXT, raw BLOB, metadata TEXT, retry_of TEXT UNIQUE, work_digest TEXT NOT NULL);
@@ -271,6 +276,7 @@ class SubscriptionJournal:
             hold = db.execute('SELECT reason FROM provider_holds WHERE provider_id=?',
                               (profile.get('providerId'),)).fetchone()
             if hold:
+                db.execute('INSERT OR REPLACE INTO held_dispatches VALUES (?,?)', (attempt, profile['providerId']))
                 db.execute("UPDATE attempts SET state='failed',metadata=? WHERE id=?",
                            (json.dumps(dict(failureReason=hold[0])), attempt))
                 self._event(db, attempt, 'provider_dispatch_held')

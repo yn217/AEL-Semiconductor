@@ -77,14 +77,16 @@ class JournalTests(unittest.TestCase):
         scoped = SubscriptionJournal.work_holds(self.path, identity['workDigest'])
         self.assertEqual(scoped[0]['token'], hold['token'])
         self.assertEqual(SubscriptionJournal.work_holds(self.path, 'unrelated'), [])
-        self.register(second)
+        second_identity = self.register(second)
         with patch('sael.ai.subscription_execution_journal.harness.execute') as execute:
             self.assertEqual(self.run_attempt(second)['state'], 'provider_hold')
             execute.assert_not_called()
+        self.assertEqual(SubscriptionJournal.work_holds(self.path, second_identity['workDigest'])[0]['token'], hold['token'])
         with self.assertRaises(ValueError):
             self.journal.release_provider('fixture', 'stale', actor='reviewer', reason='restored')
         self.journal.release_provider('fixture', hold['token'], actor='reviewer', reason='restored')
         self.assertIsNone(self.journal.provider_hold('fixture'))
+        self.assertEqual(SubscriptionJournal.work_holds(self.path, second_identity['workDigest']), [])
 
     def test_uncertain_retry_requires_authority_new_generation_and_same_work(self):
         p = package()
