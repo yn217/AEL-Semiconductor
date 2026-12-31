@@ -46,7 +46,7 @@ class QuestionVersionProjectionTests(unittest.TestCase):
     def test_invalid_chain_rejected(self):
         ledger = QuestionLedger()
         q = ledger.ask(self.model, self.request)
-        q['version'] = 9  # Deliberately corrupt the fixture.
+        ledger._events[q['questionId']][0]['version'] = 9  # Deliberately corrupt the fixture.
         with self.assertRaises(ValueError):
             question_version_projection(ledger, self.model, self.req)
         with self.assertRaises(ValueError):
@@ -55,10 +55,11 @@ class QuestionVersionProjectionTests(unittest.TestCase):
     def test_reevaluation_refers_to_answer_version(self):
         ledger = QuestionLedger()
         qid = ledger.ask(self.model, self.request)['questionId']
-        ledger.answer(qid, 1, 'designer', 'answer')
-        event = ledger.reevaluate(self.model, qid, 2, self.ai)
+        answer = ledger.answer(qid, 1, 'designer', 'answer')
+        event = ledger.reevaluate(self.model, qid, 2, self.ai,
+                                  input_digest=answer['reevaluationInputDigest'], answer_version=2)
         row = question_version_projection(ledger, self.model, self.req)[0]
         self.assertEqual((row['state'], row['reevaluation']['answerVersion']), ('reevaluated', 2))
-        event['reevaluation']['answerVersion'] = 1
+        ledger._events[qid][-1]['reevaluation']['answerVersion'] = 1
         with self.assertRaises(ValueError):
             question_version_projection(ledger, self.model, self.req)

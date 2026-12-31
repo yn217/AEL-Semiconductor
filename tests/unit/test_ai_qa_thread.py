@@ -52,7 +52,8 @@ class QuestionLedgerTests(unittest.TestCase):
         q = led.resume(q['questionId'], 2)
         q = led.answer(q['questionId'], 3, 'designer', 'Use the registered condition')
         self.assertEqual((q['version'], q['state']), (4, 'awaiting_reevaluation'))
-        q = led.reevaluate(self.model, q['questionId'], 4, self.ai)
+        q = led.reevaluate(self.model, q['questionId'], 4, self.ai,
+                           input_digest=q['reevaluationInputDigest'], answer_version=4)
         self.assertEqual((q['version'], q['state']), (5, 'reevaluated'))
         self.assertEqual(q['designerAnswer']['version'], 4)
         self.assertEqual(q['reevaluation']['answerVersion'], 4)
@@ -85,8 +86,10 @@ class QuestionLedgerTests(unittest.TestCase):
         self.assertTrue(all(len(d['sha256']) == 64 for d in q['sourceDigests']))
         self.assertTrue(q['createdAt'])
         qid = q['questionId']
-        led.answer(qid, 1, 'designer', 'Use the registered condition')
-        q = led.reevaluate(self.model, qid, 2, self.ai)
+        answer = led.answer(qid, 1, 'designer', 'Use the registered condition')
+        with self.assertRaises(ValueError): led.reevaluate(self.model, qid, 2, self.ai)
+        q = led.reevaluate(self.model, qid, 2, self.ai,
+                           input_digest=answer['reevaluationInputDigest'], answer_version=2)
         record = q['reevaluation']
         self.assertTrue(record['id'].startswith('AR-'))
         self.assertEqual((record['questionRef'], record['limitations'], len(record['findings'])), (qid, ['l'], 1))

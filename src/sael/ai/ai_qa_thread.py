@@ -76,10 +76,13 @@ class QuestionLedger:
             raise ValueError('Question already answered')
         if not all(isinstance(v, str) and 0 < len(v.strip()) <= limit for v, limit in ((author, 128), (text, 4000))):
             raise ValueError('Invalid designer answer')
+        answer = dict(author=author, text=text, version=expected_version + 1)
+        digest = _digest(dict(questionBundleDigest=last['bundleDigest'], questionId=question_id,
+                              designerAnswer=answer))
         return self._append(question_id, expected_version, 'awaiting_reevaluation',
-                            designerAnswer=dict(author=author, text=text, version=expected_version + 1))
+                            designerAnswer=answer, reevaluationInputDigest=digest)
 
-    def reevaluate(self, model, question_id, expected_version, ai_answer):
+    def reevaluate(self, model, question_id, expected_version, ai_answer, *, input_digest=None, answer_version=None):
         last = self._latest(question_id)
         if last['state'] != 'awaiting_reevaluation':
             raise ValueError('No designer answer awaiting reevaluation')
@@ -87,6 +90,13 @@ class QuestionLedger:
             raise ValueError('Question snapshot or profile differs')
         if (ai_answer.get('requirementId'), ai_answer.get('targetRefs')) != (last['requirementId'], last['targetRefs']):
             raise ValueError('Answer scope differs from the question')
+        if (input_digest != last['reevaluationInputDigest'] or
+                answer_version != last['designerAnswer']['version']):
+            raise ValueError('Reevaluation input or answer version differs')
+        request = dict(snapshotId=last['snapshotId'], profileId=last['profileId'],
+                       requirementId=last['requirementId'], targetRefs=last['targetRefs'], question=last['question'])
+        if _digest(question_bundle(model, request)) != last['bundleDigest']:
+            raise ValueError('Question source bundle has changed')
         preview = preview_answer(model, ai_answer)
         answer_version = last['designerAnswer']['version']
         record_id = 'AR-' + _digest(dict(questionRef=question_id, answerDigest=preview['answerDigest'],
@@ -95,6 +105,7 @@ class QuestionLedger:
                             reevaluation=dict(id=record_id, questionRef=question_id,
                                               parentAnswerRef=last['parentAnswerRef'],
                                               inputDigest=preview['inputDigest'], answerDigest=preview['answerDigest'], verdict=preview['verdict'],
+                                              reevaluationInputDigest=input_digest,
                                               modelId=preview['modelId'], answerVersion=answer_version,
                                               findings=preview['findings'],
                                               citations=check_citations(model, ai_answer)['citations'],
