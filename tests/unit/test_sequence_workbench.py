@@ -76,7 +76,11 @@ class SequenceWorkbenchTest(unittest.TestCase):
             digest = call('sequence-save', 'author', dict(spec=spec, previewDigest=token))['specDigest']
             token = call('sequence-approve-preview', 'reviewer', dict(specDigest=digest))['previewDigest']
             call('sequence-approve', 'reviewer', dict(specDigest=digest, previewDigest=token))
+            before = call('sequence-page', 'reviewer', dict(specDigest=digest, progressOnly=True))
+            self.assertEqual(before['status'], 'NOT_STARTED')
             first = call('sequence-generate', 'reviewer', dict(specDigest=digest, size=1))
+            restored = call('sequence-page', 'reviewer', dict(specDigest=digest, progressOnly=True))
+            self.assertEqual(restored['cursor'], first['cursor'])
             self.assertEqual(first['cursor'], '1')
             final = call('sequence-generate', 'reviewer', dict(specDigest=digest, size=2))
             self.assertEqual(final['status'], 'COMPLETE_WITHIN_BOUND')

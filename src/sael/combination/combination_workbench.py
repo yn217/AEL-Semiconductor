@@ -367,6 +367,10 @@ def _action(root, scope, operation, actor, reason, payload):
         full_product = cc.total_count(domains)
         run = planner.digest([binding, digest, GENERATOR, policy])
         ensure_output_index(db, binding, run)
+        if operation == 'combination-page' and payload.get('progressOnly') is True:
+            state = db.execute('SELECT cursor,total,status FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()
+            return dict(runId=run, cursor=state[0] if state else '0', total=state[1] if state else None,
+                        status=state[2] if state else 'NOT_STARTED')
         if operation == 'combination-frontier-resume':
             if mode not in ('CONDITION_PARTITION', 'SYMBOLIC'):
                 raise ValueError('symbolic frontier required')

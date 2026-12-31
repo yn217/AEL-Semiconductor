@@ -862,10 +862,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const digest=seqDigest(),button=$('[data-seq-generate]')
     seqGenerating=true;button.disabled=true
     try{
-      const r=await graphRequest('sequence-generate',{specDigest:digest,size:50,expectedCursor:sequenceCursors.get(digest)||'0'})
+      const cursor=sequenceCursors.get(digest)??(await graphRequest('sequence-page',{specDigest:digest,progressOnly:true})).cursor
+      const r=await graphRequest('sequence-generate',{specDigest:digest,size:50,expectedCursor:cursor})
       if(digest!==seqDigest())return null
       $('[data-seq-offset]').value='0';return seqRender(r)
-    }finally{seqGenerating=false;button.disabled=false}
+    }catch(error){sequenceCursors.delete(digest);throw error}
+    finally{seqGenerating=false;button.disabled=false}
   })
   seqRun('[data-seq-page]',seqPage)
   function seqMove(n){const el=$('[data-seq-offset]');let v=BigInt(el.value||'0')+BigInt(n);el.value=String(v<0n?0n:v);return seqPage()}
@@ -920,11 +922,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const digest=currentCombDigest(),button=$('[data-comb-generate]')
     combGenerating=true;button.disabled=true
     try{
+      const cursor=combinationCursors.get(digest)??(await graphRequest('combination-page',{specDigest:digest,progressOnly:true})).cursor
       const r=await graphRequest('combination-generate',{specDigest:digest,size:100,limit:50,
-        expectedCursor:combinationCursors.get(digest)||'0'})
+        expectedCursor:cursor})
       if(digest!==currentCombDigest())return null
       $('[data-comb-offset]').value='0';$('[data-comb-state]').value='';combTargetOffset=0;return renderComb(r)
-    }finally{combGenerating=false;button.disabled=false}
+    }catch(error){combinationCursors.delete(digest);throw error}
+    finally{combGenerating=false;button.disabled=false}
   })
   combRun('[data-comb-page]',combPage)
   function moveComb(delta){const input=$('[data-comb-offset]');let n=BigInt(input.value||'0')+BigInt(delta);input.value=String(n<0n?0n:n);return combPage()}

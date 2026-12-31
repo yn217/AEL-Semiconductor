@@ -35,8 +35,14 @@ class CombinationWorkbenchTest(unittest.TestCase):
                 call('combination-approve-preview', 'author', dict(specDigest=digest))
             token = call('combination-approve-preview', 'reviewer', dict(specDigest=digest))['previewDigest']
             call('combination-approve', 'reviewer', dict(specDigest=digest, previewDigest=token))
+            before = call('combination-page', 'reviewer', dict(specDigest=digest, progressOnly=True))
+            self.assertEqual(before['status'], 'NOT_STARTED')
             first = call('combination-generate', 'reviewer', dict(specDigest=digest, size=2))
             self.assertEqual(first['cursor'], '2')
+            restored = call('combination-page', 'reviewer', dict(specDigest=digest, progressOnly=True))
+            self.assertEqual(restored['cursor'], first['cursor'])
+            with self.assertRaisesRegex(ValueError, 'cursor changed'):
+                call('combination-generate', 'reviewer', dict(specDigest=digest, size=2, expectedCursor='0'))
             final = call('combination-generate', 'reviewer', dict(specDigest=digest, size=2))
             self.assertEqual(final['status'], 'COMPLETE_GENERATION')
             self.assertEqual(sum(r['rowState'] == 'UNDEFINED_CANDIDATE' for r in final['rows']), 2)

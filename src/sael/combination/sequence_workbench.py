@@ -274,6 +274,10 @@ def action(root, scope, operation, actor, reason, payload):
             raise ValueError('unknown sequence operation')
         generated = plan.Plan(spec['events'], spec['policy'])
         run = planner.digest([binding, digest, GENERATOR])
+        if operation == 'sequence-page' and payload.get('progressOnly') is True:
+            state = db.execute('SELECT cursor,total FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()
+            return dict(runId=run, cursor=state[0] if state else '0', total=state[1] if state else None,
+                        status='STARTED' if state else 'NOT_STARTED')
         if operation == 'sequence-generate':
             size = payload.get('size', 50)
             if type(size) is not int or not 1 <= size <= 500:
