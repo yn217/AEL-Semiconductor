@@ -17,6 +17,14 @@ loader = importlib.import_module('sael.source.model_loader')
 
 
 class CliRepeatabilityTests(unittest.TestCase):
+    def test_rule_filter_cannot_hide_blocking_exit(self):
+        diagnostic = dict(ruleId='REF-001', severity='error', entityId='R', message='missing', blocking=True)
+        model = SimpleNamespace(profile='p', snapshot_id='s', complete=True, diagnostics=[diagnostic], fatal=False)
+        with patch.object(cli, 'project_dir', return_value=ROOT), patch.object(loader, 'load', return_value=model):
+            result, code = cli.execute(cli.parse(['check', '--rule', 'HIER-001']))
+        self.assertEqual(result['diagnostics'], [])
+        self.assertEqual(code, 1)
+
     def test_rule_filter_cannot_hide_rebuild_difference(self):
         diagnostic = dict(ruleId='REF-001', severity='error', entityId='R', message='missing', blocking=True)
         first = SimpleNamespace(profile='p', snapshot_id='s', complete=True, diagnostics=[], fatal=False)

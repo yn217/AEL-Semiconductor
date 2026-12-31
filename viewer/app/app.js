@@ -7872,7 +7872,8 @@ $('follow').onclick=()=>{
     centerPane.cancel($(id))
   }
   if(!follow){
-    pinned=null
+    // Follow and pin are independent. Turning tracking off must retain the
+    // explicitly pinned requirement until the user unpins it.
     preserveSpecScroll=true;preserveRTLScroll=true;preserveRightScroll=true
     render();return
   }

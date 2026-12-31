@@ -765,7 +765,8 @@ def execute(args):
             from sael.combination.combination_index_cli import build
             result["derivedIndex"] = build(m, args.combination_db)
     elif args.command == "check":
-        return result, int(result["summary"]["blocking"] > 0 or (args.strict and not m.complete))
+        # Rule selection filters presentation only; CI must still see all blockers.
+        return result, int(any(d["blocking"] for d in m.diagnostics) or (args.strict and not m.complete))
     elif args.command == "inspect":
         result["data"] = inspect(m, args.entity, args.field, args.depth, args.limit)
     elif args.command == "trace":
