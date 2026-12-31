@@ -9,6 +9,10 @@ import perspective_workbench as common_workbench
 
 
 class IpPerspectiveViewTest(unittest.TestCase):
+    def test_import_cannot_self_approve(self):
+        with self.assertRaisesRegex(ValueError, 'independent human review'):
+            import_results(None, {}, {}, {}, [dict(reviewState='APPROVED')], {})
+
     def test_common_results_and_pack_filter(self):
         scope = dict(coverageScopeId='C', snapshotId='S', profileId='P', decompositionDigest='D', generation=1,
                      entries=[dict(occurrenceId=o, sourceId='D', processingRole='PRIMARY') for o in ('O1','O2','O3')])

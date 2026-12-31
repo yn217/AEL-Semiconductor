@@ -217,6 +217,15 @@ class ContractAndManifest(unittest.TestCase):
         merged = [r for r in rows if r.get("mergedFrom")]
         self.assertEqual((merged[0]["perspectiveId"], merged[0]["mergedFrom"]), ("DMA-04", [["IP-AXI", "AXI-02"]]))
 
+    def test_equivalence_cannot_remove_unrelated_or_overlapping_obligations(self):
+        base = scope("D", ["dma", "axi"])
+        group = dict(approvedBy="reviewer", reason="same question")
+        for groups in ([dict(group, members=[["IP-DMA", "missing"], ["IP-AXI", "AXI-02"]])],
+                       [dict(group, members=[["IP-DMA", "DMA-04"], ["IP-AXI", "AXI-02"]]),
+                        dict(group, members=[["IP-AXI", "AXI-02"], ["IP-DMA", "DMA-05"]])]):
+            with self.assertRaises(ValueError):
+                ipp.scope_plan(dict(base, equivalences=groups), self.packs, COMMON)
+
     def test_manifest_roundtrip_and_validation(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "m.json"

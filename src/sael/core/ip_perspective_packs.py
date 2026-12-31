@@ -194,11 +194,20 @@ def scope_plan(scope, packs, common_ids):
 
 def _apply_equivalences(rows, scope):
     """Merge rows only for equivalence groups carrying a named approver and a reason."""
-    drop = {}
+    drop, used = {}, set()
+    available = {(r["packId"], r["perspectiveId"]) for r in rows}
     for group in scope.get("equivalences") or []:
-        if not (group.get("approvedBy") and group.get("reason")):
+        if not all(isinstance(group.get(k), str) and group[k].strip() for k in ("approvedBy", "reason")):
             continue
-        keys = [tuple(k) for k in group.get("members", [])]
+        members = group.get("members", [])
+        if (not isinstance(members, list) or len(members) < 2 or any(
+                not isinstance(k, (list, tuple)) or len(k) != 2
+                or not all(isinstance(v, str) for v in k) for k in members)):
+            raise ValueError("equivalence needs valid pack/perspective pairs")
+        keys = [tuple(k) for k in members]
+        if len(set(keys)) != len(keys) or not set(keys) <= available or used.intersection(keys):
+            raise ValueError("equivalence members must be distinct, applicable and in only one group")
+        used.update(keys)
         for k in keys[1:]:
             drop[k] = keys[0]
     if not drop:
@@ -237,6 +246,12 @@ def validate_manifest(manifest, packs):
         for g in s.get("equivalences") or []:
             if not (g.get("approvedBy") and g.get("reason")) or len(g.get("members", [])) < 2:
                 errors.append(f"{sid}: equivalence needs >=2 members, approvedBy and reason")
+        if s.get("equivalences") and s.get("status") == "confirmed":
+            try:
+                from sael.analysis.extraction_perspectives import common_library
+                scope_plan(s, packs, common_library()["perspectives"])
+            except (ValueError, TypeError, KeyError) as exc:
+                errors.append(f"{sid}: {exc}")
     return errors
 
 

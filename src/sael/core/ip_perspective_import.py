@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS summaries (
 
 
 def import_results(db, scope, manifest, packs, results, bindings):
+    if any(not isinstance(r, dict) or r.get('reviewState') != 'PENDING' for r in results):
+        raise ValueError('imported IP results must await independent human review')
     build_page(scope, manifest, packs, limit=1)
     common_ids = list(common.common_library()['perspectives'])
     plans = {s['scopeId']: (s, {(r['packId'], r['revision'], r['perspectiveId']): r
