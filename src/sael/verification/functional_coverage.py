@@ -291,7 +291,7 @@ def _select_run(measurements, run_id):
     runs = sorted({m["runId"] for m in measurements})
     if run_id is None and len(runs) > 1:
         raise CoverageError("multiple runs: select one explicitly; runs are not merged")
-    if run_id is not None and runs and run_id not in runs:
+    if run_id is not None and run_id not in runs:
         raise CoverageError("unknown run")
     return run_id or (runs[0] if runs else None)
 
@@ -323,7 +323,8 @@ class CoverageView:
             raise CoverageError("duplicate definition or bin id")
         self.parents = {}
         for d in definitions:
-            for parent in (d["id"], *d.get("coverpointRefs", []), *d.get("crossRefs", [])):
+            aliases = dict.fromkeys((d["id"], d.get("covergroupRef", d["id"])))
+            for parent in (*aliases, *d.get("coverpointRefs", []), *d.get("crossRefs", [])):
                 if parent in self.parents:
                     raise CoverageError("ambiguous coverage parent")
                 self.parents[parent] = d
@@ -335,14 +336,20 @@ class CoverageView:
         for b in bins:
             self.by_parent.setdefault(b["parentRef"], []).append(b)
         self.cross_rows = {}
+        self.unplaced_cross_bins = {}
+        self.cross_dimensions = {}
         for cross in self.crosses:
             cells = self.by_parent.get(cross, [])
-            if any(not isinstance(b.get("coord"), (list, tuple)) or len(b["coord"]) != 2
-                   or any(not _is_count(v) or v < 0 for v in b["coord"]) for b in cells):
+            placed = [b for b in cells if "coord" in b]
+            if any(not isinstance(b["coord"], (list, tuple)) or len(b["coord"]) != 2
+                   or any(not _is_count(v) or v < 0 for v in b["coord"]) for b in placed):
                 raise CoverageError("cross bin without valid 2-D coord")
-            if len({tuple(b["coord"]) for b in cells}) != len(cells):
+            if len({tuple(b["coord"]) for b in placed}) != len(placed):
                 raise CoverageError("multiple bins occupy the same cross coordinate")
-            self.cross_rows[cross] = sorted(cells, key=lambda b: (b["coord"][0], b["coord"][1], b["id"]))
+            self.unplaced_cross_bins[cross] = len(cells) - len(placed)
+            self.cross_rows[cross] = sorted(placed, key=lambda b: (b["coord"][0], b["coord"][1], b["id"]))
+            self.cross_dimensions[cross] = (max((b["coord"][0] + 1 for b in placed), default=0),
+                                             max((b["coord"][1] + 1 for b in placed), default=0))
         self.rejected, self.meas = [], {}
         eligible = []
         for m in measurements:
@@ -373,14 +380,14 @@ class CoverageView:
         if group_id not in self.defs:
             raise CoverageError("unknown covergroup")
         d = self.defs[group_id]
-        return {group_id, *d.get("coverpointRefs", []), *d.get("crossRefs", [])}
+        return {group_id, d.get("covergroupRef", group_id), *d.get("coverpointRefs", []), *d.get("crossRefs", [])}
 
     def instances(self, group_id):
         names = {i for (b, i) in self.meas if self._group(self.bins[b]["parentRef"])["id"] == group_id}
         return sorted(names | set(self.defs[group_id].get("instances", [])))
 
     def covergroups(self):
-        return [dict(id=d["id"], digest=d.get("digest"), instances=self.instances(d["id"]),
+        return [dict(id=d["id"], covergroupRef=d.get("covergroupRef", d["id"]), digest=d.get("digest"), instances=self.instances(d["id"]),
                      sampleEvent=d.get("sampleEvent"), iffRef=d.get("iffRef"),
                      crossRefs=list(d.get("crossRefs", [])))
                 for d in sorted(self.defs.values(), key=lambda d: d["id"])]
@@ -429,14 +436,16 @@ class CoverageView:
         if cross_id not in self.crosses:
             raise CoverageError("unknown cross")
         cells = self.cross_rows[cross_id]
-        lo = bisect_left(cells, row_start, key=lambda b: b["coord"][0])
-        hi = bisect_left(cells, row_start + row_size, key=lambda b: b["coord"][0])
-        out = [dict(row=b["coord"][0], col=b["coord"][1], **self._row(b, instance)) for b in cells[lo:hi]
-               if row_start <= b["coord"][0] < row_start + row_size and col_start <= b["coord"][1] < col_start + col_size]
+        coord = lambda b: tuple(b["coord"])
+        out = []
+        for row in range(row_start, row_start + row_size):
+            lo = bisect_left(cells, (row, col_start), key=coord)
+            hi = bisect_left(cells, (row, col_start + col_size), key=coord)
+            out.extend(dict(row=row, col=b["coord"][1], **self._row(b, instance)) for b in cells[lo:hi])
+        rows, cols = self.cross_dimensions[cross_id]
         return dict(crossId=cross_id, instanceRef=instance, cells=sorted(out, key=lambda c: (c["row"], c["col"])),
-                    totalCells=len(cells), rowStart=row_start, colStart=col_start,
-                    rowCount=max((b["coord"][0] + 1 for b in cells), default=0),
-                    colCount=max((b["coord"][1] + 1 for b in cells), default=0))
+                    totalCells=len(cells), unplacedBins=self.unplaced_cross_bins[cross_id], rowStart=row_start, colStart=col_start,
+                    rowCount=rows, colCount=cols)
 
     def cell_detail(self, bin_id, instance):
         b = self.bins.get(bin_id)
@@ -444,5 +453,8 @@ class CoverageView:
             raise CoverageError("unknown bin")
         group = self._group(b["parentRef"])
         return dict(self._row(b, instance), sampleEvent=group.get("sampleEvent"), iffRef=group.get("iffRef"),
-                    sourceAnchors=b.get("sourceAnchors", []), snapshotId=self.snapshot_id, profileId=self.profile,
+                    transitionSpec=b.get("transitionSpec"), wildcard=b.get("wildcard"),
+                    sourceAnchors=b.get("sourceAnchors", []), definitionAnchors=group.get("sourceAnchors", []),
+                    toolMetricRefs=(self.meas.get((bin_id, instance)) or {}).get("toolMetricRefs", []),
+                    snapshotId=self.snapshot_id, profileId=self.profile,
                     sourceMissing=not b.get("sourceAnchors"))

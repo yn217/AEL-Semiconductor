@@ -164,6 +164,38 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const links=q('[data-fa-wave-links]');links.replaceChildren()
       sourceRequest?.abort()
       const sourceOwner=sourceRequest=new AbortController()
+      if(resolved?.comparisonRefs){
+        const panel=document.createElement('section'),title=document.createElement('h5'),columns=document.createElement('div')
+        title.textContent='原文と checker / RTL の比較'
+        columns.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem'
+        panel.append(title,columns);links.append(panel)
+        const roles=resolved.comparisonRefs
+        for(const [label,ref] of [['仕様原文',roles.spec],['checker / RTL',roles.checker||roles.rtl]]){
+          const col=document.createElement('div'),heading=document.createElement('strong'),preview=document.createElement('pre')
+          heading.textContent=label;preview.style.cssText='overflow:auto;max-height:18rem;white-space:pre'
+          col.append(heading,preview);columns.append(col)
+          if(!ref){preview.textContent='根拠未登録';continue}
+          preview.textContent='取得中…'
+          ;(async()=>{
+            try{
+              const anchor=await resolveAnchor?.(ref)
+              if(sourceOwner.signal.aborted)return
+              if(!anchor?.artifact||!anchor.hash||!anchor.span)throw Error('原文範囲未解決')
+              const s=anchor.span,endLine=Math.min(s.endLine,s.startLine+31)
+              const span={...s,endLine,endColumn:endLine===s.endLine?s.endColumn:1}
+              const response=await request('/api/v1/source-range-batch',{method:'POST',signal:sourceOwner.signal,
+                headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                body:JSON.stringify({snapshotId:snapshot.snapshotId,ranges:[{artifact:anchor.artifact,hash:anchor.hash,span}]})})
+              const data=await response.json()
+              if(sourceOwner.signal.aborted)return
+              if(!response.ok||data.snapshotId!==snapshot.snapshotId||data.items?.[0]?.status!=='ok')throw Error('原文取得失敗')
+              preview.textContent=data.items[0].text
+              if(openSource){const jump=document.createElement('button');jump.textContent='原文へ移動'
+                jump.onclick=()=>{dialog.close();openSource(anchor.artifact,s)};col.append(jump)}
+            }catch(error){if(!sourceOwner.signal.aborted)preview.textContent=error.message}
+          })()
+        }
+      }
       for(const ref of resolved?.logs||[]){
         const detail=document.createElement('details'),summary=document.createElement('summary'),preview=document.createElement('pre')
         summary.textContent='ログ原文 · '+ref;preview.style.cssText='overflow:auto;max-height:18rem;white-space:pre'
@@ -328,6 +360,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
           samplePhase:f.samplePhase??'unknown',transactionId:f.transactionId??'unknown',comparisonMask:f.comparisonMask??null,
           expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
+          comparisonRefs:f.comparisonRefs,
           suggestedWindows:f.suggestedWindow?[f.suggestedWindow]:[]}))
       button.setAttribute('aria-pressed',String(index===selectedIndex))
       button.addEventListener('click',()=>selectFailure(index))

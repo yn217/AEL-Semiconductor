@@ -579,7 +579,28 @@ def view_for(root, target_profile=None, target_snapshot=None):
     return dict(meta, status="ok", **view)
 
 
-def project_view(project, snapshot_id, profile_id, dependency_failure=None, dependency_limit=100, source_digest=None):
+def _comparison_refs(refs, model):
+    """Resolve explicitly registered comparison anchors only against current sources."""
+    if not isinstance(refs, dict) or model is None:
+        return {}
+    out = {}
+    kinds = {'spec': {'spec'}, 'checker': {'uvm', 'test', 'rtl'}, 'rtl': {'rtl'}}
+    for role, allowed in kinds.items():
+        ref = refs.get(role)
+        if (not isinstance(ref, str) or ref not in getattr(model, 'resolved', ())
+                or ref in getattr(model, 'stale', ())):
+            continue
+        anchor = model.records.get(ref, {})
+        artifact_id = anchor.get('artifact')
+        artifact = model.records.get(artifact_id, {})
+        if (anchor.get('kind') == 'Anchor' and artifact.get('artifactKind') in allowed
+                and getattr(model, 'profile', None) in artifact.get('profiles', ())
+                and artifact_id in model.sources and artifact_id not in getattr(model, 'stale', ())):
+            out[role] = ref
+    return out
+
+
+def project_view(project, snapshot_id, profile_id, dependency_failure=None, dependency_limit=100, source_digest=None, model=None):
     """Read a registered project analysis. No simulator or external tool is invoked."""
     from sael.source.model_loader import safe_path
     from sael.source.preview_file import read_preview
@@ -610,6 +631,10 @@ def project_view(project, snapshot_id, profile_id, dependency_failure=None, depe
                 raise ValueError("record scope mismatch")
         _check_records(session, data["failures"], data["candidates"])
         view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
+        comparisons = data.get('comparisonRefs', {})
+        if isinstance(comparisons, dict):
+            for failure in view['reportedFailures']:
+                failure['comparisonRefs'] = _comparison_refs(comparisons.get(failure.get('eventId')), model)
         if dependency_failure is not None:
             if type(dependency_limit) is not int or not 1 <= dependency_limit <= 1000:
                 raise ValueError("invalid dependency limit")

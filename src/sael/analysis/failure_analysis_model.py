@@ -44,7 +44,7 @@ def _value(obj, key, errors):
         return
     if not isinstance(item, dict) or item.get("state") not in VALUE_STATES:
         errors.append(f"{key}.state must be one of {VALUE_STATES}")
-    elif item["state"] == "known" and "value" not in item:
+    elif item["state"] == "known" and item.get("value") is None:
         errors.append(f"{key} is known but has no value")
     elif item["state"] == "unavailable" and "value" in item:
         errors.append(f"{key} is unavailable but has a value")

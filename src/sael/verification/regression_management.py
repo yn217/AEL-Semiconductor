@@ -26,10 +26,10 @@ class Regression:
         for k in ("id", "revision", "snapshotId", "requiredTargets"):
             if k not in plan:
                 raise ValueError("plan missing " + k)
-        self.plan = json.loads(json.dumps(plan))
-        self.planDigest = digest(self.plan)
-        self.targets = {target_key(t): t for t in self.plan["requiredTargets"]}
-        if len(self.targets) != len(self.plan["requiredTargets"]):
+        self._plan = json.loads(json.dumps(plan))
+        self.planDigest = digest(self._plan)
+        self._targets = {target_key(t): t for t in self._plan["requiredTargets"]}
+        if len(self._targets) != len(self._plan["requiredTargets"]):
             raise ValueError("duplicate target")
         self.seed_conventions = frozenset(approved_seed_conventions)
         self.attempts = []
@@ -37,12 +37,20 @@ class Regression:
         self._by_id = {}
         self.manifests = {}
 
+    @property
+    def plan(self):
+        return json.loads(json.dumps(self._plan))
+
+    @property
+    def targets(self):
+        return json.loads(json.dumps(self._targets))
+
     def queue(self):
-        return [k for k in self.targets
+        return [k for k in self._targets
                 if k not in self._by_target or self._by_target[k][-1]["executionStatus"] == "not_run"]
 
     def start_attempt(self, key, retry_of=None, now=None):
-        if key not in self.targets:
+        if key not in self._targets:
             raise ValueError("target not in frozen plan")
         prev = self._by_target.get(key, ())
         if retry_of is not None and (not isinstance(retry_of, str) or
@@ -75,11 +83,11 @@ class Regression:
             raise ValueError("manifest must be an object")
         if "snapshotId" not in manifest or "revision" not in manifest:
             raise ValueError("manifest snapshotId and revision required")
-        if manifest["snapshotId"] != self.plan["snapshotId"]:
+        if manifest["snapshotId"] != self._plan["snapshotId"]:
             raise Conflict("manifest snapshot differs from plan")
-        if manifest["revision"] != self.plan["revision"]:
+        if manifest["revision"] != self._plan["revision"]:
             raise Conflict("manifest revision differs from plan")
-        if "profileId" in manifest and "profileRefs" in self.plan and manifest["profileId"] not in self.plan["profileRefs"]:
+        if "profileId" in manifest and "profileRefs" in self._plan and manifest["profileId"] not in self._plan["profileRefs"]:
             raise Conflict("manifest profile differs from plan")
         run_id = manifest.get("runId")
         if not isinstance(run_id, str) or not run_id:
@@ -162,10 +170,10 @@ def classify(attempt, compile_ok=None, checkpoints=None):
         return "unknown"
     if compile_ok is False:
         return "compile_failure"
-    if not checkpoints or any(c not in ("pass", "fail") for c in checkpoints):
-        return "incomplete"
-    if "fail" in checkpoints:
+    if checkpoints and "fail" in checkpoints:
         return "verification_fail"
+    if not checkpoints or any(c != "pass" for c in checkpoints):
+        return "incomplete"
     return "pass" if attempt.get("exitCode") == 0 else "unknown"
 
 

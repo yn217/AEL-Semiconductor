@@ -572,8 +572,9 @@ FUNCTIONAL_COVERAGE_SCHEMA = RESOURCE_ROOT / "contracts/schemas/functional-cover
 
 
 def functional_coverage_digest(data):
-    """Digest of definitions and bins only; measurements are bound to it."""
-    return digest({"definitions": data.get("definitions", []), "bins": data.get("bins", [])})
+    """Digest of semantic definitions; optional UI coordinates are layout metadata."""
+    bins = [{k: v for k, v in b.items() if k != "coord"} for b in data.get("bins", [])]
+    return digest({"definitions": data.get("definitions", []), "bins": bins})
 
 
 def check_functional_coverage(data):
@@ -587,8 +588,10 @@ def check_functional_coverage(data):
     definitions = data.get("definitions", [])
     bins = data.get("bins", [])
     parents, owners = set(), {}
+    cross_refs = {ref for d in definitions for ref in d["crossRefs"]}
     for d in definitions:
-        for ref in (*d["coverpointRefs"], *d["crossRefs"]):
+        aliases = list(dict.fromkeys((d["id"], d["covergroupRef"])))
+        for ref in (*aliases, *d["coverpointRefs"], *d["crossRefs"]):
             if ref in owners:
                 errors.append(f"ambiguous coverage parentRef {ref}: {owners[ref]} / {d['id']}")
             else:
@@ -600,9 +603,17 @@ def check_functional_coverage(data):
             if (kind, item["id"]) in seen:
                 errors.append(f"duplicate {kind} id: {item['id']}")
             seen.add((kind, item["id"]))
+    coordinates = set()
     for item in bins:
         if item["parentRef"] not in parents:
             errors.append(f"bin {item['id']}: unknown parentRef {item['parentRef']}")
+        if "coord" in item:
+            if item["parentRef"] not in cross_refs:
+                errors.append(f"bin {item['id']}: coord requires a cross parent")
+            key = (item["parentRef"], *item["coord"])
+            if key in coordinates:
+                errors.append(f"bin {item['id']}: duplicate cross coordinate")
+            coordinates.add(key)
     bin_ids = {item["id"] for item in bins}
     keys = set()
     for m in data.get("measurements", []):

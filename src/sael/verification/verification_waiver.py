@@ -127,6 +127,8 @@ def check_waiver(waiver, target, now, approvals=()):
     if waiver["targetDigest"] != target.get("digest"):
         reasons.append("semantic_digest_changed")
         reapproval = True
+    if target.get("instanceRef") is not None and waiver.get("instanceRef") != target["instanceRef"]:
+        reasons.append("instance_mismatch")
     if waiver.get("instanceRef") is not None and waiver["instanceRef"] not in target.get("instances", ()):
         reasons.append("instance_missing")
     if waiver.get("metricKind") is not None and waiver["metricKind"] != target.get("metricKind"):

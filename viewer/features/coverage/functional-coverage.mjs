@@ -39,7 +39,7 @@ export function defaultFetch(snapshotId){
   }
 }
 
-export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,fetchJson,onSelect}){
+export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,fetchJson,onSelect,onNavigate}){
   host.replaceChildren()
   host.dataset.functionalCoverage=''
   const pin=add(host,'p',undefined,'fc-pin')
@@ -61,7 +61,7 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
     return body
   }
   function showPin(b){
-    pin.textContent=`snapshot ${b.snapshotId.slice(0,12)} · profile ${b.profileId} · artifact ${b.artifactId} · run ${b.runId??'なし'} · digest ${b.definitionDigest.slice(0,12)}`
+    pin.textContent=`snapshot ${b.snapshotId.slice(0,12)} · profile ${b.profileId} · artifact ${b.artifactId} · run ${b.runId??'なし'} (${b.runEvidence??'unknown'}) · digest ${b.definitionDigest.slice(0,12)}`
     pin.dataset.snapshot=b.snapshotId;pin.dataset.profile=b.profileId;pin.dataset.run=b.runId??''
   }
   function fail(error){
@@ -86,10 +86,22 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
       add(detail,'p','sample event: '+(cell.sampleEvent||'未定義'),'fc-sample').dataset.field='sampleEvent'
       add(detail,'p','iff: '+(cell.iffRef||'なし'),'fc-iff').dataset.field='iff'
       add(detail,'p','範囲: '+(cell.rangeSpec??'未定義')).dataset.field='range'
+      if(cell.transitionSpec!=null)add(detail,'p','遷移: '+JSON.stringify(cell.transitionSpec))
+      if(cell.wildcard!=null)add(detail,'p','wildcard: '+cell.wildcard)
       add(detail,'p','hit: '+(cell.hitCount===null?'—':cell.hitCount)+'（'+stateLabel(cell.state)+'）').dataset.field='hit'
       add(detail,'p','run: '+(cell.runId??'なし')).dataset.field='run'
       const src=add(detail,'p',cell.sourceMissing?'原文根拠: なし（未確認）':'原文根拠: '+cell.sourceAnchors.map(a=>typeof a==='string'?a:JSON.stringify(a)).join(', '))
       src.dataset.field='source';src.dataset.missing=String(!!cell.sourceMissing)
+      for(const location of cell.sourceLocations||[]){
+        const link=add(detail,'button',(location.scope==='bin'?'bin 原文 · ':'定義原文 · ')+location.id)
+        link.onclick=()=>onNavigate?.({artifact:location.artifactId,span:location.span,search:true})
+        link.disabled=!onNavigate
+      }
+      if(cell.unresolvedSources?.length)add(detail,'p','原文位置未解決: '+cell.unresolvedSources.join(', '))
+      for(const artifact of cell.runArtifacts||[]){
+        const link=add(detail,'button','run 証跡 · '+artifact)
+        link.onclick=()=>onNavigate?.({artifact,search:true});link.disabled=!onNavigate
+      }
       onSelect?.({binId:cell.binId,instanceRef:instance,state:cell.state,snapshotId,profileId:cell.profileId,
         runId:cell.runId,sourceAnchors:cell.sourceAnchors})
     }catch(error){if(epoch===selectionEpoch&&detailRequest===detailEpoch)fail(error)}
@@ -159,13 +171,17 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
         inner.replaceChildren()
         view.dataset.window=`${w.row_start},${w.col_start}`
         for(const c of m.cells){
-          const b=add(inner,'button',c.state==='hit'?'●':c.state==='zero'?'0':'?')
+          const symbol=c.kind==='ignore'?'I':c.kind==='illegal'?'!':c.state==='hit'?'●':c.state==='zero'?'0':'?'
+          const b=add(inner,'button',symbol)
           b.dataset.bin=c.binId;b.dataset.state=c.state;b.dataset.row=c.row;b.dataset.col=c.col
-          b.title=c.binId+' · '+stateLabel(c.state)
+          b.title=c.binId+' · '+c.kind+' · '+stateLabel(c.state)
+          b.setAttribute('aria-label',b.title)
           b.style.cssText=`position:absolute;width:${CELL-2}px;height:${CELL-2}px;top:${c.row*CELL}px;left:${c.col*CELL}px;padding:0`
           b.onclick=()=>showDetail(c.binId,instance)
         }
-        if(!m.cells.length&&!m.totalCells)add(box,'small','この cross に bin 定義がありません').dataset.empty=''
+        box.querySelector('[data-unplaced]')?.remove()
+        if(m.unplacedBins){const note=add(box,'small',`座標未定義 ${m.unplacedBins} bin は bin 表で確認してください。`);note.dataset.unplaced=''}
+        if(!m.cells.length&&!m.totalCells&&!m.unplacedBins)add(box,'small','この cross に bin 定義がありません').dataset.empty=''
       }catch(error){if(epoch===selectionEpoch&&error.name!=='AbortError'){fail(error);view.dataset.error=String(error.status||'')}}
     }
     view.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(load,30)})

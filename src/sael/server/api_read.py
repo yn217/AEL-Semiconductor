@@ -861,7 +861,7 @@ class View:
                     data = dict(status="rejected", reason="invalid_dependency_limit")
                 else:
                     data = failure_analysis.project_view(project, self.snapshot, m.profile,
-                        p.get("dependencyFailure"), dependency_limit, p.get("sourceDigest"))
+                        p.get("dependencyFailure"), dependency_limit, p.get("sourceDigest"), model=m)
                 if p.get("targetProfile", m.profile) != m.profile or p.get("targetSnapshot", self.snapshot) != self.snapshot:
                     data = dict(status="rejected", reason="requested_scope_mismatch")
             else:

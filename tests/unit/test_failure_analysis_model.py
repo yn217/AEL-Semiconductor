@@ -46,6 +46,7 @@ class FailureAnalysisModelTest(unittest.TestCase):
         self.assertEqual(fa.check_failure_event(event(actual=dict(state="unavailable"))), [])
         self.assertTrue(fa.check_failure_event(event(actual=dict(state="unavailable", value=0))))
         self.assertTrue(fa.check_failure_event(event(actual=dict(state="known"))))
+        self.assertTrue(fa.check_failure_event(event(actual=dict(state="known", value=None))))
         self.assertTrue(fa.check_failure_event(event(actual=0)))
 
     def test_event_errors(self):

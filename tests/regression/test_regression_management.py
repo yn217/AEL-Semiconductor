@@ -16,6 +16,9 @@ class Tests(unittest.TestCase):
         plan = {"id": "P", "revision": 1, "snapshotId": "s", "requiredTargets": [T(1), T(2)]}
         r = rm.Regression(plan)
         plan["requiredTargets"].append(T(3))
+        r.plan["snapshotId"] = "changed"
+        r.targets.clear()
+        self.assertEqual(r.plan['snapshotId'], 's')
         self.assertEqual(len(r.queue()), 2)
         k = r.queue()[0]
         r.start_attempt(k)

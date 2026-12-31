@@ -7,10 +7,17 @@ from types import SimpleNamespace
 from sael.analysis import failure_analysis as failure
 from sael.server.api_read import View
 from sael.verification import regression_management as management
-from sael.verification.regression_project import project_view
+from sael.verification.regression_project import project_view, public_command
 
 
 class RegressionProjectTest(unittest.TestCase):
+    def test_redact_embedded_headers_and_url_credentials(self):
+        argv = ['sim', '--header=Authorization: Bearer private', 'https://user:private@host/x',
+                '+password=private', '--token', 'private']
+        result = public_command(dict(argv=argv, env={'TOKEN': 'private'}))
+        self.assertNotIn('private', json.dumps(result))
+        self.assertEqual(result['argv'][1], '--header=Authorization: ***')
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

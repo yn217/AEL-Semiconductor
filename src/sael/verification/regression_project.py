@@ -11,6 +11,8 @@ CONFIG = ("rtlHash", "specHash", "verifHash", "compileDigest", "runOptionsDigest
 AUDIT_COUNTS = ("comparedCount", "uncomparedAtEnd")
 AUDIT_FLAGS = ("checkersEvaluated", "disabledChecks", "timedOut")
 SECRET = re.compile(r"token|secret|password|passwd|api[-_]?key|credential|auth|access[-_]?key", re.I)
+SECRET_HEADER = re.compile(r"((?:proxy-)?authorization|cookie|x-api-key)(\s*:\s*)[\s\S]*$", re.I)
+URL_USERINFO = re.compile(r"(//[^/\s:@]+:)[^/\s@]+@")
 
 
 def public_command(command):
@@ -25,17 +27,19 @@ def public_command(command):
             args.append("***")
             hide = False
             continue
-        if SECRET.search(arg.split("=", 1)[0]):
-            if "=" in arg:
-                args.append(arg.split("=", 1)[0] + "=***")
-            elif arg.startswith("-"):
-                args.append(arg)
-                hide = True
-            else:
-                args.append("***")
+        arg = URL_USERINFO.sub(r"\1***@", arg)
+        header = SECRET_HEADER.search(arg)
+        if header:
+            args.append(arg[:header.start()] + header.group(1) + header.group(2) + "***")
             continue
-        # URL userinfo is never useful for a reproduction preview.
-        args.append(re.sub(r"(//[^/\s:@]+:)[^/\s@]+@", r"\1***@", arg))
+        if "=" in arg and SECRET.search(arg.split("=", 1)[0]):
+            args.append(arg.split("=", 1)[0] + "=***")
+            continue
+        if SECRET.search(arg) and arg.startswith(("-", "+")):
+            args.append(arg)
+            hide = True
+            continue
+        args.append(arg)
     return dict(argv=args, version=command.get("version") if isinstance(command.get("version"), str) else "unknown")
 
 
