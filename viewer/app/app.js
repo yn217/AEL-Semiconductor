@@ -2465,7 +2465,9 @@ bindLazyButton(externalViewsButton,async()=>{
   dialog.setAttribute('aria-label','図・波形・MCP')
   dialog.style.cssText='width:min(900px,94vw);max-height:88vh;overflow:auto'
   const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
-  dialog.append(host,close);document.body.append(dialog)
+  const firstPage=document.createElement('button'),earlier=document.createElement('button'),more=document.createElement('button'),pageLabel=document.createElement('span')
+  firstPage.textContent='先頭の範囲ページ';earlier.textContent='前の範囲ページ';more.textContent='次の範囲ページ'
+  dialog.append(host,firstPage,earlier,pageLabel,more,close);document.body.append(dialog)
   mountExternalViews(host,{request:fetch,getContext:()=>({snapshotId:snapshot.snapshotId,
     profileId:snapshot.profileId,session:snapshot.session})})
   externalViewsButton.onclick=()=>dialog.showModal()
@@ -2488,7 +2490,7 @@ focusButton.type='button';focusButton.textContent='比較根拠'
 contextButton.after(focusButton)
 bindLazyButton(focusButton,async()=>{
   const {mountComparisonFocus}=await import('../features/workflow/comparison-focus.mjs')
-  const {loadDockComparison}=await import('../features/workflow/comparison-dock.mjs')
+  const {comparisonDockPages}=await import('../features/workflow/comparison-dock.mjs')
   const dialog=document.createElement('dialog'),host=document.createElement('div')
   dialog.setAttribute('aria-label','比較対象と判断根拠')
   dialog.style.cssText='width:min(1000px,94vw);max-height:90vh;overflow:auto'
@@ -2502,33 +2504,65 @@ bindLazyButton(focusButton,async()=>{
       hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
   }
   const focus=mountComparisonFocus(host,{request:fetch,sessionId:snapshot.session||'',jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
-  let comparisonRequest=null
-  async function update(){
+  let comparisonRequest=null,iterator=null,pages=[],pageIndex=-1,pageBase=0,finished=false,busy=false
+  function controls(){
+    firstPage.disabled=busy||pageBase===0&&pageIndex<=0
+    earlier.disabled=busy||pageIndex<=0
+    more.disabled=busy||(finished&&pageIndex>=pages.length-1)
+    pageLabel.textContent=pageIndex<0?'':(' ページ '+(pageBase+pageIndex+1)+(finished?' · 取得完了':' '))
+  }
+  function showPage(index){
+    pageIndex=index
+    focus.update(pages[index])
+    controls()
+  }
+  async function advance(){
+    if(busy||!iterator)return
+    if(pageIndex+1<pages.length){showPage(pageIndex+1);return}
+    if(finished)return
+    const controller=comparisonRequest,active=iterator
+    busy=true;controls()
+    try{
+      const next=await active.next()
+      if(controller.signal.aborted||comparisonRequest!==controller)return
+      if(next.done){finished=true;return}
+      finished=next.value.done
+      if(finished&&!next.value.pairs.length&&pages.length)return
+      // Keep recent pages bounded while retaining a path back through them.
+      pages.push(next.value)
+      if(pages.length>8){pages.shift();pageIndex--;pageBase++}
+      showPage(pages.length-1)
+    }catch(error){
+      if(!controller.signal.aborted&&comparisonRequest===controller){
+        finished=true
+        focus.update({...contextForError(),warnings:[{severity:'error',message:error.message}]})
+      }
+    }finally{
+      if(comparisonRequest===controller){busy=false;controls()}
+    }
+  }
+  function contextForError(){
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:current?.id}
+  }
+  function update(){
     comparisonRequest?.abort()
+    comparisonRequest=null;iterator=null;pages=[];pageIndex=-1;pageBase=0;finished=false;busy=false;controls()
     if(current?.kind!=='Requirement')return focus.update(null)
     const owner=current,controller=comparisonRequest=new AbortController()
     const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
       requirementId:owner.id,instance:snapshot.instanceId,condition:owner.applicability?.condition}
-    let latestPartial=null
     focus.update({...context,warnings:[{severity:'info',message:'対応範囲を取得中です。'}]})
-    try{
-      const result=await loadDockComparison({...context,onProgress:partial=>{
-        if(!controller.signal.aborted&&current===owner){
-          latestPartial=partial
-          focus.update(partial,{incremental:true})
-        }
-      },resolveArtifact:id=>db.get(id),get:async path=>{
-        const response=await fetch(browse+path,{signal:controller.signal})
-        if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
-        return response.json()
-      }})
-      if(!controller.signal.aborted&&current===owner)focus.update(result,{incremental:true})
-    }catch(error){
-      if(!controller.signal.aborted&&current===owner)
-        focus.update({...context,...latestPartial,warnings:[{severity:'error',message:error.message}]},{incremental:true})
-    }
+    iterator=comparisonDockPages({...context,resolveArtifact:id=>db.get(id),get:async path=>{
+      const response=await fetch(browse+path,{signal:controller.signal})
+      if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
+      return response.json()
+    }})
+    void advance()
   }
-  dialog.addEventListener('close',()=>comparisonRequest?.abort())
+  firstPage.onclick=()=>{if(!busy){update()}}
+  earlier.onclick=()=>{if(pageIndex>0)showPage(pageIndex-1)}
+  more.onclick=()=>void advance()
+  dialog.addEventListener('close',()=>{comparisonRequest?.abort();comparisonRequest=null;iterator=null})
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)update()})
   focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})

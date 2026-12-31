@@ -91,3 +91,69 @@ export async function loadDockComparison({requirementId,profileId,snapshotId,ins
   if(pairs.some(p=>p.reviewState!=='approved'))warnings.push({severity:'warning',message:'未承認の関連付けを含みます。'})
   return result()
 }
+
+
+// Yield bounded pages without losing the remainder of a trace or source page.
+export async function* comparisonDockPages({requirementId,profileId,snapshotId,instance,condition,get,
+  resolveArtifact=()=>null,pageSize=256}){
+  if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>256)throw Error('Invalid page size')
+  const context={requirementId,profileId,snapshotId,instance,condition}
+  const view=a=>{
+    const file=resolveArtifact(a?.artifact)
+    if(!a?.valid||!a.snapshot?.span||!file?.hash||
+      (file.contentHash&&file.contentHash!==a.snapshot.contentHash))return null
+    return {id:a.id,artifact:a.artifact,hash:file.hash,span:a.snapshot.span,path:file.path}
+  }
+  const read=async(path,start)=>{
+    const data=await get(path)
+    if(!Array.isArray(data.items)||!Number.isSafeInteger(data.total)||
+      start+data.items.length>data.total||(!data.items.length&&start<data.total))
+      throw Error('関連付けページの応答が不正です。')
+    return data
+  }
+  let frontier=['approved','proposed','reproposed','stale'].map(state=>({state,start:0}))
+  let pairs=[],warnings=[],matched=0,emitted=0
+  const result=done=>({...context,pairs,warnings:[...warnings],done,
+    axes:emitted||pairs.length?{rtlCorrespondence:'present'}:{}})
+  while(frontier.length){
+    const pages=await Promise.all(frontier.map(async ({state,start})=>{
+      const data=await read('trace-dock/'+requirementId+'?'+new URLSearchParams({start:String(start),state}),start)
+      const next=start+data.items.length
+      return {items:data.items,next:next<data.total?{state,start:next}:null}
+    }))
+    frontier=pages.map(p=>p.next).filter(Boolean)
+    for(const row of pages.flatMap(p=>p.items)){
+      const trace=row.trace
+      if(trace?.relation!=='implemented_by'||trace.scope?.length&&!trace.scope.includes(profileId))continue
+      matched++
+      if(trace.reviewState==='stale'){
+        if(warnings.length<30)warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'})
+        continue
+      }
+      if(!['approved','proposed','reproposed'].includes(trace.reviewState))continue
+      const rtl=view(row.anchor)
+      if(!rtl||trace.from?.id!==row.owner||trace.to?.id!==rtl.artifact)continue
+      if(trace.reviewState!=='approved'&&!warnings.some(w=>w.code==='unapproved'))
+        warnings.push({code:'unapproved',severity:'warning',message:'未承認の関連付けを含みます。'})
+      let start=0
+      while(true){
+        const source=await read('trace-dock-sources/'+row.owner+'?start='+start,start)
+        for(const item of source.items){
+          const spec=view(item.anchor)
+          if(!spec)continue
+          pairs.push({id:trace.id+'-'+rtl.id+'-'+spec.id,traceId:trace.id,reviewState:trace.reviewState,
+            owner:row.owner,spec,rtl,association:'requirement'})
+          if(pairs.length===pageSize){
+            yield result(false)
+            emitted+=pairs.length;pairs=[]
+          }
+        }
+        start+=source.items.length
+        if(start>=source.total)break
+      }
+    }
+  }
+  if(matched&&!emitted&&!pairs.length)
+    warnings.push({severity:'warning',message:'版固定の仕様原文とRTLの対応を確定できません。'})
+  yield result(true)
+}
