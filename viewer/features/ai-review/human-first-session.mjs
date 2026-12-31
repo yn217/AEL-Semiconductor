@@ -19,15 +19,18 @@ export function createHumanFirstSession(){
       return {...e.initial}
     },
     editFollowup(scope,answerId,value){entry(scope).followupDrafts.set(answerId,String(value).slice(0,4000))},
-    followupDraft(scope,answerId){const e=entry(scope);return e.followupDrafts.get(answerId)??e.followups.get(answerId)?.judgment??''},
+    hasFollowupDraft(scope,answerId){return entry(scope).followupDrafts.has(answerId)},
+    followupDraft(scope,answerId){const e=entry(scope);return e.followupDrafts.get(answerId)??e.followups.get(answerId)?.at(-1)?.judgment??''},
     recordFollowup(scope,answerId,judgment){
       const e=entry(scope)
       if(!e.initial||!answerId||!String(judgment).trim())throw Error('初期判断と回答を確認してください。')
       const record={judgment:String(judgment).trim().slice(0,4000),recordedAt:new Date().toISOString()}
-      e.followups.set(answerId,record);e.followupDrafts.delete(answerId)
+      const history=e.followups.get(answerId)||[]
+      e.followups.set(answerId,[...history,record].slice(-20));e.followupDrafts.delete(answerId)
       return {...record}
     },
-    followup(scope,answerId){const r=entry(scope).followups.get(answerId);return r?{...r}:null},
+    followup(scope,answerId){const r=entry(scope).followups.get(answerId)?.at(-1);return r?{...r}:null},
+    history(scope,answerId){return (entry(scope).followups.get(answerId)||[]).map(r=>({...r}))},
     exportState(){
       return [...entries].slice(-50).map(([scope,e])=>({scope,draft:e.draft,initial:e.initial,
         followups:[...e.followups].slice(-20),followupDrafts:[...e.followupDrafts].slice(-20)}))
@@ -41,8 +44,10 @@ export function createHumanFirstSession(){
         if(row.initial&&validText(row.initial.judgment)&&typeof row.initial.recordedAt==='string')
           e.initial={judgment:row.initial.judgment,recordedAt:row.initial.recordedAt}
         for(const pair of Array.isArray(row.followups)?row.followups.slice(0,20):[]){
-          if(Array.isArray(pair)&&typeof pair[0]==='string'&&validText(pair[1]?.judgment)&&typeof pair[1]?.recordedAt==='string')
-            e.followups.set(pair[0],{judgment:pair[1].judgment,recordedAt:pair[1].recordedAt})
+          if(!e.initial||!Array.isArray(pair)||typeof pair[0]!=='string')continue
+          const records=Array.isArray(pair[1])?pair[1]:[pair[1]]
+          const valid=records.slice(-20).filter(r=>validText(r?.judgment)&&typeof r?.recordedAt==='string')
+          if(valid.length)e.followups.set(pair[0],valid.map(r=>({judgment:r.judgment,recordedAt:r.recordedAt})))
         }
         for(const pair of Array.isArray(row.followupDrafts)?row.followupDrafts.slice(0,20):[])
           if(Array.isArray(pair)&&typeof pair[0]==='string'&&validText(pair[1]))e.followupDrafts.set(pair[0],pair[1])

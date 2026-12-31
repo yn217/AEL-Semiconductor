@@ -135,6 +135,16 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
         content.append(node('p','人間の初期判断 · '+initial.judgment))
         for(const row of rows){
           const answerId=judgmentAnswerIdentity(row)
+          const history=humanFirst.history(scope,answerId)
+          for(const record of history){
+            content.append(node('p','記録済み · '+(row.modelId||'モデル不明')+' · '+record.recordedAt+' · '+record.judgment))
+          }
+          if(history.length&&!humanFirst.hasFollowupDraft(scope,answerId)){
+            content.append(button('判断の改訂を開始',()=>{
+              humanFirst.editFollowup(scope,answerId,history.at(-1).judgment);saveHuman();render()
+            },'human-revise:'+answerId))
+            continue
+          }
           const label=node('label','AI開示後の判断 · '+(row.modelId||'モデル不明'))
           const draft=node('textarea','');draft.maxLength=4000
           draft.value=humanFirst.followupDraft(scope,answerId)

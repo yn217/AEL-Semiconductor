@@ -32,6 +32,23 @@ def main():
                 page.locator('details').filter(has=page.locator('#theme')).first.locator('summary').click()
                 page.locator('#theme').click()
                 page.screenshot(path=str(folder / 'light.png'))
+            dock.get_by_role('button', name='原文先行 OFF').click()
+            dock.locator('textarea').first.fill('原文から初期判断')
+            dock.get_by_role('button', name='初期判断を記録').click()
+            dock.get_by_role('button', name='AI判断を表示').click()
+            dock.locator('textarea').first.fill('開示後の判断')
+            dock.get_by_role('button', name='開示後の判断を記録').first.click()
+            dock.get_by_role('button', name='判断の改訂を開始').first.click()
+            dock.locator('textarea').first.fill('再検討した判断')
+            dock.get_by_role('button', name='開示後の判断を記録').first.click()
+            expect(dock.get_by_text('記録済み', exact=False).filter(has_text='再検討した判断')).to_be_visible()
+            if output := os.environ.get('SAEL_HUMAN_FIRST_EVIDENCE'):
+                folder = Path(output)
+                folder.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(folder / 'dark.png'))
+                page.locator('details').filter(has=page.locator('#theme')).first.locator('summary').click()
+                page.locator('#theme').click()
+                page.screenshot(path=str(folder / 'light.png'))
         finally:
             browser.close()
 
