@@ -47,8 +47,20 @@ def _text_list(value, name, nonempty):
 def _ref_key(value, field=None):
     """Use the same entity and field identity for nodes and edge endpoints."""
     if isinstance(value, dict):
-        entity = value.get('id')
-        ref_field = value.get('fieldId')
+        entity = value.get('entityRef', value.get('id'))
+        if isinstance(entity, dict):
+            entity, nested_field = _ref_key(entity)
+        else:
+            nested_field = None
+        if value.get('id') is not None and value['id'] != entity:
+            raise ValueError('Conflicting entity references')
+        if (value.get('fieldRef') is not None and value.get('fieldId') is not None
+                and value['fieldRef'] != value['fieldId']):
+            raise ValueError('Conflicting field references')
+        ref_field = value.get('fieldRef', value.get('fieldId'))
+        if nested_field is not None and ref_field is not None and nested_field != ref_field:
+            raise ValueError('Conflicting field references')
+        ref_field = ref_field if ref_field is not None else nested_field
         if field is not None and ref_field is not None and field != ref_field:
             raise ValueError('Conflicting field references')
         field = field if field is not None else ref_field

@@ -20,6 +20,13 @@ def edge(tid, a, b, **kw):
 
 
 class TraceGraphModelTest(unittest.TestCase):
+    def test_nested_field_identity_is_consistent(self):
+        a = node('A', fieldRef='data')
+        endpoint = {'entityRef': {'id': 'A', 'fieldId': 'data'}}
+        self.assertTrue(tg.validate_graph([a, node('B')], [edge('T', endpoint, 'B')]))
+        with self.assertRaises(ValueError):
+            tg.validate_edge(edge('T', dict(endpoint, fieldRef='other'), 'B'))
+
     def test_query_valid_and_cursor(self):
         tg.validate_query(QUERY)
         tg.validate_query(dict(QUERY, cursor='c1'))

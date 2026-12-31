@@ -57,6 +57,8 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
   try{
     const saved=Number(localStorage.getItem(storageKey))
     if(saved>=1&&saved<=99)preferred=saved
+    const savedThree=Number(localStorage.getItem(storageKey+':three'))
+    if(savedThree>=1&&savedThree<=99)threePreferred=savedThree
   }catch{}
   function apply(){
     if(!splitter||!compareInline(width))return
@@ -68,7 +70,12 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
     splitter.setAttribute('aria-valuenow',String(Math.round(ratio)))
     splitter.setAttribute('aria-valuetext','RTL '+Math.round(ratio)+'%')
   }
-  function save(){try{localStorage.setItem(storageKey,String(preferred))}catch{}}
+  function save(){
+    try{
+      localStorage.setItem(storageKey,String(preferred))
+      if(threePreferred!==null)localStorage.setItem(storageKey+':three',String(threePreferred))
+    }catch{}
+  }
   function move(){
     frame=0
     if(!drag||drag.x===null)return
@@ -89,7 +96,7 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
   function finish(event){
     if(!drag||drag.id!==event.pointerId)return
     if(frame)cancelAnimationFrame(frame)
-    move();drag=null;if(!three())save()
+    move();drag=null;save()
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter?.addEventListener(event,finish)
   splitter?.addEventListener('keydown',event=>{
@@ -97,7 +104,7 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
     event.preventDefault()
     const {min,max,ratio}=bounds(width,value())
     const next=event.key==='Home'?min:event.key==='End'?max:ratio+(event.key==='ArrowRight'?1:-1)
-    store(bounds(width,next).ratio);apply();if(!three())save()
+    store(bounds(width,next).ratio);apply();save()
   })
   const observer=new ResizeObserver(entries=>{
     width=entries[0].contentRect.width
