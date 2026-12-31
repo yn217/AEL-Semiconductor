@@ -66,6 +66,18 @@ class WorktreeScopeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(Path(self.tmp.name))
 
+    def test_saved_plan_revalidates_input_content_paths_namespace_and_scope(self):
+        (self.a / "req.md").write_text("version one", encoding="utf-8")
+        plan = self.plan(self.a)
+        self.assertTrue(validate_worktree_scope(plan, self.a, snapshot_id="S1", profile_id="default"))
+        self.assertFalse(validate_worktree_scope(plan, self.a, snapshot_id="S2"))
+        self.assertFalse(validate_worktree_scope(dict(plan, cacheNamespace="forged"), self.a))
+        changed = dict(plan, paths=dict(plan["paths"], output=plan["paths"]["index"]))
+        self.assertFalse(validate_worktree_scope(changed, self.a))
+        (self.a / "req.md").write_text("version two", encoding="utf-8")
+        self.assertFalse(validate_worktree_scope(plan, self.a))
+        self.assertNotEqual(plan["cacheNamespace"], self.plan(self.a)["cacheNamespace"])
+
 
 if __name__ == "__main__":
     unittest.main()
