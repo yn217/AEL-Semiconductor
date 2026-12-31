@@ -281,6 +281,7 @@ def verify_migration_backups(root, context, plans):
     for index, plan in enumerate(plans):
         if 'schema-data' not in plan['layers']:
             continue
+        changed_sources = []
         try:
             preview = stage_restore(root, context, plan.get('backupId'))
             verified = preview['previewDigest'] == plan.get('backupDigest')
@@ -306,9 +307,14 @@ def verify_migration_backups(root, context, plans):
             # Match receipt hashes to the original backup, not only to the receipt.
             backup, _ = load_manifest(root, '.sael-workbench/gui-release-backups/' + plan['backupId'] + '/manifest.json')
             verified &= all(files[name] == backup['files'][name]['sha256'] for name in files)
+            # A valid restore of an older backup cannot preserve writes made
+            # since that backup. Require a fresh backup and restore rehearsal.
+            current = backup_sources(root, sorted(files))
+            changed_sources = [name for name in sorted(files) if current[name] != backup['sources'].get(name)]
+            verified &= not changed_sources
         except (ValueError, OSError, TypeError, KeyError):
             verified = False
-        results.append(dict(planIndex=index, verified=verified))
+        results.append(dict(planIndex=index, verified=verified, changedSources=changed_sources))
     return results
 
 

@@ -85,6 +85,15 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
             plan = dict(layers=['schema-data'], backupId=saved['backupId'], backupDigest=restore['previewDigest'],
                         restoreId=staged['restoreId'], restoreTestDigest=staged['restoreDigest'])
             self.assertTrue(workbench.verify_migration_backups(root, restarted, [plan])[0]['verified'])
+            db = sqlite3.connect(path)
+            try:
+                with db:
+                    db.execute("INSERT INTO items VALUES ('new decision')")
+            finally:
+                db.close()
+            stale = workbench.verify_migration_backups(root, restarted, [plan])[0]
+            self.assertFalse(stale['verified'])
+            self.assertEqual(stale['changedSources'], names)
             self.assertFalse(workbench.verify_migration_backups(root, restarted, [dict(plan, backupDigest='wrong')])[0]['verified'])
             self.assertFalse(workbench.verify_migration_backups(root, dict(restarted, profileId='other'), [plan])[0]['verified'])
             restored_file = root / '.sael-workbench/gui-release-restores' / staged['restoreId'] / 'source.sqlite3'
