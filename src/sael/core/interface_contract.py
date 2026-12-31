@@ -38,7 +38,9 @@ def _slice_width(endpoint):
         if not isinstance(s, dict):
             return None
         lo, hi = s.get("lsb"), s.get("msb")
-        if type(lo) is int and type(hi) is int and lo >= 0 and hi >= 0:
+        width = endpoint.get('width')
+        if (type(width) is int and width > 0 and type(lo) is int and type(hi) is int
+                and 0 <= lo < width and 0 <= hi < width):
             return abs(hi - lo) + 1
         return None
     w = endpoint.get("width")
@@ -163,7 +165,9 @@ def _check_bits(b, p, c):
 
 def _check_domain(b, p, c, adapters=None):
     pd, cd = p.get("domainRefs"), c.get("domainRefs")
-    if not pd or not cd:
+    if any(not isinstance(refs, (list, tuple, set)) or not refs or
+           any(not isinstance(ref, str) or not ref.strip() or ref.lower() in ('unknown', 'unresolved', 'unspecified')
+               for ref in refs) for refs in (pd, cd)):
         return _finding(b, "domain", UNKNOWN, "domain_unknown")
     if set(pd) == set(cd):
         return _finding(b, "domain", OK, "domain_equal")
@@ -188,6 +192,10 @@ def _check_reset(b, p, c):
     """リセット仮定を両端で照合(極性・同期/非同期、resetRefs、resetActiveLow)。片側のみ/未記載は不明。"""
     fields = ("resetPolarity", "resetKind")
     vals = {f: (p.get(f), c.get(f)) for f in fields}
+    allowed = {'resetPolarity': ('active_low', 'active_high'), 'resetKind': ('sync', 'async')}
+    if any(value is not None and value not in allowed[field]
+           for field, pair in vals.items() for value in pair):
+        return _finding(b, 'reset', UNKNOWN, 'reset_assumption_unknown')
     has_fields = any(x is not None or y is not None for x, y in vals.values())
     diffs = [f for f, (x, y) in vals.items() if x is not None and y is not None and x != y]
     if diffs:

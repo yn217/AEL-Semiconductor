@@ -155,6 +155,17 @@ class AdapterAndSelectionTest(unittest.TestCase):
         self.assertEqual(check(self.ev(c=c), "width")["status"], "ok")
         self.assertEqual(check(self.ev(c=ep("c", "in", 8, selection="whole")), "width")["status"], "ok")
 
+    def test_out_of_range_slices_and_unknown_reset_cannot_match(self):
+        p = ep('p', 'out', 8, selection='packed_slice', slice={'lsb': 8, 'msb': 15},
+               resetPolarity='unknown', resetKind='unknown')
+        c = ep('c', 'in', 8, selection='packed_slice', slice={'lsb': 8, 'msb': 15},
+               resetPolarity='unknown', resetKind='unknown')
+        result = self.ev(p=p, c=c)
+        self.assertEqual(check(result, 'width')['status'], 'unknown')
+        self.assertEqual(check(result, 'reset')['status'], 'unknown')
+        p['domainRefs'] = c['domainRefs'] = ['unknown']
+        self.assertEqual(check(self.ev(p=p, c=c), 'domain')['status'], 'unknown')
+
     def test_compatibility_never_confirmed_without_basis(self):
         from interface_contract import compatibility
         g = {"predicate": "a", "domain": "clk_a"}
