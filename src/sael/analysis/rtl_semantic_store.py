@@ -128,6 +128,41 @@ def requirement_execution(model, requirement_id, link_state):
     return dict(scope="requirement", requirementId=requirement_id, state=state, audit=audit)
 
 
+def execution_page(model, trace_id, instance, index, offset=0):
+    """Expose checkpoint evidence for the linked requirement, never an RTL aspect verdict."""
+    if type(offset) is not int or not 0 <= offset <= 10**9:
+        raise ValueError("Invalid execution page")
+    ctx = context(model, trace_id, instance)
+    execution = ctx["requirementExecution"]
+    if not execution:
+        return dict(available=False, items=[], next=None)
+    keys = getattr(model, "execution_keys", {}).get(execution["requirementId"], ())
+    items = []
+    for pattern, checkpoint in keys[offset:offset + 10]:
+        page = index.page(pattern, checkpoint, size=3)
+        records = [{k: row.get(k) for k in ("runId", "recordId", "freshness", "provenance", "status",
+                    "commandCheck", "artifactId", "span", "resultAudit")} for row in page["items"]]
+        items.append(dict(patternId=pattern, checkpointId=checkpoint, state=page["state"],
+                          auditState=page["auditState"], recordCount=page["total"], records=records))
+    return dict(available=True, scope="requirement", requirementId=execution["requirementId"],
+                total=len(keys), items=items, next=offset + 10 if offset + 10 < len(keys) else None)
+
+
+def execution_records(model, trace_id, instance, index, pattern, checkpoint, offset=0):
+    if type(offset) is not int or not 0 <= offset <= 10**9:
+        raise ValueError("Invalid execution offset")
+    ctx = context(model, trace_id, instance)
+    execution = ctx["requirementExecution"]
+    keys = getattr(model, "execution_keys", {}).get(execution["requirementId"], ()) if execution else ()
+    if (pattern, checkpoint) not in keys:
+        raise ValueError("Checkpoint outside linked requirement")
+    page = index.page(pattern, checkpoint, start=offset, size=20)
+    records = [{k: row.get(k) for k in ("runId", "recordId", "freshness", "provenance", "status",
+                "commandCheck", "artifactId", "span", "resultAudit", "reason")} for row in page["items"]]
+    return dict(items=records, total=page["total"],
+                next=offset + 20 if offset + 20 < page["total"] else None)
+
+
 def context(model, trace_id, instance):
     if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*(?:\[\d+\])?)*", instance) or len(instance) > 256:
         raise ValueError("Instance path is required")

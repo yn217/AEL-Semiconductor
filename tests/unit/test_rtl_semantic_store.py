@@ -20,6 +20,20 @@ class SemanticStoreTests(unittest.TestCase):
         result = store.requirement_execution(self.model, "R", "LINKED")
         self.assertEqual((result["scope"], result["requirementId"], result["state"]), ("requirement", "R", "pass"))
 
+    def test_execution_pages_are_limited_to_linked_requirement_checkpoints(self):
+        self.model.execution_keys = {"R": [("P", "C")], "OTHER": [("P2", "C2")]}
+        index = SimpleNamespace(page=lambda *args, **kwargs: dict(
+            state="pass", auditState="SUSPECT", total=1,
+            items=[dict(runId="run", status="pass", freshness="current", provenance="imported")]))
+        with patch.object(store, "context", return_value={"requirementExecution": {"requirementId": "R"}}):
+            page = store.execution_page(self.model, "T", "top.u", index)
+            self.assertEqual((page["scope"], page["items"][0]["auditState"]), ("requirement", "SUSPECT"))
+            self.assertEqual(store.execution_records(self.model, "T", "top.u", index, "P", "C")["total"], 1)
+            with self.assertRaises(ValueError):
+                store.execution_records(self.model, "T", "top.u", index, "P2", "C2")
+        with patch.object(store, "context", return_value={"requirementExecution": None}):
+            self.assertFalse(store.execution_page(self.model, "T", "top.u", index)["available"])
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

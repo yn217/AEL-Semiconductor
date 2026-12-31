@@ -365,6 +365,49 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       const row=document.createElement('span');row.dataset.axis=item.axis
       row.textContent=axisLabels[item.axis]+' · '+item.value+'　';axes.append(row)
     }
+    if(current.context.requirementExecution){
+      const ctx=current.context, panel=document.createElement('details'), title=document.createElement('summary')
+      title.textContent='要求単位の実行証跡 · '+ctx.requirement.id
+      panel.append(title)
+      const list=document.createElement('div'), more=document.createElement('button')
+      more.type='button';more.textContent='チェックポイントを取得'
+      let offset=0
+      const base={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId:ctx.traceId,instance:ctx.instance}
+      more.onclick=async()=>{
+        more.disabled=true
+        try{
+          const page=await post({...base,operation:'execution',offset})
+          if(!panel.isConnected)return
+          for(const item of page.items){
+            const section=document.createElement('details'), heading=document.createElement('summary')
+            heading.textContent=item.patternId+' / '+item.checkpointId+' · '+item.state+' · '+item.auditState
+            section.append(heading)
+            const records=document.createElement('div'), read=document.createElement('button')
+            read.type='button';read.textContent='実行記録 '+item.recordCount+' 件を表示'
+            let start=0
+            read.onclick=async()=>{
+              read.disabled=true
+              try{
+                const data=await post({...base,operation:'execution-records',patternId:item.patternId,
+                  checkpointId:item.checkpointId,offset:start})
+                if(!section.isConnected)return
+                for(const record of data.items){
+                  const line=document.createElement('pre');line.textContent=JSON.stringify(record,null,2);records.append(line)
+                }
+                if(data.next===null)read.remove()
+                else{start=data.next;read.textContent='次の実行記録'}
+              }catch(error){records.textContent=error.message}
+              finally{read.disabled=false}
+            }
+            section.append(records,read);list.append(section)
+          }
+          if(page.next===null)more.remove()
+          else{offset=page.next;more.textContent='次のチェックポイント'}
+        }catch(error){list.textContent=error.message}
+        finally{more.disabled=false}
+      }
+      panel.append(list,more);axes.append(panel)
+    }
     if(judgment.freshness==='STALE'){
       const note=document.createElement('p');note.textContent='旧版の判断は現在の意味一致に使用できません。';axes.append(note)
     }

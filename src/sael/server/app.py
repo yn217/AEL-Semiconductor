@@ -7575,6 +7575,26 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"], body["instance"])
+                elif operation in ("execution", "execution-records"):
+                    fields = {"operation", "snapshotId", "profileId", "traceId", "instance", "offset"}
+                    if operation == "execution-records":
+                        fields.update(("patternId", "checkpointId"))
+                    if set(body) != fields:
+                        return self.error(400, "Invalid execution evidence request")
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    from sael.verification.checkpoint_evidence import CheckpointEvidence
+                    with model.checkpoint_evidence_lock:
+                        if model.checkpoint_evidence_index is None:
+                            model.checkpoint_evidence_index = CheckpointEvidence(model)
+                        evidence_index = model.checkpoint_evidence_index
+                    if operation == "execution":
+                        result = semantic.execution_page(model, body["traceId"], body["instance"],
+                                                         evidence_index, body["offset"])
+                    else:
+                        result = semantic.execution_records(model, body["traceId"], body["instance"], evidence_index,
+                                                            body["patternId"], body["checkpointId"], body["offset"])
                 elif operation in ("reverse", "signal"):
                     import sael.analysis.rtl_reverse_inventory as reverse
                     required = {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}

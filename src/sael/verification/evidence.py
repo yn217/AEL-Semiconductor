@@ -155,6 +155,7 @@ def evaluate(m):
 
     m.execution = {}
     m.execution_audit = {}
+    m.execution_keys = {}
     m.runs = {}
     m.command_checks = {}
     runs = m.by_kind["EvidenceRun"]
@@ -212,6 +213,7 @@ def evaluate(m):
                     linked[req].add(oid)
                     expected[req].add((p["id"], cp["id"]))
     for req, keys in expected.items():
+        m.execution_keys[req] = sorted(keys)
         run_ids = {rid for k in keys for rid in observations[k]}
         states = {s for k in keys for s in observations[k].values()}
         if "fail" in states:
