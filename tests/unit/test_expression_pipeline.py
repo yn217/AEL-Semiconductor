@@ -4,6 +4,16 @@ from sael.core import expression_engine as engine
 
 
 class ExpressionPipelineTests(unittest.TestCase):
+    def test_type_errors_in_later_branch_precede_unsupported_operations(self):
+        stages = []
+        with patch.object(engine.expr_eval, 'evaluate', side_effect=AssertionError('evaluated')):
+            result = engine.evaluate_spec_expression('mystery(1) || (1 && true)', stage_log=stages)
+        self.assertEqual(result['status'], 'error')
+        self.assertEqual(result['diagnostics'][0]['code'], 'NOT_BOOL')
+        self.assertNotIn('evaluate', stages)
+        result = engine.evaluate_spec_expression('mystery(1)')
+        self.assertEqual((result['status'], result['stage']), ('unsupported', 'operations'))
+
     def test_order_and_dependencies(self):
         stages = []
         result = engine.evaluate_spec_expression("1 == 1", stage_log=stages)

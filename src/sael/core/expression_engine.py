@@ -149,10 +149,22 @@ def _require_bool(type_, op):
         raise _Stop('error', 'NOT_BOOL', f'{op} needs Bool operands, got {type_[0]}')
 
 
-def _static_type(item, bindings, scope):
+def _static_type(item, bindings, scope, deferred=None):
+    def child(node):
+        return _static_type(node, bindings, scope, deferred)
+
+    def operation(check):
+        try:
+            return check()
+        except _Stop as stop:
+            if stop.status == 'unsupported' and deferred is not None:
+                deferred.append(stop)
+                return None
+            raise
+
     kind = item['kind']
     if kind == 'group':
-        return _static_type(item['operand'], bindings, scope)
+        return child(item['operand'])
     if kind == 'literal':
         return _type_of(expr_eval._literal(item['text']))
     if kind == 'ref':
@@ -166,14 +178,14 @@ def _static_type(item, bindings, scope):
             return actual
         return scope.get(item['text']) if scope else None
     if kind == 'not':
-        _require_bool(_static_type(item['operand'], bindings, scope), '!')
+        _require_bool(child(item['operand']), '!')
         return ('Bool',)
     if kind in _LOGIC:
         for side in ('left', 'right'):
-            _require_bool(_static_type(item[side], bindings, scope), kind)
+            _require_bool(child(item[side]), kind)
         return ('Bool',)
     if kind in _COMPARE:
-        left, right = (_static_type(item[side], bindings, scope) for side in ('left', 'right'))
+        left, right = (child(item[side]) for side in ('left', 'right'))
         if kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
             for side_type in (left, right):
                 if side_type is not None and side_type[0] in ('Bool', 'Enum'):
@@ -195,19 +207,24 @@ def _static_type(item, bindings, scope):
                 raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
         return ('Bool',)
     if kind == 'neg':
-        operand = _static_type(item['operand'], bindings, scope)
+        operand = child(item['operand'])
         if operand is not None and operand[0] == 'Bits':
-            raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
+            return operation(lambda: _numeric_type('-', [operand]))
         if operand is not None and operand[0] not in ('Int', 'Numeric'):
             raise _Stop('error', 'TYPE_MISMATCH', f'unary - needs Int, got {operand[0]}')
         return operand if operand is not None else ('Numeric',)
     if kind == 'call':
+        types = [child(arg) for arg in item['args']]
         if item['name'] not in _FUNCTIONS:
-            raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")
-        return _call_type(item['name'], [_static_type(arg, bindings, scope) for arg in item['args']])
+            stop = _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")
+            if deferred is not None:
+                deferred.append(stop)
+                return None
+            raise stop
+        return operation(lambda: _call_type(item['name'], types))
     if kind in expr_eval._ARITHMETIC:
-        types = [_static_type(item[side], bindings, scope) for side in ('left', 'right')]
-        return _numeric_type(expr_eval._ARITHMETIC[kind], types)
+        types = [child(item[side]) for side in ('left', 'right')]
+        return operation(lambda: _numeric_type(expr_eval._ARITHMETIC[kind], types))
     if kind == 'unknown':
         raise _Stop('unsupported', 'UNSUPPORTED_SYNTAX', item.get('reason', 'unsupported expression'))
     raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
@@ -258,13 +275,17 @@ def _valid_scope(scope):
 def _typecheck(tree, bindings, scope):
     """Type and operation check of every node, including branches a short circuit would skip."""
     bindings = bindings or {}
+    deferred = []
     try:
         for item, _ in _walk(tree):
             if item['kind'] == 'literal':
                 expr_eval._literal(item['text'])
-        _static_type(tree, bindings, scope)
+        _static_type(tree, bindings, scope, deferred)
     except _Stop as stop:
         return _fail(stop.status, stop.code, stop.message, 'typecheck' if stop.status == 'error' else 'operations')
+    if deferred:
+        stop = deferred[0]
+        return _fail(stop.status, stop.code, stop.message, 'operations')
     return None
 
 
