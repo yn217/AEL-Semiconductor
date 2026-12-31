@@ -14,6 +14,26 @@ import serve
 
 
 class StaticAssetsTest(unittest.TestCase):
+    def test_cache_enforces_byte_and_entry_budgets(self):
+        with TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / (str(i) + '.js') for i in range(4)]
+            for path, size in zip(paths, (4, 4, 4, 20)):
+                path.write_bytes(b'x' * size)
+            cache = AssetCache(max_entries=2, max_bytes=9)
+            first = cache.get(paths[0])
+            cache.get(paths[1])
+            self.assertIs(first, cache.get(paths[0]))
+            cache.get(paths[2])
+            self.assertNotIn(paths[1], cache.entries)
+            self.assertEqual(cache.cached_bytes, 8)
+            cache.get(paths[3])
+            self.assertNotIn(paths[3], cache.entries)
+            self.assertIs(first, cache.get(paths[0]))
+            paths[0].write_bytes(b'changed')
+            cache.get(paths[0])
+            self.assertEqual(cache.cached_bytes, 7)
+            self.assertNotIn(paths[2], cache.entries)
+
     def test_viewer_modules_are_allowed(self):
         modules = [path.relative_to(ROOT / "viewer").as_posix() for path in (ROOT / "viewer").rglob("*")
                    if path.suffix in {".js", ".mjs"}]

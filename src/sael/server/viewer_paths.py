@@ -440,6 +440,9 @@ LEGACY_URLS = frozenset({
 })
 
 CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/features/decision-table/decision-record-editor.mjs",
+    "/features/operation-combination/interaction-record-editor.mjs",
+    "/state/text-history.mjs",
     "/components/catalog.html",
     "/components/catalog.mjs",
     "/features/ai-review/human-first-session.mjs",

@@ -15,7 +15,12 @@ class Asset:
 
 
 class AssetCache:
-    def __init__(self):
+    def __init__(self, max_entries=256, max_bytes=32 * 1024 * 1024):
+        if max_entries < 1 or max_bytes < 1:
+            raise ValueError("positive asset cache limits required")
+        self.max_entries = max_entries
+        self.max_bytes = max_bytes
+        self.cached_bytes = 0
         self.entries = OrderedDict()
         self.pending = {}
         self.lock = Lock()
@@ -38,10 +43,17 @@ class AssetCache:
             try:
                 stamp, asset = self.read_asset(path)
                 with self.lock:
-                    self.entries[path] = (stamp, asset)
-                    self.entries.move_to_end(path)
-                    while len(self.entries) > 64:
-                        self.entries.popitem(last=False)
+                    previous = self.entries.pop(path, None)
+                    if previous:
+                        self.cached_bytes -= self.asset_size(previous[1])
+                    size = self.asset_size(asset)
+                    # Oversized assets may be served without evicting the cache.
+                    if size <= self.max_bytes:
+                        self.entries[path] = (stamp, asset)
+                        self.cached_bytes += size
+                        while len(self.entries) > self.max_entries or self.cached_bytes > self.max_bytes:
+                            _, (_, evicted) = self.entries.popitem(last=False)
+                            self.cached_bytes -= self.asset_size(evicted)
                     del self.pending[path]
                 flight.set_result(None)
                 return asset
@@ -51,6 +63,10 @@ class AssetCache:
                         del self.pending[path]
                 flight.set_exception(error)
                 raise
+
+    @staticmethod
+    def asset_size(asset):
+        return len(asset.body) + (len(asset.compressed) if asset.compressed else 0)
 
     @staticmethod
     def stamp(stat):
