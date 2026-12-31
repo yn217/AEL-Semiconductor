@@ -69,6 +69,9 @@ def check_schedule(pattern, schedule):
         domains[ref] = row.get("domainRef")
     for row in schedule:
         ref = row.get("stepRef")
+        if row.get("endCondition"):
+            out.append(_d("stimulus", "manual-end-condition", ref,
+                          "natural-language end condition needs manual confirmation; not executed", "manual"))
         for dep in deps[ref]:
             if dep not in known and dep not in domains:
                 out.append(_d("stimulus", "unknown-step", dep, f"{ref} dependsOn unknown step"))

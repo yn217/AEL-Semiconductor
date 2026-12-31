@@ -26,6 +26,11 @@ def codes(r):
 
 
 class T(unittest.TestCase):
+    def test_schedule_end_condition_requires_manual_review(self):
+        result = inspect_pattern(pat(), OB, schedule=[dict(stepRef='S1', endCondition='until full')])
+        self.assertEqual(result['status'], 'manual-review')
+        self.assertIn('manual-end-condition', codes(result))
+
     def test_draft_tbd_is_not_checked_even_with_evidence(self):
         p = pat(); p['expected'][0]['expected'] = 'TBD'
         result = inspect_pattern(p, OB, evidence={'CP1': 'pass'})
