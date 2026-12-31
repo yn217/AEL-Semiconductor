@@ -146,5 +146,17 @@ class CsrD05(unittest.TestCase):
         self.assertIn("ALIAS_RANGE_MISMATCH", codes(csr.check_register(8, [field("A", 0, 3), field("B", 0, 7, aliasOf="A")])))
 
 
+class CsrAt05FieldEvidence(unittest.TestCase):
+    def test_field_evidence_keeps_its_own_source_range(self):
+        from sael.core.register_map_view import build_register_map_view
+        reg = dict(id="R", name="CTRL", offsetBytes=0, widthBits=8, count=1,
+                   links={"rtl": ["REG-RTL"]}, fields=[dict(name="EN", lsb=0, msb=0,
+                   links={"rtl": [{"artifactRef": "FIELD-RTL", "startLine": 52, "endLine": 54}]})])
+        view = build_register_map_view(dict(baseBytes=0, registers=[reg]))
+        links = view["registers"]["R"]["fields"][0]["links"]
+        self.assertEqual(links["rtl"]["targets"], [dict(artifactRef="FIELD-RTL", startLine=52, endLine=54)])
+        self.assertEqual(links["spec"]["status"], "unknown")
+
+
 if __name__ == "__main__":
     unittest.main()
