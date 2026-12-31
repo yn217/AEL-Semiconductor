@@ -1,5 +1,6 @@
 """Populate the M2 derived index from canonical snapshot records."""
 import json
+from functools import lru_cache
 from combination_identity import identity_key, interaction_canonical
 
 KINDS = ("DecisionTable", "OperationDefinition", "InteractionCase", "ExplorationPlan",
@@ -16,11 +17,11 @@ def populate(db, snapshot, cancel=None):
         SELECT snapshot_id,entity_id FROM comb_record WHERE snapshot_id=? AND kind='DecisionTable'""", (snapshot,))
     db.execute("""INSERT INTO comb_operation(snapshot_id,operation_id)
         SELECT snapshot_id,entity_id FROM comb_record WHERE snapshot_id=? AND kind='OperationDefinition'""", (snapshot,))
-    def group(kind):
-        return {key: json.loads(raw) for key, raw in db.execute(
-            "SELECT entity_id,json FROM comb_record WHERE snapshot_id=? AND kind=? ORDER BY entity_id",
-            (snapshot, kind))}
-    operations, resources = group("OperationDefinition"), group("ResourceDefinition")
+    @lru_cache(maxsize=4096)
+    def lookup(kind, key):
+        row = db.execute("SELECT json FROM comb_record WHERE snapshot_id=? AND entity_id=? AND kind=?",
+                         (snapshot, key, kind)).fetchone()
+        return json.loads(row[0]) if row else None
     for key, raw in db.execute("""SELECT entity_id,json FROM comb_record
             WHERE snapshot_id=? AND kind='InteractionCase' ORDER BY entity_id""", (snapshot,)):
         if cancel and cancel():
@@ -29,8 +30,11 @@ def populate(db, snapshot, cancel=None):
         # Canonicalization accepts record collections, not ID dictionaries.
         # Restrict each collection to this case's references to avoid scanning
         # the entire catalog for every indexed case.
-        case_operations = [operations[k] for k in sorted({o['operationId'] for o in case['occurrences']}) if k in operations]
-        case_resources = [resources[k] for k in sorted({b['resourceRef'] for b in case['resourceBindings']}) if k in resources]
+        case_operations = [value for key in sorted({o['operationId'] for o in case['occurrences']})
+                           if (value := lookup('OperationDefinition', key)) is not None]
+        case_resources = [value for key in sorted({b['resourceRef'] for b in case['resourceBindings']})
+                          if (value := lookup('ResourceDefinition', key)) is not None]
+        operations = {item['id'] for item in case_operations}
         semantic = identity_key(interaction_canonical(case, case_operations, case_resources), interaction=True)
         db.execute("INSERT INTO comb_interaction(snapshot_id,case_id,semantic_key) VALUES(?,?,?)",
                    (snapshot, key, semantic))
