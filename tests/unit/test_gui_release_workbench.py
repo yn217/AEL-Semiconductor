@@ -9,6 +9,34 @@ from sael.core import gui_release_workbench as workbench
 
 
 class GuiReleaseWorkbenchTest(unittest.TestCase):
+    def test_restore_evidence_must_cover_all_current_stores(self):
+        context = dict(projectId='P', snapshotId='S', profileId='F')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            coverage = root / '.sael/coverage'
+            coverage.mkdir(parents=True)
+            names = ['.sael/coverage/human-reviews.sqlite3', '.sael/coverage/gui-release.sqlite3']
+            for name in names:
+                db = sqlite3.connect(root / name)
+                try:
+                    db.execute('CREATE TABLE decisions(value TEXT)')
+                    db.commit()
+                finally:
+                    db.close()
+            def backup_plan(paths):
+                preview = workbench.backup_preview(root, context, paths)
+                backup = workbench.create_backup(root, context, paths, preview['previewDigest'])
+                restore = workbench.stage_restore(root, context, backup['backupId'])
+                staged = workbench.stage_restore(root, context, backup['backupId'], restore['previewDigest'], True)
+                return dict(layers=['schema-data'], backupId=backup['backupId'], backupDigest=restore['previewDigest'],
+                            restoreId=staged['restoreId'], restoreTestDigest=staged['restoreDigest'])
+            partial = workbench.verify_migration_backups(root, context, [backup_plan(names[:1])])[0]
+            self.assertFalse(partial['verified'])
+            self.assertEqual(partial['missingSources'], [names[1]])
+            complete = workbench.verify_migration_backups(root, context, [backup_plan(names)])[0]
+            self.assertTrue(complete['verified'])
+            self.assertEqual(complete['missingSources'], [])
+
     def test_build_identity_tracks_runtime_contracts_and_assets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

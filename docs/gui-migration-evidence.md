@@ -23,3 +23,5 @@ Workbench のバックアップ復元プレビューが返す `previewDigest` �
 戻り値の `restoreId` と `restoreDigest` を計画の `restoreId` と
 `restoreTestDigest` に設定する。評価時に receipt、復元ファイル、元バックアップの
 ハッシュとスコープを照合する。正本への適用や運用上の復旧試験は別途承認が必要となる。
+
+評価時には `.sael/coverage/*.sqlite3` の現行ストア全体を確認する。人間レビューと GUI 受入記録のストアも対象となる。複数の計画に分けてバックアップできる。未収録のストアは `missingSources` として報告し、隔離復元が確認できるまで評価を停止する。

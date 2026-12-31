@@ -28,6 +28,11 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     q('result').textContent=JSON.stringify(value,null,2)
     const warnings=q('backup-warnings');warnings.replaceChildren()
     for(const backup of value?.migration?.evidence?.backups||[]){
+      if(backup.missingSources?.length){
+        const message=document.createElement('p')
+        message.textContent='バックアップと隔離復元の証跡が不足しています。対象 '+backup.missingSources.join('、')
+        warnings.append(message)
+      }
       if(!backup.changedSources?.length)continue
       const message=document.createElement('p')
       message.textContent='現行DBがバックアップ後に変更されています。再バックアップと隔離先への復元確認が必要です。対象 '+backup.changedSources.join('、')

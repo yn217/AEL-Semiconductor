@@ -153,7 +153,7 @@ def db_name(name):
     if not isinstance(name, str):
         raise ValueError('database path required')
     p = PurePosixPath(name.replace('\\', '/'))
-    if len(p.parts) != 3 or p.parts[:2] != ('.sael', 'coverage') or p.suffix != '.sqlite3' or p.name == 'gui-release.sqlite3':
+    if len(p.parts) != 3 or p.parts[:2] != ('.sael', 'coverage') or p.suffix != '.sqlite3':
         raise ValueError('only coverage databases may be backed up')
     return p.as_posix()
 
@@ -279,6 +279,7 @@ def stage_restore(root, context, ident, expected=None, commit=False):
 def verify_migration_backups(root, context, plans):
     """Verify backup and isolated restore receipts without changing canonical data."""
     results = []
+    covered = set()
     for index, plan in enumerate(plans):
         if 'schema-data' not in plan['layers']:
             continue
@@ -313,9 +314,19 @@ def verify_migration_backups(root, context, plans):
             current = backup_sources(root, sorted(files))
             changed_sources = [name for name in sorted(files) if current[name] != backup['sources'].get(name)]
             verified &= not changed_sources
+            if verified:
+                covered.update(files)
         except (ValueError, OSError, TypeError, KeyError):
             verified = False
         results.append(dict(planIndex=index, verified=verified, changedSources=changed_sources))
+    # A valid subset of backups cannot prove preservation of the other review,
+    # draft and receipt stores. Include the release report store itself.
+    directory = check_relative_path(root, '.sael/coverage')
+    required = {'.sael/coverage/' + path.name for path in directory.glob('*.sqlite3') if path.is_file()}
+    missing = sorted(required - covered)
+    for result in results:
+        result['missingSources'] = missing
+        result['verified'] &= not missing
     return results
 
 
