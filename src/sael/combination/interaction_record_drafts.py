@@ -62,12 +62,40 @@ def validate(model, case, originals, operations):
                 check_anchors(child)
     check_anchors(case)
     domain = model.records.get(case["domainRef"], {})
-    if domain.get("kind") != "DomainDefinition" or domain.get("profileId") != model.profile:
+    if (domain.get("kind") != "DomainDefinition" or domain.get("profileId") != model.profile
+            or domain.get("lifecycle") == "deprecated"):
         raise ValueError("Unresolved domain")
+    bindings = {}
     for binding in case["resourceBindings"]:
         resource = model.records.get(binding["resourceRef"], {})
-        if resource.get("kind") != "ResourceDefinition" or resource.get("domainRef") != case["domainRef"]:
+        if (resource.get("kind") != "ResourceDefinition" or resource.get("domainRef") != case["domainRef"]
+                or resource.get("profileId") != model.profile or resource.get("lifecycle") == "deprecated"):
             raise ValueError("Unresolved resource")
+        axes = {axis["id"]: set(axis["values"]) for axis in resource["identityAxes"]}
+        coordinates = binding["coordinates"]
+        if set(coordinates) != set(axes) or any(value not in axes.get(axis, ()) for axis, value in coordinates.items()):
+            raise ValueError("Invalid resource coordinates")
+        bindings[binding["label"]] = binding["resourceRef"]
+    for occurrence in case["occurrences"]:
+        operation = operations[occurrence["operationId"]]
+        labels = list(occurrence.get("resourceLabels", []))
+        if occurrence.get("resourceLabel"):
+            labels.append(occurrence["resourceLabel"])
+        if any(bindings[label] not in operation["resourceRefs"] for label in labels):
+            raise ValueError("Resource not declared by operation")
+    for expectation in case["expectations"]:
+        for ref in expectation["obligationRefs"]:
+            obligation = model.records.get(ref, {})
+            if (obligation.get("kind") != "VerificationObligation" or obligation.get("profileId") != model.profile
+                    or obligation.get("lifecycle") == "deprecated"):
+                raise ValueError("Unresolved verification obligation")
+    locations = [item["observable"] for item in case["initialConditions"] + case["expectations"]]
+    locations.extend(stimulus["observable"] for step in case["steps"] for stimulus in step["stimuli"])
+    for location in locations:
+        component = model.records.get(location["componentRef"], {})
+        if (component.get("kind") != "Component" or component.get("lifecycle") == "deprecated"
+                or model.profile not in component.get("profiles", [])):
+            raise ValueError("Unresolved observable component")
 
 
 def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False, reviewed=None):

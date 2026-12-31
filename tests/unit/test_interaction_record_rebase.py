@@ -7,6 +7,32 @@ from sael.combination import interaction_record_drafts as drafts
 
 
 class InteractionRebaseTests(unittest.TestCase):
+    def test_draft_rejects_invalid_resource_and_obligation_references(self):
+        model = SimpleNamespace(profile='P', snapshot_id='S', resolved=set(), records={
+            'D': dict(kind='DomainDefinition', profileId='P'),
+            'R': dict(kind='ResourceDefinition', profileId='P', domainRef='D',
+                      identityAxes=[dict(id='bank', values=['0', '1'])]),
+            'C': dict(kind='Component', profiles=['P']),
+            'O': dict(kind='VerificationObligation', profileId='P')})
+        case = dict(id='I', kind='InteractionCase', profileId='P', baseSnapshotId='S', lifecycle='draft', domainRef='D',
+                    resourceBindings=[dict(label='r', resourceRef='R', coordinates=dict(bank='0'))],
+                    occurrences=[dict(operationId='OP', resourceLabels=['r'])], initialConditions=[], steps=[],
+                    expectations=[dict(observable=dict(componentRef='C'), obligationRefs=['O'])])
+        operations = {'OP': dict(resourceRefs=['R'])}
+        with patch.object(drafts.model_loader, 'validate'), patch.object(drafts, 'validate_interaction'):
+            drafts.validate(model, case, {'I': case}, operations)
+            case['resourceBindings'][0]['coordinates']['bank'] = '9'
+            with self.assertRaisesRegex(ValueError, 'coordinates'):
+                drafts.validate(model, case, {'I': case}, operations)
+            case['resourceBindings'][0]['coordinates']['bank'] = '0'
+            operations['OP']['resourceRefs'] = []
+            with self.assertRaisesRegex(ValueError, 'not declared'):
+                drafts.validate(model, case, {'I': case}, operations)
+            operations['OP']['resourceRefs'] = ['R']
+            case['expectations'][0]['obligationRefs'] = ['missing']
+            with self.assertRaisesRegex(ValueError, 'obligation'):
+                drafts.validate(model, case, {'I': case}, operations)
+
     def test_rebase_requires_review_of_every_retained_override(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'draft.sqlite3'
