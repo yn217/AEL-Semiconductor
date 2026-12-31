@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import evidence
 import model_loader
-from run_noc_credit_directed import source_hashes, RTL_DIR
+from run_noc_credit_directed import source_hashes, RTL_DIR, validate_boundaries
 from sael.verification.noc_credit_workbench import smoke_checks
 
 
@@ -23,6 +23,7 @@ def digest(data):
 def validate_bundle(bundle, expected):
     if bundle.get('sourceHashes') != expected:
         raise ValueError('NoC source identity mismatch')
+    validate_boundaries(bundle)
     checks = smoke_checks(bundle['output'], bundle['returncode'])
     if [tuple(c) for c in bundle.get('checks', [])] != checks:
         raise ValueError('NoC checkpoint results mismatch')
@@ -65,7 +66,9 @@ def run(project):
 
     try:
         log_id, command_id = 'ART-LOG-' + token, 'ART-CMD-' + token
-        artifact(log_id, f'verif/directed-{token}.log', bundle['output'].encode('utf8'))
+        log = (bundle['output'] + '\nBoundary evidence:\n' + json.dumps(
+            dict(hashes=bundle['boundaryHashes'], results=bundle['boundaryResults']), ensure_ascii=False, indent=2))
+        artifact(log_id, f'verif/directed-{token}.log', log.encode('utf8'))
         command_bytes = json.dumps([command], separators=(',', ':')).encode()
         artifact(command_id, f'verif/command-{token}.json', command_bytes)
         if evidence.input_digests(model_loader.load(project)) != inputs:

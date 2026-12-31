@@ -14,6 +14,18 @@ from sael.verification.noc_credit_workbench import inspect_noc, receipt_bytes, e
 
 
 class NocInspectionEvidenceTests(unittest.TestCase):
+    def test_boundary_bundle_requires_current_benches_and_all_successes(self):
+        sys.path.insert(0, str(ROOT / 'tests'))
+        from run_noc_credit_directed import BOUNDARIES, boundary_hashes, validate_boundaries
+        bundle = dict(boundaryHashes=boundary_hashes(), boundaryResults={
+            name: dict(returncode=0, output=marker + '\n') for name, marker in BOUNDARIES.items()})
+        validate_boundaries(bundle)
+        for bad in (dict(bundle, boundaryHashes={}), dict(bundle, boundaryResults={}),
+                    dict(bundle, boundaryResults={**bundle['boundaryResults'],
+                         next(iter(BOUNDARIES)): dict(returncode=1, output='')})):
+            with self.assertRaises(ValueError):
+                validate_boundaries(bad)
+
     def test_directed_summary_requires_complete_successful_execution(self):
         from sael.verification.noc_credit_workbench import SMOKE_COUNTS, smoke_checks
         summary = 'SUMMARY ' + ' '.join(name + '=1' for name in SMOKE_COUNTS.values()) + ' errors=0\nPASS\n'
