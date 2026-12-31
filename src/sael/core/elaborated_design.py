@@ -139,29 +139,7 @@ def quality_problems(result):
     return problems
 
 
-def include_cycles(edges):
-    """Cycles in {file: [included files]}; each cycle starts and ends at the same file."""
-    cycles, state, stack, positions = [], {}, [], {}
-    for node in sorted(edges):
-        if node in state:
-            continue
-        state[node], positions[node] = 1, len(stack)
-        stack.append(node)
-        frames = [iter(sorted(edges.get(node, ())))]
-        while frames:
-            nxt = next(frames[-1], None)
-            if nxt is None:
-                finished = stack.pop()
-                positions.pop(finished)
-                state[finished] = 2
-                frames.pop()
-            elif state.get(nxt) == 1:
-                cycles.append(stack[positions[nxt]:] + [nxt])
-            elif nxt not in state:
-                state[nxt], positions[nxt] = 1, len(stack)
-                stack.append(nxt)
-                frames.append(iter(sorted(edges.get(nxt, ()))))
-    return cycles
+include_cycles = elaboration.include_cycles
 
 
 def stage_report(result):

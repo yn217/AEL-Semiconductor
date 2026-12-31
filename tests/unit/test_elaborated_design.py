@@ -36,6 +36,16 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(ed.include_cycles({"a": ["b"], "b": ["c"]}), [])
         self.assertEqual(ed.include_cycles({"a": ["a"]}), [["a", "a"]])
 
+    def test_include_cycle_stops_compilation_before_parser(self):
+        data = dict(sources=[], includes=[], tops=[], defines={}, parameters={}, includeDirs=[],
+                    includeEdges={"a": ["b"], "b": ["a"]})
+        with patch.object(elaboration, "_stage_and_compile") as compile_stage:
+            result = elaboration.compile_profile(data)
+        compile_stage.assert_not_called()
+        self.assertEqual(result["includeCycles"], [["a", "b", "a"]])
+        self.assertEqual(result["status"], "error")
+        self.assertFalse(ed.publishable(result))
+
     def test_clean_run_publishes_and_unsupported_stages_are_not_done(self):
         result = compile_text("module leaf; endmodule\nmodule top; leaf u(); endmodule\n")
         st = self.state(result)
