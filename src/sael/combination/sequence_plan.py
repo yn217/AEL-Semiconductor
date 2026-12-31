@@ -229,7 +229,8 @@ class Plan:
         elif mode == 'INTERVAL_BOUNDARY':
             a, b = p['events']; offset = self.offsets[index]
             same = known[a].get('clockDomain') and known[a].get('clockDomain') == known[b].get('clockDomain')
-            events = [event(a, 0, known), event(b, offset if same else None, known)]
+            events = [event(a, 0 if known[a].get('clockDomain') else None, known),
+                      event(b, offset if same else None, known)]
             boundary = offset in (p['low'], p['high'])
             role = ('boundary_unknown' if p.get('inclusive') is None else 'inside' if p['inclusive'] else 'outside') if boundary else \
                 'inside' if p['low'] < offset < p['high'] else 'outside'

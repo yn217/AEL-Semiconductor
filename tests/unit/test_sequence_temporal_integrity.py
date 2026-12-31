@@ -6,6 +6,12 @@ from sequence_exploration import compare_cycles, perspective_ledger
 
 
 class TemporalIntegrityTests(unittest.TestCase):
+    def test_interval_without_clock_does_not_assign_local_cycle(self):
+        p = plan.Plan({'a': {}, 'b': {}}, dict(mode='INTERVAL_BOUNDARY', events=['a', 'b'], low=1, high=2))
+        result = p.at(0)
+        self.assertTrue(result['details']['crossDomainUnknown'])
+        self.assertEqual([e['cycle'] for e in result['events']], [None, None])
+
     def test_perspectives_preserve_unassessed_and_require_exclusion_evidence(self):
         declarations = [dict(id='SEQ-008', revision=1, applicability='APPLICABLE', reason='reset stage',
                              evidenceRefs=['E'], generationMode='EVENT_INSERTION')]
