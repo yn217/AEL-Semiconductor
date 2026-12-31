@@ -20,6 +20,22 @@ import sael
 
 
 class TestModelCLI(unittest.TestCase):
+    def test_independent_parent_cycles_report_members_only(self):
+        self.assertEqual([], self.cli(0, "check", "--rule", "HIER-001")["diagnostics"])
+        parents = {"REQ-FIFO-001": "REQ-FIFO-001",
+                   "REQ-FIFO-002": "REQ-FIFO-003-A",
+                   "REQ-FIFO-003-A": "REQ-FIFO-003-B",
+                   "REQ-FIFO-003-B": "REQ-FIFO-002",
+                   "REQ-FIFO-003-C": "REQ-FIFO-003-B"}
+        for child, parent in parents.items():
+            path = self.side / "requirements" / f"{child}.json"
+            record = json.loads(path.read_text("utf8"))
+            record["parent"] = parent
+            path.write_text(json.dumps(record), encoding="utf8")
+        diagnostics = self.cli(1, "check", "--strict", "--rule", "HIER-001")["diagnostics"]
+        self.assertEqual({d["entityId"] for d in diagnostics if d["blocking"]},
+                         {"REQ-FIFO-001", "REQ-FIFO-002", "REQ-FIFO-003-A", "REQ-FIFO-003-B"})
+
     def test_duplicate_id_reports_all_source_paths_and_excludes_record(self):
         original = self.side / 'requirements/REQ-FIFO-006.json'
         for name in ('duplicate-a.json', 'duplicate-b.json'):

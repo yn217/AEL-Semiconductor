@@ -2859,12 +2859,16 @@ class Model:
                 self.report("ANC-001", rid, "Missing source anchor", partial=True)
         done = set()
         for node in sorted(parents):
-            path = set()
+            path, positions = [], {}
             while node in parents and node not in done:
-                if node in path:
-                    self.report("HIER-001", node, "Parent cycle")
+                if node in positions:
+                    # Report only cycle members, including self-loops. A
+                    # descendant leading into a cycle is not itself cyclic.
+                    for member in path[positions[node]:]:
+                        self.report("HIER-001", member, "Parent cycle")
                     break
-                path.add(node)
+                positions[node] = len(path)
+                path.append(node)
                 node = parents[node]
             done.update(path)
         self.check_reviews()
