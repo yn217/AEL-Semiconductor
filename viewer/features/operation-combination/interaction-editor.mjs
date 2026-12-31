@@ -24,7 +24,7 @@ function createCanonicalEditor(root,raw){
   let candidate=null,operations={},group='steps',index=0,rawMode=false,flush=()=>{}
   const groups=[['steps','ステップ'],['initialConditions','初期条件'],['occurrences','動作'],['relations','時間関係'],
     ['resourceBindings','資源割当'],['resourceRelations','資源関係'],['expectations','期待値']]
-  function field(label,value,kind='text',options=[]){
+  function field(label,value,kind='text',options=[],target=form){
     const wrap=node('label',label+' '),input=node(kind==='select'?'select':kind==='json'?'textarea':'input')
     if(kind==='select'){
       for(const value of ['',...new Set(options)]){
@@ -33,12 +33,49 @@ function createCanonicalEditor(root,raw){
     }
     input.value=kind==='json'?JSON.stringify(value??{},null,2):value??''
     if(kind==='json'){input.rows=4;input.style.width='100%'}
-    wrap.append(input);form.append(wrap,node('br'))
+    wrap.append(input);target.append(wrap,node('br'))
     const read=()=>kind==='json'?JSON.parse(input.value):kind==='number'?
       (input.value.trim()===''?undefined:Number(input.value)):kind==='list'?
         input.value.split(/[\s,]+/).filter(Boolean):input.value.trim()
     read.input=input
     return read
+  }
+  function expectationField(value){
+    const original=value||{kind:'unknown',reason:'',sourceAnchorRefs:[]}
+    const kind=field('期待値の種別',original.kind,'select',['literal','expression','hold','dont_care','undefined','unknown'])
+    const details=node('div');form.append(details)
+    let refs,reason,text,type,literal,readLiteral=()=>null
+    function render(current){
+      details.replaceChildren()
+      refs=field('原文 ID',current.sourceAnchorRefs||[],'list',[],details)
+      if(['undefined','unknown'].includes(kind()))reason=field('理由',current.reason||'','text',[],details)
+      if(kind()==='expression')text=field('式',current.text||'','text',[],details)
+      if(kind()==='literal'){
+        const value=current.value||{type:'text',value:''}
+        type=field('値の型',value.type,'select',['bool','integer','bits','text'],details)
+        const literalFields=node('div');details.append(literalFields)
+        function renderLiteral(v){
+          literalFields.replaceChildren()
+          literal=field('値',v??'',type()==='bool'?'select':'text',['true','false'],literalFields)
+          readLiteral=()=>{
+            const value=literal()
+            if(type()==='bool'&&!['true','false'].includes(value))throw Error('真偽値を選択してください。')
+            return type()==='bool'?value==='true':value
+          }
+        }
+        literal=null;renderLiteral(value.type==='bool'?String(value.value):value.value)
+        type.input.onchange=()=>renderLiteral('')
+      }
+    }
+    render(original)
+    kind.input.onchange=()=>render({sourceAnchorRefs:refs(),reason:'',text:'',value:{type:'text',value:''}})
+    return ()=>{
+      const result={kind:kind(),sourceAnchorRefs:refs()}
+      if(result.kind==='literal')result.value={type:type(),value:readLiteral()}
+      if(result.kind==='expression')result.text=text()
+      if(['undefined','unknown'].includes(result.kind))result.reason=reason()
+      return result
+    }
   }
   function button(label,fn){
     const b=node('button',label);b.type='button';b.onclick=fn;form.append(b);return b
@@ -90,7 +127,7 @@ function createCanonicalEditor(root,raw){
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
         add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象（JSON）','json')
-        add('expectation','期待値と根拠（JSON）','json');add('obligationRefs','義務 ID','list')
+        readers.expectation=expectationField(item.expectation);add('obligationRefs','義務 ID','list')
       }
     }
     flush=()=>{
