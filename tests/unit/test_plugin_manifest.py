@@ -99,6 +99,17 @@ class Manifest(unittest.TestCase):
         self.assertEqual(reg.providers("network"), [])
         self.assertEqual(reg.providers("cdc.detect"), ["ael.analyzer.cdc@1.0.0"])
 
+    def test_unknown_fields_and_invalid_semver_are_not_ready(self):
+        for manifest in (mut(extra=True), mut(runtime=dict(FAKE["runtime"], shell=True)),
+                         mut(execution=dict(FAKE["execution"], network=True)),
+                         mut(version="1.0.0-01"), mut(version="1.0.0-alpha..1")):
+            with self.subTest(manifest=manifest):
+                self.assertEqual(p.check_manifest(manifest, HOST)["status"], "Invalid")
+        first = p.check_manifest(FAKE, HOST)
+        second = p.check_manifest(mut(name="Changed"), HOST)
+        self.assertNotEqual(first["manifestDigest"], second["manifestDigest"])
+        self.assertFalse(first["executionAuthorized"])
+
 
 if __name__ == "__main__":
     unittest.main()
