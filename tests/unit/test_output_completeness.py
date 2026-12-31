@@ -30,6 +30,13 @@ def raw(*recs):
 
 
 class OutputCompletenessTest(unittest.TestCase):
+    def test_provider_finish_variants_never_hide_truncation(self):
+        for reason in ('MAX_TOKENS', 'max-output-tokens', ' LENGTH '):
+            result = check_output(self.manifest(1), raw(rec(0)), {'finishReason': reason})
+            self.assertEqual(result['termination'], 'TRUNCATED')
+            self.assertFalse(result['complete'])
+        self.assertEqual(check_output(self.manifest(1), raw(rec(0)), {'finishReason': []})['termination'], 'UNKNOWN')
+
     def manifest(self, n):
         return dict(S, expected=[exp(i) for i in range(n)])
 

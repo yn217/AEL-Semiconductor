@@ -78,15 +78,20 @@ def check_output(manifest, raw_output, finish=None):
         if not all(isinstance(v, str) and v.strip() for v in key) or key in expected:
             raise ValueError('invalid or duplicate expected obligation')
         expected.add(key)
-    reason = (finish or {}).get('finishReason')
+    if finish is not None and not isinstance(finish, dict):
+        raise ValueError('finish must be an object or null')
+    raw_reason = (finish or {}).get('finishReason')
+    # Providers differ in capitalization and separators. Unknown values stay
+    # UNKNOWN; never infer a successful finish from an arbitrary value.
+    reason = raw_reason.strip().lower().replace('-', '_') if isinstance(raw_reason, str) else raw_reason
     if reason is None:
         termination = 'UNKNOWN'
         diagnostics.append(_diag('TRN-001', 'UNKNOWN', None, 'FINISH_REASON_UNAVAILABLE', 'NONE'))
-    elif reason in TRUNCATING_REASONS:
+    elif isinstance(reason, str) and reason in TRUNCATING_REASONS:
         termination = 'TRUNCATED'
         diagnostics.append(_diag('TRN-001', 'CONFIRMED_STRUCTURAL', None, 'FINISH_' + reason.upper(),
-                                 'REQUEUE', finishReason=reason))
-    elif reason in {'stop', 'end_turn', 'completed'}:
+                                 'REQUEUE', finishReason=raw_reason))
+    elif isinstance(reason, str) and reason in {'stop', 'end_turn', 'completed'}:
         termination = 'NORMAL'
     else:
         termination = 'UNKNOWN'
