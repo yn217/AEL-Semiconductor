@@ -37,9 +37,11 @@ export function renderPatternVerdict(host,payload,context,onSelect,onSource){
       td.textContent=value
       td.dataset.state=stale||cp.mismatch?'stale':field==='counted'&&cp.counted==null?'unknown':'known'
       if(field==='id'&&!stale&&!cp.mismatch){
-        for(const ref of cp.sourceAnchorRefs||[]){
-          const link=document.createElement('button');link.type='button';link.textContent=ref
-          link.onclick=e=>{e.stopPropagation();onSource?.(ref)};td.append(link)
+        for(const [key,label] of [['sourceAnchorRefs','原文'],['checkerAnchorRefs','SVA'],['scoreboardAnchorRefs','scoreboard']]){
+          for(const ref of cp[key]||[]){
+            const link=document.createElement('button');link.type='button';link.textContent=label+' · '+ref
+            link.onclick=e=>{e.stopPropagation();onSource?.(ref)};td.append(link)
+          }
         }
       }
     }

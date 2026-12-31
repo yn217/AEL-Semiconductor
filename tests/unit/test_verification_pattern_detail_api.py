@@ -85,7 +85,7 @@ class PatternDetailApi(unittest.TestCase):
     def test_unjudgeable_cases_are_unknown_not_confirmed(self):
         self.assertEqual(self.verdict([])['status'], 'unknown')
         self.assertEqual(self.verdict([dict(id='A', result='pass', freshness='current')])['status'], 'unknown')
-        self.assertEqual(self.verdict([self.cp('A', 'na', naApproved=True), self.cp('B', 'pass')])['status'], 'unknown')
+        self.assertEqual(self.verdict([self.cp('A', 'na', naApproved=True), self.cp('B', 'pass')])['status'], 'incomplete')
         self.assertEqual(self.verdict([self.cp('A', 'na')])['status'], 'incomplete')
 
     def test_other_snapshot_or_profile_evidence_is_not_counted(self):

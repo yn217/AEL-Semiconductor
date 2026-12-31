@@ -273,16 +273,19 @@ def pattern_verdict(profile_id, snapshot_id, checkpoints):
         if mismatch:
             fresh = "none"
         counted = None
-        if result == "na" and not mismatch:
+        if result == "na" and not mismatch and fresh in ("current", "none"):
             counted = "na" if cp.get("naApproved") is True else None
         elif fresh == "current" and result in ("pass", "fail"):
             counted = result
-        refs = cp.get("sourceAnchorRefs") or []
-        if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
-            raise ValueError("invalid source anchors for " + str(cid))
+        anchors = {}
+        for key in ("sourceAnchorRefs", "checkerAnchorRefs", "scoreboardAnchorRefs"):
+            refs = cp.get(key) or []
+            if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
+                raise ValueError("invalid anchors for " + str(cid))
+            anchors[key] = [] if mismatch else refs
         items.append(dict(id=cid, required=cp.get("required") is True, result=result,
                           freshness=fresh, counted=counted, mismatch=mismatch,
-                          sourceAnchorRefs=[] if mismatch else refs))
+                          **anchors))
     required = [i for i in items if i["required"]]
     if not required:
         status, reason = "unknown", "no required checkpoint"
@@ -292,8 +295,6 @@ def pattern_verdict(profile_id, snapshot_id, checkpoints):
         status, reason = "pass", "all required checkpoints passed"
     elif all(i["counted"] == "na" for i in required):
         status, reason = "na", "all required checkpoints approved NA"
-    elif any(i["counted"] == "na" for i in required) and all(i["counted"] in ("pass", "na") for i in required):
-        status, reason = "unknown", "pass/NA mix is not defined by the spec"
     else:
         status, reason = "incomplete", "required checkpoint not passed"
     return dict(status=status, reason=reason, profileId=profile_id, snapshotId=snapshot_id,

@@ -176,8 +176,8 @@ class PatternVerdictTest(unittest.TestCase):
         self.assertEqual(verdict([cp("A", "na", "none", naApproved=True)])["status"], "na")
         self.assertEqual(verdict([cp("A", "na", "none")])["status"], "incomplete")
 
-    def test_pass_na_mix_and_no_required_are_unknown(self):
-        self.assertEqual(verdict([cp("A"), cp("B", "na", "none", naApproved=True)])["status"], "unknown")
+    def test_pass_na_mix_is_incomplete_and_no_required_is_unknown(self):
+        self.assertEqual(verdict([cp("A"), cp("B", "na", "none", naApproved=True)])["status"], "incomplete")
         self.assertEqual(verdict([cp("A", required=False)])["status"], "unknown")
         self.assertEqual(verdict([])["status"], "unknown")
 
