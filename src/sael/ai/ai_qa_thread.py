@@ -87,12 +87,12 @@ class QuestionLedger:
             raise ValueError('Answer scope differs from the question')
         preview = preview_answer(model, ai_answer)
         answer_version = last['designerAnswer']['version']
-        record_id = 'AR-' + _digest(dict(questionRef=question_id, inputDigest=preview['inputDigest'],
+        record_id = 'AR-' + _digest(dict(questionRef=question_id, answerDigest=preview['answerDigest'],
                                          answerVersion=answer_version))[:24]
         return self._append(question_id, expected_version, 'reevaluated',
                             reevaluation=dict(id=record_id, questionRef=question_id,
                                               parentAnswerRef=last['parentAnswerRef'],
-                                              inputDigest=preview['inputDigest'], verdict=preview['verdict'],
+                                              inputDigest=preview['inputDigest'], answerDigest=preview['answerDigest'], verdict=preview['verdict'],
                                               modelId=preview['modelId'], answerVersion=answer_version,
                                               findings=preview['findings'],
                                               citations=check_citations(model, ai_answer)['citations'],

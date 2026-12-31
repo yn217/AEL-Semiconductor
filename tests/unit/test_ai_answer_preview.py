@@ -44,9 +44,21 @@ class AnswerPreviewTests(unittest.TestCase):
     def test_source_scope_is_independent_of_answer_content(self):
         first = preview_answer(self.model, self.answer)
         second = preview_answer(self.model, dict(self.answer, modelLabel='other', summary='Different answer'))
-        self.assertNotEqual(first['inputDigest'], second['inputDigest'])
+        self.assertEqual(first['inputDigest'], second['inputDigest'])
+        self.assertNotEqual(first['answerDigest'], second['answerDigest'])
         self.assertEqual(first['sourceScopeDigest'], second['sourceScopeDigest'])
         self.assertTrue(first['targetScopeOnly'])
+
+    def test_question_bundle_digest_is_separate_from_answer_and_bound_to_question(self):
+        request = {k: self.answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
+        request['question'] = 'Check the condition'
+        first = preview_answer(self.model, self.answer, question_request=request)
+        second = preview_answer(self.model, dict(self.answer, summary='Other answer'), question_request=request)
+        changed = preview_answer(self.model, self.answer, question_request=dict(request, question='Other question'))
+        self.assertEqual(first['inputBundleDigest'], second['inputBundleDigest'])
+        self.assertNotEqual(first['inputBundleDigest'], changed['inputBundleDigest'])
+        self.assertFalse(first['truthAssured'])
+        self.assertEqual(first['semanticSupport'], 'not_evaluated')
 
     def test_question_exports_only_registered_scope(self):
         request = {k: self.answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
@@ -153,3 +165,5 @@ class AnswerPreviewTests(unittest.TestCase):
         result = check_citations(model, self.answer)
         self.assertEqual(result['citations'][0]['status'], 'source_digest_mismatch')
         self.assertFalse(result['allExact'])
+        with self.assertRaisesRegex(ValueError, 'source_digest_mismatch'):
+            preview_answer(model, self.answer)

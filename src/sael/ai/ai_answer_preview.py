@@ -80,18 +80,25 @@ def question_bundle(model, request):
         except ValueError:
             unavailable.append(dict(anchorId=anchor_id, reason='range_unavailable'))
             continue
-        citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote))
+        status, _ = _citation_status(model, dict(anchorId=anchor_id, quote=quote), anchors)
+        if status != 'exact_match':
+            unavailable.append(dict(anchorId=anchor_id, reason=status))
+            continue
+        citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote,
+                              sourceHash=source.hash, anchorDigest=answer_digest(anchor)))
     source_digests = [dict(anchorId=c['anchorId'], sha256=sha256(c['quote'].encode('utf8')).hexdigest())
                       for c in citations]
-    return dict(request, citations=citations, unavailableAnchors=unavailable, verificationPatterns=patterns,
-                sourceDigests=source_digests, provenance='local source anchors; review before sharing')
+    bundle = dict(request, citations=citations, unavailableAnchors=unavailable, verificationPatterns=patterns,
+                  sourceDigests=source_digests, provenance='local source anchors; review before sharing')
+    bundle['inputBundleDigest'] = answer_digest(bundle)
+    return bundle
 
 
 def answer_digest(answer):
     return sha256(json.dumps(answer, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 
 
-def preview_answer(model, answer):
+def preview_answer(model, answer, *, question_request=None):
     fields = {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'modelLabel',
               'verdict', 'summary', 'findings', 'limitations'}
     if not isinstance(answer, dict) or not fields <= set(answer) or set(answer) - fields - {'counterevidence'}:
@@ -138,12 +145,10 @@ def preview_answer(model, answer):
         if anchor_id in seen or anchor_id not in model.resolved:
             raise ValueError('Duplicate or unresolved anchor')
         seen.add(anchor_id)
+        status, span = _citation_status(model, item, allowed)
+        if status != 'exact_match':
+            raise ValueError('Finding citation: ' + status)
         anchor = model.records[anchor_id]
-        span = model.anchor_spans[anchor_id]
-        source = model.sources[anchor['artifact']]
-        actual = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
-        if item['quote'] != actual:
-            raise ValueError('Quote differs from the registered anchor')
         findings.append(dict(item, artifactId=anchor['artifact'], span=span))
     # This identifies the selected local source scope, independently of answer
     # content. It does not attest to the actual prompt or provider independence.
@@ -153,9 +158,17 @@ def preview_answer(model, answer):
                       sourceHash=model.sources[model.records[a]['artifact']].hash
                       if a in model.resolved and model.records.get(a, {}).get('artifact') in model.sources else None)
                  for a in sorted(allowed)]))
+    bundle_digest = None
+    if question_request is not None:
+        if any(question_request.get(k) != answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')):
+            raise ValueError('Question and answer scope differ')
+        bundle_digest = question_bundle(model, question_request)['inputBundleDigest']
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, requirementId=req['id'],
                 targetRefs=answer['targetRefs'],
-                targetId=', '.join(sorted(answer['targetRefs'])) or req['id'], inputDigest=answer_digest(answer),
+                targetId=', '.join(sorted(answer['targetRefs'])) or req['id'], inputDigest=bundle_digest or scope_digest,
+                inputBundleDigest=bundle_digest, answerDigest=answer_digest(answer),
+                inputBasis='question_bundle' if bundle_digest else 'source_scope_only',
+                semanticSupport='not_evaluated', truthAssured=False, approved=False,
                 sourceScopeDigest=scope_digest, targetScopeOnly=True,
                 modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'], summary=answer['summary'],
                 findings=findings, counterevidence=checked_counter, limitations=answer['limitations'], status='candidate_review')
