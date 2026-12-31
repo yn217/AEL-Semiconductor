@@ -32,6 +32,24 @@ def statuses(item):
 
 
 class ReadView(unittest.TestCase):
+    def test_comparison_requires_unique_current_scoped_source(self):
+        comparison = dict(faultRef="FI-1", snapshotId=S, profileId=P, instancePath=["top"],
+                          sourceAnchorRefs=["ANC-1"], expected={"correctedValue": "data"},
+                          observed={"snapshot": S, "profile": P, "injectedBits": [1], "correctedValue": "data"})
+        def read(entries, anchors=("ANC-1",)):
+            return rv.read_view(S, P, [prot(), fault()], comparisons=entries, anchor_ids=anchors)["injections"][0]
+        item = read([comparison])
+        self.assertEqual(item["comparisonState"], "current")
+        self.assertEqual(statuses(item)["correctedValue"], "match")
+        self.assertEqual(item["comparisonAnchorRefs"], ["ANC-1"])
+        for entries, anchors in (([comparison, comparison], ("ANC-1",)), ([comparison], ())):
+            item = read(entries, anchors)
+            self.assertEqual(item["comparisonState"], "unknown")
+            self.assertEqual(statuses(item)["correctedValue"], "unknown")
+        item = read([dict(comparison, snapshotId="old")])
+        self.assertEqual((item["comparisonState"], item["stale"]), ("stale", True))
+        self.assertEqual(set(statuses(item).values()), {"unknown"})
+
     def test_duplicate_protection_is_ambiguous_and_stale_class_is_unknown(self):
         item = rv.read_view(S, P, [prot(), prot(guaranteedCorrection=0), fault()])["injections"][0]
         self.assertEqual(item["findings"][0]["code"], "TARGET_PROTECTION_AMBIGUOUS")

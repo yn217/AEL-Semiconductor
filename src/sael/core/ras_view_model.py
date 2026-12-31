@@ -30,8 +30,23 @@ def _exclusion_basis(record):
             and all(isinstance(r, str) and r for r in refs))
 
 
-def read_view(snapshot_id, profile_id, records):
+def read_view(snapshot_id, profile_id, records, *, comparisons=(), anchor_ids=None):
+    """Render optional independently sourced comparisons for each injection.
+
+    Comparison entries name faultRef, snapshotId, profileId, instancePath,
+    sourceAnchorRefs, expected and observed. Unresolved or duplicate entries
+    cannot establish a current result.
+    """
     records = [r for r in records if _usable(r)]
+    by_fault, duplicates = {}, set()
+    for comparison in comparisons:
+        if not isinstance(comparison, dict) or not isinstance(comparison.get("faultRef"), str):
+            continue
+        fid = comparison["faultRef"]
+        if fid in by_fault:
+            duplicates.add(fid)
+        by_fault[fid] = comparison
+    anchors = set(anchor_ids) if anchor_ids is not None else set()
     protections, ambiguous = {}, set()
     for r in records:
         if r.get("kind") == "Protection":
@@ -64,10 +79,31 @@ def read_view(snapshot_id, profile_id, records):
                                    expectedClass="unknown", stale=False, rows=[],
                                    findings=[dict(code="TARGET_PROTECTION_MISSING", **where)]))
             continue
+        if not fault.get("instancePath") or protection.get("instancePath") != fault.get("instancePath"):
+            injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
+                                   applicability="unknown", execution="notRecorded", expectedClass="unknown",
+                                   stale=False, rows=[], findings=[dict(code="TARGET_INSTANCE_MISMATCH", **where)]))
+            continue
         injection = dict(where, targetRef=fault["targetRef"], bitPositions=fault.get("bitPositions"),
                          snapshot=fault.get("snapshotId"), profile=fault.get("profileId"))
-        item = ras_contract.compare_run(_protection(protection), injection, None, None,
+        comparison = by_fault.get(fault["id"], {})
+        refs = comparison.get("sourceAnchorRefs")
+        scoped = (fault["id"] not in duplicates and
+                  (comparison.get("snapshotId"), comparison.get("profileId"), comparison.get("instancePath"))
+                  == (snapshot_id, profile_id, fault.get("instancePath")) and isinstance(refs, list)
+                  and bool(refs) and all(isinstance(a, str) and a in anchors for a in refs))
+        expected = comparison.get("expected") if scoped and isinstance(comparison.get("expected"), dict) else None
+        observed = comparison.get("observed") if scoped and isinstance(comparison.get("observed"), dict) else None
+        item = ras_contract.compare_run(_protection(protection), injection, expected, observed,
                                         snapshot=snapshot_id, profile=profile_id)
+        item["comparisonAnchorRefs"] = list(refs) if scoped else []
+        mismatched = bool(comparison) and (comparison.get("snapshotId"), comparison.get("profileId")) != (snapshot_id, profile_id)
+        item["comparisonState"] = "current" if scoped else "stale" if mismatched else "unknown"
+        if mismatched:
+            item["stale"] = True
+            item["execution"] = "stale"
+            for row in item["rows"]:
+                row["status"] = "unknown"
         item["id"] = fault["id"]
         if protection.get("snapshotId") != snapshot_id or protection.get("profileId") != profile_id:
             item["stale"] = True

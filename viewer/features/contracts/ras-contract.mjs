@@ -5,6 +5,7 @@ export function rasRowsModel(result) {
   const section = (items) => items.map((it) => ({
     id: it.id ?? null, anchorRef: it.anchorRef ?? null, span: it.span ?? null,
     run: it.run, targetRef: it.targetRef, stale: !!it.stale,
+    comparisonState: it.comparisonState ?? 'unknown', comparisonAnchorRefs: it.comparisonAnchorRefs ?? [],
     applicability: it.applicability ?? 'unknown', execution: it.execution ?? 'unknown',
     expectedClass: it.expectedClass ?? 'unknown',
     findings: it.findings.map((f) => ({code: f.code, id: f.id ?? null, anchorRef: f.anchorRef ?? null, span: f.span ?? null})),
@@ -33,6 +34,7 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}, onSe
       table.dataset.run = it.run ?? "";
       table.dataset.applicability = it.applicability;
       table.dataset.execution = it.execution;
+      table.dataset.comparisonState = it.comparisonState;
       if (it.stale) table.dataset.stale = "true";
       const head = doc.createElement("thead"), summary = doc.createElement("tr"), title = doc.createElement("th");
       title.textContent = `${it.targetRef ?? '対象未判定'} · ${it.run ?? '実行記録なし'} · 適用性: ${it.applicability} · 実行証跡: ${it.execution} · 期待分類: ${it.expectedClass}${it.stale ? ' · 版違い' : ''}`;
@@ -51,6 +53,12 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}, onSe
         const show = (v) => (v === null ? "未判定" : JSON.stringify(v));
         tr.textContent = `${r.aspect}: ${show(r.expected)} / ${show(r.observed)} ${r.label}`;
         table.append(tr);
+      }
+      for (const ref of it.comparisonAnchorRefs) {
+        const open = doc.createElement('button'); open.textContent = '比較根拠 ' + ref;
+        open.disabled = it.stale;
+        open.onclick = () => { if (!it.stale) onAnchor(ref); };
+        sec.append(open);
       }
       if (it.findings.length) {
         const note = doc.createElement("caption");
