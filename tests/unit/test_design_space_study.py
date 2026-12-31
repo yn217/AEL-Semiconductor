@@ -107,6 +107,26 @@ class DesignSpaceStudyTest(unittest.TestCase):
 
 
 class CandidateIdentityTest(unittest.TestCase):
+    def test_scoped_runs_bind_study_units_and_revision(self):
+        from sael.analysis.design_space_study import candidate_fingerprint, evaluate_scoped
+        study = dict(STUDY, metricUnits=dict(tops="count", area="mm2"))
+        candidate = enumerate_candidates(study)[0]
+        run = dict(candidateFingerprint=candidate_fingerprint(study, candidate), runRef="RUN-1",
+                   runStatus="completed", inputRevision="r1", condition=COND,
+                   metrics=dict(tops=dict(value=2, unit="count"), area=dict(value=5000000, unit="um2")))
+        result = evaluate_scoped(study, {candidate["id"]: run})
+        self.assertEqual(result["results"][0]["metrics"]["area"], 5)
+        stale = evaluate_scoped(dict(study, revision=2), {candidate["id"]: run})
+        self.assertEqual(stale["results"][0]["status"], "not_run")
+        bad = dict(run, metrics=dict(run["metrics"], area=dict(value=5, unit="ns")))
+        self.assertEqual(evaluate_scoped(study, {candidate["id"]: bad})["results"][0]["constraintStatus"], "unknown")
+
+    def test_candidate_limit(self):
+        axes = [dict(id="a", unit="count", values=list(range(17))),
+                dict(id="b", unit="count", values=list(range(16)))]
+        with self.assertRaisesRegex(ValueError, "Candidate limit"):
+            enumerate_candidates(dict(STUDY, axes=axes))
+
     def test_distinct_typed_values_cannot_overwrite_candidate_ids(self):
         study = dict(axes=[dict(id="depth", unit="entries", values=[1, "1"]),
                            dict(id="width", unit="bits", values=[8])],

@@ -5,12 +5,14 @@ Candidate only; no schema/API change. Missing measurements are "unknown", and a
 Pareto front or ranking is never a proof that constraints are satisfied.
 """
 import itertools
+import hashlib
 import json
 import math
 import re
 from copy import deepcopy
 
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+MAX_CANDIDATES = 256
 _OPS = {"<=": lambda v, l: v <= l, ">=": lambda v, l: v >= l,
         "<": lambda v, l: v < l, ">": lambda v, l: v > l}
 CONDITION_KEYS = ("scenarioRef", "fidelity", "modelVersion", "seed", "inputRevision")
@@ -42,6 +44,8 @@ def _check_study(study):
         vals = a.get("values")
         if not a.get("unit") or not isinstance(vals, list) or not vals or len(set(map(repr, vals))) != len(vals):
             raise ValueError("Axis needs a unit and distinct values")
+    if len(axes[0]["values"]) * len(axes[1]["values"]) > MAX_CANDIDATES:
+        raise ValueError("Candidate limit exceeded")
     cond = study.get("condition")
     if not isinstance(cond, dict) or any(not cond.get(k) for k in
             ("scenarioRef", "fidelity", "modelVersion", "inputRevision")):
@@ -104,6 +108,70 @@ def _condition_matches(actual, expected):
         return json.dumps(actual, allow_nan=False, sort_keys=True) == expected
     except (TypeError, ValueError):
         return False
+
+
+def candidate_fingerprint(study, candidate):
+    """Bind a local candidate label to the complete versioned study definition."""
+    if not study.get("id") or study.get("revision") is None:
+        raise ValueError("Study identity and revision required")
+    payload = dict(study=study, bindings=candidate["bindings"])
+    encoded = json.dumps(payload, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def evaluate_scoped(study, measurements):
+    """Evaluate attributed runs with explicit metric units. Untrusted values stay unknown.
+
+    Study metricUnits maps metric names to canonical units. Each measurement
+    supplies candidateFingerprint, runRef, runStatus, inputRevision, condition and metrics
+    whose values are {value, unit}. The caller supplies the run provenance.
+    """
+    from sael.core.eda_report import UNITS
+    candidates = enumerate_candidates(study)
+    units = study.get("metricUnits")
+    if not isinstance(units, dict) or not study.get("id") or study.get("revision") is None:
+        raise ValueError("Versioned study and metricUnits required")
+    if "seed" not in study["condition"]:
+        raise ValueError("Explicit seed required; use null for deterministic evaluation")
+    needed = {o["metric"] for o in study["objectives"]} | {c["metric"] for c in study.get("constraints", [])}
+    if any(units.get(m) not in UNITS for m in needed):
+        raise ValueError("Supported units required for every metric")
+    normalized, diagnostics = {}, []
+    by_id = {c["id"]: c for c in candidates}
+    for cid, record in measurements.items():
+        if cid not in by_id:
+            raise ValueError("Measurement for a candidate outside the study: %s" % cid)
+        fingerprint = candidate_fingerprint(study, by_id[cid])
+        if (not isinstance(record, dict) or record.get("candidateFingerprint") != fingerprint
+                or not record.get("runRef") or record.get("runStatus") != "completed"
+                or record.get("inputRevision") != study["condition"]["inputRevision"]):
+            diagnostics.append(dict(candidateRef=cid, reason="unverified_run_identity"))
+            continue
+        metrics = {}
+        raw_metrics = record.get("metrics")
+        for metric in needed:
+            entry = raw_metrics.get(metric) if isinstance(raw_metrics, dict) else None
+            source = UNITS.get(entry.get("unit")) if isinstance(entry, dict) else None
+            target = UNITS[units[metric]]
+            value = entry.get("value") if isinstance(entry, dict) else None
+            if not source or source[0] != target[0] or not _known(value):
+                metrics[metric] = None
+                diagnostics.append(dict(candidateRef=cid, metric=metric, reason="missing_or_incompatible_metric"))
+            else:
+                try:
+                    converted = value * float(source[1]) / float(target[1])
+                    metrics[metric] = converted if math.isfinite(converted) else None
+                except OverflowError:
+                    metrics[metric] = None
+        normalized[cid] = dict(condition=record.get("condition"), metrics=metrics)
+    result = evaluate(study, normalized)
+    result["diagnostics"] = diagnostics
+    result["metricUnits"] = dict(units)
+    for row in result["results"]:
+        cid = row["candidateRef"]
+        row["candidateFingerprint"] = candidate_fingerprint(study, by_id[cid])
+        row["runRef"] = measurements[cid].get("runRef") if cid in normalized else None
+    return result
 
 
 def evaluate(study, measurements):
