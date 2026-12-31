@@ -38,6 +38,11 @@ def codes(records, **kw):
 
 
 class RegisterMapModel(unittest.TestCase):
+    def test_register_extent_and_array_alignment(self):
+        self.assertIn("ADDRESS_OUT_OF_RANGE", codes([block(addressBits=12), reg(), fld()]))
+        self.assertIn("ADDRESS_ALIGNMENT", codes([block(), reg(count=2, strideBytes=5), fld()]))
+        self.assertNotIn("ADDRESS_OUT_OF_RANGE", codes([block(baseBytes=0xff0), reg(offsetBytes=12), fld()]))
+
     def test_malformed_context_alias_path_and_unknown_reset_are_reported(self):
         self.assertIn("BAD_CONTEXT", [d["code"] for d in sm.validate_register_map([block(), reg(), fld()], None, None)])
         self.assertIn("BAD_INSTANCE_PATH", codes([block(instancePath=["top", None]), reg(), fld()]))

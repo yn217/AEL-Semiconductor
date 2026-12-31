@@ -457,6 +457,32 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
                     diag("RESET_MASK_OUT_OF_RANGE", rid, "resetKnownMask must fit the field width")
                 elif (value is not None and (not _uint(value) or value.bit_length() > width)) or (mask and value is None):
                     diag("RESET_OUT_OF_RANGE", rid, "resetValue must fit the field width")
+    # Check byte-address extents without expanding arrays or allocating 2**addressBits.
+    for block_id, block in by_id.items():
+        if block["kind"] != "RegisterBlock":
+            continue
+        base, bits, alignment = block.get("baseBytes"), block.get("addressBits"), block.get("alignmentBytes")
+        if not (_uint(base) and _uint(bits, 1)):
+            continue
+        if base.bit_length() > bits:
+            diag("ADDRESS_OUT_OF_RANGE", block_id, "baseBytes exceeds addressBits")
+        refs = block.get("registerRefs")
+        for rid in refs if isinstance(refs, list) else []:
+            if not isinstance(rid, str) or rid not in by_id or by_id[rid]["kind"] != "Register":
+                continue
+            reg = by_id[rid]
+            offset, width, count, stride = (reg.get(k) for k in ("offsetBytes", "widthBits", "count", "strideBytes"))
+            if not (_uint(offset) and _uint(width, 1) and _uint(count, 1)):
+                continue
+            address = base + offset
+            if _uint(alignment, 1) and (address % alignment or
+                    (count > 1 and _uint(stride, 1) and stride % alignment)):
+                diag("ADDRESS_ALIGNMENT", rid, "register elements must satisfy block byte alignment")
+            if count > 1 and not _uint(stride, 1):
+                continue
+            last_byte = address + (count - 1) * (stride if count > 1 else 0) + (width + 7) // 8 - 1
+            if last_byte.bit_length() > bits:
+                diag("ADDRESS_OUT_OF_RANGE", rid, "register extent exceeds block addressBits")
     # Resolve ownership after visiting every register, regardless of record order.
     for rid, rec in by_id.items():
         if rec["kind"] == "Field" and rid not in owner:
