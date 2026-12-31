@@ -98,6 +98,22 @@ def main():
                 dialog.locator("[data-reverse] button").last.click()
                 expect(dialog.locator("[data-reverse-status]")).to_contain_text("構文範囲のみ", timeout=30000)
                 expect(dialog.locator("[data-reverse-list]")).to_contain_text("TR-RTL-003-A")
+                dialog.locator("[data-reason]").fill("Retained draft")
+                dialog.locator("[data-close]").click()
+                prompt = page.get_by_role("dialog", name="未記録の判断")
+                prompt.get_by_role("button", name="保持して閉じる").click()
+                expect(dialog).not_to_be_visible()
+                for menu in button.locator("xpath=ancestor::details").all():
+                    if not menu.evaluate("e => e.open"):
+                        menu.locator("summary").first.click()
+                button.click()
+                dialog.locator("[data-trace]").fill("TR-RTL-003-A")
+                dialog.locator("[data-instance]").fill("top.u_fifo")
+                dialog.locator("[data-open] button").click()
+                expect(dialog.locator("[data-reason]")).to_have_value("Retained draft", timeout=15000)
+                dialog.locator("[data-close]").click()
+                prompt.get_by_role("button", name="破棄して閉じる").click()
+                expect(dialog).not_to_be_visible()
             finally:
                 browser.close()
                 server.shutdown()

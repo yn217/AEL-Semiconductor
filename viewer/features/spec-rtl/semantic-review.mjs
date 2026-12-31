@@ -129,7 +129,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       for(const row of data.items){
         const line=document.createElement('div'),b=document.createElement('button')
         b.textContent=row.symbol+' · L'+row.span.startLine+'–'+row.span.endLine
-        b.onclick=()=>{if(close())window.dispatchEvent(new CustomEvent('sael:source-jump',
+        b.onclick=async()=>{if(await close())window.dispatchEvent(new CustomEvent('sael:source-jump',
           {detail:{artifact:basis.artifactId,span:row.span,search:true}}))}
         line.append(b)
         const localName=row.symbol?.startsWith(basis.module+'.')?row.symbol.slice(basis.module.length+1):row.symbol
@@ -179,11 +179,35 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     else drafts.set(id,{state,reason,version:base.version,digest:current.context.traceDigest})
     updatePosition()
   }
-  function close(){
-    if(busy)return false
-    if((drafts.size||explicitDrafts.size)&&!window.confirm('未記録の判断・比較入力を破棄して閉じますか？'))return false
-    drafts.clear();explicitDrafts.clear();dialog.close();return true
+  let closeDecision=null
+  async function close(){
+    if(busy||closeDecision)return false
+    if(drafts.size||explicitDrafts.size){
+      const prompt=closeDecision=document.createElement('dialog')
+      prompt.className='decision-preview'
+      prompt.setAttribute('aria-label','未記録の判断')
+      prompt.innerHTML='<h3>未記録の判断・比較入力があります</h3><p>保持した入力はこの画面を開き直したときに再利用できます。再読込すると失われます。</p>'+
+        '<button data-keep>保持して閉じる</button> <button data-discard>破棄して閉じる</button> <button data-cancel>取消</button>'
+      dialog.append(prompt)
+      const choice=await new Promise(resolve=>{
+        const finish=value=>{prompt.close();resolve(value)}
+        prompt.querySelector('[data-keep]').onclick=()=>finish('keep')
+        prompt.querySelector('[data-discard]').onclick=()=>finish('discard')
+        prompt.querySelector('[data-cancel]').onclick=()=>finish('cancel')
+        prompt.addEventListener('cancel',event=>{event.preventDefault();finish('cancel')},{once:true})
+        prompt.showModal()
+      })
+      prompt.remove();closeDecision=null
+      if(choice==='cancel')return false
+      if(choice==='discard'){drafts.clear();explicitDrafts.clear()}
+    }
+    dialog.close();return true
   }
+  window.addEventListener('sael:permission-revoked',()=>{
+    drafts.clear();explicitDrafts.clear()
+    if(closeDecision)closeDecision.dispatchEvent(new Event('cancel',{cancelable:true}))
+    if(dialog.open)dialog.close()
+  })
   const labels={scope:'適用範囲',guard:'条件',effect:'効果',exception:'例外',priority:'優先',
     timing:'時間・観測',width:'幅・符号',clock_reset:'クロック・リセット'}
   function message(text){$('status').textContent=text}
@@ -328,7 +352,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
           show(a)
         }
         source.textContent='原文へ';source.setAttribute('aria-label',a.id+' の原文へ')
-        source.onclick=()=>{if(close())window.dispatchEvent(new CustomEvent('sael:source-jump',
+        source.onclick=async()=>{if(await close())window.dispatchEvent(new CustomEvent('sael:source-jump',
           {detail:{artifact:a.artifactId,span:a.span,search:true}}))}
         const line=document.createElement('div');line.append(select,source);list.append(line)
       }
