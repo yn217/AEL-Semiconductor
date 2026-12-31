@@ -30,3 +30,8 @@ assert.equal(applyMigrationChange(storage,'P','A',plan),false)
 assert.deepEqual(readMigrationHistory(storage,'P','A').map(item=>item.action),['change','rollback'])
 assert.deepEqual(readMigrationHistory(storage,'P','B'),[])
 assert.equal(readMigrationHistory(unavailable,'P','A').length,0)
+
+values.set(migrationModeKey('legacy','A'),JSON.stringify({mode:'standard'}))
+assert.equal(readMigrationMode(storage,'legacy','A'),'standard')
+assert.equal(previewMigrationChange(storage,'legacy','A',null,true),null)
+assert.equal(writeMigrationMode(storage,'legacy','A','guided'),true)

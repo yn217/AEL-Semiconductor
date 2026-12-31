@@ -8,7 +8,9 @@ function decode(raw){
   if(valid(raw))return {mode:raw,previous:null}
   try{
     const record=JSON.parse(raw)
-    if(valid(record?.mode)&&valid(record.previous)&&typeof record.revision==='string')return record
+    // Earlier stored preferences may contain only the mode. Preserve that
+    // choice without inventing a rollback destination or revision.
+    if(valid(record?.mode))return {...record,previous:valid(record.previous)&&record.previous!==record.mode?record.previous:null}
   }catch{}
   return {mode:'guided',previous:null}
 }

@@ -21,6 +21,14 @@ class Launcher:
 
 
 class HarnessTests(unittest.TestCase):
+    def test_invalid_execution_limits_rejected_before_launch(self):
+        worker = Launcher("print('unexpected')")
+        for limits in (dict(timeout=float('nan')), dict(timeout=float('inf')),
+                       dict(max_output=1.5), dict(timeout=True)):
+            with self.assertRaisesRegex(ValueError, 'invalid execution limits'):
+                self.run_worker(worker, **limits)
+        self.assertEqual(worker.calls, 0)
+
     def setUp(self):
         self.package = dict(attempt="A", generation=1, primary=[{"occurrenceId": "S"}], supplementary=[])
         self.package["packageDigest"] = digest(self.package)
