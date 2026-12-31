@@ -312,6 +312,8 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk
       body.append(make('p',(group.results[0]?.sourceScopeDigest?
         '原文範囲 '+group.results[0].sourceScopeDigest+' · 実行入力の独立性は未確認':
         '入力 '+String(group.results[0]?.inputDigest||'不明'))+' · '+conclusionLabel[comparison.conclusion]))
+      if(comparison.hasUnknown&&comparison.disagreement)body.append(make('p','未判定の回答も含まれます'))
+      if(comparison.duplicateModels?.length)body.append(make('p','同一モデルの複数回答を含みます。独立性は未確認です。'))
       if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
       for(const [alignment,entries] of visible){
         const section=make('section')

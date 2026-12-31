@@ -31,14 +31,19 @@ export function compareJudgments(results){
 
 function compareGroup(group){
   const definite=group.map(r=>r.verdict).filter(v=>v==='supported'||v==='contradicted')
-  let conclusion
-  if(definite.length<group.length)conclusion='unknown'
-  else conclusion=new Set(definite).size===1?'agree':'disagree'
+  const hasUnknown=definite.length<group.length
+  const disagreement=new Set(definite).size>1
+  const conclusion=disagreement?'disagree':hasUnknown?'unknown':'agree'
   const byEvidence=new Map()
   let unlocated=0
   group.forEach((result,index)=>{
     for(const finding of result.findings||[]){
-      if(!finding?.artifactId||!['startLine','startColumn','endLine','endColumn'].every(k=>Number.isInteger(finding.span?.[k]))){unlocated++;continue}
+      const span=finding?.span
+      const located=finding?.artifactId&&['startLine','startColumn','endLine','endColumn'].every(k=>Number.isInteger(span?.[k])&&span[k]>0)&&
+        (span.endLine>span.startLine||(span.endLine===span.startLine&&span.endColumn>=span.startColumn))
+      const verified=located&&(result.citations?.citations||[]).some(c=>c.status==='exact_match'&&
+        c.artifactId===finding.artifactId&&spanKey(c)===spanKey(finding))
+      if(!verified){unlocated++;continue}
       const key=spanKey(finding)
       if(!byEvidence.has(key))byEvidence.set(key,{artifactId:finding.artifactId,span:finding.span,models:new Set(),findings:[]})
       byEvidence.get(key).models.add(index)
@@ -48,9 +53,14 @@ function compareGroup(group){
   })
   const evidence=[...byEvidence.values()].map(e=>({artifactId:e.artifactId,span:e.span,
     models:[...e.models].map(i=>group[i].modelId),shared:e.models.size===group.length,findings:e.findings}))
+  const models=group.map(r=>typeof r.modelId==='string'&&r.modelId.trim()?r.modelId:null)
+  const duplicateModels=models.filter((m,i)=>m&&models.indexOf(m)!==i)
+  const answers=group.map((r,i)=>({modelId:models[i],answerDigest:r.answerDigest??r.inputDigest??null,verdict:r.verdict}))
   return {inputDigest:group[0].inputDigest,sourceScopeDigest:group[0].sourceScopeDigest??null,
     answerDigests:group.map(r=>r.inputDigest),independence:"UNKNOWN",models:group.map(r=>r.modelId),
-    verdicts:Object.fromEntries(group.map(r=>[r.modelId,r.verdict])),conclusion,evidence,unlocated}
+    answers,duplicateModels,hasUnknown,disagreement,
+    verdicts:Object.fromEntries(group.filter((r,i)=>models[i]&&!duplicateModels.includes(models[i])).map(r=>[r.modelId,r.verdict])),
+    conclusion,evidence,unlocated}
 }
 
 export const conclusionLabel={agree:'結論一致（正解の保証ではない）',disagree:'結論不一致',unknown:'未知（判断材料不足を含む）',
