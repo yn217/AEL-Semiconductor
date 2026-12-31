@@ -158,6 +158,16 @@ def model(ids, profile='p'):
 
 
 class ProfileVersionTest(unittest.TestCase):
+    def test_candidate_identity_includes_profile_and_version(self):
+        spec = dict(PROFILE_SPEC, profiles={'p': {}, 'q': {}})
+        p = numeric_candidates(spec, 'p')
+        q = numeric_candidates(spec, 'q')
+        newer = numeric_candidates(dict(spec, version='next'), 'p')
+        self.assertNotEqual(p[0]['id'], q[0]['id'])
+        self.assertNotEqual(p[0]['id'], newer[0]['id'])
+        unknown = numeric_candidates(spec, 'missing')
+        self.assertTrue(all(c['explorationState'] == 'unexplored' for c in unknown))
+
     def above(self, profile):
         items = numeric_candidates(PROFILE_SPEC, profile)
         return pick(items, 'overflow', name='above_max')[0]

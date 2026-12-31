@@ -82,6 +82,8 @@ def numeric_candidates(spec, profile=None):
         items = _numeric_candidates(base)
         for c in items:
             c['expectations'] = {ch: dict(state='unknown', value=None) for ch in CHANNELS}
+            c['explorationState'] = 'unexplored'
+            c['reason'] = 'profile is not defined in the spec'
         return _tag(items, profile, spec.get('version'), 'profile is not defined in the spec')
     _need(isinstance(profiles[profile], dict), 'profile overrides must be an object')
     return _tag(_numeric_candidates(dict(base, **profiles[profile])), profile, spec.get('version'), None)
@@ -90,6 +92,9 @@ def numeric_candidates(spec, profile=None):
 def _tag(items, profile, version, unknown_reason):
     for c in items:
         c['profileId'], c['specVersion'], c['profileUnknownReason'] = profile, version, unknown_reason
+        identity = [c['kind'], c['scope'], c['combination'], profile, version, c['sourceAnchorRefs']]
+        seed = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+        c['id'] = 'NXP-' + sha256(seed.encode()).hexdigest()[:16].upper()
     return items
 
 
