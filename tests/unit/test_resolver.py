@@ -19,6 +19,14 @@ def record(path):
 
 
 class ResolverTest(unittest.TestCase):
+    def test_source_map_excludes_macro_body_on_later_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'macro.sv'
+            path.write_text('`define BODY ' + chr(92) + '\nassign hidden = x;\nassign visible = y;\n', encoding='utf8')
+            source = open_source(path)
+            self.assertEqual(list(source_map(source, 2, 1)), [])
+            self.assertEqual(next(source_map(source, 3, 1))[0], 'assign')
+
     def test_hash_only_relocation_cannot_prove_uniqueness(self):
         with tempfile.TemporaryDirectory() as tmp:
             old = Path(tmp) / "old.sv"

@@ -64,6 +64,17 @@ def source_map(source, first=1, size=PAGE):
     else:
         context = source.sv_context(first)
         in_comment = context["block"]
+        continuation = False
+        # A page may begin inside a continued preprocessor directive.
+        for previous in range(first - 1, max(0, first - 65), -1):
+            row = next(iter(source.read(previous, 1)), "")
+            if not row.rstrip().endswith("\\"):
+                break
+            if _directive.match(row):
+                continuation = True
+                break
+        else:
+            continuation = first > 65
     for n, text in enumerate(source.read(first, size), first):
         if md:
             marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", text)
@@ -99,6 +110,10 @@ def source_map(source, first=1, size=PAGE):
                     yield "sentence", _span(n, sentence.start()+1, n, sentence.end()+1)
         else:
             code, in_comment = _code(text, in_comment)
+            directive = bool(_directive.match(code)) or continuation
+            continuation = directive and text.rstrip().endswith("\\")
+            if directive:
+                continue
             for match in _sv.finditer(code):
                 end = match.end()
                 if match.lastgroup in ("assign", "update"):
