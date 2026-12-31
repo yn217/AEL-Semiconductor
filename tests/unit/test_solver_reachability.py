@@ -34,6 +34,19 @@ def run(t, **kw):
 
 
 class ContractTests(unittest.TestCase):
+    def test_witness_rejects_undefined_path_contract_and_wrong_length(self):
+        model = dict(states={'x': dict(type='Int', min=0, max=1)}, inputs={}, bound=2,
+                     initial=['x == 0'], transition=['next_x == 1'], target='x == 1')
+        result = dict(kind='reachability', scope='bounded', status='sat', length=1,
+                      witness=[dict(x=0), dict(x=1)])
+        self.assertEqual(sr.validate_witness(model, result)['status'], 'sat')
+        for bad_model, bad_result in ((dict(model, initial=[]), result),
+                                      (dict(model, transition=[]), result),
+                                      (model, dict(result, length=0)),
+                                      (model, dict(result, scope='unbounded'))):
+            checked = sr.validate_witness(bad_model, bad_result)
+            self.assertEqual((checked['status'], checked['witness']), ('error', None))
+
     def test_task_query_arity_and_bound_are_checked_before_resolution(self):
         self.assertFalse(validate_task(task('gap', [])))
         self.assertFalse(validate_task(task('equivalence', ['q1', 'q2'])))

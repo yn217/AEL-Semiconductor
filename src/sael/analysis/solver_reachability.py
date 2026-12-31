@@ -394,7 +394,12 @@ def validate_witness(task, result):
     try:
         kind = result.get('kind') or task.get('kind') or ('reachability' if 'target' in task else None)
         if kind == 'reachability':
-            problems = _check_path(task, result['witness'])
+            if result.get('scope', 'bounded') != 'bounded':
+                problems.append('reachability result scope mismatch')
+            if 'length' in result and (type(result['length']) is not int or
+                                       result['length'] != len(result['witness']) - 1):
+                problems.append('reported length differs from path')
+            problems.extend(_check_path(task, result['witness']))
         else:
             bindings = _bind(task.get('variables') or {}, result['witness'])
             approved = [a['expr'] for a in task.get('assumptions', []) if a.get('reviewState') == 'approved']
@@ -424,8 +429,13 @@ def validate_witness(task, result):
 
 def _check_path(model, path):
     states, inputs = model.get('states') or {}, model.get('inputs') or {}
-    if not path or len(path) > model['bound'] + 1:
+    if (not isinstance(path, list) or not path or type(model.get('bound')) is not int or
+            model['bound'] < 0 or len(path) > model['bound'] + 1):
         return ['path length outside bound']
+    if not isinstance(model.get('initial'), list) or not model['initial']:
+        return ['initial predicate undefined']
+    if len(path) > 1 and (not isinstance(model.get('transition'), list) or not model['transition']):
+        return ['transition predicate undefined']
     for entry in path:
         if not isinstance(entry, dict):
             raise ValueError('step must be an object')
@@ -439,7 +449,13 @@ def _check_path(model, path):
             return ['out of domain ' + name]
     if not all(_holds(t, steps[0]) is True for t in model.get('initial', [])):
         return ['initial predicate violated']
-    approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
+    selected = set(model['assumptionRefs']) if 'assumptionRefs' in model else None
+    if selected is not None:
+        available = {a.get('id') for a in model.get('assumptions', []) if a.get('reviewState') == 'approved'}
+        if selected - available:
+            return ['assumption reference unresolved or unapproved']
+    approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved'
+                and (selected is None or a.get('id') in selected)]
     rules = list(model.get('transition', [])) + approved
     for i in range(len(steps) - 1):
         env = {**steps[i], **moves[i], **{'next_' + n: v for n, v in steps[i + 1].items()}}
