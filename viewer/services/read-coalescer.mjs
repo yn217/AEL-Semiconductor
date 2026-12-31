@@ -1,7 +1,8 @@
 // Share and bound in-flight immutable snapshot GETs. Signal-bound reads
 // retain native cancellation through body consumption.
-export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=64, maxQueued=capacity){
-  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0)
+export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=64, maxQueued=capacity, timeoutMs=30000){
+  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0||
+      !Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>2147483647)
     throw new RangeError('Invalid read limits')
   const flights=new Map(), queued=new Map(), active=new Set(), signalIds=new WeakMap()
   let nextSignalId=0
@@ -63,17 +64,22 @@ export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=
         return Promise.reject(new Error('Snapshot read queue is full'))
       flight={input,options,controller:new AbortController(),listeners:[],cancelled:false}
       flights.set(key,flight);queued.set(key,flight)
-      if(options.signal){
-        const cancel=()=>{
-          flight.cancelled=true;flight.controller.abort()
-          if(flights.get(key)===flight)flights.delete(key)
-          if(queued.get(key)===flight)queued.delete(key)
-          for(const listener of flight.listeners.splice(0))listener.reject(aborted())
-          flight.cleanup?.()
-        }
-        flight.cleanup=()=>options.signal.removeEventListener('abort',cancel)
-        options.signal.addEventListener('abort',cancel,{once:true})
+      let timer
+      const cancel=(reason=aborted())=>{
+        if(flight.cancelled)return
+        flight.cancelled=true;flight.controller.abort(reason)
+        if(flights.get(key)===flight)flights.delete(key)
+        if(queued.get(key)===flight)queued.delete(key)
+        for(const listener of flight.listeners.splice(0))listener.reject(reason)
+        flight.cleanup?.()
       }
+      const onAbort=()=>cancel(options.signal.reason||aborted())
+      flight.cleanup=()=>{
+        clearTimeout(timer)
+        options.signal?.removeEventListener('abort',onAbort)
+      }
+      options.signal?.addEventListener('abort',onAbort,{once:true})
+      if(timeoutMs)timer=setTimeout(()=>cancel(new DOMException('Snapshot read timed out','TimeoutError')),timeoutMs)
     }
     const result=new Promise((resolve,reject)=>flight.listeners.push({resolve,reject}))
     pump()

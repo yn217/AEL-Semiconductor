@@ -103,3 +103,14 @@ scopeA.abort();await cancelledScope
 assert.equal(scopedCalls[1].options.signal.aborted,false)
 scopedCalls[0].resolve(new Response('obsolete'));scopedCalls[1].resolve(new Response('current'))
 assert.equal(await (await sb).text(),'current')
+
+// Timed-out queued and active reads reject even if the transport ignores abort.
+// The active slot remains occupied until that transport actually settles.
+const timeoutCalls=[]
+const timed=createReadCoalescer((url,options)=>new Promise(resolve=>timeoutCalls.push({url,options,resolve})),1,1,15)
+const timedActive=timed.read(url+'/timeout-active'),timedQueued=timed.read(url+'/timeout-queued')
+await Promise.all([assert.rejects(timedActive,{name:'TimeoutError'}),assert.rejects(timedQueued,{name:'TimeoutError'})])
+assert.equal(timeoutCalls.length,1)
+assert.equal(timeoutCalls[0].options.signal.aborted,true)
+timeoutCalls[0].resolve(new Response('late'))
+assert.throws(()=>createReadCoalescer(undefined,1,1,-1),RangeError)
