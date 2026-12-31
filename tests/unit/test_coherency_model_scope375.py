@@ -29,6 +29,16 @@ def check(doc, **kw):
 
 
 class CoherencyModelScope375Test(unittest.TestCase):
+    def test_foreign_instance_model_cannot_supply_agent_or_state(self):
+        doc = document()
+        other = dict(doc["models"][0], id="OTHER", instancePath="IP2",
+                     agentRefs=["B"], stateRefs=[dict(id="X", permission="read")])
+        doc["models"].append(other)
+        doc["lineStates"][0].update(agentRef="B", stateRef="X", owner="B")
+        result = check(doc, instances=catalog("IP") + catalog("IP2"))
+        self.assertEqual(result["status"], "invalid")
+        self.assertTrue(any("outside instance" in e for e in result["errors"]))
+
     def test_candidate_retains_separate_record_classes_and_unknowns(self):
         doc = document()
         doc["operations"][0]["recordClass"] = "rtl_extracted"

@@ -749,7 +749,7 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
             if owner_known:
                 unknown.append(f"{path}.owner")
             continue
-        if item["agentRef"] not in agents:
+        if item["agentRef"] not in agents | {"unknown"}:
             errors.append(f"{path}.agentRef: {item['agentRef']!r} not in any model agentRefs")
         if item["stateRef"] not in states | {"unknown"}:
             errors.append(f"{path}.stateRef: {item['stateRef']!r} not in any model stateRefs")
@@ -771,7 +771,7 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
         path = f"$.operations[{index}]"
         if not models:
             unknown.append(f"{path}.requesterRef")
-        elif item["requesterRef"] not in agents:
+        elif item["requesterRef"] not in agents | {"unknown"}:
             errors.append(f"{path}.requesterRef: {item['requesterRef']!r} not in any model agentRefs")
     return {"ok": not errors, "errors": errors, "unknown": unknown}
 

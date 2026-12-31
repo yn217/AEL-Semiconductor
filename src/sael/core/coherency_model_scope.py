@@ -40,6 +40,36 @@ def load_scoped_coherency(document, *, snapshot, profile, anchors=None, instance
     errors.extend(result["errors"])
     unknown.extend(result["unknown"])
     if result["ok"]:
+        models = document.get("models", [])
+        for section, fields in (("lineStates", ("agentRef", "stateRef", "owner", "sharers", "transientRefs")),
+                                ("operations", ("requesterRef",))):
+            for i, item in enumerate(document.get(section, [])):
+                path = f"$.{section}[{i}]"
+                instance = item.get("instancePath")
+                local = [m for m in models if instance and m.get("instancePath") == instance]
+                if not local:
+                    unknown.extend(f"{path}.{field}" for field in fields
+                                   if item.get(field) not in (None, "unknown", []))
+                    continue
+                allowed = {
+                    "agentRef": {a for m in local for a in m["agentRefs"]},
+                    "stateRef": {s["id"] for m in local for s in m["stateRefs"]},
+                    "owner": {a for m in local for a in m["agentRefs"]},
+                    "sharers": {a for m in local for a in m["agentRefs"]},
+                    "transientRefs": {t for m in local if isinstance(m["transientStates"], list)
+                                      for t in m["transientStates"]},
+                    "requesterRef": {a for m in local for a in m["agentRefs"]},
+                }
+                for field in fields:
+                    value = item.get(field)
+                    refs = value if isinstance(value, list) else [value]
+                    for ref in refs:
+                        if ref in (None, "unknown") or ref in allowed[field]:
+                            continue
+                        if field == "transientRefs" and any(m["transientStates"] == "unknown" for m in local):
+                            unknown.append(f"{path}.{field}")
+                        else:
+                            errors.append(f"{path}.{field}: {ref!r} outside instance {instance!r}")
         for i, model in enumerate(document.get("models", [])):
             for j, state in enumerate(model["stateRefs"]):
                 if state["permission"] == "unknown":
