@@ -71,7 +71,11 @@ class Server:
             raise ValueError("Invalid tool arguments")
         m = self.model
         if name == "project_info":
-            return dict(projectId=m.config["projectId"], snapshotId=m.snapshot_id, profileId=m.profile)
+            return dict(projectId=m.config["projectId"], snapshotId=m.snapshot_id, profileId=m.profile,
+                        capabilityManifest=dict(contractVersion="external-selection-1", locality="local",
+                                                readCapabilities=["project_info", "read_source", "verify_selection"],
+                                                selectionKinds=["diagram_element"], writeCapabilities=[],
+                                                limitations=["Read-only; other selection kinds require an approved mapping."]))
         if name == "find_records":
             prefix = args["prefix"].casefold()
             start = bisect_left(self.ids, (prefix, ""))

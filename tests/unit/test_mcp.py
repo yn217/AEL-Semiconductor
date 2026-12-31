@@ -9,6 +9,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class McpTests(unittest.TestCase):
+    def test_project_info_advertises_read_only_selection_capabilities(self):
+        from sael.source import model_loader
+        from sael.integration.mcp import Server
+        manifest = Server(model_loader.load(ROOT / 'examples/sync_fifo')).call('project_info', {})['capabilityManifest']
+        self.assertEqual(manifest['selectionKinds'], ['diagram_element'])
+        self.assertEqual(manifest['writeCapabilities'], [])
+
     def test_diagram_selection_resolves_only_current_registered_element(self):
         from sael.source import model_loader
         from sael.integration.mcp import Server
@@ -131,7 +138,7 @@ class McpTests(unittest.TestCase):
         self.assertEqual({r["state"] for r in results}, {"unsupported"})
         self.assertTrue(all(r["versionVerified"] for r in results))
         for r in results:
-            self.assertEqual(set(r), {"messageId", "state", "reason", "versionVerified"})
+            self.assertEqual(set(r), {"messageId", "correlationToken", "cause", "state", "reason", "versionVerified"})
 
     def test_contract_fields_accepted_and_artifact_profile_checked(self):
         boot = run_session([tool(1, "project_info"),
