@@ -1,3 +1,4 @@
+import subprocess
 import sqlite3
 import json
 import tempfile
@@ -8,6 +9,30 @@ from sael.core import gui_release_workbench as workbench
 
 
 class GuiReleaseWorkbenchTest(unittest.TestCase):
+    def test_build_identity_tracks_runtime_contracts_and_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+            git('init')
+            git('config', 'user.email', 'test@example.invalid')
+            git('config', 'user.name', 'Test')
+            (root / 'contracts').mkdir()
+            contract = root / 'contracts' / 'runtime.json'
+            contract.write_text('{}', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'fixture')
+            self.assertTrue(workbench.implementation_identity(root)['clean'])
+            contract.write_text('{"changed":true}', encoding='utf-8')
+            self.assertFalse(workbench.implementation_identity(root)['clean'])
+            git('checkout', '--', 'contracts/runtime.json')
+            (root / 'viewer').mkdir()
+            (root / 'viewer' / 'new.js').write_text('export {};', encoding='utf-8')
+            self.assertFalse(workbench.implementation_identity(root)['clean'])
+            (root / 'viewer' / 'new.js').unlink()
+            (root / 'notes.md').write_text('notes', encoding='utf-8')
+            self.assertTrue(workbench.implementation_identity(root)['clean'])
+
     def test_acceptance_candidates_preserve_unexpanded_ranges(self):
         context = dict(projectId='P', snapshotId='S', profileId='F')
         result = workbench.action(Path('.'), context, 'acceptance-candidates')

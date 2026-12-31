@@ -76,9 +76,9 @@ def usability_report(root, name):
     return dict(report=analyze(study), sourceDigest=hashlib.sha256(raw).hexdigest(), approved=False)
 
 
-def implementation_identity():
+def implementation_identity(root=None):
     """Identify the running source build when a Git checkout is available."""
-    root = Path(__file__).resolve().parents[3]
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[3]
     if not (root / '.git').exists():
         return dict(commitSha=None, clean=None)
     try:
@@ -87,7 +87,8 @@ def implementation_identity():
                                   text=True, timeout=5, check=True).stdout.strip()
         commit = git('rev-parse', 'HEAD')
         changes = git('status', '--porcelain', '--untracked-files=normal', '--',
-                      'src/sael', 'viewer', 'schemas', 'api', 'db')
+                      'src/sael', 'viewer', 'contracts', 'compat', 'schemas', 'api', 'db',
+                      'pyproject.toml', 'setup.py', 'sael.py', 'serve.py', 'tools/launchers')
         return dict(commitSha=commit, clean=not bool(changes))
     except (OSError, subprocess.SubprocessError):
         return dict(commitSha=None, clean=None)
