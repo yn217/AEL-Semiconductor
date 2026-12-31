@@ -81,10 +81,14 @@ def reproducible_execution(record):
     def text(value):
         return isinstance(value, str) and bool(value.strip())
     environment = record.get("environment")
-    # A boolean assertion has a directly comparable outcome. A declared pass
-    # cannot override an observed contradiction.
-    if (type(record.get("expected")) is bool and type(record.get("actual")) is bool
-            and record["expected"] != record["actual"]):
+    # The current contract records equality assertions. Preserve JSON types
+    # so Python's True == 1 cannot turn a contradiction into a pass.
+    try:
+        expected = json.dumps(record.get("expected"), sort_keys=True, allow_nan=False)
+        actual = json.dumps(record.get("actual"), sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError):
+        return False
+    if expected != actual:
         return False
     return (text(record.get("testId")) and text(record.get("command"))
             and (text(environment) or isinstance(environment, dict) and bool(environment))
@@ -401,8 +405,26 @@ def collect_report(scope, gates, evidence, requirement_gates, blockers):
     gates = [g for g in gates if isinstance(g, dict)]
     rows = [r for r in requirement_gates if isinstance(r, dict)] if isinstance(requirement_gates, list) else []
     unaccepted = {"gates": [], "requirements": [], "acceptance": [], "devTasks": []}
+    gate_map = {g.get("id"): g for g in gates if isinstance(g.get("id"), str)}
+    required = scope.get("requiredGateIds", [])
+    required = {v for v in required if isinstance(v, str)} if isinstance(required, list) else set()
+    required.update(REQUIRED_GATES)
+    unblocked = set()
+    for gate_id in sorted(required):
+        gate = gate_map.get(gate_id)
+        targets = {gate_id}
+        refs = gate.get("evidenceRefs", []) if gate else []
+        if isinstance(refs, list):
+            targets.update(ref for ref in refs if isinstance(ref, str))
+        reasons = sorted({b["code"] for b in blockers if b["target"] in targets})
+        if gate is None:
+            unaccepted["gates"].append(dict(id=gate_id, status="not_run", reasons=reasons or ["GATE_MISSING"]))
+        elif reasons and gate.get("status") in ("pass", "NA"):
+            unaccepted["gates"].append(dict(id=gate_id, status=gate.get("status"), reasons=reasons))
+        elif gate.get("status") in ("pass", "NA"):
+            unblocked.add(gate_id)
     for gate in sorted(gates, key=lambda g: str(g.get("id"))):
-        if gate.get("status") != "pass":
+        if gate.get("id") in required and gate.get("id") not in unblocked and gate.get("status") not in ("pass", "NA"):
             unaccepted["gates"].append({"id": gate.get("id"), "status": gate.get("status", "not_run")})
     blocked = {b["target"] for b in blockers if b["code"].startswith("REQUIREMENT_")
                or b["code"] in ("SCOPE_ITEM_UNCOVERED", "M2_SCOPE_ITEM_OMITTED",
@@ -429,6 +451,8 @@ def collect_report(scope, gates, evidence, requirement_gates, blockers):
             reproduction.append({"id": item.get("id"), "gateId": item.get("gateId"), "result": item.get("result"),
                                  "reproducible": reproducible_execution(item), "testId": item.get("testId"),
                                  "command": item.get("command"), "environment": item.get("environment"),
+                                 "expected": item.get("expected"), "actual": item.get("actual"),
+                                 **{k: item.get(k) for k in ("baselineCommit", "snapshotId", "profileId", "fixtureDigest")},
                                  "artifact": item.get("artifact"), "sha256": item.get("sha256")})
     return {"unaccepted": unaccepted, "reproduction": reproduction}
 
@@ -492,6 +516,8 @@ def main():
                 result["decision"] = "not_ready"
         else:
             result["distribution"] = "not_checked"
+            result["blockers"].append({"code": "DISTRIBUTION_NOT_CHECKED", "target": "bundle"})
+            result["decision"] = "not_ready"
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Invalid release manifest: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))

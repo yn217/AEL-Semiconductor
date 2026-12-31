@@ -12,6 +12,18 @@ from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_
 
 
 class ReleaseGateTest(unittest.TestCase):
+    def test_report_rejects_declared_pass_without_matching_evidence(self):
+        from release_gate import collect_report, reproducible_execution
+        record = next(e for e in self.evidence if e["id"] == "security")
+        record.update(expected=1, actual=True)
+        self.assertFalse(reproducible_execution(record))
+        self.gates = [g for g in self.gates if g["id"] != "browser_e2e"]
+        result = self.run_gate()
+        report = collect_report(self.scope, self.gates, self.evidence, self.requirement_gates, result["blockers"])
+        gates = {g["id"]: g for g in report["unaccepted"]["gates"]}
+        self.assertIn("REPRODUCTION_MISSING", gates["security"]["reasons"])
+        self.assertIn("GATE_MISSING", gates["browser_e2e"]["reasons"])
+
     def test_result_is_bound_to_evaluated_scope(self):
         result = self.run_gate()
         self.assertEqual(result["scopeDigest"], scope_digest(self.scope))
@@ -39,7 +51,7 @@ class ReleaseGateTest(unittest.TestCase):
         for gate in sorted(REQUIRED_GATES):
             self.gates.append(dict(id=gate, status="pass", evidenceRefs=[gate]))
             self.evidence.append(dict(identity, id=gate, gateId=gate, provenance="execution",
-                result="pass", testId="test-" + gate, expected="expected result", actual="actual result",
+                result="pass", testId="test-" + gate, expected="expected result", actual="expected result",
                 command="recorded command", environment="recorded environment",
                 artifact="result.txt", sha256=hashlib.sha256(b"recorded result").hexdigest(),
                 reviewerType="human", reviewRef="review-1"))
