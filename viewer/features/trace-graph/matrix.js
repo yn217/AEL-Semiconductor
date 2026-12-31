@@ -104,7 +104,8 @@ function rowElement(body, row, compare) {
     const runLine=(parent,run)=>add(parent,'div',run.runId + ' · ' +
         (freshness[run.freshness] || run.freshness) +
         (run.provenance === 'synthetic' ? ' · DEMO' : '') +
-        ' · ' + (run.profileId || 'Profile未記録') + ' · ' + run.status.toUpperCase())
+        ' · ' + (run.profileId || 'Profile未記録') + ' · ' + run.status.toUpperCase() +
+        (['pass','fail'].includes(run.status)&&!run.artifactValid?' · 証跡欠損':''))
     const renderEvidence=(parent,item)=>{
       const section=add(parent,'div')
       add(section,'strong',item.patternId+' / '+item.checkpointId+' · '+checkpointState(item.runs))

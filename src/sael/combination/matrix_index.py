@@ -149,6 +149,7 @@ class MatrixIndex:
                     check_cancel(cancel, i)
                     run, result = entry["run"], entry["result"]
                     synthetic = run["provenance"] == "synthetic"
+                    artifact_valid = entities.get(result.get("artifactId"), {}).get("kind") == "Artifact"
                     live = run.get("freshness") == "current" and not synthetic
                     executed = live and result["status"] != "not_run"
                     if live:
@@ -156,12 +157,12 @@ class MatrixIndex:
                         live_result = result
                     current |= executed
                     demo |= synthetic
-                    failed |= live and result["status"] == "fail"
+                    failed |= live and artifact_valid and result["status"] == "fail"
                     labels.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
                                   + result["status"].upper())
                     payload.append(dict(runId=run["runId"], profileId=run["profileId"],
                         freshness=run.get("freshness", "unknown"), provenance=run.get("provenance"),
-                        status=result["status"], artifactId=result.get("artifactId")))
+                        status=result["status"], artifactId=result.get("artifactId"), artifactValid=artifact_valid))
                 # Competing or duplicate results and unresolved statuses cannot
                 # establish a single current checkpoint outcome.
                 if live_count == 1:

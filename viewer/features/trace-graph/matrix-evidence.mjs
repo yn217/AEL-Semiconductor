@@ -1,7 +1,7 @@
 // Evaluate each checkpoint separately. Historical and synthetic runs remain visible.
 export function checkpointState(runs) {
   const current = runs.filter(run => run.freshness === 'current' && run.provenance !== 'synthetic')
-  const evaluated = current.filter(run => run.artifactId && ['pass', 'fail'].includes(run.status))
+  const evaluated = current.filter(run => run.artifactValid === true && ['pass', 'fail'].includes(run.status))
   if (evaluated.some(run => run.status === 'fail')) return 'FAIL'
   if (current.length === 1 && evaluated.length === 1) return 'PASS'
   if (!current.length || current.every(run => run.status === 'not_run')) return '未実施'

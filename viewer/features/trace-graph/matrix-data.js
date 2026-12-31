@@ -84,13 +84,15 @@ function inspect(records, profile) {
           const evidence = runs.get(key) || []
           executionEvidence.push({patternId: pattern.id, checkpointId: cp.id,
             runs: evidence.map(({run, result}) => ({runId: run.runId, profileId:run.profileId, freshness: run.freshness || 'unknown',
-              provenance: run.provenance, status: result.status, artifactId: result.artifactId}))})
+              provenance: run.provenance, status: result.status, artifactId: result.artifactId,
+              artifactValid: entities.get(result.artifactId)?.kind === 'Artifact'}))})
           if (!approvedNA && !evidence.some(e => e.run.freshness === 'current' && e.run.provenance !== 'synthetic' &&
             e.result.status !== 'not_run')) flags.add('未実施')
           for (const {run, result} of evidence) {
             const synthetic = run.provenance === 'synthetic'
             if (synthetic) flags.add('DEMO')
-            if (result.status === 'fail' && !synthetic && run.freshness === 'current') flags.add('FAIL 記録')
+            if (result.status === 'fail' && !synthetic && run.freshness === 'current' &&
+                entities.get(result.artifactId)?.kind === 'Artifact') flags.add('FAIL 記録')
             observations.push((synthetic ? 'DEMO ' : (run.freshness||'版未照合')+' ') + result.status.toUpperCase())
             details.push(run.runId + ' · ' + key + ' · ' + result.status + ' · ' + result.reason)
           }
