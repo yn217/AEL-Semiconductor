@@ -19,7 +19,7 @@ class ContextDependencyTraceTest(unittest.TestCase):
         self.logs = {"run-A:0-5": "l1", "run-B:0-5": "l2"}
         self.searches = {"scope-A": "empty-v1", "scope-B": "v1"}
         self.records = [
-            pin_candidate_context(name, {"snapshotId": "S1", "providedUnits": [u]},
+            pin_candidate_context(name, {"snapshotId": "S1", "profileId": "P", "providedUnits": [u]},
                                   log_refs=[log], logs=self.logs,
                                   search_refs=[search], searches=self.searches)
             for name, u, log, search in (
@@ -29,7 +29,8 @@ class ContextDependencyTraceTest(unittest.TestCase):
     def states(self, units=None, logs=None, searches=None):
         return [evaluate_candidate_context(r, units if units is not None else [self.a, self.b],
                     logs=logs if logs is not None else self.logs,
-                    searches=searches if searches is not None else self.searches)["state"]
+                    searches=searches if searches is not None else self.searches,
+                    snapshot_id="S2", profile_id="P")["state"]
                 for r in self.records]
 
     def test_control_and_unrelated_change(self):
@@ -48,9 +49,16 @@ class ContextDependencyTraceTest(unittest.TestCase):
     def test_missing_version_and_required_context_are_unknown(self):
         self.assertEqual(self.states(logs=dict(self.logs, **{"run-A:0-5": None})),
                          ["unknown", "current"])
-        record = pin_candidate_context("C", {"snapshotId": "S1", "providedUnits": [],
+        record = pin_candidate_context("C", {"snapshotId": "S1", "profileId": "P", "providedUnits": [],
                     "omittedUnits": [{"unitId": "missing", "required": True}]})
-        self.assertEqual(evaluate_candidate_context(record, [])["state"], "unknown")
+        self.assertEqual(evaluate_candidate_context(record, [], snapshot_id="S1", profile_id="P")["state"], "unknown")
+
+    def test_profile_and_snapshot_are_reported_without_global_invalidation(self):
+        result = evaluate_candidate_context(self.records[0], [self.a], logs=self.logs,
+                                            searches=self.searches, snapshot_id="S2", profile_id="Q")
+        self.assertEqual(result["state"], "stale")
+        self.assertEqual((result["originalSnapshotId"], result["evaluatedSnapshotId"]), ("S1", "S2"))
+        self.assertFalse(result["approved"])
 
     def test_moved_unit_and_duplicate_scope(self):
         self.assertEqual(self.states(units=[dict(self.a, artifactId="other"), self.b]),

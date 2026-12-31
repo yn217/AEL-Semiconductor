@@ -16,6 +16,8 @@ def build(units_by_target):
     recs = []
     for cid, units in units_by_target.items():
         m = collect_context([cid], units, token_budget=100, search_queries=["q"])["manifests"][0]
+        m["searchScope"] = sorted({u["artifactId"] for u in units})
+        m["usedLogIds"] = ["log-" + cid]
         recs.append(dependency_record(cid, m, {"log-" + cid: "v1"}))
     return recs
 
@@ -72,6 +74,14 @@ class StalenessTest(unittest.TestCase):
         r = evaluate(self.recs, units, dict(self.logs, **{"log-CB": None}))
         self.assertEqual(r["CA"]["state"], "stale")
         self.assertEqual(r["CB"]["state"], "unknown")
+
+    def test_unrelated_logs_and_blank_versions(self):
+        m = dict(providedUnits=[], searchQueries=["q"], searchScope=["A"], usedLogIds=["used"])
+        rec = dependency_record("C", m, {"used": "", "private": "secret"})
+        self.assertEqual(rec["logs"], {"used": ""})
+        self.assertEqual(evaluate([rec], {}, {"used": ""})["C"]["state"], "unknown")
+        self.assertEqual(evaluate([rec], {"new": {"artifactId": "A", "rawDigest": "d"}},
+                                  {"used": ""})["C"]["state"], "unknown")
 
 
 if __name__ == "__main__":

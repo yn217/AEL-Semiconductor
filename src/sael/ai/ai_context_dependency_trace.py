@@ -45,8 +45,8 @@ def pin_candidate_context(candidate_id, manifest, *, log_refs=(), logs=None,
     Search versions must describe the searched inventory, including zero hits.
     Log references identify a log and its input range, not the whole log.
     """
-    if not _text(candidate_id) or not _text(manifest.get("snapshotId")):
-        raise ValueError("candidate and snapshot required")
+    if not _text(candidate_id) or not _text(manifest.get("snapshotId")) or not _text(manifest.get("profileId")):
+        raise ValueError("candidate, snapshot and profile required")
     units = _unit_index(manifest.get("providedUnits", ()))
     logs, searches = logs or {}, searches or {}
     refs = {}
@@ -56,15 +56,16 @@ def pin_candidate_context(candidate_id, manifest, *, log_refs=(), logs=None,
                 raise ValueError("invalid dependency reference")
             version = versions.get(key)
             refs[_key(kind, key)] = version if _text(version) else None
-    return {"candidateId": candidate_id, "snapshotId": manifest["snapshotId"],
+    return {"candidateId": candidate_id, "snapshotId": manifest["snapshotId"], "profileId": manifest["profileId"],
             "units": {k: v["rawDigest"] for k, v in units.items()},
             "unitArtifacts": {k: v["artifactId"] for k, v in units.items()},
             "requiredOmitted": [o.get("key", o.get("unitId")) for o in manifest.get("omittedUnits", ())
                                 if o.get("required")],
-            "searchScope": [], "logs": refs}
+            "searchScope": [], "searchScopeKnown": not manifest.get("searchQueries") or bool(search_refs), "logs": refs}
 
 
-def evaluate_candidate_context(record, current_units, *, logs=None, searches=None):
+def evaluate_candidate_context(record, current_units, *, logs=None, searches=None,
+                               snapshot_id=None, profile_id=None):
     """Use the existing staleness evaluator on scoped input fingerprints."""
     units = _unit_index(current_units)
     versions = {}
@@ -72,5 +73,11 @@ def evaluate_candidate_context(record, current_units, *, logs=None, searches=Non
         for key, version in values.items():
             versions[_key(kind, key)] = version if _text(version) else None
     state, reasons = judge_candidate(record, units, versions)
+    if not _text(snapshot_id) or not _text(profile_id) or not _text(record.get("profileId")):
+        state, reasons = "unknown", reasons + ["evaluation snapshot or profile unavailable"]
+    elif profile_id != record["profileId"]:
+        state, reasons = "stale", reasons + ["profile changed"]
     return {"candidateId": record["candidateId"], "state": state, "reasons": reasons,
+            "originalSnapshotId": record["snapshotId"], "evaluatedSnapshotId": snapshot_id,
+            "originalProfileId": record.get("profileId"), "evaluatedProfileId": profile_id,
             "approved": False}

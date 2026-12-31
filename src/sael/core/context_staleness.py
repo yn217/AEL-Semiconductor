@@ -4,7 +4,9 @@
 def dependency_record(candidate_id, manifest, log_versions=None):
     """Keep only what this candidate depended on: provided unit digests,
     omitted required units, the search scope and the log versions it read."""
-    scope = sorted({u["artifactId"] for u in manifest.get("providedUnits", ()) if u.get("artifactId")})
+    # Only explicit searched artifacts establish a search scope. Provided
+    # units do not describe zero-hit searches or the full searched inventory.
+    scope = sorted({s for s in manifest.get("searchScope", ()) if isinstance(s, str) and s.strip()})
     omitted = [o["unitId"] for o in manifest.get("omittedUnits", ()) if o.get("required")]
     return {
         "candidateId": candidate_id,
@@ -13,7 +15,9 @@ def dependency_record(candidate_id, manifest, log_versions=None):
         "unitArtifacts": {u["unitId"]: u.get("artifactId") for u in manifest.get("providedUnits", ())},
         "requiredOmitted": sorted(omitted),
         "searchScope": scope if manifest.get("searchQueries") else [],
-        "logs": dict(log_versions or {}),
+        "logs": {key: (log_versions or {}).get(key) for key in manifest.get("usedLogIds", ())
+                 if isinstance(key, str) and key.strip()},
+        "searchScopeKnown": not manifest.get("searchQueries") or bool(scope),
     }
 
 
@@ -29,20 +33,22 @@ def judge_candidate(record, current_units, current_logs):
         elif (record.get("unitArtifacts", {}).get(uid) is not None
               and cur.get("artifactId") != record["unitArtifacts"][uid]):
             stale.append(f"unit artifact changed: {uid}")
-        elif digest is None or cur.get("rawDigest") is None:
+        elif not isinstance(digest, str) or not digest.strip() or not isinstance(cur.get("rawDigest"), str) or not cur["rawDigest"].strip():
             unknown.append(f"digest unavailable: {uid}")
         elif cur["rawDigest"] != digest:
             stale.append(f"unit changed: {uid}")
     for lid, version in sorted(record["logs"].items()):
         if lid not in current_logs:
             stale.append(f"log removed: {lid}")
-        elif version is None or current_logs[lid] is None:
+        elif not isinstance(version, str) or not version.strip() or not isinstance(current_logs[lid], str) or not current_logs[lid].strip():
             unknown.append(f"log version unavailable: {lid}")
         elif current_logs[lid] != version:
             stale.append(f"log version changed: {lid}")
     known = set(record["units"]) | set(record["requiredOmitted"])
     if record["requiredOmitted"]:
         unknown.append("required context was not supplied")
+    if record.get("searchScopeKnown") is False:
+        unknown.append("searched scope unavailable")
     scope = set(record["searchScope"])
     for uid, cur in sorted(current_units.items()):
         if uid not in known and cur.get("artifactId") in scope:
