@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import waveform
 from source_index import open_source
+from sael.analysis import timing_binding
 
 VCD = """$timescale 1 ns $end
 $scope module top $end
@@ -130,6 +131,33 @@ class TimingEditorRoundTrip(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_editor_selection_uses_product_binding_in_both_directions(self):
+        meta, index = timing_binding.load(self.db)
+        binding = dict(timingId=self.editor.timing_id, sourceRevision=str(self.editor.revision),
+                       contentHash=self.editor.content_hash, waveHash=meta['hash'],
+                       profileId='fifo', provenance='simulation', timeUnit='1ns',
+                       clockDomains={'clk': dict(origin=0, period=5, timeUnit='1ns'),
+                                     'other': dict(origin=0, period=5, timeUnit='1ns')},
+                       signals=[dict(signalId='sig-data', displayName='data', width=4,
+                                     valueEncoding='binary', domainId='clk', wavePath='top.data')], events=[])
+        target = self.editor.target('sig-data', 1, 2)
+        self.assertEqual(self.editor.selectRange([target])['resolved'], [target])
+        selected = self.editor.getSelection()[0]
+        version = dict(timingId=selected['timingId'], revision=str(selected['revision']),
+                       contentHash=selected['contentHash'])
+        request = dict(version, signalIds=[selected['signalId']], domainId=selected['clockDomain'],
+                       cycleStart=selected['cycleStart'], cycleEnd=selected['cycleEnd'])
+        result = timing_binding.resolve(binding, request, meta, index)
+        self.assertEqual((result['status'], result['start'], result['end']), ('ok', 5, 10))
+        sid = result['signals'][0]['waveSignalId']
+        back = timing_binding.reverse(binding, meta, index, sid, 10, 'clk', version)
+        self.assertEqual((back['status'], back['signalId'], back['cycle'], back['exact']),
+                         ('ok', 'sig-data', 2, True))
+        self.assertEqual(timing_binding.resolve(binding, dict(request, revision='old'), meta, index)['status'],
+                         'versionMismatch')
+        self.assertEqual(timing_binding.resolve(binding, dict(request, domainId='other'), meta, index)['status'],
+                         'domainOrSignalMismatch')
 
     def test_signal_and_cycle_range_round_trip(self):
         t = self.editor.target("sig-data", 1, 2)

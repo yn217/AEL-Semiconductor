@@ -70,6 +70,8 @@ python -m unittest discover -s tests/contracts -p check_timing_editor_roundtrip.
 
 実行結果: 4件、3件、5件がすべて OK（正常系と、版不一致・未知ドメイン・範囲外・不正入力の異常系を含む）。
 
+固定mockの選択を製品の `resolve` / `reverse` に接続する確認は `python -B tests/contracts/check_timing_editor_roundtrip.py TimingEditorRoundTrip.test_editor_selection_uses_product_binding_in_both_directions` で再現できる。1件 PASS。両端はサイクル境界のtickを表す。版不一致と別ドメインを拒否する。実エディタの通信や独立受入は未確認。
+
 未対応範囲: 実Timing Chart Editorとの選択往復と相互運用、編集エディタへの書き込みや再描画、階層移動時の候補再解決、ブラウザでの実操作確認、別OSでの確認、独立レビュー。
 
 時計が無効な区間は次の有効化時刻へ直接移動して表示する。長い無効区間を周期ごとに展開しない。表示上限に達した場合は未表示区間を明示する。
