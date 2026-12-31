@@ -1,4 +1,5 @@
 """Bounded comparison of decision-table coordinate spaces and rule revisions."""
+from itertools import product
 from math import prod
 import json
 
@@ -41,6 +42,61 @@ def difference(left, right, limit=20):
     return dict(count=str(count), examples=rows, truncated=count > len(rows))
 
 
+def changed_cell_examples(before, after, limit=20, scan_limit=1000):
+    """Compare candidate cells on shared coordinates touched by changed rules.
+
+    Only candidate content is compared. Review decisions are handled separately.
+    The scan is bounded even when a wildcard rule spans a large product.
+    """
+    from decision_table import DecisionTablePreview
+
+    old_domain, new_domain = domains(before), domains(after)
+    if old_domain.keys() != new_domain.keys():
+        return dict(examples=[], scanned=0, complete=True)
+    new_sets = {axis: set(values) for axis, values in new_domain.items()}
+    shared = {axis: [v for v in values if v in new_sets[axis]]
+              for axis, values in old_domain.items()}
+    if any(not values for values in shared.values()):
+        return dict(examples=[], scanned=0, complete=True)
+    old_rules = {r['id']: r for r in before['rules']}
+    new_rules = {r['id']: r for r in after['rules']}
+    changed = sorted(k for k in old_rules.keys() | new_rules.keys() if old_rules.get(k) != new_rules.get(k))
+    old_preview, new_preview = DecisionTablePreview(before), DecisionTablePreview(after)
+    seen, examples, visits = set(), [], 0
+    axes = list(shared)
+
+    def cells(preview, selection):
+        row = preview._row(selection, preview._matches(selection), '')
+        return {c['outputId']: [dict(candidate, priority=preview.rules[candidate['ruleId']].get('priority'),
+                                     priorityAnchorRefs=preview.rules[candidate['ruleId']].get('priorityAnchorRefs', []))
+                                for candidate in c['candidateBasis']] for c in row['cells']}
+
+    for key in changed:
+        for rule in (old_rules.get(key), new_rules.get(key)):
+            if rule is None:
+                continue
+            values = [([v for v in shared[a] if v in rule['selector'][a]]
+                       if a in rule['selector'] else shared[a]) for a in axes]
+            for coordinate in product(*values):
+                visits += 1
+                if visits > scan_limit:
+                    return dict(examples=examples, scanned=len(seen), complete=False)
+                if coordinate in seen:
+                    continue
+                if len(seen) >= scan_limit or len(examples) >= limit:
+                    return dict(examples=examples, scanned=len(seen), complete=False)
+                seen.add(coordinate)
+                selection = dict(zip(axes, coordinate))
+                old_cells, new_cells = cells(old_preview, selection), cells(new_preview, selection)
+                outputs = [dict(outputId=o, before=old_cells.get(o, [])[:5], after=new_cells.get(o, [])[:5],
+                                beforeCount=len(old_cells.get(o, [])), afterCount=len(new_cells.get(o, [])))
+                           for o in sorted(old_cells.keys() | new_cells.keys())
+                           if old_cells.get(o, []) != new_cells.get(o, [])]
+                if outputs:
+                    examples.append(dict(selections=selection, outputs=outputs[:20], outputCount=len(outputs)))
+    return dict(examples=examples, scanned=len(seen), complete=True)
+
+
 def compare(before, after):
     old, new = domains(before), domains(after)
     changes = {}
@@ -60,7 +116,8 @@ def compare(before, after):
         changes[field]['details'] = details
     return dict(titleChange=None if before['title'] == after['title'] else
                 dict(before=before['title'], after=after['title']),
-                newCoordinates=difference(new, old), removedCoordinates=difference(old, new), changes=changes)
+                newCoordinates=difference(new, old), removedCoordinates=difference(old, new), changes=changes,
+                changedCells=changed_cell_examples(before, after))
 
 
 def overlapping_approval_impact(before, after, approved, max_checks=100000):

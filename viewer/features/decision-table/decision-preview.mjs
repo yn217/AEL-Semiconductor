@@ -340,6 +340,32 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
   return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')
 }
 
+function appendChangedCells(container, comparison){
+  if(!comparison)return
+  const details=document.createElement('details'), summary=document.createElement('summary')
+  summary.textContent='同一条件の出力候補差分 · '+comparison.examples.length+' 件'+
+    (comparison.complete?'':' · 上限により未評価あり')
+  details.append(summary)
+  for(const example of comparison.examples){
+    const item=document.createElement('details'), title=document.createElement('summary')
+    title.textContent=Object.entries(example.selections).map(([axis,value])=>axis+'='+value).join(' · ')
+    item.append(title)
+    for(const output of example.outputs){
+      const line=document.createElement('p')
+      const describe=(values,count)=>values.map(v=>v.ruleId+' · '+valueLabel(v.value)+
+        (v.priority==null?'':' · 優先順位 '+v.priority)).join(' / ')+
+        (count>values.length?' … ('+count+' 件)':'')||'候補なし'
+      line.textContent=output.outputId+' · '+describe(output.before,output.beforeCount)+' → '+describe(output.after,output.afterCount)
+      item.append(line)
+    }
+    if(example.outputCount>example.outputs.length){
+      const omitted=document.createElement('p');omitted.textContent='出力 '+example.outputCount+' 件中の先頭 '+example.outputs.length+' 件';item.append(omitted)
+    }
+    details.append(item)
+  }
+  container.append(details)
+}
+
 export function approvalImpactLines(value){
   const lines=['変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+
     (value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')]
@@ -444,6 +470,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         const counts=document.createElement('p')
         counts.textContent='追加座標 '+previous.newCoordinates.count+' · 削除座標 '+previous.removedCoordinates.count
         details.append(summary,counts)
+        appendChangedCells(details,previous.changedCells)
         for(const [kind,changes] of Object.entries(previous.changes)){
           const line=document.createElement('p')
           line.textContent={axes:'条件軸',outputs:'出力',rules:'規則'}[kind]+' · '+
@@ -461,6 +488,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
         const pre=document.createElement('pre');pre.textContent=JSON.stringify(rows.examples,null,2);content.append(heading,pre)
       }
+      appendChangedCells(content,diff.changedCells)
       for(const [kind,changes] of Object.entries(diff.changes)){
         const groups=[['追加',changes.added],['削除',changes.removed],['変更',changes.changed]].filter(([,group])=>group.count)
         if(!groups.length)continue

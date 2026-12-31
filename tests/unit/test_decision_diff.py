@@ -1,14 +1,31 @@
 from itertools import product
+from copy import deepcopy
+import json
 from pathlib import Path
 import random
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from decision_diff import difference, overlapping_approval_impact
+from decision_diff import changed_cell_examples, difference, overlapping_approval_impact
 
 
 class DecisionDiffTests(unittest.TestCase):
+    def test_changed_cells_show_candidate_values_without_approval(self):
+        root = Path(__file__).resolve().parents[2]
+        before = json.loads((root / 'examples/sync_fifo/analysis/decision-table-preview.json').read_text(encoding='utf8'))
+        after = deepcopy(before)
+        rule = next(r for r in after['rules'] if 'wr_accept' in r['expectations']
+                    and r['expectations']['wr_accept']['kind'] == 'literal')
+        rule['expectations']['wr_accept']['value']['value'] = (
+            '1' if rule['expectations']['wr_accept']['value']['value'] == '0' else '0')
+        result = changed_cell_examples(before, after)
+        self.assertTrue(result['examples'])
+        output = next(o for e in result['examples'] for o in e['outputs'] if o['outputId'] == 'wr_accept')
+        self.assertNotEqual(output['before'], output['after'])
+        self.assertFalse(output['after'][0]['reviewed'])
+        self.assertFalse(changed_cell_examples(before, after, scan_limit=0)['complete'])
+
     def test_changed_rule_overlap_marks_only_relevant_approvals(self):
         def rule(name, values, output='Q'):
             return dict(id=name, selector={'state': values}, expectations={output: {'kind': 'literal'}})
