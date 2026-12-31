@@ -14,6 +14,14 @@ def Q(n, unit, domain=None):
 
 
 class ExpressionOperationReviewTests(unittest.TestCase):
+    def test_integer_results_preserve_domain_across_operations(self):
+        a, b = dict(I(-7), domain='clk'), dict(I(3), domain='clk')
+        for op, value in (('+', -4), ('-', -10), ('*', -21), ('/', -2), ('%', -1)):
+            with self.subTest(op=op):
+                self.assertEqual(apply(op, a, b)['value'], dict(I(value), domain='clk'))
+        self.assertEqual(apply('==', apply('+', a, b)['value'], dict(I(-4), domain='other'))['code'],
+                         'DOMAIN_MISMATCH')
+
     def test_arithmetic_and_functions(self):
         cases = [('+', (I(255), I(1)), I(256)), ('/', (I(-7), I(3)), I(-2)),
                  ('%', (I(-7), I(3)), I(-1)), ('min', (I(5), I(2)), I(2)),

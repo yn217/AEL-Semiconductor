@@ -538,18 +538,21 @@ def _apply(op, args):
             known = a or b
             if known is not None:
                 _same_int(op, known, known)
+            if op in ('/', '%') and b is not None and b['value'] == 0:
+                raise _err('DIV_ZERO', 'division by zero')
             return None
         _same_int(op, a, b)
+        tag = _domain_tag(op, args)
         x, y = a['value'], b['value']
         if op in ('/', '%'):
             if y == 0:
                 raise _err('DIV_ZERO', 'division by zero')
             q = abs(x) // abs(y) * (1 if (x < 0) == (y < 0) else -1)
-            return _int(a['type'], q if op == '/' else x - q * y)
+            return dict(_int(a['type'], q if op == '/' else x - q * y), **tag)
         if op == '*' and x and y and x.bit_length() + y.bit_length() - 1 > MAX_INTEGER_BITS:
             raise _Stop('limit', 'INTEGER_LIMIT', 'integer product exceeds the evaluation resource limit')
         result = x + y if op == '+' else x - y if op == '-' else x * y
-        return _int(a['type'], result)
+        return dict(_int(a['type'], result), **tag)
     if op in _CMP:
         a, b = args
         if a is None or b is None:
