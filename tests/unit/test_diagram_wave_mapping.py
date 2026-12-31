@@ -18,6 +18,17 @@ def m(sig, **kw):
 
 
 class Mapping(unittest.TestCase):
+    def test_missing_provenance_and_nonboolean_approval_never_show_values(self):
+        self.assertFalse(map_element(EL, [m("w1", approved="false")], SIGS)["canShowValue"])
+        signals = dict(SIGS, w1=dict(SIGS["w1"], sourceDigest=None))
+        result = map_element(EL, [m("w1", sourceDigest=None)], signals)
+        self.assertEqual(result["state"], "UNRESOLVED")
+        self.assertEqual(result["rejected"], [("w1", "missing-provenance")])
+        signals = dict(SIGS, w1=dict(SIGS["w1"], runId=None))
+        self.assertFalse(map_element(EL, [m("w1")], signals)["canShowValue"])
+        with self.assertRaises(ValueError):
+            map_element(dict(EL, diagramRevision=None), [m("w1")], SIGS)
+
     def test_exact_and_candidate(self):
         r = map_element(EL, [m("w1")], SIGS)
         self.assertEqual((r["state"], r["canShowValue"], r["unmappedBits"]), ("EXACT", True, []))

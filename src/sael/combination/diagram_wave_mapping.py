@@ -32,6 +32,11 @@ def map_element(element, mappings, wave_signals):
     mappings=[{elementId,waveSignalId,elementBits?,waveBits?,approved,diagramRevision,sourceDigest}];
     wave_signals={stableId:{instancePath,width,sourceDigest,runId,domain}}.
     Returns state, usable targets, bits left unmapped, rejected records, canShowValue."""
+    def identified(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    if not all(identified(element.get(k)) for k in ("stableId", "instancePath", "diagramRevision")):
+        raise ValueError("diagram identity and revision required")
     want = _bits(element.get("bitRange"), element["width"])
     targets, rejected, stale, covered, approved_all, conflict = [], [], False, set(), True, False
     for m in mappings:
@@ -40,6 +45,10 @@ def map_element(element, mappings, wave_signals):
         sig = wave_signals.get(m.get("waveSignalId"))
         if sig is None:
             rejected.append((m.get("waveSignalId"), "missing-signal"))
+            continue
+        if (not all(identified(sig.get(k)) for k in ("instancePath", "sourceDigest", "runId", "domain"))
+                or not all(identified(m.get(k)) for k in ("diagramRevision", "sourceDigest"))):
+            rejected.append((m.get("waveSignalId"), "missing-provenance"))
             continue
         if sig["instancePath"] != element["instancePath"]:
             rejected.append((m["waveSignalId"], "instance-mismatch"))
@@ -62,7 +71,7 @@ def map_element(element, mappings, wave_signals):
             rejected.append((m["waveSignalId"], "overlapping-mapping"))
             continue
         covered |= ebits
-        approved_all = approved_all and bool(m.get("approved"))
+        approved_all = approved_all and m.get("approved") is True
         pairs = list(zip(_ordered_bits(m.get("elementBits"), element["width"]),
                          _ordered_bits(m.get("waveBits"), sig["width"])))
         targets.append(dict(waveSignalId=m["waveSignalId"], elementBits=sorted(ebits),
