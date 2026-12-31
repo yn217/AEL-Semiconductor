@@ -64,7 +64,7 @@ def main():
                 expect(reasons.locator("[data-page]")).to_contain_text("41–")
                 expect(reasons.locator("[data-next]")).to_be_disabled()
             reasons.get_by_role("button", name="閉じる").click()
-            lines = page.locator(".link-overlay > path").first
+            lines = page.locator(".link-overlay > path[d]:not([d=\"\"])").first
             expect(lines).to_be_visible()
             page.locator("#link-lines").click()
             expect(lines).to_be_hidden()

@@ -32,17 +32,20 @@ export function createTraceScrollGeometry({maxFragments=2048}={}){
         let record=ranges?.get(key)
         if(!record){
           const rects=measure(node,from,to)
-          if(!rects.length||rects.length>maxFragments)return rects
-          while(entry.count+rects.length>maxFragments){
+          if(rects.length>maxFragments)return rects
+          // Empty ranges also cost a DOM Range measurement. Cache them with
+          // one budget unit so repeated scroll frames do not measure them again.
+          const cost=Math.max(1,rects.length)
+          while(entry.count+cost>maxFragments){
             const oldest=entry.fragments.keys().next().value
             entry.fragments.delete(oldest)
             oldest.ranges.delete(oldest.key)
-            entry.count-=oldest.rects.length
+            entry.count-=oldest.cost
           }
           if(!ranges){ranges=new Map();entry.slices.set(node,ranges)}
           const local=Array.from(rects,r=>({left:r.left-x,right:r.right-x,top:r.top-y,bottom:r.bottom-y}))
-          record={rects:local,ranges,key}
-          ranges.set(key,record);entry.fragments.set(record,true);entry.count+=local.length
+          record={rects:local,ranges,key,cost}
+          ranges.set(key,record);entry.fragments.set(record,true);entry.count+=cost
           return rects
         }
         entry.fragments.delete(record);entry.fragments.set(record,true)

@@ -37,4 +37,18 @@ bounded.fragments(a,0,1,fragments)
 assert.equal(fragmentReads,3,'recent fragments survive cache pressure')
 bounded.fragments(b,0,1,fragments)
 assert.equal(fragmentReads,4,'oldest fragments are measured again')
+let emptyReads=0
+const empty=()=>{emptyReads++;return []}
+const negative=createTraceScrollGeometry({maxFragments:2})
+const first=negative.begin(pane,rect)
+assert.deepEqual(first.fragments(a,3,4,empty),[])
+pane.scrollTop+=20
+assert.deepEqual(negative.begin(pane,rect).fragments(a,3,4,empty),[])
+assert.equal(emptyReads,1,'empty ranges are cached across scroll frames')
+first.fragments(b,3,4,empty);first.fragments(c,3,4,empty)
+first.fragments(a,3,4,empty)
+assert.equal(emptyReads,4,'empty entries participate in bounded eviction')
+negative.invalidate(pane)
+negative.begin(pane,rect).fragments(a,3,4,empty)
+assert.equal(emptyReads,5,'layout invalidation removes empty entries')
 console.log('Trace scroll geometry: PASS')

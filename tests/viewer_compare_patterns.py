@@ -28,7 +28,7 @@ def main():
                 enable_follow(page)
                 show_candidate(page)
                 expect(page.locator("#rtl mark").first).to_contain_text("wr_accept")
-                expect(page.locator(".link-overlay > path").first).to_be_visible()
+                expect(page.locator(".link-overlay > path[d]:not([d=\"\"])").first).to_be_visible()
                 page.locator('details:has(#compare-pattern-toggle) > summary').click()
                 page.locator("#compare-pattern-toggle").click()
                 panel = page.locator("#compare-patterns")

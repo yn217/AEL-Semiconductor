@@ -178,7 +178,7 @@ export function setupLinkOverlay(){
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
-  let geometryEpoch=0,lastTraceFrame='',settleFrame=0
+  let geometryEpoch=0,lastTraceFrame='',settleFrame=0,lastCompareFrame=''
   const scrollGeometry=createTraceScrollGeometry()
   let hasOverflow=false,overflowGeometry=''
   function display(element,value){
@@ -221,6 +221,12 @@ export function setupLinkOverlay(){
     lastGeometry=''
   }
   function drawCompare(){
+    // The same observers that schedule a frame advance geometryEpoch when
+    // comparison rows, scrolling, or layout change. Avoid synchronous layout
+    // reads when another pane schedules the same geometry again.
+    const frameKey=[geometryEpoch,innerWidth,innerHeight,enabled].join('/')
+    if(frameKey===lastCompareFrame)return
+    lastCompareFrame=frameKey
     const hideCompare=()=>{
       compareGroup.style.display='none'
       compareVisible=false;compareGeometry=''
