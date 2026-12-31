@@ -342,11 +342,13 @@ class RequestBudget:
             self.used += 1
 
 
-def _open_with_retry(request, timeout, retries, acquire=None):
+def _open_with_retry(request, timeout, retries, acquire=None, *, deadline=None):
     """Retry transient rejections within one connection-attempt time budget."""
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + timeout if deadline is None else deadline
     for attempt in range(retries + 1):
         remaining = timeout if attempt == 0 else deadline - time.monotonic()
+        if attempt == 0 and time.monotonic() >= deadline:
+            raise TimeoutError("provider request deadline exceeded")
         if remaining <= 0:
             raise TimeoutError("provider request deadline exceeded")
         if acquire:
@@ -367,6 +369,34 @@ def _open_with_retry(request, timeout, retries, acquire=None):
             if delay >= deadline - time.monotonic():
                 raise TimeoutError("provider retry exceeds deadline") from exc
             time.sleep(delay)
+
+
+def _read_response(response, deadline):
+    """Bound both response bytes and elapsed time, including slow streamed bodies."""
+    read_chunk = getattr(response, 'read1', None)
+    if not callable(read_chunk):
+        if time.monotonic() >= deadline:
+            raise TimeoutError('provider response deadline exceeded')
+        data = response.read(MAX_OUTPUT_BYTES + 1)
+        if time.monotonic() >= deadline:
+            raise TimeoutError('provider response deadline exceeded')
+        return data
+    chunks, size = [], 0
+    while size <= MAX_OUTPUT_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('provider response deadline exceeded')
+        sock = getattr(getattr(getattr(response, 'fp', None), 'raw', None), '_sock', None)
+        if sock is not None:
+            sock.settimeout(remaining)
+        chunk = read_chunk(min(65536, MAX_OUTPUT_BYTES + 1 - size))
+        if time.monotonic() >= deadline:
+            raise TimeoutError('provider response deadline exceeded')
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b''.join(chunks)
 
 
 @dataclass(frozen=True)
@@ -513,8 +543,9 @@ class ResponsesAdapter:
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
         try:
             timeout = min(request.timeoutMs / 1000, self.timeout_seconds)
-            with _open_with_retry(http, timeout, self.max_retries, authorize_attempt) as response:
-                raw = response.read(MAX_OUTPUT_BYTES + 1)
+            deadline = time.monotonic() + timeout
+            with _open_with_retry(http, timeout, self.max_retries, authorize_attempt, deadline=deadline) as response:
+                raw = _read_response(response, deadline)
         except (ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["send not permitted: " + type(exc).__name__])
         except urllib.error.HTTPError as exc:
@@ -678,8 +709,9 @@ class ResponsesAdapter:
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             method="POST")
         try:
+            deadline = time.monotonic() + self.timeout_seconds
             with _open_with_retry(request, self.timeout_seconds, self.max_retries,
-                                  authorize_attempt) as response:
+                                  authorize_attempt, deadline=deadline) as response:
                 if response.status != 200:
                     raise RuntimeError("provider request failed")
                 expected_origin = urllib.parse.urlsplit(self.base_url)
@@ -688,7 +720,7 @@ class ResponsesAdapter:
                         (final_origin.scheme, final_origin.netloc) !=
                         (expected_origin.scheme, expected_origin.netloc)):
                     raise RuntimeError("provider redirected outside its configured HTTPS origin")
-                raw = response.read(MAX_OUTPUT_BYTES + 1)
+                raw = _read_response(response, deadline)
         except security_confidentiality.SendDenied:
             raise
         except urllib.error.HTTPError as exc:

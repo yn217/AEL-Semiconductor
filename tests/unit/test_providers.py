@@ -38,6 +38,15 @@ def load_provider_config_from(config):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_response_deadline_covers_streamed_body(self):
+        from sael.ai.providers import _read_response
+        class SlowResponse:
+            def read1(self, limit):
+                return b'x'
+        with patch('sael.ai.providers.time.monotonic', side_effect=[0, 2]):
+            with self.assertRaises(TimeoutError):
+                _read_response(SlowResponse(), 1)
+
     def test_request_budget_rejects_invalid_limits(self):
         for value in (0, -1, True, 1.5, '2'):
             with self.subTest(value=value), self.assertRaises(ValueError):
