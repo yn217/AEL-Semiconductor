@@ -22,6 +22,14 @@ def kinds(result, kind):
 
 
 class UvmEnvironmentTests(unittest.TestCase):
+    def test_comment_markers_in_config_strings_preserve_source_spans(self):
+        source = 'string url = "http://host/*path*/"; // comment\nint x; /* block\ncomment */ int y;'
+        cleaned = env._strip_comments(source)
+        self.assertIn('"http://host/*path*/"', cleaned)
+        self.assertNotIn('comment', cleaned)
+        self.assertEqual(len(cleaned), len(source))
+        self.assertEqual(cleaned.count('\n'), source.count('\n'))
+
     def test_index_and_individual_spans(self):
         r = run()
         names = {c["name"] for c in r["index"]["classes"]}

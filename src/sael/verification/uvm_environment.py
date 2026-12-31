@@ -8,6 +8,7 @@ Its run manifest shape is interim and unreviewed; the formal schema is pending c
 """
 import hashlib
 import re
+from bisect import bisect_right
 
 import uvm_adapter
 
@@ -74,7 +75,34 @@ def _literal(arg):
 
 
 def _strip_comments(text):
-    return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+    # Preserve quoted strings and source coordinates, including comment markers in literals.
+    tokens = r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/'
+    def replace(match):
+        value = match.group(0)
+        return value if value.startswith('"') else re.sub(r"[^\r\n]", " ", value)
+    return re.sub(tokens, replace, text, flags=re.S)
+
+
+def _span_index(rows):
+    """Find the innermost enclosing span without scanning unrelated declarations."""
+    def start(span):
+        return span['startLine'], span['startColumn']
+    def end(span):
+        return span['endLine'], span['endColumn']
+    ordered = sorted(rows, key=lambda row: start(row['span']))
+    starts, maxima = [], []
+    for row in ordered:
+        starts.append(start(row['span']))
+        maxima.append(max(maxima[-1], end(row['span'])) if maxima else end(row['span']))
+    def enclosing(span):
+        i = bisect_right(starts, start(span)) - 1
+        target = end(span)
+        while i >= 0 and maxima[i] >= target:
+            if end(ordered[i]['span']) >= target:
+                return ordered[i]
+            i -= 1
+        return None
+    return enclosing
 
 
 def _first_param(params):
@@ -104,15 +132,10 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
     clean = _strip_comments(source_text).splitlines()
     items = inventory["items"]
     classes = [r for r in items if r["kind"] == "class"]
+    enclosing_class = _span_index(classes)
     def owner(span):
-        best = None
-        for c in classes:
-            cs = c["span"]
-            if (cs["startLine"], cs["startColumn"]) <= (span["startLine"], span["startColumn"]) and \
-               (span["endLine"], span["endColumn"]) <= (cs["endLine"], cs["endColumn"]):
-                if best is None or (cs["startLine"], cs["startColumn"]) >= (best["span"]["startLine"], best["span"]["startColumn"]):
-                    best = c
-        return best["name"] if best else ""
+        row = enclosing_class(span)
+        return row['name'] if row else ''
 
     index = dict(classes=[], phases=[], sequences=[], tasks=[], fields=[])
     spans = dict(build_create=[], connect=[], factory_registration=[], factory_override=[],
@@ -129,17 +152,13 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
                 index["phases"].append(row)
             if r["kind"] == "task":
                 index["tasks"].append(row)
-    routines = [r["span"] for r in items if r["kind"] in ("task", "function")]
-    def inside(span, outers):
-        return any((o["startLine"], o["startColumn"]) <= (span["startLine"], span["startColumn"]) and
-                   (span["endLine"], span["endColumn"]) <= (o["endLine"], o["endColumn"]) for o in outers)
-    class_spans = [c["span"] for c in classes]
+    enclosing_routine = _span_index(r for r in items if r['kind'] in ('task', 'function'))
     for line_no, line in enumerate(clean, 1):
         for m in FIELD_DECL.finditer(line):
             if m.group("type").split("#")[0].split("::")[0] in NOT_A_TYPE or PORT_DECL.search(m.group(0)):
                 continue
             span = dict(startLine=line_no, startColumn=m.start() + 1, endLine=line_no, endColumn=m.end() + 1)
-            if inside(span, routines) or not inside(span, class_spans):
+            if enclosing_routine(span) or not enclosing_class(span):
                 continue
             for name in re.findall(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:=[^,;]*)?(?:,|;)", m.group("names") + ";"):
                 index["fields"].append(dict(name=name, class_=owner(span), type=m.group("type").strip(), span=span))
@@ -206,7 +225,7 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
     for line_no, line in enumerate(clean, 1):
         for m in VIRTUAL_DECL.finditer(line):
             span = dict(startLine=line_no, startColumn=m.start() + 1, endLine=line_no, endColumn=m.end() + 1)
-            if inside(span, routines) or not inside(span, class_spans):
+            if enclosing_routine(span) or not enclosing_class(span):
                 continue
             virtual_ifs.append(dict(name=m.group("name"), type=m.group("type"), class_=owner(span), span=span,
                                     basis="declaration"))
