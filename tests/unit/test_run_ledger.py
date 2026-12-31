@@ -76,6 +76,14 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_resource_wait_preserves_requested_pause(self):
+        self.plan(2)
+        tid, att, gen = self.run_attempt()
+        self.led.request_pause(tid)
+        self.led.mark_resource_wait(att, gen, "RATE_LIMIT", 1)
+        row = self.led.db.execute("SELECT state,reason,retries FROM tasks WHERE task_id=?", (tid,)).fetchone()
+        self.assertEqual(tuple(row), ("PAUSED", "RATE_LIMIT", 0))
+
     def test_resource_wait_preserves_retry_budget_and_fences_expired_lease(self):
         self.plan(2)
         tid, att, gen = self.run_attempt()

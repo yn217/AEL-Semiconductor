@@ -687,10 +687,12 @@ class RunLedger:
         with self._tx():
             self._require_current(attempt_id, generation, now)
             tid = self._attempt_task(attempt_id)
+            state = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0]
+            target = "PAUSED" if state == "PAUSE_REQUESTED" else "RETRY_WAIT"
             self._set_attempt(attempt_id, "INTERRUPTED")
-            self._set_task(tid, "RETRY_WAIT", reason, now, worker=None, expires=None, retry_not_before=None)
+            self._set_task(tid, target, reason, now, worker=None, expires=None, retry_not_before=None)
             self.record_error(tid, attempt_id, reason, {"releaseTime": None}, now)
-            self._checkpoint(tid, attempt_id, "RETRY_WAIT", reason)
+            self._checkpoint(tid, attempt_id, target, reason)
 
     def mark_retry_wait(self, attempt_id, generation, reason, now=0.0, max_retries=None):
         """Limit: argument, else stored task policy, else 3 (legacy default). Stored wait_seconds sets
