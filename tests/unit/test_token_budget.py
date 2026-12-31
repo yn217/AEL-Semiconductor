@@ -389,6 +389,10 @@ class Sec009Link(unittest.TestCase):
 class RunControl(unittest.TestCase):
     OBS = [('O1', 'P1'), ('O2', 'P1'), ('O3', 'P1')]
 
+    def test_oversized_primary_cannot_start(self):
+        with self.assertRaisesRegex(ValueError, 'split'):
+            RunGuard(BudgetStore(), man(quality=1000), self.OBS)
+
     def guard(self):
         store = BudgetStore()
         return store, RunGuard(store, man(quality=100000), self.OBS)

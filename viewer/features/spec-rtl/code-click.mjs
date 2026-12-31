@@ -32,6 +32,14 @@ export function overlappingAnchors(anchors,sel){
   return {ok:true,anchors:hits}
 }
 
+// Bound each request while allowing a selection to continue across windows.
+export function candidateWindow(first,last,limit=192){
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||first<1||last<first||
+    !Number.isSafeInteger(limit)||limit<1)return null
+  const size=Math.min(limit,last-first+1)
+  return {size,nextFirst:first+size<=last?first+size:null}
+}
+
 // Ctrl+click: a definition target, or a reason why none is available.
 export function definitionOutcome(result,{revision,artifact}={}){
   if(result==null)return {ok:false,reason:'一意に解決できる定義がありません。'}

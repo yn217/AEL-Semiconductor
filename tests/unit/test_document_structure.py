@@ -156,6 +156,15 @@ class MarkdownTests(unittest.TestCase):
         self.assertEqual(len(kinds(self.m, "TABLE")), 1)
         self.assertIn("# not a heading", kinds(self.m, "CODE_BLOCK")[0]["text"])
 
+    def test_unicode_separator_does_not_shift_markdown_source_lines(self):
+        raw = '本文\u2028続き😀\r\n\r\n# 要求\r\n本文\r\n'
+        self.path.write_bytes(raw.encode('utf8'))
+        manifest = ds.decompose(self.path)
+        section = kinds(manifest, 'SECTION')[0]
+        self.assertEqual(section['locator']['startLine'], 3)
+        self.assertEqual(raw[section['locator']['startChar']:section['locator']['endChar']], '# 要求')
+        self.assertEqual(manifest['coverage']['uncoveredLines'], [])
+
     def test_table_rows_keep_headers_footnote_and_empty_cells(self):
         table = kinds(self.m, "TABLE")[0]
         rows = [e for e in kinds(self.m, "TABLE_ROW")]

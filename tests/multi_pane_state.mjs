@@ -83,6 +83,8 @@ assert.equal(mid.history.length,2)
 const miss=m.stepHistory(ws,-1,()=>false)
 assert.equal(miss.missing.reason,'snapshot-missing');assert.equal(miss.missing.action,'open-current')
 assert.deepEqual(miss.missing.currentContext,ctx);assert.deepEqual(miss.ws.panes,ws.panes)
+assert.equal(miss.ws.historyIndex,ws.historyIndex)
+assert.equal(m.stepHistory(miss.ws,-1).ws.historyIndex,ws.historyIndex-1)
 
 // context change: epoch, cancel pending, keep old tabs as stale
 ws=m.issueToken(base(),'R','tok1')

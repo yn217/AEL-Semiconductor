@@ -131,11 +131,13 @@ export function stepHistory(ws,delta,available=()=>true){
   const index=ws.historyIndex+delta
   if(index<0||index>=ws.history.length)return {ws,error:'out-of-range'}
   const next=clone(ws), entry=clone(ws.history[index])
-  next.historyIndex=index
   if(!available(entry.context)){
-    return {ws:next,missing:{reason:'snapshot-missing',snapshotId:entry.context?.snapshotId??null,
+    // A failed navigation leaves the current entry active. Advancing the index
+    // would make Back/Forward operate relative to a state never displayed.
+    return {ws,missing:{reason:'snapshot-missing',snapshotId:entry.context?.snapshotId??null,
       action:'open-current',currentContext:clone(ws.context)}}
   }
+  next.historyIndex=index
   next.context=entry.context;next.selection=entry.selection;next.activePaneId=entry.activePaneId
   next.related=[]  // Related results must be resolved again for the restored selection.
   next.panes=entry.panes

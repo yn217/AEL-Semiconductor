@@ -4,6 +4,7 @@ from bisect import bisect_right
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from document_structure import MAX_TEXT
 from source_identity import Conflict, SourceLedger
@@ -16,6 +17,15 @@ def digest(text):
 
 def normalized(text):
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def source_line_starts(text):
+    """Use the source index's LF/CRLF lines, including the final empty line.
+
+    str.splitlines also splits Unicode separators such as U+2028, which are
+    ordinary source characters for the indexed coordinate contract.
+    """
+    return [0] + [match.end() for match in re.finditer("\n", text)]
 
 
 class IntervalIndex:
@@ -64,11 +74,8 @@ def preview(model, ledger, manifest, path):
     if not registered or registered["source_hash"] != source_hash:
         raise Conflict("manifest is not registered with this source hash")
     raw = data.decode("utf8")
-    lines = raw.splitlines(keepends=True)
-    starts, pos = [], 0
-    for line in lines:
-        starts.append(pos)
-        pos += len(line)
+    lines = raw.split("\n")
+    starts = source_line_starts(raw)
     rows = ledger.db.execute(
         "SELECT occurrence_id, locator FROM occurrences WHERE document_id=? AND revision_id=? AND manifest_digest=?",
         (doc, rev, md)).fetchall()
@@ -169,10 +176,7 @@ def resolve_ranges(ledger, anchor_ids, path, revision, *, origin_revision=None):
                 except UnicodeDecodeError:
                     snapshot = (None, None, None)
                     return snapshot
-                starts, pos = [], 0
-                for line in raw.splitlines(keepends=True):
-                    starts.append(pos)
-                    pos += len(line)
+                starts = source_line_starts(raw)
                 snapshot = (hashlib.sha256(data).hexdigest(), raw, starts)
         return snapshot
 

@@ -579,6 +579,8 @@ class RunGuard:
     def __init__(self, store, manifest, obligations):
         if manifest['status'] != 'ESTIMATED':
             raise ValueError('manifest is not runnable: %s' % manifest['status'])
+        if 'RESPLIT_REQUIRED' in manifest['diagnostics']:
+            raise ValueError('manifest must be split before execution')
         est, basis = manifest['estimated'], manifest['basis']
         self.store, self.task_id, self.manifest = store, manifest['taskId'], manifest
         self.used = sum(est[k] for k in FIXED) + (est['primary'] or 0)

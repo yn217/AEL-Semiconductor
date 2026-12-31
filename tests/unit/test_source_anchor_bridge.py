@@ -8,12 +8,16 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import document_structure
 import model_loader
-from source_anchor_bridge import IntervalIndex, commit, preview, resolve_range, resolve_ranges
+from source_anchor_bridge import IntervalIndex, commit, preview, resolve_range, resolve_ranges, source_line_starts
 from source_identity import Conflict, SourceLedger, manifest_digest
 from source_identity_import import structure_elements
 
 
 class AnchorBridgeTests(unittest.TestCase):
+    def test_source_coordinates_use_lf_and_preserve_unicode_separators(self):
+        raw = '先頭\u2028😀\r\n次行\n'
+        self.assertEqual(source_line_starts(raw), [0, 6, 9])
+
     def test_interval_index(self):
         index = IntervalIndex([(0, 100, "root"), (5, 20, "section"), (8, 12, "cell"), (22, 30, "other")])
         self.assertEqual({x[2] for x in index.containing(9, 11)}, {"root", "section", "cell"})

@@ -173,6 +173,13 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
         if name in unresolved:
             out[name] = _entry(UNKNOWN, reason="unresolved dependency: " + ", ".join(unresolved[name]))
             continue
+        dependencies = set(spec.get("dependencyRefs", []))
+        if "derivedExpr" in spec:
+            dependencies.update(_names(spec["derivedExpr"]) or ())
+        missing_dependencies = sorted(ref for ref in dependencies if ref not in values)
+        if missing_dependencies:
+            out[name] = _entry(UNKNOWN, reason="depends on unresolved parameter: " + ", ".join(missing_dependencies))
+            continue
         if name in overrides and "derivedExpr" in spec:
             out[name] = _entry(UNKNOWN, "profile_override", reason="override of a derived parameter has no rule in docs/44 9.2")
             continue

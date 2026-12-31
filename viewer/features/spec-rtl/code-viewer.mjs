@@ -4,7 +4,7 @@ import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symb
 import {currentCoverageGutter,GUTTER_MARK,METRICS} from '../coverage/code-coverage.mjs'
 import {prepareSvAnalysis} from '../../rendering/sv-lex-jobs.mjs'
 import {tokenKinds} from '../../rendering/sv-lex.mjs'
-import {overlappingAnchors,gutterCandidates} from './code-click.mjs'
+import {overlappingAnchors,gutterCandidates,candidateWindow} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 import {sourceJumpMatchesArtifact} from './source-window.mjs'
 import {createFilePickerSearch} from './file-picker-search.mjs'
@@ -471,25 +471,31 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         b.onclick=()=>{popupHost.hidden=true;candidateRequest?.abort();selectAnchor(a.id,provided?a:null)}
       }
     }
-    if(st.data?.anchorNext==null&&anchorPages.length===1){addTrace();renderHits(anchors());return}
+    if(st.data?.anchorNext==null&&anchorPages.length===1&&
+      (!selection||selection.endLine<=st.data?.window.last)){addTrace();renderHits(anchors());return}
     // The displayed anchor page may omit candidates on the clicked line.
     // Query that line directly and page the results independently.
-    const data=st.data, last=selection?.endLine??line, size=Math.min(192,last-line+1)
-    const loadCandidates=async(cursor=0)=>{
+    const data=st.data, last=selection?.endLine??line
+    const loadCandidates=async(cursor=0,first=line)=>{
+      const window=candidateWindow(first,last)
+      if(!window)return
+      const {size,nextFirst}=window
       candidateRequest?.abort()
       const controller=candidateRequest=new AbortController()
       popupHost.replaceChildren();add(document,popupHost,'p','関連アンカーを取得中…')
       try{
-        const query=new URLSearchParams({first:String(line),size:String(size),anchorCursor:String(cursor)})
+        const query=new URLSearchParams({first:String(first),size:String(size),anchorCursor:String(cursor)})
         if(column!=null)query.set('anchorColumn',String(column))
         const response=await request(`/api/code-viewer/${data.snapshotId}/${data.artifact}?${query}`,{signal:controller.signal})
         if(!response.ok)throw Error('関連アンカーを取得できません。')
         const page=await response.json()
         if(controller.signal.aborted||st.data!==data||popupHost.hidden||!acceptViewerResponse(page,data.snapshotId,data.artifact,data.profileId).ok||page.version!==data.version)return
         popupHost.replaceChildren();addTrace();renderHits(page.anchors||[],true)
-        if(last-line+1>size)add(document,popupHost,'p','選択範囲の先頭192行までを表示しています。')
+        if(selection)add(document,popupHost,'p',`候補の検索範囲 L${first}–${first+size-1}`)
         if(page.anchorNext!=null){const more=add(document,popupHost,'button','次の候補')
-          more.onclick=()=>loadCandidates(page.anchorNext)}
+          more.onclick=()=>loadCandidates(page.anchorNext,first)}
+        else if(nextFirst!=null){const more=add(document,popupHost,'button','次の範囲')
+          more.onclick=()=>loadCandidates(0,nextFirst)}
       }catch(error){if(error.name!=='AbortError')popupHost.textContent=error.message}
     }
     void loadCandidates()

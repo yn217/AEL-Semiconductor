@@ -90,6 +90,17 @@ class ConfigurationContractTests(unittest.TestCase):
         self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
         self.assertEqual(r["status"], "unknown")
 
+    def test_declared_dependency_with_unknown_value_blocks_resolution(self):
+        params = {"A": {"type": "UInt"},
+                  "B": {"type": "UInt", "default": 4, "dependencyRefs": ["A"]},
+                  "C": {"type": "UInt", "derivedExpr": "B+1"}}
+        result = cc.resolve(params)
+        self.assertEqual(result["parameters"]["B"]["legalStatus"], "unknown")
+        self.assertEqual(result["parameters"]["C"]["legalStatus"], "unknown")
+        self.assertNotIn("B", result["values"])
+        resolved = cc.resolve(params, overrides={"A": 2})
+        self.assertEqual(resolved["values"], {"A": 2, "B": 4, "C": 5})
+
     def test_derived_value_is_evaluated_apart_from_width_rule(self):
         params = {"D": {"type": "UInt", "default": 4}, "P": {"type": "UInt", "derivedExpr": "D*2"}}
         r = cc.resolve(params)

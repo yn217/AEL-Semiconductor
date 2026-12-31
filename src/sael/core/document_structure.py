@@ -14,7 +14,7 @@ import zipfile
 
 from document_source import MAX_DOCUMENT, MAX_TEXT, MAX_UNITS
 
-PARSER_VERSION = "candidate-1"
+PARSER_VERSION = "candidate-2"
 MAX_ELEMENTS = 500000
 MAX_IMAGE_BYTES = 64 * 1024 * 1024
 MAX_NEST = 16
@@ -175,8 +175,13 @@ def _image_hash(base_dir, target):
         return None, ["IMAGE_FILE_NOT_AVAILABLE"]
 
 
+def _source_lines(text):
+    """Split on indexed LF/CRLF boundaries, retaining original characters."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
 def _markdown(b, text, diagnostics, base_dir=None):
-    lines = text.splitlines(keepends=True)
+    lines = _source_lines(text)
     offsets, pos = [], 0
     for line in lines:
         offsets.append(pos)
@@ -1075,7 +1080,7 @@ def check_coverage(manifest, source_text=None):
                 leaves.add(key)
         found["duplicateLeafElements"] = dups
     if source_text is not None and manifest["format"] == "markdown":
-        lines = source_text.splitlines()
+        lines = [line.rstrip("\r\n") for line in _source_lines(source_text)]
         # Difference counts avoid expanding every overlapping span into a
         # separate per-line list on large documents.
         changes = [0] * (len(lines) + 2)
