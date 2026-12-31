@@ -455,6 +455,7 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/services/combination-result-table.mjs",
     "/components/inline-feedback.mjs",
     "/components/original-pdf.mjs",
+    "/components/original-docx.mjs",
     "/rendering/trace-scroll-geometry.mjs",
     "/features/ai-review/ai-judgment-read-shell.mjs",
     "/rendering/open-measurement.mjs",

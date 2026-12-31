@@ -1013,6 +1013,9 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 @media (forced-colors:active){
   :focus-visible{outline:2px solid Highlight}
   [aria-selected=true],[aria-pressed=true]{outline:1px solid Highlight;outline-offset:-1px}
+  .status-badge{color:CanvasText!important;border:1px solid CanvasText}
+  .status-badge.status-candidate,.status-badge.status-pending{border-style:dashed}
+  .inline-feedback{border-inline-start-color:CanvasText!important}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}
@@ -1061,7 +1064,7 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 .inline-feedback[data-feedback-kind=success]{border-color:var(--status-pass)}
 .inline-feedback[data-feedback-kind=warning],.inline-feedback[data-feedback-kind=conflict]{border-color:var(--status-warning)}
 .inline-feedback[data-feedback-kind=error]{border-color:var(--status-fail)}
-.status-badge.status-approved{color:var(--selection-fg)}
+.status-badge.status-approved{color:var(--status-pass)}
 .status-badge.status-pass{color:var(--status-pass)}
 .status-badge.status-failed{color:var(--status-fail)}
 .status-badge.status-warning{color:var(--status-warning)}

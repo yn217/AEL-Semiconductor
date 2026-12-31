@@ -96,13 +96,39 @@ test('contrast math matches known values',()=>{
   assert.equal(contrastRatio('red','#FFFFFF'),null)
 })
 
-test('actual workspace divider boundaries contrast with both themes',()=>{
+function actualThemeTokens(){
   const css=readFileSync(new URL('../viewer/styles/style.css',import.meta.url),'utf8')
-  for(const rule of [css.match(/^:root\{[^}]+\}/)?.[0],css.match(/^\.light\{[^}]*--border-strong:[^}]+\}/m)?.[0]]){
-    assert.ok(rule)
-    const token=name=>new RegExp('--'+name+':(#[0-9a-fA-F]{6})').exec(rule)?.[1]
+  const root=css.match(/^:root\{[^}]+\}/m)?.[0]
+  const light=[...css.matchAll(/^\.light\{[^}]+\}/gm)].map(m=>m[0])
+    .find(rule=>rule.includes('--surface-canvas:'))
+  assert.ok(root&&light)
+  const declarations=rule=>Object.fromEntries([...rule.matchAll(/--([\w-]+):\s*([^;}]+)/g)]
+    .map(([,name,value])=>[name,value.trim()]))
+  return [['dark',{}],['light',declarations(light)]].map(([theme,overrides])=>{
+    const tokens={...declarations(root),...overrides}
+    const resolve=(name,seen=new Set())=>{
+      assert.ok(!seen.has(name),`cyclic token ${name}`);seen.add(name)
+      const value=tokens[name],alias=/^var\(--([\w-]+)\)$/.exec(value||'')
+      return alias?resolve(alias[1],seen):value
+    }
+    return [theme,resolve]
+  })
+}
+
+test('actual workspace divider boundaries contrast with both themes',()=>{
+  for(const [theme,token] of actualThemeTokens())
     for(const bg of ['surface-canvas','surface-panel','surface-subtle'])
-      assert.ok(contrastRatio(token('border-strong'),token(bg))>=3,bg)
+      assert.ok(contrastRatio(token('border-strong'),token(bg))>=3,theme+' '+bg)
+})
+
+test('actual theme semantic text tokens meet contrast on workspace surfaces',()=>{
+  for(const [theme,resolve] of actualThemeTokens()){
+    for(const fg of ['text-primary','text-secondary','selection-fg','status-pass','status-warning',
+      'status-fail','status-unknown','status-ai'])
+      for(const bg of ['surface-canvas','surface-panel','surface-subtle']){
+        const ratio=contrastRatio(resolve(fg),resolve(bg))
+        assert.ok(ratio!==null&&ratio>=4.5,`${theme} ${fg} on ${bg}: ${ratio}`)
+      }
   }
 })
 test('text tokens meet 4.5:1 on all surfaces (measured)',()=>{
