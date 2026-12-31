@@ -317,6 +317,38 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
 
 // Explicitly retained drafts are tab-local and scoped to the workspace.
 // Storage failures never replace or evict an existing draft.
+// Autosave is explicitly enabled by the caller. Only committed editor
+// operations are observed; unfinished IME input never enters the draft.
+export function createDraftAutosave(editor,{write,remove,onStatus=()=>{},delay=500}={}){
+  let enabled=false,timer=null,disposed=false,owned=false
+  function flush(){
+    if(timer!==null){clearTimeout(timer);timer=null}
+    if(!enabled||disposed)return false
+    const draft=editor.draft
+    let ok=false
+    try{
+      if(draft.operations.length){ok=write(draft);if(ok)owned=true}
+      else {ok=!owned||remove();if(ok)owned=false}
+    }catch{}
+    onStatus(ok?'saved':'failed')
+    return ok
+  }
+  const unsubscribe=editor.subscribe(()=>{
+    if(!enabled||disposed)return
+    if(timer!==null)clearTimeout(timer)
+    onStatus('pending');timer=setTimeout(flush,delay)
+  })
+  return {enable(value){
+    if(disposed)return false
+    enabled=value===true
+    if(!enabled&&timer!==null){clearTimeout(timer);timer=null}
+    return enabled?flush():true
+  },flush,dispose(){
+    if(timer!==null){clearTimeout(timer);timer=null}
+    disposed=true;enabled=false;unsubscribe()
+  }}
+}
+
 export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000,storage=null,scope=null}={}){
   const entries=new Map()
   const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.instanceId??null,scope.artifactId])
@@ -664,6 +696,15 @@ const KINDS=['replace_span','insert_before','insert_after','delete_span','sideca
 export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest}){
   let state='read_only',revision=0,diagnostics=[],composing=null,saved=null,submitting=false
   let ops=[],undo=[],redo=[]
+  const listeners=new Set()
+  let notificationPending=false
+  function changed(){
+    revision++
+    if(!notificationPending){
+      notificationPending=true
+      queueMicrotask(()=>{notificationPending=false;for(const listener of listeners)listener()})
+    }
+  }
   const copy=value=>structuredClone(value)
   const requireIdle=()=>{if(submitting)throw Error('レビュー依頼を保存中です')}
   const go=next=>{
@@ -682,11 +723,12 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       op.range.start<0||op.range.end<op.range.start))throw Error('範囲が不正です')
     if(['replace_span','delete_span'].includes(op.kind)&&!validSpan(op.range))throw Error('原文範囲が必要です')
     if(ops.some(o=>overlap(o,op)))throw Error('重複範囲の編集は拒否します')
-    undo.push([...ops]);ops.push(copy(op));redo=[];revision++
+    undo.push([...ops]);ops.push(copy(op));redo=[];changed()
     if(state!=='dirty')go('dirty')
   }
   return {
     get state(){return state},
+    subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener)},
     get historyAvailable(){
       const allowed=!submitting&&!composing&&['editing','dirty','review_ready'].includes(state)
       return {undo:allowed&&undo.length>0,redo:allowed&&redo.length>0}
@@ -705,14 +747,14 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
         op.expectedOldDigest!==ops[index].expectedOldDigest||op.range?.start!==ops[index].range?.start||
         op.range?.end!==ops[index].range?.end||typeof op.replacement!=='string')
         throw Error('変更対象が一致しません')
-      undo.push([...ops]);ops=ops.map((x,i)=>i===index?copy(op):x);redo=[];revision++
+      undo.push([...ops]);ops=ops.map((x,i)=>i===index?copy(op):x);redo=[];changed()
       if(state==='review_ready')go('dirty')
     },
     remove(id){
       requireIdle()
       if(composing||!['dirty','review_ready'].includes(state))throw Error('変更できない状態です')
       if(!ops.some(x=>x.id===id))throw Error('変更対象がありません')
-      undo.push([...ops]);ops=ops.filter(x=>x.id!==id);redo=[];revision++
+      undo.push([...ops]);ops=ops.filter(x=>x.id!==id);redo=[];changed()
       if(state==='review_ready')go('dirty')
     },
     compositionStart(){requireIdle();composing=[]},
@@ -727,12 +769,12 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
     undo(){
       if(submitting)return false
       if(composing||!undo.length||!['editing','dirty','review_ready'].includes(state))return false
-      redo.push([...ops]);ops=undo.pop();revision++;if(state==='review_ready')go('dirty');return true
+      redo.push([...ops]);ops=undo.pop();changed();if(state==='review_ready')go('dirty');return true
     },
     redo(){
       if(submitting)return false
       if(composing||!redo.length||!['editing','dirty','review_ready'].includes(state))return false
-      undo.push([...ops]);ops=redo.pop();revision++;if(state==='review_ready')go('dirty');return true
+      undo.push([...ops]);ops=redo.pop();changed();if(state==='review_ready')go('dirty');return true
     },
     save(){requireIdle();saved=JSON.stringify(ops);return {draftId,canonicalChanged:false}},
     get isUnsaved(){return JSON.stringify(ops)!==(saved??'[]')},

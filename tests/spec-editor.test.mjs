@@ -4,6 +4,18 @@ import {createSpecEditor,diffView,threeWay,applyDraftToSource,draftHistoryShortc
 const mk=()=>createSpecEditor({draftId:'d1',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'})
 const op=(id,s,e)=>({id,kind:'replace_span',range:{start:s,end:e},replacement:'z'})
 
+test('opt-in draft autosave observes committed edits and undo without IME input',async()=>{
+  const {createDraftAutosave}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const editor=mk(),writes=[],removed=[]
+  const save=createDraftAutosave(editor,{write:d=>{writes.push(d);return true},remove:()=>{removed.push(true);return true},delay:10000})
+  editor.startEdit();editor.compositionStart();editor.apply(op('1',0,1))
+  save.enable(true);assert.equal(writes.length,0)
+  editor.compositionEnd();await Promise.resolve();save.flush()
+  assert.equal(writes.length,1);assert.equal(writes[0].operations.length,1)
+  editor.undo();await Promise.resolve();save.flush();assert.equal(removed.length,1)
+  save.dispose();editor.redo();await Promise.resolve();assert.equal(writes.length,1)
+})
+
 test('read_only rejects edits; full path to submitted',async()=>{
   const e=mk();assert.throws(()=>e.apply(op('1',0,1)))
   e.startEdit();e.apply(op('1',0,1));assert.equal(e.state,'dirty')

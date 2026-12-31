@@ -8814,7 +8814,7 @@ function getSessionSpecDrafts(createStore){
 }
 window.addEventListener('sael:open-spec-editor',async event=>{
   if(accessRevoked)return
-  const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft}=await import('../features/spec-rtl/spec-editor.mjs')
+  const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft,createDraftAutosave}=await import('../features/spec-rtl/spec-editor.mjs')
   const {encodeSpecDraft}=await import('../features/spec-rtl/spec-editor-setup.mjs')
   if(accessRevoked)return
   const existing=document.getElementById('spec-editor-dialog')
@@ -8897,6 +8897,19 @@ window.addEventListener('sael:open-spec-editor',async event=>{
     refresh()
   }
   const scope=specDraftScope(detail.artifactId)
+  const autoLabel=document.createElement('label'),autoCheck=document.createElement('input'),autoStatus=document.createElement('span')
+  autoCheck.type='checkbox';autoStatus.setAttribute('role','status')
+  autoLabel.append(autoCheck,' このタブで Draft を自動保持 ',autoStatus)
+  modal.insertBefore(autoLabel,host)
+  const autosave=createDraftAutosave(editor,{write:draft=>!accessRevoked&&sessionSpecDrafts.write(scope,draft),
+    remove:()=>!accessRevoked&&sessionSpecDrafts.remove(scope),onStatus:status=>{
+      autoStatus.textContent=({saved:'保持済み',pending:'保持待ち',failed:'保持できませんでした。ファイル保存を利用してください。'})[status]
+    }})
+  autoCheck.onchange=()=>{
+    if(autoCheck.checked&&sessionSpecDrafts.has(scope)&&!confirm('保持中の Draft を自動保持で置き換えますか？'))autoCheck.checked=false
+    if(!autosave.enable(autoCheck.checked)){autoCheck.checked=false;autosave.enable(false)}
+    if(!autoCheck.checked&&!autoStatus.textContent.includes('できません'))autoStatus.textContent='自動保持は無効です'
+  }
   const retained=sessionSpecDrafts.read(scope)
   let resumedRetained=false
   // Older snapshots use separate keys. Recovery is explicit and only accepts
@@ -8959,7 +8972,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   }
   let nextEditor=null
   const finish=()=>{
-    const next=nextEditor;nextEditor=null;lifetime.abort()
+    const next=nextEditor;nextEditor=null;autosave.dispose();lifetime.abort()
     modal.close();modal.remove();specEditorViewer=null
     if(next)queueMicrotask(()=>window.dispatchEvent(new CustomEvent('sael:open-spec-editor',{detail:next})))
   }
@@ -8971,6 +8984,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       const back=document.createElement('button');back.textContent='編集に戻る';back.onclick=()=>{nextEditor=null;choices.hidden=true}
       choices.append(warning,back);return
     }
+    if(autoCheck.checked&&!accessRevoked)autosave.flush()
     if(!editor.draft.operations.length){finish();return}
     choices.hidden=false;choices.replaceChildren()
     for(const [label,action] of [['このセッションで保持',()=>{
@@ -8986,7 +9000,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
     }],['破棄',()=>{
-      if(resumedRetained&&sessionSpecDrafts.has(scope)&&
+      if((resumedRetained||autoCheck.checked)&&sessionSpecDrafts.has(scope)&&
         (!confirm('再開元の保持した Draft も削除しますか？')||!sessionSpecDrafts.remove(scope)))return
       finish()
     }],['取消',()=>{nextEditor=null;choices.hidden=true}]]){
