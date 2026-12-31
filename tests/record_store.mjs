@@ -87,4 +87,13 @@ assert.equal([...clearing.patternsFor('R')].length,0)
 assert.equal([...clearing.destinationsFor(['rtl'])].length,0)
 clearing.set('NEW',{id:'NEW',kind:'Artifact',artifactKind:'rtl',title:'fifo new'})
 assert.equal((await clearing.searchDestinations(['rtl'],'fifo',()=>true))[0].id,'NEW')
+
+// Overflow must retain complete search semantics without caching an unbounded index.
+const words=Array.from({length:1000},(_,i)=>'term'+i).join(' ')
+const overflow=new RecordStore(Array.from({length:251},(_,i)=>({
+  id:'BIG-'+i,kind:'Artifact',artifactKind:'rtl',title:words+' unique'+i
+})))
+assert.equal((await overflow.searchDestinations(['rtl'],'unique250',()=>true))[0].id,'BIG-250')
+assert.equal(await overflow.searchIndexes.get('rtl'),null)
+assert.deepEqual(await overflow.searchDestinations(['rtl'],'',()=>true,()=>false),[])
 console.log('Record store: PASS')

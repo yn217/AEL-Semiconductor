@@ -1,4 +1,11 @@
 import {yieldToEventLoop} from '../services/cooperative-yield.mjs'
+// Bound the auxiliary prefix index independently of the source catalog.
+// Larger catalogs are searched cooperatively without retaining postings.
+const MAX_SEARCH_POSTINGS = 250000
+function destinationTerms(record) {
+  const title=(record.title||'').toLowerCase()
+  return new Set([record.id.toLowerCase(),title,...title.split(/[^\p{L}\p{N}_-]+/u).filter(Boolean)])
+}
 // Keep review lookups proportional to the selected artifact or requirement.
 export class RecordStore extends Map {
   // Build privately in short slices so the browser can paint and respond
@@ -103,7 +110,7 @@ export class RecordStore extends Map {
     for(const kind of kinds)yield* this.destinationCatalog.get(kind)?.values()||[]
   }
   async searchDestinations(kinds, query, eligible, isCurrent=()=>true, limit=100) {
-    if(!Number.isSafeInteger(limit)||limit<1)return []
+    if(!Number.isSafeInteger(limit)||limit<1||!isCurrent())return []
     kinds=[...new Set(kinds)].sort()
     query=query.trim().toLowerCase()
     if(!query) {
@@ -124,17 +131,19 @@ export class RecordStore extends Map {
       const build=async()=>{
         const runs=[]
         let entries=[]
-        let count=0
+        let count=0,postings=0,sliceStarted=performance.now()
         for(const record of this.destinationsFor(kinds)) {
-          const title=(record.title||'').toLowerCase()
-          const terms=new Set([record.id.toLowerCase(), title, ...title.split(/[^\p{L}\p{N}_-]+/u).filter(Boolean)])
+          const terms=destinationTerms(record)
+          if(postings+terms.size>MAX_SEARCH_POSTINGS)return null
+          postings+=terms.size
           for(const term of terms)entries.push([term,record])
-          if(++count%2000===0) {
+          if(++count%2000===0||entries.length>=10000||performance.now()-sliceStarted>=8) {
             entries.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)
             runs.push(entries)
             entries=[]
             await yieldToEventLoop()
             if(version!==this.destinationVersion(kinds))return []
+            sliceStarted=performance.now()
           }
         }
         entries.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)
@@ -155,6 +164,22 @@ export class RecordStore extends Map {
     }
     const runs=await this.searchIndexes.get(key)
     if(!isCurrent() || version!==this.destinationVersion(kinds))return []
+    if(runs===null){
+      // Keep the overflow marker cached. Scan only until enough matches are
+      // found, yielding regularly so selection and cancellation stay usable.
+      const result=[]
+      let scanned=0,sliceStarted=performance.now()
+      for(const record of this.destinationsFor(kinds)){
+        if(++scanned%2000===0||performance.now()-sliceStarted>=8){
+          await yieldToEventLoop()
+          if(!isCurrent()||version!==this.destinationVersion(kinds))return []
+          sliceStarted=performance.now()
+        }
+        if(eligible(record)&&[...destinationTerms(record)].some(term=>term.startsWith(query)))result.push(record)
+        if(result.length>=limit)break
+      }
+      return result
+    }
     const result=[], seen=new Set()
     let scanned=0
     for(const entries of runs) {
