@@ -68,7 +68,9 @@ def read_view(snapshot_id, profile_id, records):
             checked.append(dict(id=access["id"], result=result["result"], reason=result["reason"],
                                 events=result["events"], regions=result["regions"],
                                 snapshot=snapshot_id, profile=profile_id,
-                                sourceAnchorRefs=[a for rid in result["regions"] for a in anchors.get(rid, [])]))
+                                sourceAnchorRefs=list(dict.fromkeys(
+                                    list(access["sourceAnchorRefs"]) +
+                                    [a for rid in result["regions"] for a in anchors.get(rid, [])]))))
         out.append(dict(id=space["id"], status=analysis["status"], reason=analysis["reason"],
                         regions=analysis["regions"], overlaps=analysis["overlaps"], accesses=checked))
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None, spaces=out,

@@ -37,6 +37,12 @@ class ReadView(unittest.TestCase):
         a = v["spaces"][0]["accesses"][0]
         self.assertEqual((a["result"], a["regions"], a["sourceAnchorRefs"]), ("hit", ["REG-1"], ["ANC-ADDR"]))
 
+    def test_decode_miss_keeps_access_specification_anchor(self):
+        probe = access(address="8192", sourceAnchorRefs=["ANC-ERROR"])
+        a = view([space(["REG-1"]), region("REG-1", "4096", "512"), probe])["spaces"][0]["accesses"][0]
+        self.assertEqual(a["result"], "decode_miss")
+        self.assertEqual(a["sourceAnchorRefs"], ["ANC-ERROR"])
+
     def test_unknown_decode_or_missing_region_does_not_become_a_hit_or_miss(self):
         v = view([space(['REG-1']), region('REG-1', '4096', '512'), access(address='4200')])
         self.assertEqual(v['spaces'][0]['accesses'][0]['result'], 'unknown')
