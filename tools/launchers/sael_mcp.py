@@ -3,7 +3,7 @@ import importlib
 import sys
 from pathlib import Path
 
-_SRC = str(Path(__file__).resolve().parent / "src")
+_SRC = str(Path(__file__).resolve().parents[2] / "src")
 if sys.path[:1] != [_SRC]:  # src must precede the root so `sael` is the package, not sael.py
     sys.path.insert(0, _SRC)
 

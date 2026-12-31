@@ -6,7 +6,7 @@
   {"old_path": "sael.py", "new_path": "src/sael/cli/main.py", "old_path_now": "compat-wrapper", "subpackage": "cli"},
   {"old_path": "serve.py", "new_path": "src/sael/server/app.py", "old_path_now": "compat-wrapper", "subpackage": "server",
    "split": {"main": "src/sael/cli/serve_launch.py"}},
-  {"old_path": "sael_mcp.py", "new_path": "src/sael/integration/mcp.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "sael_mcp.py", "wrapper_path": "tools/launchers/sael_mcp.py", "new_path": "src/sael/integration/mcp.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
   {"old_path": "performance_summary.py", "new_path": "src/sael/analysis/performance_summary.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "analysis_budget.py", "new_path": "src/sael/analysis/analysis_budget.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "analysis_pass.py", "new_path": "src/sael/analysis/analysis_pass.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},

@@ -8,7 +8,7 @@
 ローカルの stdio サーバーを次のコマンドで起動できる。
 
 ```powershell
-python sael_mcp.py --project examples/sync_fifo --profile default
+python tools/launchers/sael_mcp.py --project examples/sync_fifo --profile default
 ```
 
 クライアントには実際の Python 実行ファイルとリポジトリの絶対パスを設定する。ツールは `project_info`、`find_records`、`get_record`、`list_links`、`read_source`。ID前方一致とリンクはページ単位、原文は最大192行で取得する。登録済み成果物のみ参照でき、書き込み・承認・外部送信は提供しない。起動時のsnapshotを固定する。原文が変更された場合は取得を拒否するため、最新版ではプロセスを再起動する。stdio の標準出力はプロトコル専用。

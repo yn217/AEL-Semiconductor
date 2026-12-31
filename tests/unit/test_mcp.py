@@ -58,7 +58,7 @@ class McpTests(unittest.TestCase):
             request(9, "tools/call", {"name": "find_records", "arguments":
                 {"prefix": "req-fifo-", "limit": 1}}),
         ]
-        proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+        proc = subprocess.run([sys.executable, "tools/launchers/sael_mcp.py", "--project", "examples/sync_fifo"],
             cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in messages),
             text=True, capture_output=True, timeout=30, check=True)
         replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
@@ -87,7 +87,7 @@ class McpTests(unittest.TestCase):
         src = dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(
             name="read_source", arguments=dict(artifactId="ART-RTL", first=1, count=1)))
         def run(msgs):
-            proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+            proc = subprocess.run([sys.executable, "tools/launchers/sael_mcp.py", "--project", "examples/sync_fifo"],
                 cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in msgs), text=True,
                 capture_output=True, timeout=30, check=True)
             return [json.loads(r) for r in proc.stdout.splitlines()]
@@ -192,7 +192,7 @@ class McpTests(unittest.TestCase):
 
 
 def run_session(msgs):
-    proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+    proc = subprocess.run([sys.executable, "tools/launchers/sael_mcp.py", "--project", "examples/sync_fifo"],
                           cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in msgs), text=True,
                           capture_output=True, timeout=30, check=True)
     return {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}

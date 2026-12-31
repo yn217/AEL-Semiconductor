@@ -17,7 +17,7 @@ def main():
         importlib.import_module("sael." + name)
     for rel in MOVED:
         assert (ROOT / "src" / "sael" / rel).is_file(), rel
-    for legacy in ("sael.py", "serve.py", "sael_mcp.py"):
+    for legacy in ("sael.py", "serve.py", "tools/launchers/sael_mcp.py"):
         text = (ROOT / legacy).read_text(encoding="utf8")
         assert len(text.splitlines()) < 30 and "src" in text, legacy
     print("package layout ok: %d subpackages" % len(SUBPACKAGES))

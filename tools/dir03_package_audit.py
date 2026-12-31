@@ -37,7 +37,10 @@ def check(root=ROOT):
             errors.append("package not distributed: " + new)
         if row.get("old_path_now") != "compat-wrapper":
             errors.append("unknown compatibility state: " + old)
-        for path in (old, new, *row.get("split", {}).values()):
+        wrapper = row.get("wrapper_path", old)
+        if not (root / wrapper).is_file() and (root / "compat/python" / old).is_file():
+            wrapper = "compat/python/" + old
+        for path in (wrapper, new, *row.get("split", {}).values()):
             if not safe_path(path) or not (root / path).is_file():
                 errors.append("missing or unsafe package path: " + str(path))
         if old not in LAUNCHERS and Path(old).stem not in modules:

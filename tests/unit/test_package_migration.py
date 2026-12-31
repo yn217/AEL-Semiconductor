@@ -144,15 +144,15 @@ class CycleCheckTest(unittest.TestCase):
 class LegacyEntryPointTest(unittest.TestCase):
     def test_wrappers_are_thin_and_delegate(self):
         for name in WRAPPERS:
-            text = (ROOT / name).read_text(encoding="utf8")
+            text = (ROOT / ("tools/launchers/sael_mcp.py" if name == "sael_mcp.py" else name)).read_text(encoding="utf8")
             self.assertLess(len(text.splitlines()), 30, name)
             self.assertIn("src", text)
         for name in ("sael", "serve", "sael_mcp"):
-            self.assertFalse((ROOT / (name + ".py")).read_text(encoding="utf8").count("def ") > 0, name)
+            self.assertFalse((ROOT / ("tools/launchers/sael_mcp.py" if name == "sael_mcp" else name + ".py")).read_text(encoding="utf8").count("def ") > 0, name)
 
     def test_legacy_imports_resolve_to_package_modules(self):
         code = ("import sys; sys.path.insert(0, %r)\n"
-                "import serve, sael_mcp\n"
+                "import serve; from tools.launchers import sael_mcp\n"
                 "import sael\n"
                 "assert serve.__name__ == 'sael.server.app', serve.__name__\n"
                 "assert sael_mcp.__name__ == 'sael.integration.mcp', sael_mcp.__name__\n"
@@ -165,7 +165,7 @@ class LegacyEntryPointTest(unittest.TestCase):
 
     def test_import_works_when_src_is_already_behind_the_root_on_sys_path(self):
         code = ("import sys; sys.path[:0] = [%r]; sys.path.append(%r)\n"
-                "import serve, sael_mcp\n"
+                "import serve; from tools.launchers import sael_mcp\n"
                 "assert serve.__name__ == 'sael.server.app'\n"
                 "import sael; assert hasattr(sael, '__path__')\n" % (str(ROOT), str(PKG.parent)))
         done = run("-c", code)
@@ -206,7 +206,7 @@ class LegacyEntryPointTest(unittest.TestCase):
 
     def test_mcp_wrapper_initialize_and_parse_error(self):
         request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        done = run(str(ROOT / "sael_mcp.py"), "--project", str(ROOT / "examples" / "sync_fifo"),
+        done = run(str(ROOT / "tools/launchers/sael_mcp.py"), "--project", str(ROOT / "examples" / "sync_fifo"),
                    stdin=request + "\nnot json\n")
         self.assertEqual(done.returncode, 0, done.stderr)
         replies = [json.loads(line) for line in done.stdout.splitlines()]
@@ -215,7 +215,7 @@ class LegacyEntryPointTest(unittest.TestCase):
         self.assertEqual(replies[1]["error"]["code"], -32700)
 
     def test_mcp_wrapper_requires_project(self):
-        done = run(str(ROOT / "sael_mcp.py"))
+        done = run(str(ROOT / "tools/launchers/sael_mcp.py"))
         self.assertEqual(done.returncode, 2)
 
 
@@ -282,14 +282,17 @@ class MoveLedgerTest(unittest.TestCase):
         ledger = json.loads((ROOT / "inventory" / "dir03-package-moves.json").read_text(encoding="utf8"))
         moved = {m["old_path"] for m in ledger["moves"]}
         self.assertEqual(len(moved), len(ledger["moves"]))
-        discovered = {p.name for p in ROOT.glob("*.py")
+        discovered = {p.name for directory in (ROOT, ROOT / "compat/python") for p in directory.glob("*.py")
                       if p.read_text(encoding="utf8").startswith('"""Compatibility module.')}
         self.assertEqual(moved, set(WRAPPERS) | discovered)
         for move in ledger["moves"]:
             self.assertTrue((ROOT / move["new_path"]).is_file(), move["new_path"])
             self.assertTrue(move["new_path"].startswith("src/sael/" + move["subpackage"] + "/"))
-            self.assertTrue((ROOT / move["old_path"]).is_file(), move["old_path"])
-            wrapper = (ROOT / move["old_path"]).read_text(encoding="utf8")
+            wrapper_path = move.get("wrapper_path", move["old_path"])
+            if not (ROOT / wrapper_path).is_file() and (ROOT / "compat/python" / wrapper_path).is_file():
+                wrapper_path = "compat/python/" + wrapper_path
+            self.assertTrue((ROOT / wrapper_path).is_file(), wrapper_path)
+            wrapper = (ROOT / wrapper_path).read_text(encoding="utf8")
             if move["old_path"] in WRAPPERS:
                 self.assertIn("src", wrapper)
             else:

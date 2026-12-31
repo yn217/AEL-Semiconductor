@@ -4,7 +4,7 @@
 
 Python の実装は `src/sael/`、旧モジュール名の互換ファイルは
 [`compat/python/`](compat/README.md) に配置しています。
-ルートの `sael.py`、`serve.py`、`sael_mcp.py` は起動用です。
+ルートの `sael.py`、`serve.py` は既存の起動・import 互換のために残しています。MCP 起動用は `tools/launchers/sael_mcp.py` に配置しています。
 `setup.py` は配布の入口で、リソース収集は `src/sael/build_resources.py` にあります。開発用スクリプトは `tools/`、テストは `tests/` に配置します。実装や互換モジュールの追加先は
 それぞれ `src/sael/` と `compat/python/` です。`build/`、`dist/`、
 `*.egg-info/` は生成物として管理対象から除外しています。
@@ -249,7 +249,7 @@ FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実
 |---|---|
 | `sael.py` | CLI の互換起動口。実装は `src/sael/cli/main.py` |
 | `serve.py` | ビューワーの互換起動口。実装は `src/sael/server/` と `src/sael/cli/` |
-| `sael_mcp.py` | MCP の互換起動口。実装は `src/sael/integration/mcp.py` |
+| `tools/launchers/sael_mcp.py` | MCP の互換起動口。実装は `src/sael/integration/mcp.py` |
 | `setup.py` | パッケージ配布設定の補助。ビルド処理は `src/sael/build_resources.py` |
 | `compat/python/` | 旧トップレベル名の互換モジュール。新規実装は置かない |
 | `src/sael/` / `tools/` / `tests/` | 製品実装 / 開発用ツール / テスト |
@@ -259,7 +259,7 @@ FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実
 
 | 場所 | 内容 |
 |---|---|
-| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。旧モジュール互換は `compat/python/` |
+| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`tools/launchers/sael_mcp.py` は互換ランチャー。旧モジュール互換は `compat/python/` |
 | `viewer/{app,components,features,rendering,state,workers,services,styles}/` | ビューワー。旧フラットURLも配信 |
 | `contracts/{schemas,api,db}/` | 機械可読契約 |
 | `tests/reference/`, `tests/contract/candidates/` | 参照オラクルと候補シナリオ試験 |

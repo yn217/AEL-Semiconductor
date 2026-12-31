@@ -14,7 +14,7 @@ such as `build/`, `dist/` and `*.egg-info/` are ignored.
 | --- | --- |
 | `sael.py` | Legacy CLI launcher for `src/sael/cli/main.py` |
 | `serve.py` | Legacy viewer launcher for `src/sael/server/` and `src/sael/cli/` |
-| `sael_mcp.py` | Legacy MCP launcher for `src/sael/integration/mcp.py` |
+| `tools/launchers/sael_mcp.py` | Legacy MCP launcher for `src/sael/integration/mcp.py` |
 | `setup.py` | Distribution hook using `src/sael/build_resources.py` |
 | `compat/python/` | Historical import aliases |
 | `src/sael/`, `tools/`, `tests/` | Product code, development tools, and tests |

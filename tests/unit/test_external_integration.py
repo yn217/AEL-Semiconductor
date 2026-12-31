@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import external_integration as ei
-import sael_mcp
+from tools.launchers import sael_mcp
 from external_integration import SyncSession, check_capability, may_auto_follow, resolve_ids, artifact_version_matches
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -209,7 +209,7 @@ class McpReadOnlyTests(unittest.TestCase):
         self.assertTrue(ei.check_manifest({}))
 
     def test_all_tools_read_only(self):
-        proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"], cwd=ROOT,
+        proc = subprocess.run([sys.executable, "tools/launchers/sael_mcp.py", "--project", "examples/sync_fifo"], cwd=ROOT,
             input=json.dumps(dict(jsonrpc="2.0", id=1, method="tools/list")) + "\n",
             text=True, capture_output=True, timeout=30, check=True)
         tools = json.loads(proc.stdout)["result"]["tools"]
@@ -218,7 +218,7 @@ class McpReadOnlyTests(unittest.TestCase):
 
     def test_write_tool_rejected(self):
         self.assertFalse([n for n in sael_mcp.TOOLS if n.startswith(("write", "set", "update", "delete"))])
-        proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"], cwd=ROOT,
+        proc = subprocess.run([sys.executable, "tools/launchers/sael_mcp.py", "--project", "examples/sync_fifo"], cwd=ROOT,
             input=json.dumps(dict(jsonrpc="2.0", id=1, method="tools/call",
                                   params=dict(name="write_record", arguments={}))) + "\n",
             text=True, capture_output=True, timeout=30, check=True)
