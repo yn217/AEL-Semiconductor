@@ -64,7 +64,7 @@ class PerformanceComparisonPreviewTest(unittest.TestCase):
         self.assertEqual(compare_pinned(a, b, ("S", "P"), ("S", "P"))["status"], "not_comparable")
         r = compare_pinned(a, b, ("S", "P"), ("S", "P"),
                            dict(workload="equivalent load", window="same interval", observation="same edge"))
-        self.assertEqual(r["status"], "comparable")
+        self.assertEqual(r["status"], "not_comparable")
 
     def test_scope_missing_value_and_dimension(self):
         a, b = fixture(), fixture()
@@ -80,11 +80,13 @@ class PerformanceComparisonPreviewTest(unittest.TestCase):
         a, b = fixture("cycles", metric="latency"), fixture("ns", metric="latency")
         self.assertEqual(compare_pinned(a, b, ("S", "P"), ("S", "P"))["status"], "unjudged")
         self.assertEqual(compare_pinned(a, b, ("S", "P"), ("S", "P"),
-                         cycle_domains=("CLK", "CLK"))["status"], "not_comparable")
+                         cycle_domains=("CLK", "CLK"))["status"], "unjudged")
+        clock = dict(ref="CLK", revision=1, period=2, unit="ns")
         r = compare_pinned(a, b, ("S", "P"), ("S", "P"),
-                           bases=dict(unit=dict(factor="2", basis="500 MHz clock")),
-                           cycle_domains=("CLK", "CLK"))
+                           cycle_domains=(clock, dict(clock)))
         self.assertEqual((r["status"], r["ratio"]), ("comparable", "2/1"))
+        self.assertEqual(compare_pinned(a, b, ("S", "P"), ("S", "P"),
+                         cycle_domains=(clock, dict(clock, revision=2)))["status"], "not_comparable")
         a, b = fixture("vendor"), fixture("GB/s")
         self.assertEqual(compare_pinned(a, b, ("S", "P"), ("S", "P"))["status"], "not_comparable")
 

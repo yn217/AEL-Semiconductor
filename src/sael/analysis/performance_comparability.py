@@ -10,6 +10,9 @@ UNITS = {
     "GB/s": ("bandwidth", Fraction(8 * 10**9)),
     "MiB/s": ("bandwidth", Fraction(8 * 2**20)), "GiB/s": ("bandwidth", Fraction(8 * 2**30)),
     "ns": ("time", Fraction(1)), "us": ("time", Fraction(10**3)),
+    "ps": ("time", Fraction(1, 1000)), "kB/s": ("bandwidth", Fraction(8 * 10**3)),
+    "KiB/s": ("bandwidth", Fraction(8 * 2**10)), "Tbit/s": ("bandwidth", Fraction(10**12)),
+    "TB/s": ("bandwidth", Fraction(8 * 10**12)), "TiB/s": ("bandwidth", Fraction(8 * 2**40)),
     "ms": ("time", Fraction(10**6)), "s": ("time", Fraction(10**9)),
 }
 WORKLOAD_FIELDS = ("trafficPattern", "requestSize", "concurrency", "backpressure", "workloadProfile")
@@ -57,16 +60,20 @@ def compare(a, b, bases=None):
 
     ua, ub = ma["unit"], mb["unit"]
     factor = None
-    if ua == ub:
+    if ua == ub and ua not in UNITS and ua != "cycles":
+        reasons.append("unknown identical unit")
+    elif ua == ub and (ua in UNITS or ua == "cycles"):
         factor = Fraction(1)
     elif ua in UNITS and ub in UNITS and UNITS[ua][0] == UNITS[ub][0]:
         factor = UNITS[ua][1] / UNITS[ub][1]
+    elif ua in UNITS and ub in UNITS:
+        reasons.append("unit dimensions differ")
     else:
         given = (bases or {}).get("unit")
         if isinstance(given, dict) and _basis(given, "basis"):
             try:
                 factor = Fraction(given["factor"])
-            except (ValueError, ZeroDivisionError, TypeError):
+            except (KeyError, ValueError, ZeroDivisionError, TypeError, OverflowError):
                 factor = None
             if factor is None or factor <= 0:
                 factor = None

@@ -40,6 +40,9 @@ class ComparabilityTest(unittest.TestCase):
         self.assertEqual(pcmp.compare(a, b, {"unit": {"factor": "2"}})["status"], "not_comparable")
         bad = {"unit": {"factor": "0", "basis": "x"}}
         self.assertEqual(pcmp.compare(a, b, bad)["status"], "not_comparable")
+        self.assertEqual(pcmp.compare(a, b, {"unit": {"basis": "x"}})["status"], "not_comparable")
+        self.assertEqual(pcmp.compare(b, b)["status"], "not_comparable")
+        self.assertEqual(pcmp.compare(side("GB/s"), side("ns"), bad)["status"], "not_comparable")
 
     def test_binary_bandwidth_uses_exact_conversion(self):
         r = pcmp.compare(side("GiB/s", "1"), side("GB/s", "1"))

@@ -65,15 +65,31 @@ def compare_pinned(a, b, scope_a, scope_b, bases=None, cycle_domains=None):
             return result("not_comparable", "unit dimension differs from metric kind")
     if "cycles" in (ua, ub):
         if (ka != "latency" or not isinstance(cycle_domains, (tuple, list)) or
-                len(cycle_domains) != 2 or not all(cycle_domains) or cycle_domains[0] != cycle_domains[1]):
+                len(cycle_domains) != 2 or not all(isinstance(c, dict) for c in cycle_domains)):
             return result("unjudged", "cycle clock domain unconfirmed")
+        try:
+            clocks = []
+            for clock in cycle_domains:
+                dimension, scale = DIMENSIONS[clock["unit"]]
+                period = Fraction(str(clock["period"])) * scale
+                if dimension != "time" or period <= 0 or not clock.get("ref") or not clock.get("revision"):
+                    raise ValueError("invalid clock")
+                clocks.append((clock["ref"], clock["revision"], period))
+            if clocks[0] != clocks[1]:
+                return result("not_comparable", "cycle clock definitions differ")
+            if ua != ub:
+                period = clocks[0][2]
+                factor = period / DIMENSIONS[ub][1] if ua == "cycles" else DIMENSIONS[ua][1] / period
+                bases = {**(bases or {}), "unit": dict(factor=str(factor), basis="pinned clock period")}
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+            return result("unjudged", "clock period or revision invalid")
     for unit in (ua, ub):
         if unit not in DIMENSIONS and unit != "cycles":
-            if not isinstance((bases or {}).get("unit"), dict):
-                return result("not_comparable", "unit conversion basis missing")
-            if ua == ub:
-                return result("unjudged", "unknown identical unit requires a defined unit")
+            return result("not_comparable", "unit definition unsupported")
     if ua in DIMENSIONS and ub in DIMENSIONS and ua != ub:
         factor = DIMENSIONS[ua][1] / DIMENSIONS[ub][1]
         bases = {**(bases or {}), "unit": {"factor": str(factor), "basis": "defined SI/IEC units"}}
+    # Free-text explanations cannot establish equivalence of different windows,
+    # workloads or event boundaries. Compare the pinned records as supplied.
+    bases = {"unit": (bases or {}).get("unit")}
     return compare(a, b, bases)
