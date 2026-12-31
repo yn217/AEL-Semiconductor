@@ -11,6 +11,17 @@ from condition_combination import (FALSE, UNKNOWN, classify_output, constraints_
                                    occupancy_candidates, pairwise, resume_check, row_at, total_count)
 
 
+class ConstraintEvidenceTest(unittest.TestCase):
+    def test_unknown_constraint_is_not_satisfied_or_excluded(self):
+        rows = [dict(assignments={'x': 1}), dict(assignments={'x': 0})]
+        constraints = [dict(guard={'var': 'x'}, evidenceRef='C1'),
+                       dict(guard={'var': 'missing'}, evidenceRef='C2')]
+        result = evaluate_rows(rows, [], ['out'], iter(constraints))
+        self.assertEqual([r['constraintState'] for r in result], ['UNKNOWN', 'EXCLUDED'])
+        self.assertEqual(result[0]['unresolvedConstraints'], ['C2'])
+        self.assertEqual(result[1]['excludedBy'], ['C1'])
+
+
 def B(n):
     return dict(id=n, type='bool')
 
@@ -87,6 +98,8 @@ class T(unittest.TestCase):
     def test_logic4_vs_unknown(self):
         self.assertEqual(domain_values(dict(id='x', type='logic4')), ['0', '1', 'X', 'Z'])
         self.assertEqual(evaluate({'var': 'x'}, {'x': 'X'}), UNKNOWN)
+        for value in (2, -1, 'idle', None):
+            self.assertEqual(evaluate({'var': 'x'}, {'x': value}), UNKNOWN)
         self.assertEqual(evaluate({'var': 'x'}, {'x': '0'}), FALSE)
         with self.assertRaises(ValueError):
             domain_values(dict(id='y', type='mystery'))

@@ -305,14 +305,16 @@ def resume_symbolic_region(domains, frontier, nodes, *, max_states=20000, max_re
 # Guard AST: {'var': id} | {'not': g} | {'and': [g]} | {'or': [g]} | {'eq': [id, value]} | {'const': bool}
 def evaluate(guard, row):
     if 'const' in guard:
+        if type(guard['const']) is not bool:
+            raise ValueError('boolean constant required')
         return TRUE if guard['const'] else FALSE
     if 'var' in guard:
         if guard['var'] not in row:
             return UNKNOWN
         v = row[guard['var']]
-        if v in ('X', 'Z'):
-            return UNKNOWN
-        return TRUE if v in (1, '1', True) else FALSE
+        if type(v) is bool or type(v) is int and v in (0, 1) or type(v) is str and v in ('0', '1'):
+            return TRUE if v in (1, '1', True) else FALSE
+        return UNKNOWN
     if 'eq' in guard:
         name, want = guard['eq']
         if name not in row:
@@ -388,6 +390,7 @@ def row_state(outputs):
 def evaluate_rows(rows, requirements, targets, constraints=()):
     """constraints: [{'guard','evidenceRef'}]; excluded rows are kept with evidence, never deleted."""
     result = []
+    targets, constraints = tuple(targets), tuple(constraints)
     by_target = {target: [] for target in targets}
     for req in requirements:
         for target in req['effects']:
@@ -395,11 +398,15 @@ def evaluate_rows(rows, requirements, targets, constraints=()):
                 by_target[target].append(req)
     for r in rows:
         a = r['assignments']
-        excl = [c['evidenceRef'] for c in constraints if evaluate(c['guard'], a) == FALSE]
+        constraint_results = [(c['evidenceRef'], evaluate(c['guard'], a)) for c in constraints]
+        excl = [ref for ref, state in constraint_results if state == FALSE]
+        unresolved = [ref for ref, state in constraint_results if state == UNKNOWN]
+        constraint_state = 'EXCLUDED' if excl else 'UNKNOWN' if unresolved else 'SATISFIED'
         evaluated = {}
         outs = [classify_output(by_target[t], a, t, evaluated) for t in targets]
         result.append(dict(index=r.get('index'), assignments=a, outputs=outs, rowState=row_state(outs),
-                           reachability='UNTESTED', reviewState='PENDING', excludedBy=excl))
+                           reachability='UNTESTED', reviewState='PENDING', excludedBy=excl,
+                           constraintState=constraint_state, unresolvedConstraints=unresolved))
     return result
 
 
