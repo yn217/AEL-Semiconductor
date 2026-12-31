@@ -11,7 +11,7 @@ from sael.verification.coverage_report import map_coherency_candidates
 
 
 def preview_coherency(spec, obligations, *, table_id, snapshot, profile, obligation_rules=(),
-                      exclusions=(), expectations=(), cursor=None, page_size=100):
+                      exclusions=(), expectations=(), evidence=(), cursor=None, page_size=100):
     """Rules carry snapshot, profile and match. Obligation rules also carry a 09 id.
 
     Only current, non-deprecated obligations can be linked. Expectations and
@@ -38,7 +38,8 @@ def preview_coherency(spec, obligations, *, table_id, snapshot, profile, obligat
         return result
     result = explore(dict(profile=profile, snapshot=snapshot, operations=spec.get('operations'),
                           obligations=scoped(obligation_rules, 'obligation'),
-                          exclusions=scoped(exclusions, 'exclusion'), expectations=scoped(expectations, 'expectation')))
+                          exclusions=scoped(exclusions, 'exclusion'), expectations=scoped(expectations, 'expectation'),
+                          evidence=list(evidence)))
     registration = register_coherency_candidates(result, profile, snapshot)
     registered = registration['registered']
     mapping = map_coherency_candidates(SimpleNamespace(profile=profile, by_kind={'VerificationObligation': current}), registered)

@@ -35,3 +35,17 @@ class CoherencyPreviewTests(unittest.TestCase):
         self.assertEqual(preview_coherency(self.spec, self.ob, **dict(self.args, profile='other'))['status'], 'stale')
         with self.assertRaisesRegex(ValueError, 'another plan revision'):
             preview_coherency(self.spec, self.ob, **self.args, cursor=r['cursor'])
+
+    def test_evidence_is_scoped_and_does_not_approve_candidates(self):
+        first = preview_coherency(self.spec, self.ob, **self.args)
+        ident = first['exploration']['items'][0]['id']
+        evidence = [dict(combinationId=ident, result='pass', snapshot='old', profile='P')]
+        result = preview_coherency(self.spec, self.ob, **self.args, evidence=evidence)
+        item = result['exploration']['items'][0]
+        self.assertEqual(item['evidence'], 'stale')
+        self.assertEqual(item['evidenceResults'], [])
+        self.assertFalse(result['behaviorVerified'])
+        evidence[0]['snapshot'] = 'S'
+        result = preview_coherency(self.spec, self.ob, **self.args, evidence=evidence)
+        self.assertEqual(result['exploration']['items'][0]['evidenceResults'], ['pass'])
+        self.assertFalse(result['behaviorVerified'])
