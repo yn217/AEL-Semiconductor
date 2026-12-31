@@ -35,7 +35,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     if(!v||typeof v!=='object')return null
     const scroll=x=>Number.isFinite(x)&&x>=0?x:0
     return Object.freeze({scrollTop:scroll(v.scrollTop),scrollLeft:scroll(v.scrollLeft),
-      pinned:v.pinned===true,follow:v.follow===true,
+      pinned:v.pinned===true,follow:v.follow!==false,
       filter:typeof v.filter==='string'?v.filter.slice(0,256):'',
       focusId:typeof v.focusId==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v.focusId)?v.focusId:null})
   }

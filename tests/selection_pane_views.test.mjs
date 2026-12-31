@@ -21,3 +21,11 @@ assert.equal(context.value().paneViews.spec.pinned,true)
 context.context({project:'P',profile:'X',revisionId:'S2'})
 assert.equal(context.restore(checkpoint),false)
 assert.deepEqual(context.value().paneViews,{})
+
+// Recording scroll/focus before the first follow setting must not disable follow.
+context.paneView('verification',{scrollTop:42})
+assert.equal(context.canReveal('verification'),true)
+context.paneView('verification',{follow:false})
+context.paneView('verification',{scrollTop:60})
+assert.equal(context.canReveal('verification'),false)
+assert.equal(context.canReveal('verification',true),true)
