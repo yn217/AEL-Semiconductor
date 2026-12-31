@@ -351,11 +351,22 @@ def _cell_breakdown(assess, keys):
 
 
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
-                     draft_revision=None, execution=None):
+                     draft_revision=None, execution=None, record_revision=None):
     execution_states = ('all', 'not_run', 'stale', 'fail', 'pass', 'partial', 'inconclusive')
     if execution is not None and execution not in execution_states:
         raise ValueError('Invalid execution filter')
-    if draft_revision is None:
+    if record_revision is not None:
+        if draft_revision is not None:
+            raise ValueError("Conflicting draft contexts")
+        from sael.combination.interaction_record_drafts import load, source, DecisionDraftConflict
+        from sael.combination.interaction_view import draft_interactions
+        draft = load(model)
+        if draft["revision"] != record_revision or draft["stale"]:
+            raise DecisionDraftConflict("Interaction record draft unavailable")
+        operations, records, _ = source(model)
+        data, cases, pairs, preview_digest, indexes = draft_interactions(
+            model, operations, records, draft["records"], record_revision)
+    elif draft_revision is None:
         from sael.combination.interaction_view import registered_interactions
         registered = registered_interactions(model)
         data, cases, pairs, preview_digest, indexes = registered or load_interaction(model, indexed=True)
@@ -596,6 +607,9 @@ def case_status(model, case):
     groups = sorted({GAP_GROUPS[g] for g in gaps})
     specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
     plan, required, results = case_plan(model, case)
+    if case.get('_localDraft'):
+        return dict(specification=specification, plan=plan,
+                    execution=dict(state='not_run', patternIds=[], stalePatternIds=[]), behaviorVerified=False)
     approved = set(plan['patternIds'])
     current, stale = {}, set()
     for pair in required:

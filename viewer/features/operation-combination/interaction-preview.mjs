@@ -1,3 +1,4 @@
+import {openInteractionRecordEditor} from './interaction-record-editor.mjs'
 import {formatDecisionCsvCell,createDecisionRequestGate} from '../decision-table/decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
@@ -368,7 +369,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, sourceKind='candidate', gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
   let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set()
-  let draftRevision=null, exportController=null
+  let draftRevision=null, exportController=null, recordMode=false
+  const recordSource=kind=>kind==='canonical'||kind==='record-draft'
+  function requestInteractionPage(query,options){
+    return request((recordMode&&query.has('draft')?'/api/v1/interaction-record-preview?':
+      '/api/v1/interaction-preview?')+query,options)
+  }
   const editor=document.createElement('dialog')
   editor.className='interaction-preview'
   editor.setAttribute('aria-label','動作組合せ候補の編集')
@@ -386,6 +392,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   editor.querySelector('[data-close]').onclick=()=>editor.close()
   editor.addEventListener('close',()=>{editRequest.cancel();editContext=null;editSave.disabled=true})
   async function editCase(id){
+    if(recordMode){
+      openInteractionRecordEditor({id,snapshot,request,onSaved:saved=>{
+        draftRequest.cancel();draftRevision=saved.revision;el('draft-view').checked=true
+        el('gaplist').hidden=true;digest=null;selectedPair=null;row=col=0;matrix()
+      }})
+      return
+    }
     const signal=editRequest.begin()
     editContext=null;editId=id;rebasing=false;editSave.disabled=true;editRebase.hidden=true
     editField.value='';editor.querySelector('[data-reason]').value=''
@@ -464,7 +477,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   async function get(params,signal){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
     if(el('draft-view').checked&&draftRevision)query.set('draft',String(draftRevision))
-    const res=await request('/api/v1/interaction-preview?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    const res=await requestInteractionPage(query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
     if(!res.ok)throw Error('動作組合せを取得できません。')
     const data=await res.json()
     if(signal.aborted)throw Error('cancelled')
@@ -472,7 +485,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       throw Error('候補の版が変わりました。閉じて開き直してください。')
     digest=data.previewDigest
     sourceKind=data.sourceKind||'candidate'
-    el('draft-view').disabled=sourceKind==='canonical'
+    if(recordSource(sourceKind))recordMode=true
+    el('draft-view').disabled=false
     evidenceContext={projectId:data.projectId,snapshotId:data.snapshotId,profileId:data.profileId}
     return data
   }
@@ -1198,7 +1212,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const fetchPage=async(start,size)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
           ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),execution:execution||'all'})
-        const response=await request('/api/v1/interaction-preview?'+query,{signal,
+        const response=await requestInteractionPage(query,{signal,
           headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('出力ページを取得できません。')
         const data=await response.json()
@@ -1626,7 +1640,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       const topNavigation=caseNavigation()
       if(topNavigation)out.append(topNavigation)
-      if(sourceKind==='canonical'){
+      if(recordSource(sourceKind)){
         const context=node('details','')
         context.append(node('summary','登録された初期条件・資源'))
         for(const condition of c.initialConditions||[]){
@@ -1639,7 +1653,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           context.append(node('p',binding.label+' · '+binding.resourceRef+' · '+JSON.stringify(binding.coordinates)))
         out.append(context)
       }
-      if(sourceKind!=='canonical')out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
+      out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
       const lifecycle=lifecycleSection(c.lifecycle);if(lifecycle)out.append(lifecycle)
       const relations=node('details','')
       relations.append(node('summary','時間関係・資源関係'))
@@ -1795,7 +1809,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         basisLinks(panel,e.sourceAnchorRefs,e.id)
         const refs=e.sourceAnchorRefs.filter(ref=>data.anchors[ref])
-        if(sourceKind!=='canonical'&&!el('draft-view').checked&&refs.length){
+        if(!recordSource(sourceKind)&&!el('draft-view').checked&&refs.length){
           panel.append(action('この期待から検証パタン Draft を作成',async()=>{
             try{
               const opened=await openPatternFromCase({caseId:c.id,expectationId:e.id,sourceRefs:refs,
@@ -1810,7 +1824,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a&&expectationId&&sourceKind!=='canonical'&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
+          if(a&&expectationId&&!recordSource(sourceKind)&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
@@ -2038,8 +2052,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const signal=draftRequest.begin()
     if(el('draft-view').checked){
       try{
-        const response=await request('/api/v1/interaction-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
-          signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        const response=await request((recordMode?'/api/v1/interaction-record-draft?':'/api/v1/interaction-draft?')+
+          new URLSearchParams({snapshot:snapshot.snapshotId}),{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('保存候補を取得できません。')
         const context=await response.json()
         if(!draftRequest.isCurrent(signal)||!dialog.open)return
@@ -2061,7 +2075,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
-    row=col=0;kind='same_edge';digest=null;evidenceContext=null;sourceKind='candidate';selectedPair=null;draftRevision=null
+    row=col=0;kind='same_edge';digest=null;evidenceContext=null;sourceKind='candidate';recordMode=false;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
   }
   return {openCase(id){

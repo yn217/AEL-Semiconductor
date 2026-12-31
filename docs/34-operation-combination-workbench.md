@@ -188,3 +188,16 @@ OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2t
 
 ## v0.26 追加型の統一候補
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+
+### 正規動作組合せのローカル候補
+
+登録済みケースの編集では正規 JSON を使用する。保存時にスキーマ、動作・段階・時刻の参照、
+資源と根拠を検査し、原文を保持したままローカル SQLite に版を追記する。
+保存候補は比較マトリクスと時系列で再表示できる。変更ケースの実行結果は未実施として扱う。
+再基準化時は他の保存候補も現行 snapshot の参照で再検査する。承認は継承しない。
+
+追加のローカル経路は `/api/v1/interaction-record-draft` と
+`/api/v1/interaction-record-preview`。前者の GET は snapshot と任意の case、
+POST は snapshotId、baseDigest、revision、case、reason、rebase を受け取る。
+後者は既存プレビューと同じページ指定で保存版を取得する。
