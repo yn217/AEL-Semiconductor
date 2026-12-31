@@ -19,6 +19,14 @@ FLIGHT = [dict(id="wr", expect="drain"), dict(id="rd", expect="abort"), dict(id=
 
 
 class PowerContract(unittest.TestCase):
+    def test_duplicate_event_ids_do_not_resolve_order(self):
+        constraints, findings = pc.extract_constraints(dict(
+            events=[dict(id="a", role="save"), dict(id="a", role="restore"), dict(id="b", role="reset")],
+            order=[dict(before="a", after="b")]))
+        self.assertEqual(constraints, [])
+        self.assertIn("DUPLICATE_EVENT", [f["code"] for f in findings])
+        self.assertIn("UNRESOLVED_REF", [f["code"] for f in findings])
+
     def test_deep_order_cycle_and_invalid_records(self):
         edges = [dict(before=str(i), after=str(i + 1)) for i in range(1500)]
         edges.append(dict(before='1500', after='0'))

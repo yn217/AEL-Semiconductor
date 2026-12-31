@@ -1,3 +1,12 @@
+const ROLE_LABELS=Object.freeze({condition:'条件',acceptance:'受付',datapath:'データ経路',
+  state_update:'状態更新',storage:'記憶',output:'出力',priority:'優先順位',timing:'タイミング',
+  reset:'リセット',exception:'例外',configuration:'設定',inhibition:'禁止条件'})
+// Preserve the stored role alongside its label so the trace remains auditable.
+export function traceRoleLabel(role){
+  if(typeof role!=='string'||!role.trim())return '未登録'
+  return Object.hasOwn(ROLE_LABELS,role)?ROLE_LABELS[role]+' ('+role+')':role
+}
+
 export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,openOwner,getRelated=()=>[],onRelated=()=>{}}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
@@ -83,7 +92,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     const values=counts?.[filter.value]||{}
     for(const [name,count] of Object.entries(values).sort(([a],[b])=>a.localeCompare(b))){
       const item=document.createElement(name?'button':'span')
-      item.textContent=(name||'役割未登録')+' '+count
+      item.textContent=(name?traceRoleLabel(name):'役割未登録')+' '+count
       if(name){item.type='button';item.onclick=()=>{role=name;roleInput.value=name;page(0)}}
       roleLinks.append(item)
     }
@@ -230,7 +239,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       (span?' · L'+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn:''))
     target.disabled=!item.anchor?.valid||!span
     target.onclick=()=>jump(item.anchor,{id:item.owner})
-    detail.append(target,node('p','役割 · '+(item.ref.role||'未登録')),
+    detail.append(target,node('p','役割 · '+traceRoleLabel(item.ref.role)),
       node('p','関連付け理由 · '+(item.trace.rationale?.trim()||'未登録')))
     if(item.owner&&item.owner!==owner?.id){
       const inherited=node('button','元の要求を開く · '+item.owner)
@@ -241,7 +250,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
     const metadata=node('details','')
     metadata.append(node('summary','関連付けの情報'),
       node('p',(item.trace.from?.id||item.owner)+' → '+(item.trace.to?.id||'未登録')+
-        ' · '+(item.trace.relation||'関係種別未登録')+' · '+item.ref.role),
+        ' · '+(item.trace.relation||'関係種別未登録')+' · '+traceRoleLabel(item.ref.role)),
       node('p','rev '+(item.trace.revision??'未記録')+' · '+(item.trace.origin||'起点未記録')+
         ' · '+(item.trace.scope?.join(', ')||'適用範囲未記録')))
     detail.append(metadata)
@@ -323,7 +332,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review,op
       const reason=node('td',item.trace.rationale?.trim()||'未登録')
       reason.className='trace-reason-cell'
       reason.title=reason.textContent
-      tr.append(name,loc,node('td',item.ref.role||'未登録'),reason,node('td',label[item.trace.reviewState]||item.trace.reviewState))
+      tr.append(name,loc,node('td',traceRoleLabel(item.ref.role)),reason,node('td',label[item.trace.reviewState]||item.trace.reviewState))
       tbody.append(tr)
     }
     if(!items.length){const tr=node('tr',''), td=node('td','該当する関連付けはありません。')

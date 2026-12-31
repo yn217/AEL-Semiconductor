@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {setupTraceDock} from '../viewer/features/trace-graph/trace-dock.mjs'
+import {setupTraceDock,traceRoleLabel} from '../viewer/features/trace-graph/trace-dock.mjs'
+
+globalThis.window={addEventListener(){},removeEventListener(){}}
+
+test('trace roles retain their stored identity and distinguish inhibition',()=>{
+  assert.equal(traceRoleLabel('acceptance'),'受付 (acceptance)')
+  assert.equal(traceRoleLabel('state_update'),'状態更新 (state_update)')
+  assert.equal(traceRoleLabel('output'),'出力 (output)')
+  assert.equal(traceRoleLabel('inhibition'),'禁止条件 (inhibition)')
+  assert.equal(traceRoleLabel('custom'),'custom')
+  assert.equal(traceRoleLabel(null),'未登録')
+})
 
 class Element {
   constructor(){this.children=[];this.attributes={};this.hidden=false;this.value='all';this.elements={}}
   append(...nodes){this.children.push(...nodes)}
+  after(...nodes){}
+  before(...nodes){}
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(key,value){this.attributes[key]=value}
   closest(key){return this.querySelector(key)}
@@ -14,7 +27,7 @@ class Element {
 
 test('child requirement links are labeled and navigate to their owner',async()=>{
   const dock=new Element()
-  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  globalThis.document={addEventListener(){},removeEventListener(){},getElementById:()=>dock,createElement:()=>new Element()}
   const get=key=>dock.querySelector(key)
   get('[data-trace-body]').hidden=true
   let opened
@@ -24,8 +37,8 @@ test('child requirement links are labeled and navigate to their owner',async()=>
   render({id:'REQ-PARENT'});get('[data-trace-toggle]').onclick()
   await Promise.resolve()
   const name=get('tbody').children[0].children[0]
-  assert.equal(name.children[1].textContent,'下位要求 · REQ-CHILD')
-  name.children[0].onclick()
+  assert.equal(name.children[2].textContent,'下位要求 · REQ-CHILD')
+  name.children[1].onclick()
   const ownerButton=get('[data-trace-detail]').children.find(n=>n.textContent==='元の要求を開く · REQ-CHILD')
   assert.ok(ownerButton);ownerButton.onclick()
   assert.equal(opened,'REQ-CHILD')
@@ -33,7 +46,7 @@ test('child requirement links are labeled and navigate to their owner',async()=>
 
 test('dock requests global state pages and discards obsolete responses',async()=>{
   const dock=new Element()
-  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  globalThis.document={addEventListener(){},removeEventListener(){},getElementById:()=>dock,createElement:()=>new Element()}
   const get=key=>dock.querySelector(key), pending=[]
   get('[data-trace-body]').hidden=true
   let jumped,reviewed
@@ -57,7 +70,7 @@ test('dock requests global state pages and discards obsolete responses',async()=
   assert.equal(row.children[4].textContent,'失効')
   row.children[1].children[0].onclick()
   assert.equal(jumped[1].id,'REQ-1')
-  const selected=row.children[0].children[0]
+  const selected=row.children[0].children[1]
   selected.onclick()
   assert.equal(get('tbody').children[0],row)
   assert.equal(selected.attributes['aria-pressed'],'true')
@@ -70,7 +83,7 @@ test('dock requests global state pages and discards obsolete responses',async()=
 
 test('failed relationship page can be retried without changing selection',async()=>{
   const dock=new Element()
-  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  globalThis.document={addEventListener(){},removeEventListener(){},getElementById:()=>dock,createElement:()=>new Element()}
   const get=key=>dock.querySelector(key)
   get('[data-trace-body]').hidden=true
   const calls=[]
@@ -88,7 +101,7 @@ test('failed relationship page can be retried without changing selection',async(
 
 test('invalid links have a separate status filter',async()=>{
   const dock=new Element()
-  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  globalThis.document={addEventListener(){},removeEventListener(){},getElementById:()=>dock,createElement:()=>new Element()}
   const get=key=>dock.querySelector(key), calls=[]
   get('[data-trace-body]').hidden=true
   const render=setupTraceDock({loadPage:async(id,start,state)=>{

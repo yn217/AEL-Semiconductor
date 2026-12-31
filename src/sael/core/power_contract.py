@@ -6,6 +6,7 @@ power sequence, and unresolved references or stale snapshot/profile are reported
 
 from sael.project.resources import RESOURCE_ROOT
 import json
+from collections import Counter
 from pathlib import Path
 
 import evaluation_window
@@ -90,7 +91,9 @@ def check_bundle(records, snapshot_id, profile_id, anchors=None, instances=None)
         if kind == "PowerTransition":
             refs += [(f, rec.get(f), "PowerState") for f in ("from", "to")]
             steps = [s.get("stepId") for s in rec.get("steps", []) if isinstance(s, dict)]
-            for sid in {i for i in steps if steps.count(i) > 1}:
+            for sid, count in Counter(steps).items():
+                if count < 2:
+                    continue
                 findings.append(dict(code="DUPLICATE_STEP", id=rec.get("id"), stepId=sid))
             edges = [dict(before=dep, after=s["stepId"]) for s in rec.get("steps", []) if isinstance(s, dict)
                      for dep in _ids(s.get("after"))]
@@ -125,8 +128,11 @@ def _label(item):
 
 def extract_constraints(spec):
     """Stated ordering constraints between role-bearing events, plus findings for refs that cannot be resolved."""
-    events = {e.get("id"): e for e in spec.get("events", []) if isinstance(e, dict)}
-    constraints, findings = [], []
+    entries = [e for e in spec.get("events", []) if isinstance(e, dict) and isinstance(e.get("id"), str)]
+    counts = Counter(e["id"] for e in entries)
+    events = {e["id"]: e for e in entries if counts[e["id"]] == 1}
+    constraints = []
+    findings = [dict(code="DUPLICATE_EVENT", id=key) for key, count in counts.items() if count > 1]
     for edge in spec.get("order", []):
         a, b = events.get(edge.get("before")), events.get(edge.get("after"))
         if a is None or b is None:
