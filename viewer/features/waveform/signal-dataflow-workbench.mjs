@@ -153,8 +153,16 @@ export function setupSignalDataflow({button,context,request,openSource,openWaveS
     void load(query,open,true)
   }
   history.onclick=()=>{
-    const item=previous.pop();if(!item)return
-    ++generation;pathRequest?.abort();last=item.path;query=item.query;expanded=item.expanded;draw(last);status.textContent='前の経路を表示しています。'
+    const c=context()
+    let item=previous.pop()
+    while(item&&(item.path.snapshotId!==c.snapshotId||item.path.profileId!==c.profileId))item=previous.pop()
+    if(!item){
+      history.disabled=true
+      status.textContent='以前の経路は現在の版・プロファイルで復元できません。再探索してください。'
+      return
+    }
+    ++generation;pathRequest?.abort();last=item.path;query=item.query;expanded=item.expanded
+    draw(last);status.textContent='前の経路を表示しています。'
   }
   pathSelect.onchange=()=>{selected=pathSelect.value;log.push('経路選択 '+selected);if(last)draw(last)}
   close.onclick=()=>dialog.close()

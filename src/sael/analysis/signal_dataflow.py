@@ -456,6 +456,11 @@ def explore(index, query, expand=()):
     status, reason, scanned, halted = "ready", None, 0, False
     for direction in directions:
         start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
+        # The root is direction-specific and consumes the same shared budget
+        # as discovered nodes, including when direction is "both".
+        if start not in counted and len(counted) >= budget:
+            status, reason = "partial", "nodeBudget"
+            break
         queue = deque([(start, 0, "exact")])
         adjacency = defaultdict(list)
         visited.add(start)

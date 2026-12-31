@@ -85,7 +85,7 @@ class Compare(unittest.TestCase):
 
 
 class Interval(unittest.TestCase):
-    EVENTS = [ev(id='S'), ev(id='F', eventKind='complete'), ev(id='X', transactionRef='T2')]
+    EVENTS = [ev(id='S', localEdge=1), ev(id='F', eventKind='complete', localEdge=2), ev(id='X', transactionRef='T2')]
 
     def test_d03_open_end_is_distinct_from_missing_end(self):
         self.assertEqual(tt.make_interval(self.EVENTS, 'S'), dict(state='open_end', startRef='S', endRef=None))
@@ -95,6 +95,10 @@ class Interval(unittest.TestCase):
     def test_invalid_intervals(self):
         self.assertEqual(tt.make_interval(self.EVENTS, 'NOPE')['basis'], 'missing_start_event')
         self.assertEqual(tt.make_interval(self.EVENTS, 'S', 'X')['basis'], 'different_transaction_or_instance')
+
+    def test_interval_with_no_coordinates_is_not_ordered(self):
+        self.assertEqual(tt.make_interval([ev(id='S'), ev(id='F', eventKind='complete')], 'S', 'F'),
+                         dict(state='unknown', basis='local_edge_missing', startRef='S', endRef='F'))
 
     def test_interval_rejects_duplicate_mixed_origin_and_reversed_end(self):
         start = ev(id='S', localEdge=10)

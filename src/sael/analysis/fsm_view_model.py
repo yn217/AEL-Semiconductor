@@ -52,6 +52,8 @@ def normalize_fsm(fsm):
         guard = _opt_str(t.get('guard'), 'guard')
         moves.append({'id': t['id'], 'from': t['from'], 'to': t['to'], 'event': _opt_str(t.get('event'), 'event'),
                       'guard': guard if guard and guard.strip() else None,
+                      'guardRef': _opt_str(t.get('guardRef'), 'guardRef'),
+                      'guardEvidenceRefs': _refs(t.get('guardEvidenceRefs'), 'guardEvidenceRefs'),
                       'priority': priority, 'action': _opt_str(t.get('action'), 'action'),
                       'timing': _opt_str(t.get('timing'), 'timing'), 'evidenceRefs': _refs(t.get('evidenceRefs'), 'evidenceRefs')})
     for kind, items in (('state', states), ('transition', moves)):
@@ -183,6 +185,8 @@ def _fsm_entry(fsm, by_id):
         t = by_id.get(tid)
         if t and t.get('kind') == 'Transition':
             guard = t.get('guardRef')
+            guard_record = by_id.get(guard) if isinstance(guard, str) else None
+            guard_label = (guard_record.get('label') if guard_record and guard_record.get('kind') == 'Guard' else None)
             actions = t.get('actions')
             timing = _defined(t.get('timing'), 'kind')
             priority_anchors = t.get('priorityAnchors')
@@ -190,7 +194,9 @@ def _fsm_entry(fsm, by_id):
             event = t.get('event')
             moves.append({'id': tid, 'from': t.get('fromRef'), 'to': t.get('toRef'),
                           'event': event if isinstance(event, str) and event else None,
-                          'guard': guard if isinstance(guard, str) else None,
+                          'guard': guard_label if isinstance(guard_label, str) else None,
+                          'guardRef': guard if isinstance(guard, str) else None,
+                          'guardEvidenceRefs': guard_record.get('sourceAnchors') if guard_record and guard_record.get('kind') == 'Guard' else [],
                           'action': ', '.join(actions) if isinstance(actions, list) and actions else None,
                           'timing': timing,
                           'priority': priority, 'evidenceRefs': t.get('sourceAnchors')})

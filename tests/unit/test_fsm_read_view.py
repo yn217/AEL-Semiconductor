@@ -76,6 +76,17 @@ class ReadViewTests(unittest.TestCase):
         moves = fv.read_view(S, P, records)["fsms"][0]["fsm"]["transitions"]
         self.assertEqual([m["event"] for m in moves], ["start", None])
 
+    def test_guard_reference_resolves_only_within_the_requested_profile(self):
+        records = good() + [rec("G-1", "Guard", label="start && !reset")]
+        move_view = fv.read_view(S, P, records)["fsms"][0]["fsm"]["transitions"][0]
+        self.assertEqual((move_view["guard"], move_view["guardRef"]), ("start && !reset", "G-1"))
+        records[-1]["profileId"] = "gate"
+        entry = fv.read_view(S, P, records)["fsms"][0]
+        self.assertIsNone(entry["fsm"]["transitions"][0]["guard"])
+        self.assertIn("T-A", entry["coreDiagnostics"]["guard-unknown"]["refs"])
+        records[-1]["profileId"], records[-1]["kind"] = P, "Action"
+        self.assertIsNone(fv.read_view(S, P, records)["fsms"][0]["fsm"]["transitions"][0]["guard"])
+
     def test_equal_priority_values_are_unresolved(self):
         records = good()
         records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 0)

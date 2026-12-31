@@ -3,6 +3,7 @@
 const LANE_ORIGIN = {expected: '期待', observed: '実測', solver_candidate: 'solver由来'}
 const ORIGINS = Object.keys(LANE_ORIGIN)
 const MARKER_KINDS = new Set(['request', 'accept', 'response', 'complete', 'start', 'retry', 'abort', 'reset'])
+const MARKERS = {request:'○', accept:'◆', start:'▶', complete:'■', response:'●', retry:'↻', abort:'×', reset:'↺'}
 const TERMINAL = new Set(['abort', 'reset'])
 
 export const laneOriginLabel = origin => LANE_ORIGIN[origin] || '不明'
@@ -324,14 +325,15 @@ export function renderTimeline(doc, host, model, {view, selected = null, verdict
     track.style.cssText = 'position:relative;flex:1;height:20px;border-bottom:1px solid currentColor'
     for (const item of lane.items) {
       const kind = item.type === 'marker' ? 'marker' : item.pattern
+      const description = `${item.kind || item.pattern} · ${item.eventId}`
       const el = node(doc, 'button', {type: 'button', 'data-event-id': item.eventId, 'data-item': item.type, 'data-kind': item.kind || item.pattern,
-        'aria-selected': String(selected === item.eventId), title: item.eventId})
+        'aria-pressed': String(selected === item.eventId), 'aria-label': description, title: description})
       if (item.type === 'marker') {
         if (item.at < view[0] || item.at > view[1]) continue
         place(el, item.at, item.at)
         el.style.width = '8px'
         el.style.zIndex = '2'
-        el.textContent = '◆'
+        el.textContent = MARKERS[item.kind] || '?'
       } else {
         if (item.end < view[0] || item.start > view[1]) continue
         place(el, item.start, item.end)

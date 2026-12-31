@@ -352,9 +352,10 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const detail=selection?tableRow(entry.fsm,selection):null
       if(detail){
         const panel=document.createElement('section'),pre=document.createElement('pre');pre.textContent=JSON.stringify(detail,null,2);panel.append(pre)
+        const detailAnchors=[...new Set([...(detail.anchors||[]),...(detail.guardAnchors||[])])]
         if(mode==='source'){
           const excerpt=document.createElement('pre');excerpt.textContent='原文位置を選択してください。'
-          for(const anchor of detail.anchors){
+          for(const anchor of detailAnchors){
             const compare=document.createElement('button');compare.textContent=anchor+' を比較'
             compare.onclick=async()=>{
               previewRequest?.abort()
@@ -385,7 +386,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
             detail:{...selectionSync(entry.fsm,selection).event?.detail, targetKind, fsmId:entry.id,
               snapshotId:result.snapshotId, profileId:result.profileId}}))};panel.append(open)
         }
-        for(const anchor of detail.anchors){const link=document.createElement('button');link.textContent='原文 '+anchor
+        for(const anchor of detailAnchors){const link=document.createElement('button');link.textContent='原文 '+anchor
           link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:anchor}}))};panel.append(link)}
         if(drafts.has(entry.id)){
           if(detail.kind==='edge'){

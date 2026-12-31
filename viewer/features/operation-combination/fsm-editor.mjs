@@ -13,8 +13,8 @@ export function shortLabel(text, max = 12) {
 export function semanticDigest(fsm) {
   const pick = ({ id, label, encoding, code, initial, terminal, anchors, evidenceRefs }) =>
     ({ id, label, encoding, code, initial, terminal, anchors, evidenceRefs })
-  const move = ({ id, from, to, event, guard, priority, action, timing, anchors, evidenceRefs }) =>
-    ({ id, from, to, event, guard, priority, action, timing, anchors, evidenceRefs })
+  const move = ({ id, from, to, event, guard, guardRef, guardEvidenceRefs, priority, action, timing, anchors, evidenceRefs }) =>
+    ({ id, from, to, event, guard, guardRef, guardEvidenceRefs, priority, action, timing, anchors, evidenceRefs })
   return JSON.stringify({
     id:fsm.id,
     states: (fsm.states || []).map(pick),
@@ -150,7 +150,7 @@ export function tableRow(fsm, selection) {
     const t = (fsm.transitions || []).find(x => x.id === selection.id)
     if (!t) return null
     return { kind: 'edge', id: t.id, from:t.from, to:t.to, event:t.event??null,
-      guard: t.guard ?? null, priority: t.priority ?? null,
+      guard: t.guard ?? null, guardRef: t.guardRef ?? null, guardAnchors: [...(t.guardEvidenceRefs || [])], priority: t.priority ?? null,
       action: t.action ?? null, timing: t.timing ?? null, anchors: [...(t.anchors || [])] }
   }
   const s = (fsm.states || []).find(x => x.id === selection.id)
@@ -216,7 +216,9 @@ export function semanticEdit(mode, fsm, edit) {
     return {ok:false,reason:'遷移または変更フィールドが不正です。',fsm}
   const clean={...patch}
   if(typeof clean.guard==='string'&&!clean.guard.trim())clean.guard=null
-  const transitions = (fsm.transitions || []).map(t => t.id === edit.id ? { ...t, ...clean } : t)
+  const transitions = (fsm.transitions || []).map(t => t.id === edit.id ? {
+    ...t, ...clean, ...(Object.hasOwn(clean,'guard') && clean.guard!==t.guard ? {guardRef:null,guardEvidenceRefs:[]} : {})
+  } : t)
   return { ok: true, draft: true, fsm: { ...fsm, transitions } }
 }
 

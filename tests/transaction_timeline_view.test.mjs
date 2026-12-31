@@ -88,9 +88,9 @@ test('collapsed instance hides channel and transaction rows', () => {
   assert.equal(nodes.filter(n => n.get('data-collapse')).length, 1)
 })
 
-test('selected event is reflected in aria-selected', () => {
+test('selected event is reflected in aria-pressed', () => {
   const {nodes} = draw([ev('a', 'accept', 10)], {}, {selected: 'a'})
-  assert.equal(nodes.find(n => n.get('data-event-id') === 'a').get('aria-selected'), 'true')
+  assert.equal(nodes.find(n => n.get('data-event-id') === 'a').get('aria-pressed'), 'true')
 })
 
 test('a reset after completion does not interrupt an already completed transaction', () => {
