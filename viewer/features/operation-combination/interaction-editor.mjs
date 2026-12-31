@@ -1,5 +1,23 @@
-// Edit one detached interaction case. Core validates references on save.
+import {createInteractionEditor as createLegacyEditor} from './interaction-legacy-editor.mjs'
+
+// Canonical records and legacy preview tables have different contracts.
 export function createInteractionEditor(root,raw){
+  let active=null,canonical=null
+  return {
+    load(value,ops){
+      const next=value.kind==='InteractionCase'
+      if(!active||next!==canonical){
+        root.replaceChildren()
+        active=next?createCanonicalEditor(root,raw):createLegacyEditor(root,raw)
+        canonical=next
+      }
+      active.load(value,ops)
+    },
+    read(){if(!active)throw Error('ケースが未読込です。');return active.read()}
+  }
+}
+
+function createCanonicalEditor(root,raw){
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
   const toggle=node('button','JSON を直接編集'),form=node('fieldset')
   toggle.type='button';root.append(toggle,form)
