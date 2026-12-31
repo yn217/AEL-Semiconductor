@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {setupSvFolding} from '../viewer/rendering/sv-folding.mjs'
+import {setupSvFolding,foldedMappedCounts} from '../viewer/rendering/sv-folding.mjs'
 
 function element(){
   const classes=new Set()
@@ -28,3 +28,8 @@ await new Promise(resolve=>setImmediate(resolve))
 assert.equal(status.hidden,true)
 assert.equal(requests,2)
 console.log('RTL fold failure and retry: PASS')
+
+assert.deepEqual(foldedMappedCounts([
+  {line:10,mapped:true,linked:true},{line:11,mapped:true,linked:false},
+  {line:12,mapped:true,linked:true},{line:20,mapped:true,linked:true}
+],10,12),{count:2,linked:1})

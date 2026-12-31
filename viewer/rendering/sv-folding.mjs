@@ -9,6 +9,19 @@ export function revealFoldedLine(ranges,line){
   return opened
 }
 
+// Count mapped source lines in the loaded window only. A partial window
+// cannot establish the total number of anchors in a design unit.
+export function foldedMappedCounts(lines,start,end){
+  let count=0,linked=0
+  for(const row of lines){
+    const line=Number(row.line)
+    if(line<=start||line>end)continue
+    if(row.mapped)count++
+    if(row.linked)linked++
+  }
+  return {count,linked}
+}
+
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
   const folded=new Map(),pages=new Map(),details=new Map()
@@ -59,6 +72,9 @@ export function setupSvFolding({button,getView,request,session,jump}){
       const rows=[...pane.querySelectorAll('[data-source-line]')]
       const byLine=new Map(rows.map(row=>[Number(row.dataset.sourceLine),row]))
       const toggles=[],skips=[]
+      const mappedLines=rows.map(row=>({line:Number(row.dataset.sourceLine),
+        mapped:row.dataset.hit==='1',linked:row.dataset.linked==='1'}))
+      const badges=new Map()
       function paint(){
         const ordered=[...ranges].sort((a,b)=>a[0]-b[0])
         let next=0, end=0, hasHidden=false
@@ -77,6 +93,13 @@ export function setupSvFolding({button,getView,request,session,jump}){
           const start=Number(button.dataset.foldLine), closed=ranges.has(start)
           button.textContent=closed?'▸':'▾';button.setAttribute('aria-expanded',String(!closed))
           button.title=closed?'設計単位を展開':'設計単位を折り畳む'
+          const badge=badges.get(start)
+          if(badge){
+            const counts=foldedMappedCounts(mappedLines,start,ranges.get(start)??start)
+            badge.hidden=!closed||(!counts.count&&!counts.linked)
+            badge.textContent='表示範囲内: 対応行 '+counts.count+' · 選択関連行 '+counts.linked
+            badge.title='読み込み済みの行のみを集計'
+          }
         }
         for(const skip of skips)skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
         pane.dispatchEvent(new Event('sv-fold-changed',{bubbles:true}))
@@ -97,6 +120,11 @@ export function setupSvFolding({button,getView,request,session,jump}){
           paint()
         }
         row.prepend(button)
+        const badge=document.createElement('span')
+        badge.className='sv-fold-control sv-fold-badge'
+        badge.hidden=true
+        badges.set(item.line,badge)
+        row.append(badge)
         if(items.includes(item)){
           const detail=document.createElement('button'), selected=details.get(key)?.line===item.line
           detail.type='button';detail.className='sv-fold-control sv-fold-detail'
