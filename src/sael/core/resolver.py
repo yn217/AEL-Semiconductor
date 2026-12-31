@@ -226,14 +226,21 @@ def _search_single_line_hash(source, span, digest, cancel_event, budget=250000):
             raise IndexCancelled("Anchor relocation canceled")
         raw = rows[0]
         code = raw
+        directive_start = None
         if sv:
             code, in_comment = _code(raw, in_comment)
-            directive = bool(_directive.match(code))
+            directive_match = _directive.match(code)
+            directive = bool(directive_match)
             excluded = directive or continuation
+            was_continuation = continuation
             continuation = excluded and raw.rstrip().endswith("\\")
-            if excluded:
+            if excluded and (was_continuation or not directive):
                 continue
+            if directive:
+                directive_start = len(raw) - len(raw.lstrip())
         for start in range(max(0, len(raw) - width + 1)):
+            if directive_start is not None and start not in (0, directive_start):
+                continue
             # Bound examined positions as well as hashing work on long lines.
             checked += 1
             if checked > budget:
