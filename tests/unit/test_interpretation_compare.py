@@ -22,6 +22,19 @@ def rels(res):
 
 
 class CompareTest(unittest.TestCase):
+    def test_all_axes_and_swapped_evidence_bindings_are_visible(self):
+        left = [rec('L1', conditionRef='full', sourceAnchorRefs=['A']),
+                rec('L2', conditionRef='empty', sourceAnchorRefs=['B'])]
+        right = [rec('R1', conditionRef='full', sourceAnchorRefs=['B']),
+                 rec('R2', conditionRef='empty', sourceAnchorRefs=['A'])]
+        diff = compare_lanes(PLAN, left, right)['diffs'][0]
+        self.assertEqual(len(diff['evidenceBindingDifferences']), 2)
+        self.assertEqual(diff['evidenceComparison']['leftOnly'], [])
+        changed = rec('R3', observableRefs=['rd_ok'], phase='pre', expected=['accepted'], conditionRef='empty')
+        diff = compare_lanes(PLAN, left[:1], [changed])['diffs'][0]
+        self.assertEqual({d['axis'] for d in diff['axisDifferences']},
+                         {'observableRefs', 'phase', 'conditionRef', 'expected'})
+
     def test_swapped_condition_bindings_are_not_agreement(self):
         left = [rec('L1', conditionRef='full', expected=['reject']),
                 rec('L2', conditionRef='empty', expected=['accept'])]

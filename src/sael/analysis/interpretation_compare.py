@@ -5,6 +5,7 @@ ever a candidate; unprocessed targets are never filled from the other lane.
 """
 
 from collections import Counter
+import json
 
 REQUIRED = ('id', 'targetKey', 'attemptRef', 'scopeDigest', 'classification', 'observableRefs', 'phase')
 CLASSES = {'defined_direct', 'defined_derived', 'missing_candidate', 'conflict_candidate',
@@ -67,6 +68,26 @@ def _bindings(rs):
              r['classification']) for r in rs}
 
 
+def _axis_differences(left, right):
+    axes = ('observableRefs', 'phase', 'conditionRef', 'expected', 'assumptionRefs', 'classification')
+    def values(records, field):
+        return {v for r in records for v in (r.get(field) if isinstance(r.get(field), list)
+                                            else [r.get(field)])}
+    return [dict(axis=field, left=sorted(values(left, field), key=repr),
+                 right=sorted(values(right, field), key=repr)) for field in axes
+            if values(left, field) != values(right, field)]
+
+
+def _evidence_bindings(records):
+    grouped = {}
+    for r in records:
+        key = json.dumps([sorted(r['observableRefs']), r['phase'], r.get('conditionRef'),
+                          sorted(r.get('expected') or []), sorted(r.get('assumptionRefs') or []),
+                          r['classification']], separators=(',', ':'))
+        grouped.setdefault(key, set()).update(r.get('sourceAnchorRefs') or [])
+    return grouped
+
+
 def _relation(left, right):
     lo = {o for r in left for o in r['observableRefs']}
     ro = {o for r in right for o in r['observableRefs']}
@@ -118,6 +139,12 @@ def compare_lanes(plan, left_records, right_records, *, independence_verified=Fa
             continue
         relation, axis = _relation(l, r)
         limits = []
+        axis_differences = _axis_differences(l, r)
+        le, re = _evidence_bindings(l), _evidence_bindings(r)
+        binding_differences = [dict(binding=json.loads(k), left=sorted(le.get(k, ())), right=sorted(re.get(k, ())))
+                               for k in sorted(le.keys() | re.keys()) if le.get(k) != re.get(k)]
+        if binding_differences:
+            limits.append('evidence_binding_differs')
         if axis:
             limits.append(f'differs:{axis}')
         if relation == 'agreement_candidate':
@@ -136,6 +163,7 @@ def compare_lanes(plan, left_records, right_records, *, independence_verified=Fa
         diffs.append({'targetKey': key, 'relation': relation,
                       'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
                       'leftEvidence': l, 'rightEvidence': r, 'evidenceComparison': evidence_comparison,
+                      'axisDifferences': axis_differences, 'evidenceBindingDifferences': binding_differences,
                       'unmatchedRefs': [], 'limitations': limits})
     extra = sorted((set(left) | set(right)) - set(targets))
     union = [x['id'] for lane in (left, right) for k in sorted(lane) for x in lane[k]]

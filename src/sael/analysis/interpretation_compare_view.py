@@ -46,6 +46,7 @@ def render_report(result):
     lines += ["", "## Evidence differences", ""]
     for diff in result["diffs"]:
         lines.append("- " + _cell(dict(targetKey=diff["targetKey"], relation=diff["relation"],
+            axes=diff.get("axisDifferences", []), bindings=diff.get("evidenceBindingDifferences", []),
             evidence=diff.get("evidenceComparison"), limitations=diff.get("limitations", []))))
     lines += ["", "## Unprocessed and unrecognized targets", "",
               "- Unprocessed: " + _cell(result["unprocessedTargets"]),
