@@ -3623,7 +3623,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(active.length>5000){
       let groups
       try{groups=await rangeArtifactGroups.read(id,active,loadTicket)}
-      catch(error){if(error.name==='AbortError')return;throw error}
+      catch(error){if(error.name==='AbortError'||sourceLoadTickets.get(id)!==loadTicket)return;throw error}
       if(sourceLoadTickets.get(id)!==loadTicket)return
       ranges=groups.get(art)||[]
     }else ranges=active.filter(a=>a.artifact===art)
@@ -3637,7 +3637,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       try{index=await pendingIndex}
       catch(error){
         if(byArtifact.get(art)===renderedRanges)byArtifact.delete(art)
-        if(error.name!=='AbortError')pane.textContent=error.message
+        if(error.name!=='AbortError'&&sourceLoadTickets.get(id)===loadTicket)pane.textContent=error.message
         return
       }
       renderedRanges.index=index

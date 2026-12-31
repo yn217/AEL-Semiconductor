@@ -61,9 +61,14 @@ async def exercise(server):
             assert max(held_sequences) == latest_sequence, (held_sequences, latest_sequence)
             selected_before = await page.locator("#spec .raw.selected").evaluate_all(
                 "rows => rows.map(row => [row.dataset.sourceLine, row.textContent])")
-            await page.evaluate("""() => {
+            await page.evaluate("""async () => {
               const items = window.__held.splice(0).reverse();
-              items.forEach(item => item.release());
+              // Deliver obsolete responses on separate frames so each can attempt
+              // to paint before the next response arrives.
+              for (const item of items) {
+                item.release();
+                await new Promise(requestAnimationFrame);
+              }
             }""")
             await page.wait_for_function("n => window.__sourceOrder.length === n", arg=len(held_sequences), timeout=20000)
             order = await page.evaluate("window.__sourceOrder")
