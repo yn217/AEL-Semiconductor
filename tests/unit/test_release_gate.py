@@ -166,6 +166,8 @@ class ReleaseGateTest(unittest.TestCase):
         record = next(e for e in self.evidence if e["id"] == "performance")
         record["actual"] = 0
         record["expected"] = []
+        self.assertEqual(self.run_gate()["decision"], "not_ready")
+        record["expected"] = 0
         self.assertEqual(self.run_gate()["decision"], "ready_for_review")
         record["command"] = "  "
         self.assertIn("REPRODUCTION_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
