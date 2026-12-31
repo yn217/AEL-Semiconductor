@@ -68,7 +68,7 @@ class TimingBindingHttp(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server_port}"
         self.binding = dict(
             timingId="T1", sourceRevision="r2", contentHash="c2", waveHash=meta["hash"], runId="RUN-1",
-            profileId="P1", provenance="simulation", timeUnit="1ns",
+            profileId=self.model.profile, provenance="simulation", timeUnit="1ns",
             clockDomains={"core": dict(period=10, origin=0, timeUnit="1ns"),
                           "slow": dict(period=40, origin=0, timeUnit="1ns")},
             signals=[dict(signalId="S-DATA", displayName="data", wavePath="top.data", width=4, domainId="core",
@@ -133,6 +133,11 @@ class TimingBindingHttp(unittest.TestCase):
         self.assertEqual(self.post(stale)[1]['reason'], 'snapshot')
 
     def test_stale_and_unmappable_selections_are_refused(self):
+        original_profile = self.binding['profileId']
+        self.binding['profileId'] = 'other-profile'
+        self.assertEqual(self.call(request=self.request)[1],
+                         dict(state='ready', status='versionMismatch', reason='profile'))
+        self.binding['profileId'] = original_profile
         for change, expected in ((dict(revision="r1"), "versionMismatch"), (dict(contentHash="x"), "versionMismatch"),
                                  (dict(timingId="T2"), "versionMismatch"), (dict(domainId="slow"), "domainOrSignalMismatch"),
                                  (dict(domainId="none"), "unsupported"), (dict(signalIds=["S-NONE"]), "missing"),

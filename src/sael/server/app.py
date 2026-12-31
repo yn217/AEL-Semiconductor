@@ -8163,6 +8163,8 @@ class Handler(BaseHTTPRequestHandler):
                 model = self.state.versions[0] if self.state.versions else None
                 if model is None or model.snapshot_id != body['snapshotId']:
                     return self.send(encode(dict(state='ready', status='versionMismatch', reason='snapshot')))
+                if body['binding'].get('profileId') != model.profile:
+                    return self.send(encode(dict(state='ready', status='versionMismatch', reason='profile')))
                 source = model.sources.get(body["artifactId"]) if model else None
                 if not source or source.path.suffix.lower() != ".vcd":
                     return self.error(404, "Registered VCD not found")
