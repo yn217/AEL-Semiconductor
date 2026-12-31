@@ -59,10 +59,8 @@ export function localTraceDirections(impact,requirement,lookup,{artifact,sourceA
   return result
 }
 export function localTraceDirectionStates(impact,requirement,lookup,options){
-  if(options.selectedTraces?.size){
-    const selected=localTraceDirections(impact,requirement,lookup,{...options,state:'selected'})
-    return selected?{...selected,states:{selected}}:null
-  }
+  // A selected subset may still contain approved, proposed and stale links.
+  // Keep their counts and jump targets separate while applying the same filter.
   const states={}
   for(const state of ['approved','proposed','stale'])
     states[state]=localTraceDirections(impact,requirement,lookup,{...options,state})
