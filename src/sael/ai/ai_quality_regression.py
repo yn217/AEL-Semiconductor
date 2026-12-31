@@ -263,8 +263,19 @@ def compare_baseline(base, other):
             raise ValueError(field + ' differs or missing')
     a, b = base.get('recall'), other.get('recall')
     numeric = type(a) in (int, float) and type(b) in (int, float)
-    return dict(inputDigest=base['inputDigest'], baseModel=base.get('model'), model=other.get('model'),
-                recallDelta=b - a if numeric else None)
+    comparison = dict(inputDigest=base['inputDigest'], baseModel=base.get('model'), model=other.get('model'),
+                      recallDelta=b - a if numeric else None)
+    # A missing measurement cannot be interpreted as an empty set of alarms.
+    if 'falseAlarmIds' in base or 'falseAlarmIds' in other:
+        def alarm_ids(run):
+            values = run.get('falseAlarmIds')
+            if not isinstance(values, (list, tuple, set, frozenset)) or any(
+                    not isinstance(value, str) or not value for value in values):
+                raise ValueError('falseAlarmIds must be measured case IDs in both runs')
+            return set(values)
+        old, new = alarm_ids(base), alarm_ids(other)
+        comparison.update(newFalseAlarmIds=sorted(new - old), improvedFalseAlarmIds=sorted(old - new))
+    return comparison
 
 
 def measure_candidates(cases):

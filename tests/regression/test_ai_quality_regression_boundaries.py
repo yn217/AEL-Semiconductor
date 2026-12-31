@@ -35,3 +35,11 @@ class QualityBoundaries(unittest.TestCase):
             quality.compare_baseline(base, dict(base, profileId='Q'))
         with self.assertRaises(ValueError):
             quality.pair_fixtures([dict(id='X', kind='fault'), dict(id='X', kind='control')])
+
+    def test_baseline_separates_new_and_resolved_false_alarms(self):
+        base = dict(inputDigest='D', goldDigest='G', falseAlarmIds=['A', 'B'])
+        result = quality.compare_baseline(base, dict(base, falseAlarmIds=['B', 'C']))
+        self.assertEqual(result['newFalseAlarmIds'], ['C'])
+        self.assertEqual(result['improvedFalseAlarmIds'], ['A'])
+        with self.assertRaises(ValueError):
+            quality.compare_baseline(base, dict(inputDigest='D', goldDigest='G'))
