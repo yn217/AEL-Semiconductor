@@ -9,7 +9,6 @@ not yet enumerated) and 'out_of_scope' (excluded WITH a source anchor) are kept 
 an anchor stays 'unexplored'.
 """
 from hashlib import sha256
-from itertools import islice, product
 import json
 from math import prod
 
@@ -53,9 +52,11 @@ def _exclusions(fsm):
     return out
 
 
-def explore_fsm(fsm, limit=DEFAULT_LIMIT):
+def explore_fsm(fsm, limit=DEFAULT_LIMIT, *, offset=0):
     if type(limit) is not int or limit < 1:
         raise ValueError('Invalid limit')
+    if type(offset) is not int or offset < 0:
+        raise ValueError('Invalid state-event offset')
     obligations = fsm_obligations(fsm)          # validates the input
     digest = _digest(fsm)
     hold = fsm.get('holdPolicy')
@@ -84,8 +85,10 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         elif 'events' in scope:
             by_concurrent.setdefault((scope['state'], frozenset(scope['events'])), []).append(ob)
 
-    def aspects(state, event_list):
+    def aspects(state, event_list, transition_id=None):
         found = moves.get((state, event_list[0]), []) if len(event_list) == 1 else []
+        if transition_id is not None:
+            found = [move for move in found if move['id'] == transition_id]
         single = found[0] if len(found) == 1 else None
         # An explicit guard adds a condition beyond the event. Without a
         # binding for that condition, a unique transition need not fire.
@@ -100,8 +103,6 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         for name, key in (('state', 'to'), ('output', 'outputs'), ('resource', 'resources')):
             if single is not None and not axes and key in single:
                 value = single[key]
-            elif single is not None and not axes and key == 'resources' and single.get('actions') is not None:
-                value = single['actions']
             elif name == 'state' and held and not axes:
                 value = state
             else:
@@ -115,8 +116,9 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         label = kind + ':' + json.dumps(scope, sort_keys=True, ensure_ascii=False)
         ref = excluded.get(label) or excluded.get(kind)
         obligations_linked = [o for o in linked if o['group'] == OBLIGATION]
-        expected = aspects(scope['state'], event_list)
-        record = dict(id=_id(kind, scope, axis_values), kind=kind, scope=scope, axisValues=axis_values or {},
+        expected = aspects(scope['state'], event_list, scope.get('transition'))
+        record = dict(id=_id(fsm.get('snapshotId'), fsm.get('profileId'), fsm.get('instanceScope'),
+                             fsm.get('id'), digest, kind, scope, axis_values), kind=kind, scope=scope, axisValues=axis_values or {},
                       status='out_of_scope' if ref else 'unexplored', aspects=expected,
                       checkUnits=[_check_unit(name, expected[name], obligations_linked) for name in ASPECT_KINDS],
                       obligationRefs=sorted(o['id'] for o in obligations_linked),
@@ -134,26 +136,33 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
 
     names = [a for a in AXES if a in axes]
     total = len(states) * len(events) * prod(len(axes[a]) for a in names)
-    count = 0
-    for state in states:
-        for event in events:
-            for combo in islice(product(*(axes[a] for a in names)), max(0, limit - count)):
-                count += 1
-                add('state_event', dict(state=state, event=event), [event], by_pair.get((state, event), []),
-                    dict(zip(names, combo)))
-    for state in states:
-        for start in starts:
-            for stop in aborts:
-                add('start_x_abort_reset', dict(state=state, events=[start, stop]), [start, stop],
-                    by_concurrent.get((state, frozenset([start, stop])), []))
-    for state in done:
-        for start in starts:
-            add('done_x_restart', dict(state=state, event=start), [start], by_pair.get((state, start), []))
-    for (state, event), group in sorted(moves.items()):
-        for move in group:
-            if move['to'] == state:
-                add('self_loop', dict(state=state, event=event, transition=move['id']), [event],
-                    [o for o in by_pair.get((state, event), []) if o['scope'].get('transition') == move['id']])
+    if offset > total:
+        raise ValueError('State-event offset exceeds total')
+    axis_size = prod(len(axes[a]) for a in names)
+    end = min(total, offset + limit)
+    for index in range(offset, end):
+        pair, ordinal = divmod(index, axis_size)
+        si, ei = divmod(pair, len(events))
+        values = {}
+        for name in reversed(names):
+            ordinal, digit = divmod(ordinal, len(axes[name]))
+            values[name] = axes[name][digit]
+        state, event = states[si], events[ei]
+        add('state_event', dict(state=state, event=event), [event], by_pair.get((state, event), []), values)
+    if offset == 0:
+        for state in states:
+            for start in starts:
+                for stop in aborts:
+                    add('start_x_abort_reset', dict(state=state, events=[start, stop]), [start, stop],
+                        by_concurrent.get((state, frozenset([start, stop])), []))
+        for state in done:
+            for start in starts:
+                add('done_x_restart', dict(state=state, event=start), [start], by_pair.get((state, start), []))
+        for (state, event), group in sorted(moves.items()):
+            for move in group:
+                if move['to'] == state:
+                    add('self_loop', dict(state=state, event=event, transition=move['id']), [event],
+                        [o for o in by_pair.get((state, event), []) if o['scope'].get('transition') == move['id']])
     targets.sort(key=lambda t: t['id'])
     roles = fsm.get('roles', {})
     return dict(
@@ -164,6 +173,7 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         axesNotDeclared=[dict(axis=a, status='unexplored', reason='axis_not_declared_in_spec') for a in AXES if a not in axes],
         roleGaps=[dict(role=r, status='unexplored', reason='role_not_declared') for r in ('start', 'abort', 'done')
                   if not roles.get(r)],
-        stateEventTotal=total, stateEventTruncated=max(0, total - limit),
+        stateEventTotal=total, stateEventTruncated=total - end, stateEventOffset=offset,
+        nextOffset=end if end < total else None, specDigest=digest,
         counts={s: sum(1 for t in targets if t['status'] == s) for s in ('unexplored', 'out_of_scope')},
         note='candidates only; unexplored and out_of_scope are separate; unknown is not a pass')

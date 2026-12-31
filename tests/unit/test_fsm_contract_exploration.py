@@ -26,6 +26,17 @@ def of(result, kind):
 
 
 class ExploreTests(unittest.TestCase):
+    def test_paged_state_events_keep_identity_and_scope(self):
+        spec = dict(FSM, id='FSM-A', snapshotId='S1', profileId='P', instanceScope=['top'])
+        whole = explore_fsm(spec)
+        first = explore_fsm(spec, limit=4)
+        second = explore_fsm(spec, limit=10, offset=first['nextOffset'])
+        self.assertIsNone(second['nextOffset'])
+        self.assertEqual({t['id'] for t in of(first, 'state_event') + of(second, 'state_event')},
+                         {t['id'] for t in of(whole, 'state_event')})
+        other = explore_fsm(dict(spec, instanceScope=['other']))
+        self.assertTrue({t['id'] for t in whole['targets']}.isdisjoint(t['id'] for t in other['targets']))
+
     def test_large_axis_product_is_bounded_before_expansion(self):
         values = [str(i) for i in range(1000)]
         result = explore_fsm(dict(FSM, axes=dict(reset=values, space=values, error=values)), limit=2)

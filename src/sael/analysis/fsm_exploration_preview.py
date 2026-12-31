@@ -5,7 +5,7 @@ from sael.combination.interaction_cases import register_fsm_candidates
 from sael.verification.coverage_report import map_fsm_candidates
 
 
-def preview_fsm(spec, model, *, snapshot_id, profile_id, version, limit=5000):
+def preview_fsm(spec, model, *, snapshot_id, profile_id, version, limit=5000, offset=0, spec_digest=None):
     if not isinstance(spec, dict) or not all(isinstance(v, str) and v
                                              for v in (snapshot_id, profile_id, version)):
         return dict(status="unknown", reason="SCOPE_UNDEFINED")
@@ -14,7 +14,11 @@ def preview_fsm(spec, model, *, snapshot_id, profile_id, version, limit=5000):
             (getattr(model, "snapshot_id", None), getattr(model, "profile", None)) !=
             (snapshot_id, profile_id)):
         return dict(status="stale", reason="SCOPE_MISMATCH")
-    result = explorer.explore_fsm(spec, limit)
+    if offset and spec_digest is None:
+        return dict(status='unknown', reason='CURSOR_DIGEST_REQUIRED')
+    result = explorer.explore_fsm(spec, limit, offset=offset)
+    if spec_digest is not None and spec_digest != result['specDigest']:
+        return dict(status='stale', reason='SPEC_DIGEST_MISMATCH')
     registration = register_fsm_candidates(result["targets"], profile_id, snapshot_id)
     current, rejected = [], []
     for obligation in model.by_kind.get("VerificationObligation", []):
