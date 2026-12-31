@@ -316,11 +316,11 @@ def evaluate(policy, gate_inputs, snapshot, current_snapshot=None, now=None, app
 
 
 def _final_approval_input(data, approval, snapshot):
-    if not _is_human((approval or {}).get("approver")):
+    if not _is_human((approval or {}).get("approver")) or not (approval or {}).get('snapshotDigest'):
         return {"snapshotDigest": snapshot, "denominatorState": "FIXED",
                 "expected": ["final-approval"], "valid": [],
                 "expectedSetRef": "FINAL-APPROVAL"}
-    return {"snapshotDigest": approval.get("snapshotDigest", snapshot), "denominatorState": "FIXED",
+    return {"snapshotDigest": approval["snapshotDigest"], "denominatorState": "FIXED",
             "expected": ["final-approval"], "valid": ["final-approval"],
             "expectedSetRef": "FINAL-APPROVAL"}
 

@@ -39,6 +39,12 @@ def waiver(gate="GATE-007", **over):
 
 
 class CompletionGateTest(unittest.TestCase):
+    def test_final_approval_requires_explicit_snapshot_binding(self):
+        report = run(approval={'approver': HUMAN})
+        self.assertEqual(report['overall'], 'READY_FOR_APPROVAL')
+        stale = run(approval={'approver': HUMAN, 'snapshotDigest': 'old'})
+        self.assertEqual(stale['gates']['GATE-030']['status'], 'STALE')
+
     def test_stage_composition(self):
         self.assertEqual(len(cg.GATE_IDS), 30)
         self.assertEqual(cg.stage_gates("L0_IMPORT"),
@@ -50,7 +56,7 @@ class CompletionGateTest(unittest.TestCase):
     def test_all_pass_needs_human_final_approval(self):
         r = run()
         self.assertEqual(r["overall"], "READY_FOR_APPROVAL")
-        r = run(approval={"approver": HUMAN})
+        r = run(approval={"approver": HUMAN, "snapshotDigest": SNAP})
         self.assertEqual(r["overall"], "COMPLETE_WITHIN_SCOPE")
         r = run(approval={"approver": {"kind": "ai", "id": "model"}})
         self.assertEqual(r["overall"], "READY_FOR_APPROVAL")
@@ -118,7 +124,7 @@ class CompletionGateTest(unittest.TestCase):
         d = inputs()
         d["GATE-011"] = dict(good(), valid=["a"], waivers=[waiver("GATE-011")])
         pol = policy(**{"GATE-011": {"waivable": True}})
-        r = run(pol, d, approval={"approver": HUMAN})
+        r = run(pol, d, approval={"approver": HUMAN, "snapshotDigest": SNAP})
         self.assertEqual(r["gates"]["GATE-011"]["status"], "WAIVED")
         self.assertEqual(r["gates"]["GATE-030"]["status"], "CONDITIONAL")
         self.assertEqual(r["gates"]["GATE-030"]["dependencyWaiverRefs"], ["W1"])
@@ -162,7 +168,7 @@ class CompletionGateTest(unittest.TestCase):
         d = inputs()
         d["GATE-007"]["snapshotDigest"] = "old"
         self.assertEqual(run(data=d)["overall"], "STALE")
-        r = run(approval={"approver": HUMAN}, current_snapshot="sha256-changed")
+        r = run(approval={"approver": HUMAN, "snapshotDigest": SNAP}, current_snapshot="sha256-changed")
         self.assertEqual(r["overall"], "STALE")
         self.assertEqual(r["supersededBySnapshot"], "sha256-changed")
 
@@ -171,7 +177,7 @@ class CompletionGateTest(unittest.TestCase):
                                  ("error", True, "ERROR")):
             d = inputs()
             d["GATE-007"] = dict(good(), **{key: val})
-            r = run(data=d, approval={"approver": HUMAN})
+            r = run(data=d, approval={"approver": HUMAN, "snapshotDigest": SNAP})
             self.assertEqual(r["gates"]["GATE-007"]["status"], status)
             self.assertEqual(r["overall"], "INCOMPLETE")
 
@@ -179,14 +185,14 @@ class CompletionGateTest(unittest.TestCase):
         d = inputs()
         del d["GATE-007"]
         self.assertEqual(run(data=d)["overall"], "IN_PROGRESS")
-        r = run(approval={"approver": HUMAN})
+        r = run(approval={"approver": HUMAN, "snapshotDigest": SNAP})
         self.assertEqual(r["overall"], "COMPLETE_WITHIN_SCOPE")
         self.assertNotIn("GATE-028", r["gates"])
         full = policy("L6_VERIFICATION_ACCEPTANCE")
         self.assertEqual(run(full, inputs("L1_EXTRACTION"))["overall"], "IN_PROGRESS")
 
     def test_manifest_digest_and_atomic_save(self):
-        r = run(approval={"approver": HUMAN})
+        r = run(approval={"approver": HUMAN, "snapshotDigest": SNAP})
         m = cg.build_manifest(r, artifacts={"source": "sha256-s"}, search_bounds={"bmc": 20})
         again = cg.build_manifest(r, artifacts={"source": "sha256-s"}, search_bounds={"bmc": 20})
         self.assertEqual(m["manifestDigest"], again["manifestDigest"])
