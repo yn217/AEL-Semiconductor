@@ -42,4 +42,6 @@ class PatternCatalogEvidenceTest(unittest.TestCase):
         self.assertEqual((summary['verdict'], summary['approvedImplementationLinks']), ('incomplete', 1))
         model.by_kind['EvidenceRun'][0]['results'].append(
             dict(patternId='VP', checkpointId='B', status='pass', reason='observed'))
-        self.assertEqual(summarize(index, CheckpointEvidence(model), 'VP', 'p', set())['verdict'], 'pass')
+        summary = summarize(index, CheckpointEvidence(model), 'VP', 'p', set())
+        self.assertEqual(summary['recordedVerdict'], 'pass')
+        self.assertEqual(summary['verdict'], 'incomplete')

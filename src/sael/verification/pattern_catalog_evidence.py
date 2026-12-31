@@ -30,7 +30,17 @@ def summarize(index, evidence, pattern, profile, valid_traces):
              and trace['id'] in valid_traces and profile in trace.get('scope', [])]
     # Every expected checkpoint is required here. Links and run completion
     # describe planning and execution, and cannot supply a checkpoint verdict.
-    verdict=aggregate_pattern_status(state if state in ('pass', 'fail') else 'unknown'
-                                     for state, count in states.items() for _ in range(count))
+    recorded = aggregate_pattern_status(state if state in ('pass', 'fail') else 'unknown'
+                                        for state, count in states.items() for _ in range(count))
+    qualified = []
+    for checkpoint in record.get('expected', []):
+        key = pattern, checkpoint['id']
+        state = evidence.states.get(key, ('not_run', 0))[0]
+        # A recorded PASS without qualified evidence cannot establish the
+        # pattern verdict. Keep the recorded result visible separately.
+        if state == 'pass' and evidence.audit_states.get(key) != 'VERIFIED':
+            state = 'unknown'
+        qualified.append(state if state in ('pass', 'fail') else 'unknown')
+    verdict = aggregate_pattern_status(qualified)
     return dict(profileApplicable=True, checkpointStates=dict(sorted(states.items())),
-                approvedImplementationLinks=len(links), verdict=verdict)
+                approvedImplementationLinks=len(links), verdict=verdict, recordedVerdict=recorded)
