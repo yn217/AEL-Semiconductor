@@ -43,3 +43,15 @@ class QualityBoundaries(unittest.TestCase):
         self.assertEqual(result['improvedFalseAlarmIds'], ['A'])
         with self.assertRaises(ValueError):
             quality.compare_baseline(base, dict(inputDigest='D', goldDigest='G'))
+
+    def test_repeated_trials_keep_missing_and_reject_mixed_versions(self):
+        pin = dict(inputDigest='I', goldDigest='G', snapshotId='S', profileId='P', modelVersion='M',
+                   templateDigest='T', retrievalDigest='R', policyDigest='Y')
+        runs = [dict(pin, trialId='1', executed=True, metrics={'recall': 0.5}),
+                dict(pin, trialId='2', executed=True, metrics={'recall': 1.0}),
+                dict(pin, trialId='3', executed=False)]
+        result = quality.summarize_trials(runs, 4)
+        self.assertEqual((result['measured'], result['unmeasured']), (2, 2))
+        self.assertEqual(result['distributions']['recall']['median'], 0.75)
+        with self.assertRaises(ValueError):
+            quality.summarize_trials([runs[0], dict(runs[1], modelVersion='other')], 2)

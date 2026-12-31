@@ -278,6 +278,44 @@ def compare_baseline(base, other):
     return comparison
 
 
+def summarize_trials(runs, expected_count):
+    """Summarize repeated measurements of one pinned experiment without hiding missing trials."""
+    if type(expected_count) is not int or expected_count < 1 or len(runs) > expected_count:
+        raise ValueError('invalid expected trial count')
+    identity_fields = ('inputDigest', 'goldDigest', 'snapshotId', 'profileId', 'modelVersion',
+                       'templateDigest', 'retrievalDigest', 'policyDigest')
+    identity = None
+    seen = set()
+    values = {}
+    measured = 0
+    for run in runs:
+        pin = tuple(run.get(key) for key in identity_fields)
+        if not all(isinstance(value, str) and value for value in pin):
+            raise ValueError('incomplete experiment identity')
+        if identity is not None and pin != identity:
+            raise ValueError('experiment identity differs')
+        identity = pin
+        trial = run.get('trialId')
+        if not isinstance(trial, str) or not trial or trial in seen:
+            raise ValueError('missing or duplicate trialId')
+        seen.add(trial)
+        metrics = run.get('metrics')
+        if run.get('executed') is not True or not isinstance(metrics, dict):
+            continue
+        measured += 1
+        for key, value in metrics.items():
+            if type(value) in (int, float) and math.isfinite(value):
+                values.setdefault(key, []).append(value)
+    distributions = {}
+    for key, samples in sorted(values.items()):
+        samples.sort()
+        n = len(samples)
+        median = (samples[(n - 1) // 2] + samples[n // 2]) / 2
+        distributions[key] = dict(count=n, minimum=samples[0], median=median, maximum=samples[-1])
+    return dict(expected=expected_count, measured=measured, unmeasured=expected_count - measured,
+                distributions=distributions)
+
+
 def measure_candidates(cases):
     """Measure candidates against fixed gold via ai_candidate_quality, and attach a verdict.
     Not-run cases make the run unexecuted; generated-candidate count is never an accuracy."""
