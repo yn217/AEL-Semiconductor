@@ -88,11 +88,13 @@ def metric_snapshot(definition, expected, valid, approved=(), exclusions=(),
         excludedApproved=len(excluded), originalDenominator=den,
         approved=len(E & A), approvedOfProcessed=len(E & A & V),
         unprocessedIds=sorted(E - V), unexpectedIds=sorted(V - E),
+        unprocessedApprovedIds=sorted((E & A) - V), unexpectedApprovedIds=sorted(A - E),
         duplicateExpected=duplicates(expected), duplicateResults=duplicates(valid),
         upstreamBlockers=sorted(upstream_blockers),
         referenceOnly=denominator_state == "PROVISIONAL",
         complete=denominator_state == "FIXED" and not (E - V) and not upstream_blockers
-                 and not (V - E) and not duplicates(expected) and not duplicates(valid),
+                 and not (V - E) and not (A - V) and not (A - E)
+                 and not duplicates(expected) and not duplicates(valid),
     )
     snap["ratio"] = ratio_of(len(done), len(E), denominator_state)
     snap["display"] = display_percent(len(done), len(E)) if snap["ratio"] is not None else None
@@ -112,7 +114,8 @@ def verify_snapshot(snap, expected, valid, approved=(), *, exclusions=(), upstre
     return [k for k in ("expectedSetDigest", "denominator", "numerator", "remaining", "completionRemaining", "ratio",
                         "display", "approved", "approvedOfProcessed", "approvedRatio",
                         "approvedOfProcessedRatio", "excludedApproved", "applicableRatio",
-                        "unprocessedIds", "unexpectedIds", "duplicateExpected", "duplicateResults",
+                        "unprocessedIds", "unexpectedIds", "unprocessedApprovedIds", "unexpectedApprovedIds",
+                        "duplicateExpected", "duplicateResults",
                         "upstreamBlockers", "referenceOnly", "complete")
             if fresh[k] != snap.get(k)]
 

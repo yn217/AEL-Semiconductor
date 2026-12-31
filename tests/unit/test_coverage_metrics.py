@@ -15,6 +15,12 @@ def ids(n, p="I"):
 
 
 class T(unittest.TestCase):
+    def test_approval_without_valid_result_is_reported(self):
+        snap = metric_snapshot(D, ['a'], [], approved=['a', 'outside'])
+        self.assertEqual(snap['unprocessedApprovedIds'], ['a'])
+        self.assertEqual(snap['unexpectedApprovedIds'], ['outside'])
+        self.assertFalse(snap['complete'])
+
     def test_completion_residual_uses_union_of_approval_and_exclusion(self):
         exclusion = dict(id="b", reason="out_of_scope", sourceRef="S", rule="R", revision="1", approver="reviewer")
         snap = metric_snapshot(D, ["a", "b", "c"], ["a", "b"], approved=["a", "b"], exclusions=[exclusion])
