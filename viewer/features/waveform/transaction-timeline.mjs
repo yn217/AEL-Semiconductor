@@ -12,6 +12,8 @@ export function chooseAxis(events, requested = 'time') {
   const domains = new Set(events.map(e => e.domainRef ?? ''))
   if (requested === 'cycle') {
     if (domains.size > 1) return {mode: 'time', reason: 'multi-domain-cycle-refused'}
+    if (new Set(events.map(e=>e.instanceRef??'')).size > 1)
+      return {mode:'time',reason:'multi-instance-cycle-refused'}
     return {mode: 'cycle', reason: null}
   }
   return {mode: 'time', reason: null}

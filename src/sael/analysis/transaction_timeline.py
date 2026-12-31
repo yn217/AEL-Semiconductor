@@ -59,6 +59,8 @@ def compare_local_edge(a, b):
         return dict(order="unknown", basis="invalid_event")
     if a["domainRef"] != b["domainRef"]:
         return dict(order="unknown", basis="different_domain")
+    if a["instanceRef"] != b["instanceRef"]:
+        return dict(order="unknown", basis="different_instance")
     if "localEdge" not in a or "localEdge" not in b:
         return dict(order="unknown", basis="local_edge_missing")
     x, y = a["localEdge"], b["localEdge"]
@@ -203,6 +205,8 @@ class TimelineIndex:
         self.reason = None
         if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
             self.reason = "multi_domain_cycle_refused"
+        elif axis == "cycle" and len({(e["instanceRef"], e["domainRef"]) for e in valid}) > 1:
+            self.reason = "multi_instance_cycle_refused"
         bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
         if axis == "time" and len(bases) > 1:
             self.reason = "mixed_time_base"

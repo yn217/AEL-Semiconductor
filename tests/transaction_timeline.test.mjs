@@ -5,6 +5,11 @@ import * as T from '../viewer/features/waveform/transaction-timeline.mjs'
 const ev = (id, kind, t, o = {}) => ({id, transactionRef: 'T1', instanceRef: 'u0', channelRef: 'wr', domainRef: 'clk', eventKind: kind, absoluteTime: t, localEdge: t, origin: 'observed', ...o})
 const tx = (m, origin) => m.lanes.find(l => l.kind === 'transaction' && l.origin === origin)
 
+test('same clock label in different instances cannot share local cycles',()=>{
+  assert.deepEqual(T.chooseAxis([ev('a','accept',1),ev('b','accept',2,{instanceRef:'u1'})],'cycle'),
+    {mode:'time',reason:'multi-instance-cycle-refused'})
+})
+
 test('adjacent events use known timestamps and stable ties',()=>{
   const events=[ev('b','accept',4),ev('a','request',4),ev('c','complete',8),ev('unknown','reset',null)]
   assert.equal(T.adjacentEvent(events,'a',1),'b')

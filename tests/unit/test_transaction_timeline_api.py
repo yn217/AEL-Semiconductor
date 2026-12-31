@@ -99,6 +99,10 @@ class UnknownNotGuessed(unittest.TestCase):
         v = view([rec("a", "accept", 1), rec("b", "accept", 1, domainRef="clk2")], axis="cycle")
         self.assertEqual((v["status"], v["reason"], v["events"]), ("unknown", "multi_domain_cycle_refused", []))
 
+    def test_cycle_over_instances_with_same_domain_name_is_refused(self):
+        v = view([rec("a", "accept", 1), rec("b", "accept", 1, instanceRef="u1")], axis="cycle")
+        self.assertEqual((v["status"], v["reason"], v["events"]), ("unknown", "multi_instance_cycle_refused", []))
+
     def test_time_over_several_unit_or_base_is_refused(self):
         other = dict(tick=2, unit="ps", base="run2")
         v = view([rec("a", "accept", 1), rec("b", "accept", 2, absoluteTime=other)])

@@ -59,6 +59,10 @@ class VersionProfile(unittest.TestCase):
 
 
 class Compare(unittest.TestCase):
+    def test_same_domain_name_in_different_instances_is_not_a_shared_cycle(self):
+        self.assertEqual(tt.compare_local_edge(ev(localEdge=1), ev(instanceRef='I2', localEdge=2)),
+                         dict(order='unknown', basis='different_instance'))
+
     def test_d02_different_domain_edges_are_unknown(self):
         a, b = ev(localEdge=3), ev(id='E2', domainRef='clkB', localEdge=3)
         self.assertEqual(tt.compare_local_edge(a, b), dict(order='unknown', basis='different_domain'))
