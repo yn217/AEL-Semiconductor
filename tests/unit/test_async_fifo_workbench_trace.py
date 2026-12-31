@@ -71,8 +71,15 @@ class AsyncFifoWorkbenchTrace(unittest.TestCase):
         self.assertNotIn('wq2_rgray', empty[0])
 
     def test_no_run_evidence_is_claimed(self):
+        # A structural inspection may be registered without simulation.
+        evidence = [json.loads(p.read_text(encoding='utf8'))
+                    for p in (PROJECT / '.sael/evidence').glob('*.json')]
+        self.assertTrue(evidence)
+        for record in evidence:
+            self.assertEqual(record['tool']['name'], 'async-fifo-structural')
+            self.assertTrue(all(r['status'] == 'inconclusive' for r in record['results']
+                                if r['patternId'] in ('VP-AF-01', 'VP-AF-02')))
         self.assertFalse((PROJECT / '.sael/runs').exists())
-        self.assertFalse((PROJECT / '.sael/evidence').exists())
         self.assertFalse(inspect('REQ-AF-003')['record']['lifecycle'] == 'approved')
 
     def test_linked_ranges_match_independent_gold(self):
