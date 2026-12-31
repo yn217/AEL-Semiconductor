@@ -7190,7 +7190,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/implementation-approval", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/source-range-batch", "/api/v1/pattern-editor/draft", "/api/v1/pattern-editor/generation-preview", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/source-range-batch", "/api/v1/pattern-editor/draft", "/api/v1/pattern-editor/generation-preview", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import", "/api/v1/spec-editor/validate"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -7209,6 +7209,17 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique, parse_constant=reject_constant)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/spec-editor/validate":
+                from sael.source.spec_editor_validation import validate_draft
+                if (set(body) != {"snapshotId", "profileId", "draft"} or not isinstance(body["draft"], dict)
+                        or not isinstance(body["draft"].get("operations"), list)
+                        or len(body["draft"]["operations"]) > 1000):
+                    return self.error(400, "Invalid specification draft")
+                current = self.state.versions[0] if self.state.versions else None
+                if not current or (body["snapshotId"], body["profileId"]) != (current.snapshot_id, current.profile):
+                    return self.error(409, "Snapshot or profile changed")
+                result = validate_draft(current, body["draft"], profile_id=body["profileId"])
+                return self.send(encode(result), 409 if result["state"] in ("conflict", "unknown") else 200)
             if self.path == "/api/v1/review-thread-receipt":
                 import sael.review.review_comment_store as review_comment_store
                 current = self.state.versions[0] if self.state.versions else None

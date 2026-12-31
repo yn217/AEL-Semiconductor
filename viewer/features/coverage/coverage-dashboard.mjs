@@ -52,7 +52,10 @@ export function createCoverageController(fetchAggregate, fetchMembers) {
 
   // Unknown counts are reported as-is; a missing count stays null, never 0.
   function cell(slice) {
-    if (!slice || !slice.denominator) return { text: "—", reason: slice ? "denominator-unknown" : "not-measured" };
+    if (!slice) return { text: "—", reason: "not-measured" };
+    if (slice.denominator == null) return { text: "—", reason: "denominator-unknown" };
+    if (slice.denominator === 0) return { text: "—", reason: "not-applicable" };
+    if (slice.numerator == null) return { text: `—/${slice.denominator}`, reason: "numerator-unknown" };
     return { text: `${slice.numerator}/${slice.denominator}`, reason: null };
   }
 

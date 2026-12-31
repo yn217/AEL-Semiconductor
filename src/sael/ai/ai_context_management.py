@@ -56,7 +56,7 @@ def _expand_references(candidates, by_id, visited, omitted):
             target = by_id.get(ref)
             if target is None:
                 omitted.append({"unitId": ref, "reason": "missing",
-                                "required": bool(unit.get("required")), "detail": f"referenced by {uid}"})
+                                "required": False, "detail": f"referenced by {uid}"})
                 visited.add(ref)
             elif ref in queued or ref in done:
                 continue
@@ -74,6 +74,8 @@ def _select(units, allowlist, budget):
             omitted.append(_omit(unit, "unsupported", "missing or duplicate unitId"))
             continue
         by_id[uid] = unit
+    # A reference is a discovery edge. Only explicitly required units consume
+    # the mandatory budget. Optional references may be omitted and reported.
     for uid in sorted(by_id):
         unit = by_id[uid]
         if _rank(unit.get("sourceLayer")) is None:
@@ -91,9 +93,11 @@ def _select(units, allowlist, budget):
         del by_id[uid]
     ordered = sorted(_expand_references(candidates, by_id, visited, omitted), key=_sort_key)
     required_total = sum(u["tokens"] for u in ordered if u.get("required"))
-    if required_total > budget:
+    incomplete = any(o.get("required") for o in omitted)
+    if required_total > budget or incomplete:
         return {"provided": [], "omitted": omitted, "visited": sorted(visited),
-                "estimatedTokens": 0, "requiredTokens": required_total, "overBudget": True}
+                "estimatedTokens": 0, "requiredTokens": required_total, "overBudget": True,
+                "incomplete": incomplete}
     used, provided = required_total, []
     for unit in ordered:
         if unit.get("required"):
@@ -131,6 +135,8 @@ def collect_context(target_keys, units, *, token_budget, snapshot_id=None, profi
     units are never truncated. A unit may carry targetKey to bind it to one
     target; units without it are shared by every target.
     """
+    if type(token_budget) is not int or token_budget < 0:
+        raise ValueError("token_budget must be a nonnegative integer")
     targets = sorted(set(target_keys))
     allow = None if artifact_allowlist is None else set(artifact_allowlist)
     version = (snapshot_id, profile_id)
@@ -143,6 +149,7 @@ def collect_context(target_keys, units, *, token_budget, snapshot_id=None, profi
     if len(targets) <= 1:
         return {"status": "blocked", "manifests": [_manifest(
             targets, first, "blocked", search_queries, len(units), token_budget, version,
+            "required material unavailable" if first.get("incomplete") else
             "required units exceed token budget and cannot be split")]}
     manifests = []
     for target in targets:
@@ -150,7 +157,8 @@ def collect_context(target_keys, units, *, token_budget, snapshot_id=None, profi
         part = _select(subset, allow, token_budget)
         if part["overBudget"]:
             manifests.append(_manifest([target], part, "blocked", search_queries, len(subset), token_budget,
-                                       version, "required units exceed token budget for this target"))
+                                       version, "required material unavailable" if part.get("incomplete") else
+                                       "required units exceed token budget for this target"))
         else:
             manifests.append(_manifest([target], part, "ready", search_queries, len(subset), token_budget,
                                        version))
@@ -235,7 +243,8 @@ def inspect_manifest(manifest, *, snapshot_id, profile_id, artifacts, external=F
             findings.append(_find("summary_without_source", uid, "summary needs original references"))
         artifact = artifacts.get(aid)
         span = unit.get("span")
-        valid_span = isinstance(span, (list, tuple)) and len(span) == 2
+        valid_span = (isinstance(span, (list, tuple)) and len(span) == 2
+                      and all(type(offset) is int for offset in span))
         if not unit.get("rawDigest") or not valid_span:
             findings.append(_find("digest_or_span_missing", uid, "rawDigest and span are required"))
         elif artifact is None or "text" not in artifact:
@@ -318,8 +327,10 @@ def verify_evidence(ref, sources):
 
 def check_exact_span_claim(unit):
     span = unit.get("span")
-    valid_span = isinstance(span, (list, tuple)) and len(span) == 2
-    return {"ok": valid_span and unit.get("representation") != "summary"}
+    valid_span = (isinstance(span, (list, tuple)) and len(span) == 2
+                  and all(type(offset) is int for offset in span)
+                  and 0 <= span[0] < span[1])
+    return {"ok": valid_span and unit.get("representation") == "raw"}
 
 
 def cache_lookup(cache, key):

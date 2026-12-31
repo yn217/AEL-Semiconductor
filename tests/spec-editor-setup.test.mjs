@@ -10,7 +10,15 @@ const payload={snapshotId:'S',profileId:'P',artifactId:'A',baseDigest:'b'.repeat
 
 test('setup uses pinned maps and rejects changed snapshots and overlapping drafts',async()=>{
   let response=payload,current='S'
-  const request=async(url)=>{assert.equal(url,'/api/spec-editor/S/A');return {ok:true,status:200,json:async()=>response}}
+  const request=async(url,options)=>{
+    if(options?.method==='POST'){
+      assert.equal(url,'/api/v1/spec-editor/validate')
+      assert.equal(JSON.parse(options.body).profileId,'P')
+      return {ok:true,status:200,json:async()=>({state:'valid',diagnostics:[]})}
+    }
+    assert.ok(['/api/spec-editor/S/A','/api/spec-editor/S/A?identity=1'].includes(url))
+    return {ok:true,status:200,json:async()=>response}
+  }
   const detail=await createSpecEditorDetail({snapshot:{snapshotId:'S',profileId:'P'},artifactId:'A',request,
     currentSnapshot:()=>current,requestReplacement:()=> 'new',edit:true})
   assert.equal(detail.newOp(element).replacement,'new')

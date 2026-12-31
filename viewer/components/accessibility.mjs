@@ -193,8 +193,9 @@ export function buildSignalTable(signals, formatValue, limit = 20) {
 
 // docs/23 §2 design tokens and docs/78 §6.3 visibility rules.
 export const TOKENS={
-  light:{'surface.canvas':'#FFFFFF','surface.chrome':'#F4F6F8','surface.raised':'#EDF1F5','text.primary':'#202833','text.secondary':'#526170','line.border':'#D4DAE1','line.control':'#687789','accent.trace':'#245C9C','status.pass':'#237649','status.warning':'#8D5800','status.fail':'#B32637','status.unknown':'#586474'},
-  dark:{'surface.canvas':'#1C2027','surface.chrome':'#161A20','surface.raised':'#262C35','text.primary':'#E4E8ED','text.secondary':'#A9B4C3','line.border':'#39414C','line.control':'#8292A5','accent.trace':'#80B5FF','status.pass':'#70C994','status.warning':'#E6B65B','status.fail':'#F18D98','status.unknown':'#A9B4C3'}
+  // Resolved values of the semantic CSS variables in styles/style.css.
+  light:{'surface.canvas':'#EDF2F6','surface.chrome':'#FFFFFF','surface.raised':'#F5F8FB','text.primary':'#182738','text.secondary':'#506379','line.border':'#CAD6E0','line.control':'#68798C','accent.trace':'#245C9C','status.pass':'#166534','status.warning':'#854D0E','status.fail':'#B42318','status.unknown':'#506379'},
+  dark:{'surface.canvas':'#090F18','surface.chrome':'#101925','surface.raised':'#172433','text.primary':'#E1EBF5','text.secondary':'#9BAFC3','line.border':'#29394B','line.control':'#70859A','accent.trace':'#80B5FF','status.pass':'#6BE2B0','status.warning':'#FFC671','status.fail':'#F18D98','status.unknown':'#9BAFC3'}
 }
 export const TEXT_RATIO=4.5, NON_TEXT_RATIO=3
 
@@ -246,7 +247,9 @@ export function measureTokens(tokens=TOKENS){
     for(const fg of ['text.primary','text.secondary','accent.trace','status.pass','status.warning','status.fail','status.unknown'])
       for(const bg of ['surface.canvas','surface.chrome','surface.raised'])
         rows.push({theme,fg,bg,kind:'text',target:TEXT_RATIO,ratio:contrastRatio(t[fg],t[bg])})
-    for(const fg of ['accent.trace','line.border','line.control'])
+    // Decorative separators do not identify controls. Measure the control
+    // boundary and trace indicator against the surfaces where they are used.
+    for(const fg of ['accent.trace','line.control'])
       rows.push({theme,fg,bg:'surface.canvas',kind:'non-text',target:NON_TEXT_RATIO,ratio:contrastRatio(t[fg],t['surface.canvas'])})
   }
   return rows.map(r=>({...r,pass:r.ratio!==null&&r.ratio>=r.target}))

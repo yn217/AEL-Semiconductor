@@ -38,7 +38,8 @@ def apply_operations(source, operations):
     for i, op in enumerate(operations):
         kind, rng = op["kind"], op.get("range")
         if kind == "sidecar_update":
-            continue
+            raise DraftRejected([dict(code="sidecar_not_source_edit", path=f"operations[{i}].kind",
+                                      message="sidecar updates cannot be applied to source bytes")])
         if rng is None:
             raise DraftRejected([{"code": "range_required", "path": f"operations[{i}].range",
                                   "message": f"{kind} needs range to locate the span"}])

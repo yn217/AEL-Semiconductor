@@ -28,7 +28,7 @@ test('late response after profile switch cannot validate a draft',async()=>{
 
 test('validation rejects another artifact, duplicate IDs and malformed operations',async()=>{
   const detail=await createSpecEditorDetail({snapshot:payload,artifactId:'A',
-    request:async()=>({ok:true,status:200,json:async()=>payload})})
+    request:async(url,options)=>({ok:true,status:200,json:async()=>options?.method==='POST'?{state:'valid',diagnostics:[]}:payload})})
   assert.equal((await detail.check(draft)).ok,true)
   assert.equal((await detail.check({...draft,artifactId:'B'})).ok,false)
   assert.equal((await detail.check({...draft,operations:[operation,operation]})).ok,false)

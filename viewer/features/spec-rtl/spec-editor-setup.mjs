@@ -15,6 +15,7 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
   const snapshotId=snapshot.snapshotId, profileId=snapshot.profileId
   const current=()=>currentSnapshot()===snapshotId&&currentProfile()===profileId
   const read=async(identityOnly=false,requestSignal)=>{
+    if(!current())return null
     const response=await request(`/api/spec-editor/${encodeURIComponent(snapshotId)}/${encodeURIComponent(artifactId)}`+(identityOnly?'?identity=1':''),
       {headers:{'X-SAEL-Session':snapshot.session||''},signal:requestSignal})
     if(response.status===409)return null
@@ -41,6 +42,16 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
   const windowed=!!payload.window
   const elements=payload.elements
   const anchors=new Map(elements.map(e=>[e.sourceMap?.anchorRef,e.sourceMap]))
+  const checkCore=async(draft,local,requestSignal)=>{
+    if(!local.ok)return local
+    const response=await request('/api/v1/spec-editor/validate',{method:'POST',signal:requestSignal,
+      headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+      body:JSON.stringify({snapshotId,profileId,draft})})
+    if(response.status===409)return {status:409}
+    if(!response.ok)throw Error('Draft の原文検査を実行できません')
+    const result=await response.json()
+    return {ok:result.state==='valid',diagnostics:(result.diagnostics||[]).map(d=>d.message||d.code)}
+  }
   const check=async (draft,{signal:requestSignal}={})=>{
     if(!draft||draft.artifactId!==artifactId||!Array.isArray(draft.operations)||
       !draft.operations.length||draft.operations.length>1000)return {ok:false,diagnostics:['Draft の対象または編集内容が不正です']}
@@ -55,14 +66,14 @@ export async function createSpecEditorDetail({snapshot,artifactId,request=fetch,
         if(!fresh||fresh.baseDigest!==payload.baseDigest)return {status:409}
         for(const e of fresh.elements)maps.set(e.sourceMap?.anchorRef,e.sourceMap)
       }
-      return validateMaps(draft,maps)
+      return checkCore(draft,validateMaps(draft,maps),requestSignal)
     }
     fresh=await read(true,requestSignal)
     if(!fresh||fresh.baseDigest!==payload.baseDigest||draft.baseSnapshotId!==snapshotId||draft.baseDigest!==payload.baseDigest){
       const current=await read(false,requestSignal)
       return {status:409,...(current?{currentText:current.sourceText,currentDigest:current.baseDigest}:{})}
     }
-    return validateMaps(draft,anchors)
+    return checkCore(draft,validateMaps(draft,anchors),requestSignal)
   }
   function validateMaps(draft,anchors){
     // The source digest and immutable snapshot bind the original anchor map.

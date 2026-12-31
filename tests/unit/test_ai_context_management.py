@@ -20,6 +20,15 @@ def ids(manifest):
 
 
 class CollectContextTest(unittest.TestCase):
+    def test_required_reference_cannot_be_silently_omitted(self):
+        units = [unit("src", "target_source", 10, required=True, refs=["ref"]),
+                 unit("ref", "references", 20, artifactId="private")]
+        result = collect_context(["T"], units, token_budget=100, artifact_allowlist=["A"])
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["manifests"][0]["omittedUnits"][0]["reason"], "denied")
+        units[1]["artifactId"] = "A"
+        self.assertEqual(collect_context(["T"], units, token_budget=20)["status"], "blocked")
+
     def test_layer_order_and_determinism(self):
         units = [unit("rtl", "rtl"), unit("pat", "existing_patterns"), unit("st", "structure"),
                  unit("tm", "terms"), unit("ref", "references"), unit("ch", "chapter_rules"),
