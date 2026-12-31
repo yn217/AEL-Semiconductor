@@ -166,6 +166,20 @@ def build_manifest(profile, task_id, workload, estimated, quality_primary_limit,
 
 def split_units(units, primary_limit):
     """units: [(unitId, tokens, obligations)]. Greedy in-order packing; oversize units are blocked, never dropped."""
+    if type(primary_limit) is not int or primary_limit < 0:
+        raise ValueError('primary_limit must be a non-negative integer')
+    # Materialize once: callers may supply a generator, and duplicate unit IDs
+    # would otherwise overwrite obligations in the conservation check.
+    units = [(uid, tokens, tuple(obligations)) for uid, tokens, obligations in units]
+    ids, obligations_seen = set(), set()
+    for uid, tokens, obligations in units:
+        if uid in ids or type(tokens) is not int or tokens < 0:
+            raise ValueError('duplicate unit ID or invalid token count')
+        ids.add(uid)
+        for obligation in obligations:
+            if obligation in obligations_seen:
+                raise ValueError('duplicate obligation across units')
+            obligations_seen.add(obligation)
     tasks, blocked, cur, used = [], [], [], 0
     for unit in units:
         if unit[1] > primary_limit:

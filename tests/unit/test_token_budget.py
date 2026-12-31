@@ -66,6 +66,14 @@ class Estimate(unittest.TestCase):
 
 
 class Split(unittest.TestCase):
+    def test_split_preserves_iterators_and_rejects_duplicate_obligations(self):
+        units = [('a', 3, ['x']), ('b', 5, ['y'])]
+        self.assertEqual(split_units(iter(units), 4), {'tasks': [['a']], 'blocked': ['b']})
+        with self.assertRaises(ValueError):
+            split_units([('a', 1, ['x']), ('b', 1, ['x'])], 4)
+        with self.assertRaises(ValueError):
+            split_units([('a', -1, ['x'])], 4)
+
     def test_obligations_preserved_and_oversize_blocked(self):
         units = [('a', 900, {1}), ('b', 900, {2}), ('c', 5000, {3}), ('d', 100, {4})]
         r = split_units(units, 2000)
