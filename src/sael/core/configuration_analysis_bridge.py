@@ -3,13 +3,14 @@ from . import configuration_contract as rules
 from .configuration_record_catalog import configuration_catalog
 
 
-def resolve_configuration_records(records, profile_ref, *, snapshot, profile, types, expressions, anchor_ids=None):
+def resolve_configuration_records(records, profile_ref, *, snapshot, profile, types, expressions, anchor_ids=None,
+                                  reference_records=()):
     """Resolve explicit candidate references without treating labels as expressions.
 
     Types and expressions are scoped reference descriptors. Their source anchors
     must resolve in the supplied anchor catalog. Unscoped values stay unknown.
     """
-    catalog = configuration_catalog(records, snapshot, profile, anchor_ids=anchor_ids)
+    catalog = configuration_catalog(records, snapshot, profile, anchor_ids=anchor_ids, reference_records=reference_records)
     def unknown(reason):
         return dict(status="unknown", reason=reason, findings=catalog["findings"], approved=False)
     if catalog["status"] != "candidate" or catalog["findings"]:
@@ -80,6 +81,11 @@ def resolve_configuration_records(records, profile_ref, *, snapshot, profile, ty
         result["parameters"][name] = dict(legalStatus=status, source=source, reason="value type is unknown or incompatible")
     statuses = [r["legalStatus"] for r in result["parameters"].values()] + [r["legalStatus"] for r in result["constraints"]]
     result["status"] = rules.ILLEGAL if rules.ILLEGAL in statuses else rules.UNKNOWN if rules.UNKNOWN in statuses else rules.LEGAL
+    links = catalog["referenceLinks"].get(profile_ref, [])
+    if any(link["field"] == "compileProfileRef" and link["status"] != "resolved" for link in links):
+        if result["status"] == rules.LEGAL:
+            result["status"] = rules.UNKNOWN
     for constraint, outcome in zip(constraints, result["constraints"]):
         outcome["constraintRef"] = constraint["id"]
-    return dict(result, approved=False, provenance=catalog["provenance"], referenceStatus=resolved_refs)
+    return dict(result, approved=False, provenance=catalog["provenance"], referenceStatus=resolved_refs,
+                referenceLinks=catalog["referenceLinks"])

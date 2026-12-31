@@ -53,6 +53,20 @@ class ConfigurationAnalysisBridgeTest(unittest.TestCase):
         self.assertEqual(result["status"], "unknown")
         self.assertIn("instance-mismatch", {f["rule"] for f in result["findings"]})
 
+    def test_result_and_compile_links_do_not_cross_scope(self):
+        values = records()
+        values[1]["compileProfileRef"] = "CP-BUILD"
+        values[3]["evidenceRefs"] = ["EV-1"]
+        scope = dict(snapshotId="S1", profileId="P1", instancePath=["top"], sourceAnchorRefs=["A-1"])
+        refs = [dict(scope, id="CP-BUILD", kind="CompileProfile"),
+                dict(scope, id="EV-1", kind="EvidenceRun", instancePath=["other"])]
+        result = run(values, reference_records=refs)
+        self.assertEqual(result["referenceLinks"]["CP-1"][0]["status"], "resolved")
+        self.assertEqual(result["referenceLinks"]["VR-1"][0]["status"], "scope-mismatch")
+        self.assertFalse(result["approved"])
+        self.assertEqual(run(values)["status"], "unknown")
+        self.assertEqual(run(values, reference_records=refs + [refs[0]])["status"], "unknown")
+
     def test_incompatible_binding_is_illegal(self):
         values = records()
         values[1]["parameterBindings"][0]["value"] = dict(type="string", value="3")
