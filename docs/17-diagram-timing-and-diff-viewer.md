@@ -13,6 +13,8 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 
 契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。削除要素は missingElementIds に分離し、当該要素への関連取得を空にする。残りの図と有効な関連は表示する。実エディタとの相互運用と階層移動時の候補再解決は未実測。
 
+REM-046 の版固定選択往復は `python -B tests/contracts/check_diagram_editor_roundtrip.py DiagramEditorRoundTrip.test_version_pinned_selection_resolves_through_workbench` で再現できる。`sync_fifo` の登録SVGを読み、mockの選択を snapshotId・profileId・contractVersion とともに Workbench の `POST /api/v1/diagram/selection-resolve` に返す。固定IDの要求リンク、旧版・欠落・別図の分類を確認する。この試験は固定mockと製品APIの接続確認で、実エディタの版付きプロトコル採用や独立受入を示さない。階層移動の候補再解決は未対応。
+
 ## SVG 読み取りアダプター
 
 実装では要求に対応する要素を強調するとき、表示範囲内にあればズームと位置を維持します。

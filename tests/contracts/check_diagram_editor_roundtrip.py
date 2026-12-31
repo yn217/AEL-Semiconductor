@@ -122,6 +122,15 @@ class Workbench:
         except HTTPError as exc:
             return exc.code, json.loads(exc.read())
 
+    def resolve_selection(self, targets, profile):
+        payload = json.dumps(dict(snapshotId=self.sid, profileId=profile,
+                                  diagramId=ARTIFACT, targets=targets)).encode("utf-8")
+        request = Request(self.base + "/api/v1/diagram/selection-resolve", data=payload,
+                          headers={"X-SAEL-Session": self.session, "X-SAEL-Confirm": "yes",
+                                   "Origin": self.base, "Content-Type": "application/json"})
+        with urlopen(request, timeout=30) as response:
+            return json.loads(response.read())
+
     def close(self):
         self.proc.terminate()
         self.proc.wait(timeout=30)
@@ -134,7 +143,10 @@ def open_editor(bench):
     status, view = bench.diagram()
     if status != 200 or view["stale"]:
         return status, view, None
-    return status, view, FixedMockEditor(ARTIFACT, view["viewId"], view["revision"], view["hash"], view["svg"])
+    editor = FixedMockEditor(ARTIFACT, view["viewId"], view["revision"], view["hash"], view["svg"])
+    editor.pins = dict(snapshotId=view["snapshotId"], profileId=view["profileId"],
+                       contractVersion=view["contractVersion"])
+    return status, view, editor
 
 
 def requirement_to_targets(bench, editor, requirement):
@@ -188,6 +200,24 @@ class DiagramEditorRoundTrip(unittest.TestCase):
 
     def disk_digest(self):
         return hashlib.sha256(self.svg_path.read_bytes() + self.art_path.read_bytes()).hexdigest()
+
+    def test_version_pinned_selection_resolves_through_workbench(self):
+        bench = self.start()
+        _, view, editor = open_editor(bench)
+        target = dict(editor.target("write_gate"), **editor.pins)
+        self.assertEqual(editor.selectElements([target])["resolved"], [target])
+        selection = editor.getSelection()
+        self.assertEqual(selection, [editor.target("write_gate")])
+        pinned = [dict(item, **editor.pins) for item in selection]
+        bad_version = dict(target, revision=target["revision"] + 1)
+        missing = dict(target, elementId="absent_element")
+        foreign = dict(target, viewId="foreign_view")
+        result = bench.resolve_selection(pinned + [bad_version, missing, foreign], view["profileId"])
+        self.assertEqual(result["resolved"][0]["target"], target)
+        self.assertIn("REQ-FIFO-003-A", result["resolved"][0]["links"][0]["requirementIds"])
+        self.assertEqual(result["versionMismatch"], [bad_version])
+        self.assertEqual(result["missing"], [missing])
+        self.assertEqual(result["foreignDiagram"], [foreign])
 
     def test_base_round_trip_is_read_only(self):
         before = self.disk_digest()
