@@ -7569,6 +7569,9 @@ function setCompactScroll(enabled,remember=false){
   const workspace=$('workspace')
   workspace.dataset.compareScroll=String(enabled)
   $('mobile-scroll').setAttribute('aria-pressed',String(enabled))
+  $('desktop-compare-scroll').setAttribute('aria-pressed',String(enabled))
+  const separator=workspace.querySelector('input[role=separator]')
+  if(separator)separator.inert=enabled&&!narrowViewport.matches
   if(enabled){
     workspace.tabIndex=0
     workspace.setAttribute('aria-label','比較ペインの横スクロール')
@@ -7598,6 +7601,12 @@ $('mobile-split').onclick=()=>{
   try{localStorage.setItem(mobileSplitKey,String(enabled))}catch{}
 }
 $('mobile-orientation').onclick=()=>$('split-orientation').click()
+$('desktop-compare-scroll').onclick=()=>{
+  const enabled=$('workspace').dataset.compareScroll!=='true'
+  setCompactScroll(enabled)
+  window.dispatchEvent(new Event('sael:split-measure'))
+  fitCompactWorkspace()
+}
 $('mobile-scroll').onclick=()=>{
   const enabled=$('workspace').dataset.compareScroll!=='true'
   if(enabled&&$('workspace').classList.contains('stacked'))$('split-orientation').click()
@@ -8055,8 +8064,12 @@ function fitCompactWorkspace(){
   const workspace=$('workspace'),style=getComputedStyle(workspace)
   const available=workspace.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0)
   const hint=$('compact-layout-hint')
-  hint.hidden=stackedView||available<=0||!!splitPaneWidths(available)
+  hint.hidden=stackedView||available<=0||!!splitPaneWidths(available)||workspace.dataset.compareScroll==='true'
   hint.title='比較ペインの幅が不足しています。上下分割に切り替えます。'
+  const scroll=$('desktop-compare-scroll')
+  scroll.hidden=narrowViewport.matches||stackedView||(hint.hidden&&workspace.dataset.compareScroll!=='true')
+  scroll.textContent=workspace.dataset.compareScroll==='true'?'横スクロールを解除':'左右を横スクロール'
+  if(workspace.dataset.compareScroll==='true'&&!narrowViewport.matches&&!stackedView&&available>=728)setCompactScroll(false)
 }
 $('compact-layout-hint').onclick=()=>{
   if(stackedView||$('compact-layout-hint').disabled)return
@@ -8074,7 +8087,7 @@ window.addEventListener('resize',fitCompactWorkspace)
 fitCompactWorkspace()
 $('split-orientation').addEventListener('click',()=>{
   stackedView=splitLayout.isStacked()
-  if(stackedView&&$('workspace').dataset.mobileSplit==='true')setCompactScroll(false,true)
+  if(stackedView&&$('workspace').dataset.compareScroll==='true')setCompactScroll(false)
   if(current&&!restoring)recordView(lastJump)
 })
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),

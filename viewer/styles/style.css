@@ -1137,7 +1137,8 @@ button[data-action-variant]:focus-visible{outline:var(--focus-width) solid var(-
 body:has(#workspace.stacked){height:auto;min-height:100vh}
 body:has(#workspace.stacked) #work-area{min-height:340px;flex:1 0 340px}
 @media(min-width:901px){
-  #pane-switch:has(#compact-layout-hint:not([hidden])) > button:not(#compact-layout-hint){display:none}
+  #pane-switch:has(#compact-layout-hint:not([hidden]), #desktop-compare-scroll:not([hidden])){display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:4px 6px}
+  #pane-switch:has(#compact-layout-hint:not([hidden]), #desktop-compare-scroll:not([hidden])) > button:not(#compact-layout-hint):not(#desktop-compare-scroll){display:none}
 }
 @media(max-width:900px){
   #pane-switch{flex-wrap:wrap;align-items:center}
@@ -1147,3 +1148,12 @@ body:has(#workspace.stacked) #work-area{min-height:340px;flex:1 0 340px}
   }
   #workspace[data-compare-scroll="true"]:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
 }
+
+@media(min-width:901px){
+  #workspace:not(.stacked)[data-compare-scroll="true"]{
+    grid-template-columns:minmax(360px,1fr) 8px minmax(360px,1fr)!important;
+    overflow-x:auto;overscroll-behavior-x:contain
+  }
+  #workspace:not(.stacked)[data-compare-scroll="true"]>input[role=separator]{pointer-events:none}
+}
+#desktop-compare-scroll[hidden]{display:none!important}
