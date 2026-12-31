@@ -6791,7 +6791,12 @@ window.addEventListener('sael:source-jump',async event=>{
   const pinAtJump=pinned
   if(pinAtJump&&targetPane!=='spec'&&
     !confirm('RTLペインは '+pinAtJump.id+' に固定中です。固定を解除して移動しますか？'))return
-  if((!pinAtJump||targetPane==='spec')&&!selectionContext.canReveal(targetPane,true))return
+  if((!pinAtJump||targetPane==='spec')&&!selectionContext.canReveal(targetPane,true)){
+    const view=selectionContext.value().paneViews[targetPane]
+    if(!view?.pinned||!confirm(targetPane+' ペインは固定中です。固定を解除して移動しますか？'))return
+    selectionContext.paneView(targetPane,{pinned:false})
+    if(!selectionContext.canReveal(targetPane,true))return
+  }
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()
