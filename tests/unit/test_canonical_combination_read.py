@@ -13,6 +13,26 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_gap_review_uses_registered_records_and_keeps_unknown_separate(self):
+        from sael.combination import interaction_preview as preview, interaction_view
+        model = SimpleNamespace(profile='default', snapshot_id='S', resolved={'A-SPEC', 'A-RTL'},
+            anchor_spans={'A-SPEC': {}, 'A-RTL': {}}, records={
+                'A-SPEC': dict(kind='Anchor', artifact='SPEC'), 'A-RTL': dict(kind='Anchor', artifact='RTL'),
+                'SPEC': dict(artifactKind='spec'), 'RTL': dict(artifactKind='rtl')})
+        def expectation(key, kind, anchor):
+            spec = dict(kind=kind, sourceAnchorRefs=[anchor], reason='pending')
+            return dict(id=key, stepRef='S0', phase='sample', observable='q', value=None,
+                        sourceAnchorRefs=[anchor], typedExpectation=spec)
+        case = dict(id='IC-1', kind='InteractionCase', steps=[dict(id='S0', domainRef='CLK', edge=0)],
+                    expectations=[expectation('E1', 'unknown', 'A-SPEC'),
+                                  expectation('E2', 'undefined', 'A-RTL')])
+        with patch.object(interaction_view, 'registered_interactions', return_value=({}, {'IC-1': case}, {}, 'D')), \
+             patch.object(preview, 'load_interaction', side_effect=AssertionError('legacy source used')):
+            gaps = preview.gap_candidates(model)
+            self.assertEqual({g['group'] for g in gaps}, {'unknown', 'undefined', 'basis_unconfirmed'})
+            self.assertTrue(all(g['interactionDigest'] == 'D' and g['reviewState'] == 'candidate' for g in gaps))
+            self.assertEqual(preview.interaction_observation(model, 'IC-1', 'E1')[1], 'D')
+
     def test_decision_viewer_uses_registered_tables_without_candidate_file(self):
         import copy
         import combination_preview as preview

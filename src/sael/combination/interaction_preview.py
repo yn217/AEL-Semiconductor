@@ -223,7 +223,7 @@ def load_interaction(model, indexed=False):
 
 
 def interaction_observation(model, case_id, expectation_id):
-    _, cases, _, digest = load_interaction(model)
+    _, cases, _, digest = load_gap_interaction(model)
     case = cases.get(case_id)
     if not case:
         raise KeyError('Unknown interaction case')
@@ -251,8 +251,7 @@ def case_gaps(model, case):
     """
     if not case['expectations']:
         return ['no_expectation']
-    findings = interaction_diagnostics(case['expectations'], _spec_anchors(model, case))
-    findings.extend(sequence_diagnostics(case['steps'], case['expectations']))
+    findings = interaction_findings(model, case)
     return sorted({f['code'] for f in findings})
 
 
@@ -260,11 +259,47 @@ GAP_GROUPS = {
     'no_expectation': 'undefined', 'missing_value': 'undefined',
     'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
     'conflicting_literals': 'conflict', 'discontinuous_literals': 'conflict',
+    'unknown_expected': 'unknown',
 }
 # A missing expectation is only a candidate: spec_missing needs a confirmed search scope (docs/33 10.2),
 # which this derivation does not have, so it is classed as evidence_unconfirmed.
-GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': 'evidence_unconfirmed'}
-GAP_CLASSES = {'undefined': 'evidence_unconfirmed', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
+GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': 'evidence_unconfirmed',
+             'unknown': 'evidence_unconfirmed'}
+GAP_CLASSES = {'undefined': 'evidence_unconfirmed', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict',
+               'unknown': 'evidence_unconfirmed'}
+
+
+def load_gap_interaction(model):
+    """Use registered records for gap review when present; never mix preview and canonical bases."""
+    from sael.combination.interaction_view import registered_interactions
+    return registered_interactions(model) or load_interaction(model)
+
+
+def interaction_findings(model, case):
+    """Keep typed unknown, undefined, and literal evidence distinct in gap review."""
+    anchors = _spec_anchors(model, case)
+    if case.get('kind') != 'InteractionCase':
+        return (interaction_diagnostics(case['expectations'], anchors) +
+                sequence_diagnostics(case['steps'], case['expectations']))
+    findings, literals, numeric = [], defaultdict(list), []
+    for item in case['expectations']:
+        spec, key = item['typedExpectation'], item['id']
+        kind = spec['kind']
+        if kind in ('undefined', 'unknown'):
+            findings.append(dict(code='missing_value' if kind == 'undefined' else 'unknown_expected', expectationIds=[key]))
+        refs = spec['sourceAnchorRefs']
+        if not refs or any(ref not in anchors for ref in refs):
+            findings.append(dict(code='missing_basis' if not refs else 'unresolved_basis', expectationIds=[key]))
+        if kind == 'literal':
+            value = spec['value']
+            point = (item['stepRef'], item['phase'], item['observable'])
+            literals[point].append((key, json.dumps(value, sort_keys=True)))
+            if value['type'] == 'integer':
+                numeric.append(item)
+    for entries in literals.values():
+        if len({value for _, value in entries}) > 1:
+            findings.append(dict(code='conflicting_literals', expectationIds=sorted(key for key, _ in entries)))
+    return findings + sequence_diagnostics(case['steps'], numeric)
 
 
 def gap_candidates(model, group=None, *, case_id=None):
@@ -274,7 +309,7 @@ def gap_candidates(model, group=None, *, case_id=None):
     unconfirmed source basis, and conflicting statements. Nothing here is confirmed,
     approved or resolved; reviewState is always candidate and disposition open.
     """
-    _, cases, _, digest = load_interaction(model)
+    _, cases, _, digest = load_gap_interaction(model)
     records, seen_ids = [], set()
     if case_id is not None and case_id not in cases:
         raise KeyError('Unknown interaction case')
@@ -285,8 +320,7 @@ def gap_candidates(model, group=None, *, case_id=None):
         if not expectations:
             findings = [dict(code='no_expectation', expectationIds=[])]
         else:
-            findings = interaction_diagnostics(expectations, _spec_anchors(model, case))
-            findings.extend(sequence_diagnostics(case['steps'], expectations))
+            findings = interaction_findings(model, case)
         for finding in findings:
             kind = GAP_GROUPS[finding['code']]
             if group and kind != group:

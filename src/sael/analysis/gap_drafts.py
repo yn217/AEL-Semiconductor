@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 from model_loader import safe_path
-from interaction_preview import interaction_observation, gap_candidates, load_interaction
+from interaction_preview import interaction_observation, gap_candidates, load_gap_interaction
 
 
 class DraftConflict(ValueError):
@@ -163,7 +163,7 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
 
 
 def case_operations(model, case_id):
-    _, cases, _, _ = load_interaction(model)
+    _, cases, _, _ = load_gap_interaction(model)
     case = cases.get(case_id)
     return sorted({o['operationId'] for o in case['occurrences']}) if case else []
 

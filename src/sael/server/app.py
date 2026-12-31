@@ -6303,7 +6303,7 @@ class Handler(BaseHTTPRequestHandler):
                                for k in ("start", "size"))
                         or not 1 <= int(params["size"]) <= 100
                         or params.get("group", "undefined") not in (
-                            "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")
+                            "undefined", "basis_unconfirmed", "conflict", "unknown", "spec_missing", "other")
                         or not re.fullmatch(r"[a-z_]{0,40}", params.get("code", ""))
                         or params.get("state", "all") not in ("all", "candidate", "confirmed", "rejected", "stale")
                         or len(params.get("assignee", "")) > 100
@@ -6315,17 +6315,13 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from sael.combination.interaction_preview import gap_candidates
                     from sael.combination.formal_gap_read import registered_gap_page_basis, registered_gap_reviews
-                    from sael.combination.interaction_view import registered_interactions
                     formal = registered_gap_page_basis(model)
-                    if registered_interactions(model) is not None:
+                    try:
+                        all_records = gap_candidates(model)
+                    except FileNotFoundError:
+                        if not formal:
+                            raise
                         all_records = []
-                    else:
-                        try:
-                            all_records = gap_candidates(model)
-                        except FileNotFoundError:
-                            if not formal:
-                                raise
-                            all_records = []
                     formal_ids = {g["id"] for g in formal}
                     all_records = [g for g in all_records if g["id"] not in formal_ids] + formal
                     import sael.analysis.gap_workbench as gap_workbench

@@ -638,7 +638,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     return tab
   }
   el('multi-search').onclick=()=>{const ops=multiOperations();if(ops)multiCases(ops)}
-  const groupLabels={undefined:'未定義候補',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
+  const groupLabels={undefined:'未定義候補',unknown:'期待値不明',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
     const file=artifactCatalog.get(anchor.artifact)
@@ -882,7 +882,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   function gapCompare(gap){
     gapPos.view='compare'
     const panel=el('detail');panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id))
-    panel.append(node('p',gap.group==='basis_unconfirmed'?'根拠未確認です。仕様欠落とは判定しません。':
+    panel.append(node('p',gap.group==='unknown'?'期待値が不明です。原文を確認してください。':gap.group==='basis_unconfirmed'?'根拠未確認です。仕様欠落とは判定しません。':
       '未定義の候補です。原文と検索範囲を確認してください。'))
     const sources=node('section','');panel.append(sources)
     gapEvidence(gap,panel,sources)
