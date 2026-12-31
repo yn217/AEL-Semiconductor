@@ -114,9 +114,14 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     const range=options.range==null?null:canonicalRange(options.range)
     const pane=options.pane??null
     const target=options.target??(pane?panes[pane]?.id:null)??primary?.id??null
+    // IDs can be reused across kinds, revisions, scopes and source anchors.
+    // A cached previous value must identify the same endpoint in full.
+    const endpoint=options.target!=null?null:(pane?panes[pane]??null:primary)
+    const endpointKey=endpoint?[endpoint.kind,endpoint.id,endpoint.scope??null,
+      endpoint.revisionId??null,endpoint.anchor??null]:null
     return JSON.stringify([base.project,base.revisionId,base.profile,options.instance??base.instance??null,
       target,pane,pane?panes[pane]?.kind??null:null,range,options.analysis??null,options.scope??null,
-      base.snapshotId??null,base.domain??null,base.permissionRevision??null,comparison])
+      base.snapshotId??null,base.domain??null,base.permissionRevision??null,comparison,endpointKey])
   }
   function put(key,value){
     removeCached(key)

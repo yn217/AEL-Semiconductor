@@ -34,3 +34,17 @@ test('equivalent range keys share cache and invalid ranges preserve live request
   state.begin('lane',{scope:'read',range:{first:2,last:8}})
   assert.deepEqual(state.view('lane').data,['result'])
 })
+
+test('cache never reuses a different target revision or pane anchor',()=>{
+  const state=createSelectionContext({project:'P',profile:'F',snapshotId:'S'})
+  state.select('Requirement','A',{revisionId:'R1',scope:{section:'one'}})
+  state.finish(state.begin('source',{scope:'read'}),'ok','old')
+  state.select('Requirement','A',{revisionId:'R2',scope:{section:'one'}})
+  state.begin('source',{scope:'read'})
+  assert.equal(state.view('source').data,undefined)
+  state.pane('rtl','Artifact','RTL',{line:1})
+  state.finish(state.begin('pane',{pane:'rtl',scope:'read'}),'ok','line one')
+  state.pane('rtl','Artifact','RTL',{line:20})
+  state.begin('pane',{pane:'rtl',scope:'read'})
+  assert.equal(state.view('pane').data,undefined)
+})
