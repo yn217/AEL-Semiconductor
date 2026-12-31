@@ -1,5 +1,6 @@
-"""#135: navigate exact RTL ranges across two files in the real workbench."""
+"""#56/#135: inspect file totals and navigate exact RTL ranges in the workbench."""
 from pathlib import Path
+import os
 import sys
 from tempfile import TemporaryDirectory
 
@@ -7,7 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from browser_compare_scroll import local_server
-from multi_file_fixture import create_project, REQ
+from multi_file_fixture import create_project, REQ, EXTRA
 
 
 def main():
@@ -31,6 +32,21 @@ def main():
                     const links = document.querySelector('#links')
                     return links?.dataset.owner === id && links.querySelector('button[data-id]')
                 }""", arg=REQ)
+                page.locator('[data-impact-files]').click()
+                files = page.locator('dialog').filter(has_text='関連範囲のファイル別一覧')
+                expect(files.get_by_role('status')).to_contain_text('2 ファイル')
+                expect(files.get_by_role('button', name='rtl/extra.sv', exact=False)).to_contain_text(f'{EXTRA} 範囲')
+                expect(files.get_by_role('button', name='rtl/sync_fifo.sv', exact=False)).to_be_visible()
+                if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                    directory = Path(output); directory.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(directory / 'dark.png'))
+                    page.locator('body').evaluate("body => body.classList.add('light')")
+                    page.screenshot(path=str(directory / 'light.png'))
+                    page.locator('body').evaluate("body => body.classList.remove('light')")
+                files.get_by_role('button', name='rtl/extra.sv', exact=False).click()
+                expect(page.locator('#rtl mark')).to_have_text('wire r000;')
+                page.locator('[data-impact-files]').click()
+                files.get_by_role('button', name='閉じる').click()
                 for anchor, text in (
                     ('ANC-EXTRA-000', 'wire r000;'),
                     ('ANC-EXTRA-001', 'wire r001;'),

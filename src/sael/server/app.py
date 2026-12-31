@@ -5376,7 +5376,7 @@ class Handler(BaseHTTPRequestHandler):
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
             # Eager snapshots have the same trace index, but no windowed catalog.
-            shared_index = action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations",
+            shared_index = action in {"trace-dock", "trace-dock-sources", "impact-files", "source-files", "source-locations",
                                       "question-targets", "anchor-catalog", "pattern-catalog", "pattern-field",
                                       "reverse-target", "forward-target", "review-traces", "anchor-traces"}
             if not model or (not model.browse and not shared_index and action not in {"relocate-anchor", "relocate-anchors"}):

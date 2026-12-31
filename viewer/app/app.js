@@ -1843,8 +1843,10 @@ function updateRelatedLinks(owner,impact,offset,anchor){
 }
 async function showImpactFiles(){
   const owner=db.get($('links').dataset.owner), result=owner&&implementation(owner)
-  if(!result?.remoteId)return
+  if(!result)return
+  const impactId=result.remoteId||owner.id
   const dialog=document.createElement('dialog'),body=document.createElement('div')
+  dialog.setAttribute('aria-label','関連範囲のファイル別一覧')
   const title=document.createElement('h2'),close=document.createElement('button'),status=document.createElement('p')
   const prev=document.createElement('button'),next=document.createElement('button')
   title.textContent='関連範囲のファイル別一覧';close.textContent='閉じる';prev.textContent='前へ';next.textContent='次へ'
@@ -1855,7 +1857,7 @@ async function showImpactFiles(){
   async function loadFiles(start){
     prev.disabled=next.disabled=true;status.textContent='取得中…'
     try{
-      const response=await fetch(browse+'impact-files/'+result.remoteId+'?start='+start,{signal:controller.signal})
+      const response=await fetch(browse+'impact-files/'+impactId+'?start='+start,{signal:controller.signal})
       if(!response.ok)throw Error('ファイル一覧を取得できません。')
       const page=await response.json()
       if(!currentOwner())return
@@ -1868,11 +1870,14 @@ async function showImpactFiles(){
         item.onclick=async()=>{
           item.disabled=true
           try{
-            const response=await fetch(browse+'impact/'+result.remoteId+'?start='+file.firstOffset,{signal:controller.signal})
-            if(!response.ok)throw Error('関連範囲を取得できません。')
-            const page=await response.json()
-            if(!currentOwner())return
-            result.targets=page.targets;result.offset=file.firstOffset;linkOffset=file.firstOffset
+            if(result.remoteId){
+              const response=await fetch(browse+'impact/'+impactId+'?start='+file.firstOffset,{signal:controller.signal})
+              if(!response.ok)throw Error('関連範囲を取得できません。')
+              const page=await response.json()
+              if(!currentOwner())return
+              result.targets=page.targets;result.offset=file.firstOffset
+            }
+            linkOffset=file.firstOffset
             updateRelatedLinks(owner,result,linkOffset,rightKind==='rtl'&&!artifactTabs.current?rtlPrimaryAnchor:null)
             const link=[...$('links').querySelectorAll('[data-id]')].find(el=>el.dataset.id===file.firstAnchor)
             dialog.close();link?.click()
@@ -1894,7 +1899,7 @@ function linkBar(r,result=implementation(r),offset=0){
   const total=result.targetCount??targets.length
   const count=total?'<small>'+total+' 範囲 · 有効 '+(result.activeCount??active?.length??0)+
     ' · 直接 '+direct+' · 子要求経由 '+indirect+'</small>'+
-    (result.remoteId?'<button type="button" data-impact-files>ファイル別の範囲</button>':''):''
+    '<button type="button" data-impact-files>ファイル別の範囲</button>':''
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
