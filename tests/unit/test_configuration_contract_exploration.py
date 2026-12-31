@@ -47,7 +47,7 @@ class ExplorationTests(unittest.TestCase):
 
     def test_unexplored_vs_not_applicable_vs_explored(self):
         r = ce.explore([DEPTH, dict(id="X", legalDomain={})], evaluated={"cfg:DEPTH:min"})
-        self.assertEqual(by(r, "min", "DEPTH")["explorationStatus"], "explored")
+        self.assertEqual(by(r, "min", "DEPTH")["explorationStatus"], "unexplored")
         self.assertEqual(by(r, "max", "DEPTH")["explorationStatus"], "unexplored")
         self.assertEqual(by(r, "max", "X")["explorationStatus"], "undetermined")
 
@@ -238,7 +238,9 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
 
     def test_explored_candidates_are_not_registered_as_rows(self):
-        cands = self.explore(profile="p", snapshot="s1", evaluated={"cfg:DEPTH:min"})["candidates"]
+        initial = self.explore(profile="p", snapshot="s1")["candidates"]
+        digest = ce.candidate_digest(next(c for c in initial if c["id"] == "cfg:DEPTH:min"))
+        cands = self.explore(profile="p", snapshot="s1", evaluated={"cfg:DEPTH:min": digest})["candidates"]
         reg = register_configuration_candidates(cands, "p", "s1")["registered"]
         _, regs = configuration_candidate_rows("T-CFG", "p", reg)
         self.assertNotIn("cfg:DEPTH:min", regs)

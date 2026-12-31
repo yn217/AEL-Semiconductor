@@ -38,7 +38,7 @@ def _view(spec):
 
 
 def candidate_digest(item):
-    keys = ("id", "kind", "subjectRef", "bindings", "legalStatus", "profileId", "snapshotId",
+    keys = ("id", "kind", "subjectRef", "bindings", "legalStatus", "parameterStatus", "profileId", "snapshotId",
             "instanceScope", "sourceAnchor")
     payload = json.dumps({k: item.get(k) for k in keys}, sort_keys=True, default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -155,9 +155,9 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             item.update(explorationStatus="undetermined", undeterminedReason=reason)
         elif reason:
             item.update(explorationStatus="not_applicable", notApplicableReason=reason)
-        elif cid not in evaluated:
+        elif not profile or not snapshot or cid not in evaluated or not isinstance(evaluated, dict):
             item["explorationStatus"] = "unexplored"
-        elif isinstance(evaluated, dict) and evaluated[cid] != candidate_digest(item):
+        elif evaluated[cid] != candidate_digest(item):
             item["explorationStatus"] = "stale"
         else:
             item["explorationStatus"] = "explored"
