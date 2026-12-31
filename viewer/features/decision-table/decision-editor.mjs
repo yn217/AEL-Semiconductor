@@ -180,8 +180,9 @@ export function createDecisionEditor(root, raw) {
     }catch(error){alert(error.message)}
   }
   return {
-    load(value){table=structuredClone(value);group='axes';index=0;rawMode=false
+    load(value){mode.disabled=false;table=structuredClone(value);group='axes';index=0;rawMode=false
       raw.parentElement.hidden=true;form.hidden=false;mode.textContent='JSON を直接編集';draw()},
+    clear(){table=null;flush=()=>{};raw.value='';form.replaceChildren();mode.disabled=true},
     read(){if(rawMode)return JSON.parse(raw.value);flush();return structuredClone(table)}
   }
 }

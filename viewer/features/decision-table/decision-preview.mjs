@@ -534,14 +534,41 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     '<section data-editor-form></section>'+
     '<label hidden>条件軸・出力・規則（JSON）<textarea data-table rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>'+
     '<label>変更理由 <input data-reason maxlength="2000"></label>'+
-    '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
+    '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><button data-discard hidden>未保存の編集を破棄</button><p role="status"></p>'
   document.body.append(editor)
   let draftContext=null
   const draftStatus=editor.querySelector('[role=status]'), draftText=editor.querySelector('[data-table]')
   const candidateEditor=createDecisionEditor(editor.querySelector('[data-editor-form]'),draftText)
   const saveDraft=editor.querySelector('[data-save]')
   const rebaseDraft=editor.querySelector('[data-rebase]')
-  let rebasing=false
+  let rebasing=false,dirty=false,savingDraft=false,draftLoad=null
+  const discardDraft=editor.querySelector('[data-discard]')
+  function markDraftDirty(){
+    if(!draftContext)return
+    dirty=true;discardDraft.hidden=false
+  }
+  editor.addEventListener('input',markDraftDirty)
+  editor.querySelector('[data-editor-form]').addEventListener('click',event=>{
+    if(event.target.closest('button'))markDraftDirty()
+  })
+  discardDraft.onclick=()=>{
+    if(!window.confirm('未保存の編集を破棄しますか？'))return
+    dirty=false;discardDraft.hidden=true;draftContext=null;rebasing=false
+    editor.close()
+  }
+  editor.addEventListener('cancel',event=>{if(savingDraft)event.preventDefault()})
+  editor.addEventListener('close',()=>{
+    draftLoad?.abort();draftLoad=null
+    if(!dirty)draftContext=null
+  })
+  window.addEventListener('beforeunload',event=>{
+    if(dirty){event.preventDefault();event.returnValue=''}
+  })
+  window.addEventListener('sael:permission-revoked',()=>{
+    draftLoad?.abort();dirty=false;draftContext=null
+    candidateEditor.clear();editor.querySelector('[data-reason]').value=''
+    if(editor.open)editor.close()
+  })
   const draftView=dialog.querySelector('[data-draft-view]')
   const tablePicker=dialog.querySelector('[data-table-picker]'), tableSelect=dialog.querySelector('[data-table-select]')
   const tableMore=dialog.querySelector('[data-table-more]'), tableStatus=dialog.querySelector('[data-table-status]')
@@ -576,31 +603,39 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   let draftRevision=null
   const draftLookup=createDecisionRequestGate()
   dialog.querySelector('[data-edit]').onclick=async()=>{
+    if(dirty&&draftContext){editor.showModal();return}
+    draftLoad?.abort()
+    const controller=draftLoad=new AbortController()
     draftContext=null;rebasing=false;rebaseDraft.hidden=true;saveDraft.disabled=true;draftText.value=''
     editor.querySelector('[data-reason]').value=''
     draftStatus.textContent='候補を読み込み中…';editor.showModal()
     try{
       const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
-        headers:{'X-SAEL-Session':snapshot.session||''}})
+        signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。')
-      draftContext=await response.json()
+      const loaded=await response.json()
+      if(controller.signal.aborted||!editor.open)return
+      draftContext=loaded
       candidateEditor.load(draftContext.table)
       draftStatus.textContent=draftContext.stale?'元の版が変わっています。候補を再確認してください。':
         '候補版 '+draftContext.revision
       saveDraft.disabled=!!draftContext.stale
       rebaseDraft.hidden=!draftContext.stale
-    }catch(error){draftStatus.textContent=error.message}
+    }catch(error){if(!controller.signal.aborted)draftStatus.textContent=error.message}
   }
   editor.querySelector('[data-close]').onclick=()=>editor.close()
   rebaseDraft.onclick=()=>{
     if(!draftContext?.stale)return
     draftContext.baseDigest=draftContext.currentBaseDigest
+    markDraftDirty()
     rebasing=true;rebaseDraft.hidden=true;saveDraft.disabled=false
     draftStatus.textContent='現行の原文と候補を照合し、変更理由を入力して保存してください。'
   }
   saveDraft.onclick=async()=>{
     if(!draftContext)return
-    saveDraft.disabled=true
+    if(savingDraft)return
+    savingDraft=true;saveDraft.disabled=true
+    editor.querySelector('[data-close]').disabled=true;discardDraft.disabled=true
     try{
       const table=candidateEditor.read(),reason=editor.querySelector('[data-reason]').value
       if(!reason.trim())throw Error('変更理由を入力してください。')
@@ -609,7 +644,10 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:draftContext.baseDigest,
           revision:draftContext.revision,table,reason,rebase:rebasing})})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。閉じて開き直してください。':'候補を保存できません。JSONと参照を確認してください。')
-      draftContext=await response.json()
+      const saved=await response.json()
+      if(!draftContext)return
+      draftContext=saved
+      dirty=false;discardDraft.hidden=true
       rebasing=false
       draftStatus.textContent='候補版 '+draftContext.revision+' を保存しました。未承認です。'
       draftLookup.cancel();draftRevision=draftContext.revision
@@ -617,7 +655,10 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       digest=null;reviewDigest=null;history.length=0;filters.clear()
       editor.close();page(0n)
     }catch(error){draftStatus.textContent=error.message}
-    finally{saveDraft.disabled=false}
+    finally{
+      savingDraft=false;saveDraft.disabled=false
+      editor.querySelector('[data-close]').disabled=false;discardDraft.disabled=false
+    }
   }
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
