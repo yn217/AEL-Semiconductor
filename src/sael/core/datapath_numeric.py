@@ -352,7 +352,7 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages, reference
                         "expression": o.get("mathDefinition", UNKNOWN),
                         "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
                         "referenceModel": ({k: vector.get(k, UNKNOWN) for k in
-                                            ("id", "modelVersion", "dependency", "precision", "seed", "inputDigest")}
+                                            ("id", "modelVersion", "dependency", "precision", "seed", "inputDigest", "anchor")}
                                            if vector else None),
                         "intermediateDataTypes": {r: data_type(r, by_id) for r in intermediate if isinstance(r, str)},
                         "anchor": o.get("anchor"), "instance": o.get("instance"),

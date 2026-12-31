@@ -85,10 +85,33 @@ export function setupDatapathNumeric(button,{request,snapshot}){
   dialog.setAttribute('aria-label','データパス数値')
   dialog.innerHTML='<header><strong>データパス数値</strong><button data-close>閉じる</button></header>'+
     '<p><label>表示形式 <select data-radix aria-label="表示形式"><option value="signed">signed</option><option value="unsigned">unsigned</option><option value="hex">hex</option><option value="real">real</option></select></label></p>'+
-    '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr><th>対象</th><th>式/操作</th><th>幅</th><th>状態/根拠</th></tr></thead><tbody></tbody></table></div>'
+    '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr><th>対象</th><th>式/操作</th><th>幅</th><th>状態/根拠</th></tr></thead><tbody></tbody></table></div>'+
+    '<section data-source-compare hidden><strong data-source-title></strong><div style="display:flex;gap:8px"><pre data-source-left></pre><pre data-source-right></pre></div></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
-  let result=null,active=null
+  let result=null,active=null,sourceOwner=null
+  const sourceAnchor=a=>a&&typeof a.artifact==='string'&&Number.isSafeInteger(a.snapshot?.span?.startLine)&&
+    Number.isSafeInteger(a.snapshot?.span?.endLine)&&a.snapshot.span.startLine>0&&a.snapshot.span.endLine>=a.snapshot.span.startLine
+  async function compareSources(id){
+    sourceOwner?.abort();const owner=sourceOwner=new AbortController()
+    const op=result?.operations?.find(o=>o.id===id);if(!op)return
+    $('[data-source-compare]').hidden=false;$('[data-source-title]').textContent=id+' 原文 / 参照モデル'
+    const sides=[['[data-source-left]',op.anchor],['[data-source-right]',op.referenceModel?.anchor]]
+    for(const [sel] of sides)$(sel).textContent='未判定'
+    await Promise.all(sides.map(async([sel,a])=>{
+      if(!sourceAnchor(a))return
+      const span=a.snapshot.span, query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:result.profileId,
+        start:String(span.startLine),end:String(span.endLine)})
+      try{
+        const response=await request('/api/v1/source/'+encodeURIComponent(a.artifact)+'?'+query,{signal:owner.signal})
+        if(!response.ok)throw Error('原文取得不可')
+        const p=await response.json()
+        if(owner.signal.aborted)return
+        if(p.snapshotId!==snapshot.snapshotId||p.profileId!==result.profileId)throw Error('版またはprofile不一致')
+        $(sel).textContent=a.artifact+' L'+span.startLine+'–'+span.endLine+'\n'+p.data.text
+      }catch(error){if(!owner.signal.aborted)$(sel).textContent=error.message}
+    }))
+  }
   const render=()=>{
     const body=$('tbody')
     body.replaceChildren()
@@ -96,10 +119,15 @@ export function setupDatapathNumeric(button,{request,snapshot}){
       const tr=document.createElement('tr')
       tr.dataset.kind=row.kind;tr.dataset.id=row.id
       for(const t of row.cells){const td=document.createElement('td');td.textContent=t;tr.append(td)}
+      if(row.kind==='operation'){
+        const b=document.createElement('button');b.textContent='原文比較';b.onclick=()=>compareSources(row.id)
+        tr.lastElementChild.append(b)
+      }
       body.append(tr)
     }
   }
   $('[data-close]').onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{sourceOwner?.abort();active?.abort();$('[data-source-compare]').hidden=true})
   $('[data-radix]').onchange=render
   const load=async()=>{
     active?.abort()
