@@ -332,10 +332,22 @@ def preview_flag_transition(flags, enabled, desired, audience, workspace, now):
     elif (type(workspace.get('dirty')) is not bool or
           (workspace['dirty'] and not re.fullmatch(r'[a-f0-9]{64}', str(workspace.get('draftDigest', ''))))):
         reasons.append('dirty draft checkpoint required')
+    if reasons:
+        # A blocked preview must not expose executable switch operations.
+        return dict(status='BLOCKED', reasons=reasons, enable=[], disable=[], canonicalChanged=False)
     order = rollout['order']
-    return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons,
-                enable=[w for w in order if w in after - before],
-                disable=[w for w in reversed(order) if w in before - after], canonicalChanged=False)
+    enable = [w for w in order if w in after - before]
+    disable = [w for w in reversed(order) if w in before - after]
+    import hashlib
+    import json
+    try:
+        payload = json.dumps([sorted(flags, key=lambda flag: flag['workId']), sorted(before), sorted(after),
+                              audience, workspace, enable, disable],
+                             sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    except (TypeError, ValueError):
+        return dict(status='BLOCKED', reasons=['invalid transition data'], enable=[], disable=[], canonicalChanged=False)
+    return dict(status='REQUIRES_EVIDENCE_REVIEW', reasons=[], enable=enable, disable=disable,
+                previewDigest=hashlib.sha256(payload).hexdigest(), canonicalChanged=False)
 
 
 def evaluate_data_preview(before, after):

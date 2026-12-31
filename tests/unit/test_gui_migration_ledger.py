@@ -32,6 +32,13 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(led.preview_flag_transition([a, b], [], ['B'], 'pilot', ws, now)['status'], 'BLOCKED')
         self.assertEqual(led.preview_flag_transition([a, b], [], ['A'], 'other', ws, now)['status'], 'BLOCKED')
         self.assertEqual(led.preview_flag_transition([a], [], ['A'], 'pilot', dict(ws, draftDigest=None), now)['status'], 'BLOCKED')
+        blocked = led.preview_flag_transition([a, b], [], ['A'], 'other', ws, now)
+        self.assertEqual((blocked['enable'], blocked['disable']), ([], []))
+        self.assertNotIn('previewDigest', blocked)
+        changed = led.preview_flag_transition([b, a], [], ['A', 'B'], 'pilot', dict(ws, draftDigest='b'*64), now)
+        self.assertNotEqual(plan['previewDigest'], changed['previewDigest'])
+        same = led.preview_flag_transition([a, b], [], ['A', 'B'], 'pilot', ws, now)
+        self.assertEqual(plan['previewDigest'], same['previewDigest'])
 
     def test_rollout_dependency_order_and_cycles(self):
         from datetime import datetime, timezone
