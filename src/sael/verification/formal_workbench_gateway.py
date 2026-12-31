@@ -82,6 +82,16 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
+    if operation == "execution-history":
+        if set(args) - {"modelDigest", "offset"} or "modelDigest" not in args:
+            raise ValueError("Invalid execution history parameters")
+        db = _ledger(root)
+        if db is None:
+            raise ValueError("Formal ledger unavailable")
+        with closing(db):
+            _model(db, scope, args["modelDigest"])
+            from . import formal_run_history
+            return formal_run_history.page(db, scope_binding(scope), args["modelDigest"], args.get("offset", 0))
     if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview", "evidence-bundle",
                      "assumption-audit-preview", "retry-preview", "attempts"):
         db = _ledger(root)
@@ -246,10 +256,29 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
         dg = args.get("modelDigest")
         if not isinstance(dg, str) or not re.fullmatch(r"[0-9a-f]{64}", dg):
             raise ValueError("Invalid model digest")
+        from . import formal_run_history
+        binding = scope_binding(scope)
+        if set(args) != {"modelDigest", "previewDigest"}:
+            raise ValueError("Formal run preview required")
+        db = _ledger(root)
+        if db is None:
+            raise ValueError("Formal ledger unavailable")
+        with closing(db):
+            _, info = _model(db, scope, dg)
+            if (not info["approval"] or info["engineStale"] or info["completed"] >= info["total"]
+                    or args["previewDigest"] != digest([binding, dg, info["completed"], "RUN"])):
+                raise ValueError("Formal run preview changed")
+        run = formal_run_history.start(root, binding, dg, actor.strip(), reason.strip(), args.get("previewDigest"))
         try:
             with formal_run_scope((str(Path(root).resolve()), scope_binding(scope), dg)):
-                return workbench.action(root, scope, operation, actor.strip(), reason.strip(), dict(args, size=1))
+                result = workbench.action(root, scope, operation, actor.strip(), reason.strip(), dict(args, size=1))
         except FormalCanceled:
-            return dict(result="CANCELED")
+            formal_run_history.finish(root, binding, dg, run, "CANCELED")
+            return dict(result="CANCELED", runId=run)
+        except Exception:
+            formal_run_history.finish(root, binding, dg, run, "ERROR")
+            raise
+        formal_run_history.finish(root, binding, dg, run, "COMPLETED")
+        return dict(result, runId=run)
 
     return workbench.action(root, scope, operation, actor.strip(), reason.strip(), args)

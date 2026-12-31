@@ -327,6 +327,8 @@ export function setupLocalFormal({request,snapshot}){
     '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<button data-run-execute>この義務を実行</button> <button data-run-cancel>取り消し</button></section>'+
     '<button data-running-cancel hidden>実行中の検査を取消</button>'+
+    '<button data-execution-history>実行履歴を表示</button> <button data-execution-next disabled>次の履歴</button>'+
+    '<pre data-execution-log style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<button data-retry disabled>未決着を再実行確認</button> '+
     '<button data-attempts disabled>過去の試行を表示</button> <button data-attempts-next disabled>次の試行</button>'+
     '<pre data-attempt-history style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
@@ -573,6 +575,16 @@ export function setupLocalFormal({request,snapshot}){
       await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'
     }finally{$('running-cancel').hidden=true;$('running-cancel').onclick=null}
   })
+  let executionOffset=null
+  async function executionHistory(offset){
+    if(!model)return
+    const dg=model.modelDigest, r=await scoped('execution-history',{modelDigest:dg,offset})
+    if(dg!==model?.modelDigest)return
+    $('execution-log').textContent=pretty(r.items)
+    executionOffset=r.next;$('execution-next').disabled=r.next===null
+  }
+  action('execution-history',async()=>executionHistory(0))
+  action('execution-next',async()=>{if(executionOffset!==null)await executionHistory(executionOffset)})
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
   action('export',async()=>{if(!model||selected===null)return
