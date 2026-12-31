@@ -1125,19 +1125,24 @@ def reresolution_candidates(stored, current_items):
     old = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     now = [r for r in current_items or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     present = {elaboration.identity(r) for r in now}
-    by_module = {}
+    by_module, by_definition = {}, {}
     for row in now:
         if isinstance(row.get("module"), str):
-            by_module.setdefault(row["module"], []).append(row["path"])
-    for paths in by_module.values():
-        paths.sort()
+            by_module.setdefault(row["module"], []).append(row)
+        if isinstance(row.get("definitionRef"), str):
+            by_definition.setdefault(row["definitionRef"], []).append(row)
     rows = []
     for row in old:
         if elaboration.identity(row) in present:
             continue
         module = row.get("module")
-        same = list(by_module.get(module, ())) if isinstance(module, str) else []
+        definition = row.get("definitionRef")
+        matches = (by_definition.get(definition, []) if isinstance(definition, str)
+                   else by_module.get(module, []) if isinstance(module, str) else [])
+        matches = sorted(matches, key=lambda r: repr(elaboration.identity(r)))
+        same = [r["path"] for r in matches]
         rows.append(dict(oldPath=row["path"], oldPathSegments=row.get("pathSegments"), oldArtifactId=row.get("artifactId"),
+                         oldDefinitionRef=definition, candidateSegments=[r.get("pathSegments") for r in matches],
                          status="candidates" if same else "unresolved", candidates=same, autoReplaced=False))
     return rows
 

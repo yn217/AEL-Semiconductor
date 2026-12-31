@@ -200,6 +200,12 @@ class QualityGateTests(unittest.TestCase):
     def result(self, *items):
         return dict(status="elaborated", items=list(items))
 
+    def test_reresolution_does_not_match_another_definition_by_name(self):
+        old = dict(path="old", module="leaf", definitionRef="A#leaf")
+        other = dict(path="new", module="leaf", definitionRef="B#leaf")
+        row = ed.reresolution_candidates(dict(items=[old]), [other])[0]
+        self.assertEqual((row["status"], row["candidates"], row["autoReplaced"]), ("unresolved", [], False))
+
     def test_structured_parent_disambiguates_equal_display_paths(self):
         a = [dict(kind="instance", name="top.a")]
         b = [dict(kind="instance", name="top"), dict(kind="instance", name="a")]
