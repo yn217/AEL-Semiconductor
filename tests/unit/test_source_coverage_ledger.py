@@ -48,6 +48,16 @@ class RatioTests(unittest.TestCase):
 
 
 class AggregateTests(unittest.TestCase):
+    def test_conflicting_completed_results_do_not_count_as_approved(self):
+        entries = [entry('E1', elementId='X', review='APPROVED'),
+                   entry('E2', elementId='X', disp='NO_REQUIREMENT', reason='heading',
+                         sourcePosition='p1', review='APPROVED')]
+        for ordered in (entries, list(reversed(entries))):
+            result = aggregate(scope([unit('P1')], ordered))
+            self.assertEqual(result['approvalAgainstExpected']['numerator'], 0)
+            row = current_view(scope([unit('P1')], ordered))['rows'][0]
+            self.assertEqual(row['reasons'], ['CONFLICTING_COMPLETED_RESULTS'])
+
     def test_unknown_or_missing_elements_never_fix_denominator(self):
         for u, entries in ((unit('P1', count=None), [entry('E1')]),
                            (unit('P1', count=2), [entry('E1')])):

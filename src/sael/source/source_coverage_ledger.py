@@ -141,6 +141,7 @@ def current_view(scope):
     entries = scope.get('entries', [])
     parents = {e['parentId'] for e in entries if e.get('parentId')}
     rows, context, containers = {}, [], []
+    completed_signatures, conflicts = {}, set()
     for entry in entries:
         if entry['processingRole'] == 'CONTEXT':
             context.append(entry['entryId'])
@@ -154,9 +155,22 @@ def current_view(scope):
                    disposition=disposition, review=review, reasons=reasons,
                    attempts=len(set(entry.get('attemptRefs', []))), requirementRefs=sorted(set(entry.get('requirementRefs', []))),
                    unprocessedRanges=list(entry.get('unprocessedRanges', [])))
+        if state == 'COMPLETE':
+            signature = (disposition, review, tuple(row['requirementRefs']), entry.get('reason'),
+                         entry.get('sourcePosition'), entry.get('revisionId'), entry.get('inputDigest'),
+                         entry.get('contextDigest'))
+            if key in completed_signatures and completed_signatures[key] != signature:
+                conflicts.add(key)
+            completed_signatures[key] = signature
         rank = PROCESSING.index(state) if state != 'COMPLETE' else -1
-        if key not in rows or rank < rows[key][0]:      # the same element is counted once
+        if key not in rows or (rank, row['entryId']) < (rows[key][0], rows[key][1]['entryId']):
             rows[key] = (rank, row)
+    for key in conflicts:
+        # Conflicting completed results require review. Choosing whichever
+        # appeared first would silently inflate the approved denominator.
+        row = rows[key][1]
+        row.update(state='PARTIAL', disposition='UNKNOWN', review='PENDING',
+                   reasons=['CONFLICTING_COMPLETED_RESULTS'], requirementRefs=[])
     return dict(rows=[v[1] for k, v in sorted(rows.items())], contextOnly=sorted(context), containers=sorted(containers))
 
 
