@@ -40,6 +40,16 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_duplicate_logical_run_ids_cannot_merge_checkpoints(self):
+        model = fixture()
+        model.by_kind['VerificationPattern'][0]['expected'].append(dict(id='CP2', obligationRefs=['OB-0']))
+        model.by_kind['EvidenceRun'].append(dict(id='RUN-2', runId='R1', profileId='p', provenance='simulation',
+            results=[dict(patternId='PAT', checkpointId='CP2', status='pass')]))
+        model.runs['RUN-2'] = 'current'
+        row = report(model, run_id='R1')['rows'][0]
+        self.assertFalse(row['passed'])
+        self.assertEqual(row['execution']['state'], 'AMBIGUOUS')
+
     def test_run_denominator_is_independent_and_empty_runs_are_incomplete(self):
         model = fixture()
         for name, results in (("EMPTY", []), ("DUP", [

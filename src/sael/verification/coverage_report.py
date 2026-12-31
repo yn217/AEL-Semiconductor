@@ -113,7 +113,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
             key = (result["patternId"], result["checkpointId"])
             if scoped and key not in checkpoint_ids:
                 continue
-            runs[key].append((run["runId"], result["status"]))
+            # Keep record identity for aggregation. Even malformed inputs with
+            # duplicate logical run IDs must never merge separate executions.
+            runs[key].append((run["id"], result["status"]))
             if result["status"] == "pass":
                 audit = audit_checkpoint_record(result["status"], "current", run["provenance"],
                     getattr(model, "command_checks", {}).get(run["id"], "unverified"),
