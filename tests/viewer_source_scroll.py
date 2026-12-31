@@ -46,6 +46,14 @@ def main():
                 expect(field).not_to_have_value(str(forward))
                 assert int(field.input_value()) < forward
                 assert not errors, errors
+                # Capture the real comparison workspace in both themes.
+                page.locator('#jump').select_option('REQ-FIFO-005')
+                expect(page.locator('#spec .selected').first).to_be_attached()
+                evidence = Path(__file__).resolve().parents[1] / 'evidence/browser/multiline-source-location'
+                evidence.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(evidence / 'dark.png'))
+                page.locator('#theme').evaluate('(button) => button.click()')
+                page.screenshot(path=str(evidence / 'light.png'))
                 # A single source line can be vertically visible and horizontally clipped.
                 page.evaluate("""async () => {
                   const {setupSourceLocations}=await import('/features/spec-rtl/source-location.mjs')
@@ -53,10 +61,11 @@ def main():
                   pane.id='horizontal-fixture';pane.style.cssText='width:200px;height:80px;overflow:auto;white-space:pre'
                   const row=document.createElement('div');row.className='row';row.dataset.sourceLine='1'
                   row.style.width='max-content';row.textContent='x'.repeat(1000);pane.append(row)
+                  const second=row.cloneNode(true);second.dataset.sourceLine='2';pane.append(second)
                   host.append(pane);document.body.append(host)
-                  const view={art:'A',first:1,rows:['']}
+                  const view={art:'A',first:1,rows:['','']}
                   const locations=setupSourceLocations({horizontal:pane},()=>view,()=>{})
-                  locations.set('horizontal',{artifact:'A',snapshot:{span:{startLine:1,endLine:1,startColumn:700,endColumn:705}}})
+                  locations.set('horizontal',{artifact:'A',snapshot:{span:{startLine:1,endLine:2,startColumn:700,endColumn:5}}})
                 }""")
                 jump = page.locator('section:has(#horizontal-fixture) .source-location-jump')
                 expect(jump).to_contain_text('→')

@@ -2,7 +2,6 @@ import {sourceSelectionPoint} from './pointer-source-range.mjs'
 import {sourceRangePoint} from '../../rendering/trace-edges.mjs'
 
 function horizontalPoint(row,span,bounds){
-  if(span.startLine!==span.endLine)return null
   const rect=row.getBoundingClientRect()
   const full={left:-1e9,right:1e9,top:rect.top,bottom:rect.bottom,width:2e9,height:rect.height}
   const visible={...full,left:bounds.left,right:bounds.right,width:bounds.width}
