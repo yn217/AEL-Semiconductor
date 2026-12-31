@@ -259,6 +259,10 @@ def _build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *,
                         raise IndexBuildError("snapshot ID already identifies different content")
                     current_matches = retained == db_path
                     break
+            # Comparing retained databases can take substantial time. A cancel
+            # accepted during that comparison must still prevent publication.
+            if cancel and cancel():
+                raise IndexBuildError("canceled")
             if current_matches:
                 staging.unlink()
             else:

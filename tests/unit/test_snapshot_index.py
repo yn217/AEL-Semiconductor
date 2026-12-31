@@ -105,6 +105,23 @@ class T(unittest.TestCase):
         self.assertEqual(sids(self.p), ["S1"])
         self.assertFalse(si.status(self.p)["latestSucceeded"])
 
+    def test_cancel_after_comparing_retained_snapshot_preserves_live(self):
+        si.build_index(self.p, snap("S1"), tables())
+        si.build_index(self.p, snap("S2"), tables())
+        canceled = threading.Event()
+        compare = si.same_logical_content
+
+        def cancel_after_comparison(*args, **kwargs):
+            result = compare(*args, **kwargs)
+            canceled.set()
+            return result
+
+        with patch.object(si, "same_logical_content", side_effect=cancel_after_comparison):
+            with self.assertRaisesRegex(si.IndexBuildError, "canceled"):
+                si.build_index(self.p, snap("S1"), tables(), cancel=canceled.is_set)
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
+
     def test_sql_validation_can_cancel_before_publication(self):
         si.build_index(self.p, snap("S1"), tables())
         canceled = threading.Event()
