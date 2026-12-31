@@ -144,6 +144,7 @@ export function createPaneCenterQueue(requestFrame=callback=>requestAnimationFra
     })
   }
   enqueue.cancel=pane=>pending.delete(pane)
+  enqueue.pending=pane=>pending.has(pane)
   return enqueue
 }
 

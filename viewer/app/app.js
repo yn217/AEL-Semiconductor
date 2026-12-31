@@ -40,7 +40,7 @@ import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
 import {setupReverseTarget,setupForwardTarget,setupReverseSelectionDetails} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,sourceMapCoverage,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,sourceMapCoverage,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,contextScrollDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
 import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
@@ -3675,6 +3675,11 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     identity.hidden=false
   }
   const prior=mounted.get(id)
+  // A followed anchor is a navigation target even when the caller did not
+  // supply an explicit line. Protect its centering from scroll-driven window
+  // slides while the new source is mounting.
+  if(id==='rtl'&&primary&&!windowMove&&!preserveScroll&&requested==null&&
+      (prior?.art!==art||prior?.primary?.id!==primary.id))requested=line(primary)
   const retainSlidingWindow=!!windowMove&&prior?.art===art&&prior.hash===file.hash&&pane.contains(prior.node)
   // A cached impact reuses the same file-local ranges. Unrelated UI updates
   // need no source fetch, set construction, HTML generation or scroll change.
@@ -4080,6 +4085,17 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
   function centerInPane(row){
     if(!row||savedScroll||centerEpoch!==(paneCenterEpochs.get(id)||0))return
+    if(requested!=null&&id==='rtl'){
+      // Center a newly mounted jump before scroll-driven window sliding can
+      // recycle its target row on the next animation frame.
+      centerPane.cancel(pane)
+      const bounds=pane.getBoundingClientRect(), box=row.getBoundingClientRect()
+      const header=controls?pane.firstElementChild.getBoundingClientRect().height:0
+      pane.scrollTop+=contextScrollDelta(box,bounds,header,sourceContext)
+      const mark=row.querySelector('mark')
+      if(mark)pane.scrollLeft+=focusHorizontalDelta(mark.getBoundingClientRect(),bounds)
+      return
+    }
     // A no-op reload can advance the load ticket before the queued frame.
     // Keep the jump if its row and selection still belong to this pane.
     const owner=current?.id, rtlSelection=explicitRTL
@@ -4225,7 +4241,10 @@ for(const id of ['spec','rtl','verification']){
       if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length)return
       // Programmatic centering can emit scroll events before the target has
       // settled. Sliding the window here would cancel the pending jump.
-      if(requests.get(id)?.jump&&!requests.get(id)?.signal.aborted)return
+      if(centerPane.pending(pane)||requests.get(id)?.jump&&!requests.get(id)?.signal.aborted){
+        if(!retry)retry=setTimeout(()=>{retry=0;onScroll()},80)
+        return
+      }
       if(requests.get(id)?.loading){
         // A scroll during metadata loading must be reconsidered once the
         // window is ready, even if the user has stopped scrolling.

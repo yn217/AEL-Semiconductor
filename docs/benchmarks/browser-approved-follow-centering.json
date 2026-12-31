@@ -1,0 +1,87 @@
+{
+  "snapshotId": "aa324d287ca1d6b2b45976913865bf6feb79864ed23cc6936e39a573d3b550d2",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "sourceFingerprint": "30daa2ad9751102d90db5a4d06c354160366487b923544b78d2a0f4fe3f2b191",
+  "sourceUnchanged": true,
+  "implementationBaseCommit": "1d39f87942b4e5b0d942f91c43cd554752471ab2",
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 189.10000014305115,
+    "p95Ms": 274.39999985694885,
+    "maxMs": 285.09999990463257,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 189.10000014305115,
+      "p95Ms": 274.39999985694885,
+      "p99Ms": 285.09999990463257,
+      "maxMs": 285.09999990463257,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 30,
+    "p50Ms": 189.40000009536743,
+    "p95Ms": 274.59999990463257,
+    "maxMs": 285.2999999523163,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 189.40000009536743,
+      "p95Ms": 274.59999990463257,
+      "p99Ms": 285.2999999523163,
+      "maxMs": 285.2999999523163,
+      "verdict": "no_goal"
+    }
+  },
+  "selectionToBothPanesPaint": {
+    "samples": 30,
+    "p50Ms": 189.40000009536743,
+    "p95Ms": 274.59999990463257,
+    "maxMs": 285.2999999523163,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 30,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 189.40000009536743,
+      "p95Ms": 274.59999990463257,
+      "p99Ms": 285.2999999523163,
+      "maxMs": 285.2999999523163,
+      "verdict": "no_goal"
+    }
+  },
+  "domOracle": {
+    "verifiedSamples": 30,
+    "scope": "Generated requirement identity and visible source ranges",
+    "firstPassVerifiedSamples": 30
+  },
+  "scope": "Approved automatic follow; two animation frames after DOM commit; local HTTP included",
+  "selectionScope": "First pass and revisit of the same selectable scale IDs; cache residency not guaranteed",
+  "note": "Measured with working-tree RTL jump centering and window-slide guards. Synthetic approved links; no performance goal asserted."
+}
