@@ -16,6 +16,24 @@ def decision(status="open"):
 
 
 class DecisionRegisterTest(unittest.TestCase):
+    def test_manifest_inventory_cannot_omit_or_change_units(self):
+        from sael.ai.authoring_inventory import inventory
+        manifest = inventory([dict(id='spec1', lines=['Requirement one']),
+                              dict(id='spec2', lines=['Requirement two'])],
+                             snapshot_id='s', profile_id='p')
+        units = manifest['units']
+        self.assertGreater(len(units), 1)
+        result = authoring.evaluate_harness({}, units[:1], [], snapshot_id='s', profile_id='p',
+                                            source_manifest=manifest)
+        self.assertFalse(result['inventory']['complete'])
+        self.assertTrue(result['inventory']['missingInventory'])
+        changed = [dict(u) for u in units]
+        changed[0]['digest'] = 'changed'
+        result = authoring.evaluate_harness({}, changed, [], snapshot_id='s', profile_id='p',
+                                            source_manifest=manifest)
+        self.assertFalse(result['inventory']['complete'])
+        self.assertEqual(result['inventory']['mismatched'], [units[0]['id']])
+
     def test_shared_decision_is_not_counted_twice_and_conflicts_are_retained(self):
         r = authoring.decision_register({"scope": {"decisions": [decision()]},
                                          "normal": {"decisions": [decision()]}})

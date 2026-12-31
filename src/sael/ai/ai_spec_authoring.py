@@ -507,19 +507,27 @@ def review_rule_change(existing_rule, alternative, existing_ref, *, decision_id,
     return {"kind": "decision", "decision": decision}
 
 
-def inventory_status(units):
+def inventory_status(units, expected_ids=None):
     units = list(units)
     ids = [u.get('id') for u in units]
     if any(not _text(i) for i in ids) or len(set(ids)) != len(ids):
         raise ValueError('SourceUnit ids must be present and unique')
-    pending = [u['id'] for u in units if u.get('fetched') is not True]
-    return {"complete": bool(units) and not pending, "pending": pending}
+    if expected_ids is not None and (not isinstance(expected_ids, (list, tuple, set))
+            or any(not _text(i) for i in expected_ids)):
+        raise ValueError('Expected SourceUnit IDs')
+    pending = [u['id'] for u in units if u.get('fetched') is not True or u.get('diagnostics')
+               or ('status' in u and (u['status'] not in ('extracted', 'info_only', 'out_of_scope')
+                   or u['status'] == 'out_of_scope' and u.get('reviewed') is not True))]
+    missing = sorted(set(expected_ids or ()) - set(ids))
+    return {"complete": bool(units) and not pending and not missing, "pending": pending,
+            "missingInventory": missing}
 
 
 def plan_completion(plan, chapter_results, *, source_units=None):
     states = {k: (chapter_results or {}).get(k, {}).get("state") for k in CHAPTER_TEMPLATE}
     units = source_units if source_units is not None else plan.get('sourceUnits')
-    inventory = inventory_status(units) if isinstance(units, list) else {"complete": False, "pending": []}
+    inventory = (inventory_status(units, plan.get('sourceUnitRefs')) if isinstance(units, list)
+                 else {"complete": False, "pending": [], "missingInventory": []})
     unit_ids = {u.get('id') for u in units} if isinstance(units, list) else set()
     def approved(key):
         result = (chapter_results or {}).get(key) or {}
@@ -642,7 +650,7 @@ PENDING_STAGES = ('independent_review', 'human_review')
 
 
 def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, reviews=None, references=None,
-                     chapter_checks=None, applicability=None):
+                     chapter_checks=None, applicability=None, source_manifest=None):
     """Evaluate a pinned candidate package without publishing or approving it.
 
     reviews: {chapterKey: integrate_reviews result}; missing or partial reviews leave the run pending.
@@ -650,7 +658,19 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     chapter_checks and applicability are optional sidecar records for the template assessment.
     """
     units, drafts = list(source_units), list(drafts)
-    inventory = inventory_status(units)
+    inventory = inventory_status(units, plan.get('sourceUnitRefs'))
+    if source_manifest is not None:
+        from .authoring_inventory import check_inventory
+        check_inventory(source_manifest)
+        if (source_manifest['snapshotId'], source_manifest['profileId']) != (snapshot_id, profile_id):
+            raise ValueError('source manifest snapshot/profile mismatch')
+        manifest_units = {u['id']: u for u in source_manifest['units']}
+        inventory = inventory_status(units, list(manifest_units))
+        mismatched = [u['id'] for u in units if u['id'] not in manifest_units or
+                      u.get('digest') != manifest_units[u['id']].get('digest') or
+                      manifest_units[u['id']].get('fetched') is not True]
+        inventory.update(mismatched=mismatched, unavailableArtifacts=source_manifest['unavailableArtifacts'])
+        inventory['complete'] = inventory['complete'] and not mismatched and source_manifest['complete']
     source_index = {u['id']: u for u in units}
     errors, chapters = [], {}
     try:
@@ -779,6 +799,7 @@ if __name__ == '__main__':
     result = evaluate_harness(package['plan'], package['sourceUnits'], package['drafts'],
                               snapshot_id=args.snapshot, profile_id=args.profile,
                               chapter_checks=package.get('chapterChecks'),
-                              applicability=package.get('chapterApplicability'))
+                              applicability=package.get('chapterApplicability'),
+                              source_manifest=package.get('sourceManifest'))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     raise SystemExit(1 if result['state'] == 'blocked' else 0)
