@@ -91,7 +91,7 @@ class FormalReportTests(unittest.TestCase):
         zero = one(dict(GOOD, toolStatus='bounded_pass', depth=0))
         self.assertEqual((zero['normalizedStatus'], zero['acceptance']), ('bounded_no_cex', 'incomplete'))
         self.assertIn('zero_depth_bound', zero['incomplete'])
-        for source in ('DEMO', ' demo ', 'Synthetic', 'NOT_RUN', '', '   ', 7):
+        for source in ('DEMO', ' demo ', 'Synthetic', 'NOT_RUN', 'unverified', 'tooI', '', '   ', 7):
             self.assertFalse(one(dict(GOOD, provenance=source))['countable'], repr(source))
         # Blackboxes are listed (FORM-D04 asks to show them); they do not by themselves block review.
         self.assertEqual(one(dict(GOOD, blackboxes=['u_mem']))['acceptance'], 'reviewable')

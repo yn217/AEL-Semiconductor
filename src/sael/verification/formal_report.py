@@ -17,8 +17,7 @@ UNCOUNTED_PROVENANCE = ('demo', 'synthetic', 'not_run', 'not_implemented')
 
 
 def _countable_provenance(value):
-    return (isinstance(value, str) and bool(value.strip())
-            and value.strip().lower() not in UNCOUNTED_PROVENANCE)
+    return isinstance(value, str) and value.strip().lower() in ('tool', 'imported', 'local')
 
 
 def _flag(entry, name):

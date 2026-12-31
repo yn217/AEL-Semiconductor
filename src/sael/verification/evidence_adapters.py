@@ -13,6 +13,7 @@ from functional_coverage import aggregate
 from .uvm_report import normalize_report as normalize_uvm
 from .uvm_report import TERMINAL_STATES
 from .yosys_smtbmc_report import FORMAT as SMTBMC_FORMAT, normalize_bmc
+from .verilator_coverage_report import FORMAT as VERILATOR_FORMAT, normalize as normalize_verilator
 
 COVERAGE = 'coverage'
 UNSUPPORTED = {
@@ -27,6 +28,10 @@ CLASSIFICATION = dict(product='normalizer_preview', referenceImplementation=Fals
 def normalize_coverage(report, snapshot_id, profile_id):
     if not isinstance(report, dict) or report.get('kind') != COVERAGE:
         raise ValueError('Not a coverage report')
+    if report.get('sourceFormat') is not None:
+        if report['sourceFormat'] != VERILATOR_FORMAT:
+            raise ValueError('Unsupported coverage source format')
+        return normalize_verilator(report, snapshot_id, profile_id)
     if (report.get('snapshotId'), report.get('profileId')) != (snapshot_id, profile_id):
         raise ValueError('Report belongs to another snapshot or profile')
     bins, measurements = report.get('bins'), report.get('measurements')
@@ -116,6 +121,8 @@ def _record(kind, report, digest, run_id, runs):
         item = runs[run_id][0]
         evidence_run = item.get('state', 'unknown') if isinstance(item, dict) else item
     unsupported = list(UNSUPPORTED[kind]) + ([] if run_id else ['dedup_without_run_id'])
+    if kind == 'coverage' and report.get('sourceFormat') == VERILATOR_FORMAT:
+        unsupported = [x for x in unsupported if x != 'tool_native_formats'] + ['functional_bin_semantics']
     if kind == 'formal' and report.get('sourceFormat') == SMTBMC_FORMAT:
         unsupported = [x for x in unsupported if x != 'tool_native_formats'] + ['other_native_formats', 'induction', 'cover']
     countable = _countable(report.get('provenance'))
