@@ -4,7 +4,7 @@ import {reconcileRanges} from './review-ranges.mjs'
 import {createReviewHolds} from './review-holds.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
-import {matchesGroupPreview} from './group-preview.mjs'
+import {matchesGroupPreview,confirmedGroupIds} from './group-preview.mjs'
 // The server checks the snapshot and target digest again under its write lock.
 const states = {proposed:'候補', reproposed:'再提案', approved:'承認済み', rejected:'却下', deferred:'保留', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
@@ -161,7 +161,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('global-target-next').onclick=()=>moveQueueTarget(1)
   const group=new Map(),groupDetails=new Map()
   let samplePlan=null,sampleVersion=0,groupPreview=null,previewVersion=0
-  function clearGroupPreview(){groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
+  const confirmedTargets=new Set()
+  function clearGroupPreview(){confirmedTargets.clear();groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
   function syncGroupScope(){
     const count=samplePlan?.ids.length
     el('group-save').textContent=count?'抽出対象 '+count+' 件を承認':'全対象を承認'
@@ -249,17 +250,23 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       for(const t of result.data.targets){
         const row=add(panel,'section','')
         add(row,'p',t.id+' · '+(t.title||'')+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし'))
+        const label=add(row,'label','この対象の原文・版・根拠を確認した ')
+        const check=document.createElement('input');check.type='checkbox';label.prepend(check)
+        check.onchange=()=>{
+          if(check.checked)confirmedTargets.add(t.id);else confirmedTargets.delete(t.id)
+          el('group-save').disabled=!el('group-confirm').checked||!confirmedGroupIds(result.data.targets,confirmedTargets)||writing||frozen
+        }
         add(row,'p','根拠・接続先: '+(t.references||[]).join(', ')+' · 判断理由: '+t.reason)
       }
     }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
   }
-  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||groupRequest().reviews.some(m=>!m.reason.trim())||writing||frozen}
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!confirmedGroupIds(groupRequest().reviews.map(r=>({id:r.targetId})),confirmedTargets)||!group.size||groupRequest().reviews.some(m=>!m.reason.trim())||writing||frozen}
   el('group-save').onclick=async()=>{
-    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||groupRequest().reviews.some(m=>!m.reason.trim()))return
+    if(writing||frozen||!group.size||!groupPreview||!confirmedGroupIds(groupRequest().reviews.map(r=>({id:r.targetId})),confirmedTargets)||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||groupRequest().reviews.some(m=>!m.reason.trim()))return
     writing=true;update()
     try{
       const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
-        body:JSON.stringify({...groupRequest(),previewDigest:groupPreview.digest})})
+        body:JSON.stringify({...groupRequest(),confirmedIds:confirmedGroupIds(groupRequest().reviews.map(r=>({id:r.targetId})),confirmedTargets),previewDigest:groupPreview.digest})})
       if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
       group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
     }catch(e){status.textContent=e.message;clearGroupPreview()}

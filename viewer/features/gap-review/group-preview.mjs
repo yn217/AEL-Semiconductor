@@ -13,3 +13,10 @@ export function matchesGroupPreview(request,response){
     return target.id===expected.targetId&&target.digest===expected.targetDigest&&target.reason===expected.reason.trim()
   })
 }
+
+// Keep confirmation bound to the exact preview order, including sampled groups.
+export function confirmedGroupIds(targets,confirmed){
+  if(!Array.isArray(targets)||!targets.length||!(confirmed instanceof Set))return null
+  const ids=targets.map(t=>t.id)
+  return new Set(ids).size===ids.length&&confirmed.size===ids.length&&ids.every(id=>confirmed.has(id))?ids:null
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {matchesGroupPreview} from '../viewer/features/gap-review/group-preview.mjs'
+import {matchesGroupPreview,confirmedGroupIds} from '../viewer/features/gap-review/group-preview.mjs'
 
 const request={expectedSnapshotId:'S1',profileId:'P',reviews:[
   {targetId:'A',targetDigest:'da',reason:' checked '},
@@ -24,4 +24,14 @@ test('group preview requires the exact ordered target, digest, reason and versio
     const r=response();change(r)
     assert.equal(matchesGroupPreview(request,r),false)
   }
+})
+
+test('every previewed target requires its own confirmation',()=>{
+  const targets=[{id:'B'},{id:'A'}],confirmed=new Set(['A'])
+  assert.equal(confirmedGroupIds(targets,confirmed),null)
+  confirmed.add('B')
+  assert.deepEqual(confirmedGroupIds(targets,confirmed),['B','A'])
+  confirmed.add('C')
+  assert.equal(confirmedGroupIds(targets,confirmed),null)
+  assert.equal(confirmedGroupIds([{id:'A'},{id:'A'}],new Set(['A'])),null)
 })
