@@ -6,8 +6,8 @@ from .configuration_record_catalog import configuration_catalog
 def resolve_configuration_records(records, profile_ref, *, snapshot, profile, types, expressions, anchor_ids=None):
     """Resolve explicit candidate references without treating labels as expressions.
 
-    types maps type IDs to UInt/Int/Bool/Enum. Expressions map IDs to
-    {snapshotId, profileId, text}; foreign or absent expressions are unknown.
+    Types and expressions are scoped reference descriptors. Their source anchors
+    must resolve in the supplied anchor catalog. Unscoped values stay unknown.
     """
     catalog = configuration_catalog(records, snapshot, profile, anchor_ids=anchor_ids)
     def unknown(reason):
@@ -25,20 +25,29 @@ def resolve_configuration_records(records, profile_ref, *, snapshot, profile, ty
     if not params or len({p["name"] for p in params}) != len(params):
         return unknown("parameter names are missing or ambiguous")
     names = {p["id"]: p["name"] for p in params}
-    def expression(ref):
-        item = expressions.get(ref) if ref else None
-        if (isinstance(item, dict) and (item.get("snapshotId"), item.get("profileId")) == (snapshot, profile)
-                and isinstance(item.get("text"), str)):
-            return item["text"]
-        return None
+    resolved_refs = {}
+    def reference(ref, registry, kind, field):
+        item = registry.get(ref) if ref else None
+        valid = (isinstance(item, dict) and item.get("kind") == kind
+                 and (item.get("snapshotId"), item.get("profileId"), item.get("instancePath"))
+                 == (snapshot, profile, instance)
+                 and isinstance(item.get("sourceAnchorRefs"), list) and bool(item["sourceAnchorRefs"])
+                 and all(isinstance(a, str) and a in anchor_ids for a in item["sourceAnchorRefs"])
+                 and isinstance(item.get(field), str) and bool(item[field].strip()))
+        if ref:
+            resolved_refs[ref] = "resolved" if valid else "unknown"
+        return item[field] if valid else None
+
+    def expression(ref, kind):
+        return reference(ref, expressions, kind, "text")
     specs = {}
     for p in params:
-        spec = dict(type=types.get(p["typeRef"], "unknown"), legalDomain=p["legalDomain"],
+        spec = dict(type=reference(p["typeRef"], types, "Type", "type") or "unknown", legalDomain=p["legalDomain"],
                     defaultValue=p["defaultValue"], dependencyRefs=[names.get(r, r) for r in p["dependencyRefs"]])
         ref = p["derivedExprRef"]
         if ref:
             spec["derivedExprRef"] = ref
-            text = expression(ref)
+            text = expression(ref, "Expression")
             if text is not None:
                 spec["derivedExpr"] = text
         specs[p["name"]] = spec
@@ -64,7 +73,7 @@ def resolve_configuration_records(records, profile_ref, *, snapshot, profile, ty
             specs[name]["type"] = "unknown"
         else:
             overrides[name] = int(value["value"]) if kind == "integer" else value["value"]
-    constraints = [dict(reason=r["reason"], predicateText=expression(r["predicateRef"]), id=r["id"])
+    constraints = [dict(reason=r["reason"], predicateText=expression(r["predicateRef"], "Predicate"), id=r["id"])
                    for r in by_id.values() if r["kind"] == "VariantConstraint" and r["instancePath"] == instance]
     result = rules.resolve(specs, overrides, constraints, profile=profile, snapshot=snapshot)
     for name, (status, source) in blocked.items():
@@ -73,4 +82,4 @@ def resolve_configuration_records(records, profile_ref, *, snapshot, profile, ty
     result["status"] = rules.ILLEGAL if rules.ILLEGAL in statuses else rules.UNKNOWN if rules.UNKNOWN in statuses else rules.LEGAL
     for constraint, outcome in zip(constraints, result["constraints"]):
         outcome["constraintRef"] = constraint["id"]
-    return dict(result, approved=False, provenance=catalog["provenance"])
+    return dict(result, approved=False, provenance=catalog["provenance"], referenceStatus=resolved_refs)

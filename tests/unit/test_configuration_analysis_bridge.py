@@ -5,8 +5,9 @@ from sael.core.configuration_analysis_bridge import resolve_configuration_record
 
 
 def run(values, **kw):
-    options = dict(snapshot="S1", profile="P1", types={"T-INT": "UInt"},
-                   expressions={"E-1": dict(snapshotId="S1", profileId="P1", text="DEPTH >= 1")},
+    scope = dict(snapshotId="S1", profileId="P1", instancePath=["top"], sourceAnchorRefs=["A-1"])
+    options = dict(snapshot="S1", profile="P1", types={"T-INT": dict(scope, kind="Type", type="UInt")},
+                   expressions={"E-1": dict(scope, kind="Predicate", text="DEPTH >= 1")},
                    anchor_ids={"A-1"})
     options.update(kw)
     return resolve_configuration_records(values, "CP-1", **options)
@@ -35,6 +36,22 @@ class ConfigurationAnalysisBridgeTest(unittest.TestCase):
         self.assertEqual(run(records(), snapshot="S2")["status"], "unknown")
         self.assertEqual(run(records(), anchor_ids={"OTHER"})["status"], "unknown")
         self.assertEqual(run(records(), anchor_ids=None)["status"], "unknown")
+
+    def test_foreign_instance_and_unanchored_type_are_unknown(self):
+        scope = dict(snapshotId="S1", profileId="P1", instancePath=["other"], sourceAnchorRefs=["A-1"])
+        result = run(records(), types={"T-INT": dict(scope, kind="Type", type="UInt")})
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["referenceStatus"]["T-INT"], "unknown")
+        scope["instancePath"] = ["top"]
+        scope["sourceAnchorRefs"] = ["missing"]
+        self.assertEqual(run(records(), types={"T-INT": dict(scope, kind="Type", type="UInt")})["status"], "unknown")
+
+    def test_cross_instance_parameter_binding_is_rejected(self):
+        values = records()
+        values[0]["instancePath"] = ["other"]
+        result = run(values)
+        self.assertEqual(result["status"], "unknown")
+        self.assertIn("instance-mismatch", {f["rule"] for f in result["findings"]})
 
     def test_incompatible_binding_is_illegal(self):
         values = records()

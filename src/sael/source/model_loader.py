@@ -906,6 +906,9 @@ def check_configuration_records(records):
             elif (target["baseSnapshotId"], target["profileId"]) != (record["baseSnapshotId"], record["profileId"]):
                 errors.append(dict(rule="snapshot-profile-mismatch", id=record["id"], ref=ref,
                                    message="reference crosses snapshot or profile"))
+            elif target["instancePath"] != record["instancePath"]:
+                errors.append(dict(rule="instance-mismatch", id=record["id"], ref=ref,
+                                   message="parameter reference crosses instance scope"))
     return errors
 
 
