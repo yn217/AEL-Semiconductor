@@ -1,0 +1,322 @@
+{
+  "issue": 63,
+  "parentIssue": 21,
+  "requirements": [
+    "PRD-012"
+  ],
+  "acceptance": [
+    "AT-011",
+    "AT-025"
+  ],
+  "commit": "b6531ba8c9bf45cb3a61fc5601b496ea9808e23a",
+  "commitSource": "git HEAD",
+  "checkoutCommit": "b6531ba8c9bf45cb3a61fc5601b496ea9808e23a",
+  "ciCommit": null,
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "network": "blocked by sitecustomize",
+  "reproduce": "python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py -k the_same_fixture -v",
+  "passCriteria": "stdout, stderr and exit code identical across two runs with hash seeds 0 and 12345; no network attempt; no source file changed; the drifted fixture reports differently",
+  "result": "pass",
+  "cases": [
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "stdoutSha256": [
+        "28c277b07d2dbca4df0662ea326e67b98cf36082d2624d408ef3af1c3ca230dd",
+        "28c277b07d2dbca4df0662ea326e67b98cf36082d2624d408ef3af1c3ca230dd"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "a8ad0719ee1d0bbcd793b967c5c6a587ebd2e6f60121efa37d57212d18e5652e",
+        "a8ad0719ee1d0bbcd793b967c5c6a587ebd2e6f60121efa37d57212d18e5652e"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict",
+        "--verify-repeatability"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "690d33e03a0d76a3c496e8f8ee0d702c3a143f3c22f992f4e5527113326c8c04",
+        "690d33e03a0d76a3c496e8f8ee0d702c3a143f3c22f992f4e5527113326c8c04"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "coverage"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "stdoutSha256": [
+        "9062ca7b8fb14479b77f7f8e38bd4c9ae50d6c23861715b73f0c7c4ca9657477",
+        "9062ca7b8fb14479b77f7f8e38bd4c9ae50d6c23861715b73f0c7c4ca9657477"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "clean",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "evidence",
+        "inputs"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "stdoutSha256": [
+        "61084cbf848730b9ac72eab12383a1328a1b57f1d96d5da34c2f734f836d52d7",
+        "61084cbf848730b9ac72eab12383a1328a1b57f1d96d5da34c2f734f836d52d7"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "clean",
+      "sourcesUnchanged": true,
+      "sourceSha256": {
+        "rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+        "specs/fifo-diagram.svg": "d2974d50d8c6aec048f716ab625ee82092dced189d460429aaecc09043275600",
+        "specs/fifo.md": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+        "verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2",
+        "verif/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0"
+      }
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "0ca1c7a1c47aae19affa264b9034ce2358789c6a8a63a95a195b3f65f7869a3a",
+        "0ca1c7a1c47aae19affa264b9034ce2358789c6a8a63a95a195b3f65f7869a3a"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "5228f63710d9f591333839d4bdf2c02a1963634b78651942b7db2b6c569275fc",
+        "5228f63710d9f591333839d4bdf2c02a1963634b78651942b7db2b6c569275fc"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "check",
+        "--strict",
+        "--verify-repeatability"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        1,
+        1
+      ],
+      "stdoutSha256": [
+        "48701f4b0d9a1d26bcf7a83e5df631fa9306cfc0cdccc36286b605d9bb23c646",
+        "48701f4b0d9a1d26bcf7a83e5df631fa9306cfc0cdccc36286b605d9bb23c646"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "coverage"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "stdoutSha256": [
+        "8a86d2907e19944166cf09f79e301a3f89a6dace0b3093f20454b461eb4abed6",
+        "8a86d2907e19944166cf09f79e301a3f89a6dace0b3093f20454b461eb4abed6"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "drifted",
+      "command": [
+        "python",
+        "sael.py",
+        "--project",
+        "<fixture>",
+        "evidence",
+        "inputs"
+      ],
+      "hashSeeds": [
+        "0",
+        "12345"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "stdoutSha256": [
+        "e6e3377174487d9001fd630eaaa9e5583d1f47a4a1c15391c06cc254669f7889",
+        "e6e3377174487d9001fd630eaaa9e5583d1f47a4a1c15391c06cc254669f7889"
+      ],
+      "stderrSha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    {
+      "fixture": "drifted",
+      "sourcesUnchanged": true,
+      "sourceSha256": {
+        "rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+        "specs/fifo-diagram.svg": "d2974d50d8c6aec048f716ab625ee82092dced189d460429aaecc09043275600",
+        "specs/fifo.md": "5bdff29c3d1b3b418c3489d3f5326bc5c0fabe6158f9df660a3f9d3ee4506aa6",
+        "verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2",
+        "verif/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0"
+      }
+    },
+    {
+      "comparison": "drifted-vs-clean check",
+      "linesOnlyInDrifted": [
+        "snapshotId \"ef32f6561c87179686b4e337b71f75a33ada894ee7a7ba89d73945d5667f9930\"",
+        "error ANC-001 ART-SPEC: Source hash changed",
+        "  \"blocking\": 1,",
+        "  \"errors\": 1,"
+      ]
+    }
+  ]
+}
