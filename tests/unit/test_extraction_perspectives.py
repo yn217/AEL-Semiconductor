@@ -83,6 +83,15 @@ class LibraryTests(unittest.TestCase):
 
 
 class ObligationTests(unittest.TestCase):
+    def test_exact_final_page_has_no_cursor(self):
+        lib = common_library()
+        page = page_obligations('S', occurrences(1), lib, limit=30)
+        self.assertEqual(len(page['items']), 30)
+        self.assertIsNone(page['nextCursor'])
+        for cursor, limit in ((-1, 10), (0, 0), (True, 1)):
+            with self.assertRaises(ValueError):
+                page_obligations('S', occurrences(1), lib, cursor=cursor, limit=limit)
+
     def test_8420_by_30_is_252600_and_paging_is_lazy(self):
         lib, occ = common_library(), occurrences(8420)
         self.assertEqual(expected_count(8420, lib), 252600)

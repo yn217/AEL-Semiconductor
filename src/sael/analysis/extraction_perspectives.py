@@ -293,8 +293,15 @@ def iter_obligations(scope_id, occurrences, library, cursor=0, limit=None):
 
 
 def page_obligations(scope_id, occurrences, library, cursor=0, limit=100):
-    items = list(iter_obligations(scope_id, occurrences, library, cursor, limit))
-    return dict(items=items, nextCursor=cursor + len(items) if len(items) == limit else None)
+    if type(cursor) is not int or cursor < 0 or type(limit) is not int or limit < 1:
+        raise ValueError('cursor must be non-negative and limit must be positive')
+    # Read one extra key so an exactly full final page has no phantom cursor.
+    from itertools import islice
+    items = list(islice(iter_obligations(scope_id, occurrences, library, cursor), limit + 1))
+    more = len(items) > limit
+    if more:
+        items.pop()
+    return dict(items=items, nextCursor=cursor + len(items) if more else None)
 
 
 def unprocessed_obligations(scope_id, occurrences, library, completed_keys):
