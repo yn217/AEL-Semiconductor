@@ -22,7 +22,12 @@ class McpTests(unittest.TestCase):
         result = server.call('verify_selection', args)
         self.assertEqual(result['state'], 'resolved')
         self.assertEqual(result['selection']['target']['elementId'], 'write_gate')
+        self.assertEqual((result['correlationToken'], result['cause']), ('t1', 'programmatic'))
         self.assertEqual(server.call('verify_selection', args)['state'], 'ignored')
+        old_target = dict(args, correlationToken='old-target',
+                          selectionPayload=dict(args['selectionPayload'], revision=0))
+        self.assertEqual(server.call('verify_selection', old_target)['state'], 'stale')
+        self.assertEqual(server.call('verify_selection', dict(args, cause=result['cause']))['state'], 'ignored')
         stale = dict(args, correlationToken='t2', artifactRef=dict(args['artifactRef'], revisionDigest='old'))
         self.assertEqual(server.call('verify_selection', stale)['state'], 'stale')
 

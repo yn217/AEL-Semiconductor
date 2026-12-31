@@ -33,7 +33,7 @@ TOOLS = {
                     schema({"artifactId": STRING, "first": {"type": "integer", "minimum": 1},
                             "count": {"type": "integer", "minimum": 1, "maximum": PAGE}},
                            ["artifactId", "first", "count"])),
-    "verify_selection": ("Check an external SelectionMessage against the pinned snapshot, profile and artifact digest; never resolves or writes",
+    "verify_selection": ("Verify a pinned selection and resolve supported SVG elements read-only; echo correlation metadata for loop prevention",
                          schema({"messageId": STRING, "correlationToken": STRING, "snapshotId": STRING,
                                  "profileId": STRING, "selectionKind": STRING,
                                  "originClientId": STRING, "originPaneId": STRING, "cause": STRING,
@@ -139,6 +139,8 @@ class Server:
                 eid = payload.get("elementId")
                 if isinstance(eid, str) and eid and payload.get("viewId") == view.get("viewId"):
                     target = diagram.target(m, aid, eid)
+                    pins = ('revision', 'contentHash', 'snapshotId', 'profileId', 'contractVersion')
+                    target.update({k: payload[k] for k in pins if k in payload})
                     result = diagram.resolve_targets(m, aid, [target])
                     if result["resolved"]:
                         state, reason = "resolved", "version verified; registered SVG element resolved read-only"
@@ -149,7 +151,8 @@ class Server:
                         state, reason = "stale", "diagram target version differs"
         if state != "ignored" and args.get("cause", "user") == "user":
             self.seen_tokens.add(args["correlationToken"])
-        result = dict(messageId=args["messageId"], state=state, reason=reason,
+        result = dict(messageId=args["messageId"], correlationToken=args['correlationToken'],
+                      cause='programmatic', state=state, reason=reason,
                       versionVerified=reason.startswith("version verified"))
         if state == "resolved":
             result["selection"] = selection
