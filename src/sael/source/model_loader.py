@@ -2432,10 +2432,57 @@ class Model:
             source = self.sources.get(artifact)
             same_section = (prior.get("sectionDigest") is not None and
                             prior["sectionDigest"] == self.spec_basis_digest(anchor_id))
-            if (not source or (source.hash != prior.get("hash") and not same_section)
+            same_comments = (source and source.hash != prior.get("hash") and
+                             self._rtl_comment_insertion_current(anchor_id, source, prior.get("hash")))
+            if (not source or (source.hash != prior.get("hash") and not same_section and not same_comments)
                     or (anchor_id in self.resolved) != prior.get("resolved")):
                 return False
         return True
+
+    def _rtl_comment_insertion_current(self, anchor_id, source, old_hash):
+        """Preserve review only if removing inserted plain comments reproduces the reviewed file."""
+        anchor = self.records.get(anchor_id, {})
+        artifact = self.records.get(anchor.get("artifact"), {})
+        old_line = anchor.get("snapshot", {}).get("span", {}).get("startLine")
+        new_line = self.anchor_spans.get(anchor_id, {}).get("startLine")
+        if (artifact.get("artifactKind") != "rtl" or not old_hash or not old_line or not new_line
+                or not 0 < new_line - old_line <= 1000):
+            return False
+        cache = self.__dict__.setdefault("_comment_insertion_checks", {})
+        delta = new_line - old_line
+        for first in dict.fromkeys((1, old_line)):
+            key = (source.hash, old_hash, first, delta)
+            if key not in cache:
+                hashes = [hashlib.sha256() for _ in range(3)]
+                valid = True
+                try:
+                    with source.path.open("rb") as stream:
+                        source.check(stream)
+                        line = 0
+                        while raw := stream.readline(1024 * 1024):
+                            line += 1
+                            if len(raw) == 1024 * 1024 and not raw.endswith(b"\n"):
+                                valid = False
+                                break
+                            if first <= line < first + delta:
+                                comment = raw.rstrip(b"\r\n").strip()
+                                if (not re.fullmatch(rb"//[ a-zA-Z0-9_.,-]*", comment) or
+                                    re.search(rb"pragma|synopsys|synthesis|translate|verilator|lint|coverage|cadence|vcs",
+                                              comment, re.I)):
+                                    valid = False
+                                    break
+                                continue
+                            lf = raw.removesuffix(b"\n").removesuffix(b"\r") + (b"\n" if raw.endswith(b"\n") else b"")
+                            hashes[0].update(raw)
+                            hashes[1].update(lf)
+                            hashes[2].update(lf.replace(b"\n", b"\r\n"))
+                        source.check(stream)
+                except (OSError, source_index.Changed):
+                    valid = False
+                cache[key] = valid and any(h.hexdigest() == old_hash for h in hashes)
+            if cache[key]:
+                return True
+        return False
 
     def spec_basis_digest(self, anchor_id):
         """Fingerprint the explicit requirement sections owning this spec anchor."""
