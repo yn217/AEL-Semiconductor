@@ -3,7 +3,6 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 from threading import Thread
@@ -18,19 +17,15 @@ import sys as _test_sys
 from pathlib import Path as _TestPath
 _test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
 from unit.test_l2_mshr_fixture import L2MshrVersionedEvidence
-from run_l2_mshr_directed import EXPECTED, TB, run_directed, source_hashes
+from run_l2_mshr_directed import run_directed, source_hashes, testbench_hash
+from run_l2_mshr_workbench import validate_bundle
 from viewer_helpers import enable_follow, show_candidate
 
 
 def install_bundle(fixture, bundle):
     """Import real directed results into the isolated Workbench project."""
-    if bundle["sourceHashes"] != source_hashes(fixture.root):
-        raise ValueError("RTL differs from the simulated sources")
-    if bundle["testbenchHash"] != sha256(TB.read_bytes().replace(b"\r\n", b"\n")).hexdigest():
-        raise ValueError("Testbench differs from the simulated testbench")
-    checks = re.findall(r"^CHECK (VP-MSHR-\d+) (CP-\d+) (PASS)$", bundle["output"], re.M)
-    if checks != EXPECTED or checks != [tuple(row) for row in bundle["checks"]]:
-        raise ValueError("Incomplete directed RTL results")
+    merge_tb = fixture.root / "verif/l2_mshr_merge_boundaries_tb.sv"
+    checks = validate_bundle(bundle, (source_hashes(fixture.root), testbench_hash(merge_tb)))
     log = bundle["output"].encode("utf8")
     (fixture.root / "verif/directed-merge.log").write_bytes(log)
     artifact = dict(schemaVersion=1, kind="Artifact", id="ART-DIRECTED-MERGE", title="Directed merge RTL log",
