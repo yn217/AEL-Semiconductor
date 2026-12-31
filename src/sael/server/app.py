@@ -1323,7 +1323,7 @@ class State:
     def refresh(self, *, cancel_event=None, progress=None, verify=False):
         with self.lock:
             if not verify and self.versions and self.signature(self.versions[0], cancel_event=cancel_event) == self.stamp:
-                return self.versions[0]
+                return self._retain_current_snapshot(self.versions[0], cancel_event)
             previous = self.versions[0] if self.versions else None
             model = model_loader.load(self.project, self.profile, previous=previous,
                                       cancel_event=cancel_event, progress=progress, verify=verify)
@@ -1338,8 +1338,19 @@ class State:
                 progress("browse", 0, None)
             if (verify and previous and model.snapshot_id == previous.snapshot_id
                     and self.signature(previous, cancel_event=cancel_event) == self.stamp):
-                return previous
+                return self._retain_current_snapshot(previous, cancel_event)
             return self.publish(model, cancel_event=cancel_event)
+
+    def _retain_current_snapshot(self, model, cancel_event):
+        """Finish a no-change index job under the same cancellation gate as publication."""
+        if cancel_event is None:
+            return model
+        with self.index_commit_lock:
+            if cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            if self.index_cancel is cancel_event:
+                self.index_cancel = None
+        return model
 
     def publish(self, model, *, cancel_event=None):
         if model.fatal:

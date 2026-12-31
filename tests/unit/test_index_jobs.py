@@ -21,6 +21,28 @@ import source_index
 
 
 class IndexJobTests(unittest.TestCase):
+    def test_cancel_at_unchanged_signature_does_not_finish_as_success(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            published = SimpleNamespace(snapshot_id="published")
+            state.versions, state.stamp = (published,), {"same": 1}
+            cancel = Event()
+            state.index_cancel = cancel
+
+            def signature(*args, **kwargs):
+                cancel.set()
+                return state.stamp
+
+            with patch.object(state, "signature", side_effect=signature):
+                with self.assertRaises(source_index.IndexCancelled):
+                    state.refresh(cancel_event=cancel)
+            self.assertIs(state.versions[0], published)
+            cancel.clear()
+            with patch.object(state, "signature", return_value=state.stamp):
+                self.assertIs(state.refresh(cancel_event=cancel), published)
+            self.assertIsNone(state.index_cancel)
+
     def test_failed_job_persistence_keeps_attached_model(self):
         with TemporaryDirectory() as temporary:
             state = serve.State(SimpleNamespace(project=Path(temporary),
