@@ -26,6 +26,26 @@ class ScopedInterfaceCompareTest(unittest.TestCase):
             with self.assertRaises((ValueError, OSError)):
                 read_endpoint(root, '../p.json')
 
+    def test_instance_local_domains_do_not_establish_a_crossing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            producer = dict(identity=dict(snapshotId='S', profileId='P', instanceId='top.a', domain='clk'),
+                            endpoint=dict(id='port', direction='out', width=8))
+            consumer = dict(identity=dict(snapshotId='S', profileId='P', instanceId='top.b', domain='clk'),
+                            endpoint=dict(id='port', direction='in', width=8))
+            (root / 'p.json').write_text(json.dumps(producer), encoding='utf-8')
+            for domain in ('clk', 'other_clk'):
+                consumer['identity']['domain'] = domain
+                (root / 'c.json').write_text(json.dumps(consumer), encoding='utf-8')
+                result = compare(root, 'p.json', 'c.json')
+                finding = next(f for f in result['findings'] if f['check'] == 'domain')
+                self.assertEqual(finding['status'], 'unknown')
+                self.assertEqual(finding['reason'], 'cross_scope_domain_unconfirmed')
+            consumer['identity'].update(instanceId='top.a', domain='clk')
+            (root / 'c.json').write_text(json.dumps(consumer), encoding='utf-8')
+            finding = next(f for f in compare(root, 'p.json', 'c.json')['findings'] if f['check'] == 'domain')
+            self.assertEqual(finding['status'], 'ok')
+
     def test_conflicting_identity_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -58,11 +58,15 @@ def compare(root, producer_path, consumer_path):
     p, c = dict(producer, id='producer'), dict(consumer, id='consumer')
     binding = dict(id='comparison', producerRef='producer', consumerRef='consumer')
     result = interface_contract.evaluate_binding(binding, [p, c])
-    # Equal local clock names across snapshots/profiles do not establish a shared clock.
-    if (pi['snapshotId'], pi['profileId']) != (ci['snapshotId'], ci['profileId']):
+    # Domain names are local to an instance and configuration. Neither equal
+    # nor different names establish a crossing between independent scopes.
+    # This candidate comparison has no reviewed crossing contract to resolve it.
+    scope = ('snapshotId', 'profileId', 'instanceId')
+    if any(pi[key] != ci[key] for key in scope):
         for finding in result['findings']:
-            if finding['check'] == 'domain' and finding['status'] == 'ok':
+            if finding['check'] == 'domain':
                 finding.update(status='unknown', reason='cross_scope_domain_unconfirmed')
+                finding.pop('crossingContractRequired', None)
         states = {finding['status'] for finding in result['findings']}
         result['status'] = 'mismatch' if 'mismatch' in states else 'unknown' if 'unknown' in states else 'ok'
     fields = ('direction', 'width', 'selection', 'slice', 'resetPolarity', 'resetKind',
