@@ -5,7 +5,7 @@ from sael.source.model_loader import check_arbitration_contract
 
 
 def build_arbitration_bundle(records, arbiter_id, grant_ids, *, snapshot_id, profile,
-                             anchor_ids=None, instance_paths=None):
+                             anchor_ids=None, instance_paths=None, grant_bindings=None):
     """Bind selected grants to one arbiter without inferring an absent arbiterRef.
 
     The caller supplies the association because GrantRecord has no arbiterRef.
@@ -34,6 +34,18 @@ def build_arbitration_bundle(records, arbiter_id, grant_ids, *, snapshot_id, pro
             return dict(status='blocked', reason='grant_instance_mismatch', id=rid)
         if grant['requesterRef'] not in arbiter['requesterRefs']:
             return dict(status='blocked', reason='grant_requester_outside_arbiter', id=rid)
+        possible = [a['id'] for a in by_id.values() if a['kind'] == 'Arbiter'
+                    and a['instancePath'] == grant['instancePath'] and grant['requesterRef'] in a['requesterRefs']]
+        binding = (grant_bindings or {}).get(rid)
+        if binding is not None:
+            refs = binding.get('sourceAnchors') if isinstance(binding, dict) else None
+            if (not isinstance(binding, dict) or binding.get('arbiterId') != arbiter_id
+                    or (binding.get('snapshotId'), binding.get('profile')) != (snapshot_id, profile)
+                    or not isinstance(refs, list) or not refs or anchor_ids is None
+                    or any(not isinstance(ref, str) or ref not in anchor_ids for ref in refs)):
+                return dict(status='blocked', reason='grant_binding_unresolved', id=rid)
+        elif len(possible) != 1:
+            return dict(status='blocked', reason='grant_arbiter_ambiguous', id=rid, candidates=sorted(possible))
         owner = grant['lockOwner']
         if owner['state'] == 'specified' and owner['value'] not in arbiter['requesterRefs']:
             return dict(status='blocked', reason='lock_owner_outside_arbiter', id=rid)
