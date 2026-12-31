@@ -551,6 +551,32 @@ class RunLedger:
             "SELECT key FROM obligations WHERE task_id=? AND key NOT IN (SELECT key FROM results WHERE task_id=?)",
             (task_id, task_id)))
 
+    def plan_completion_preview(self, plan_id, offset=0, limit=50):
+        """Assess processing coverage without treating committed output as human approval."""
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+            raise LedgerError("invalid completion page")
+        plan = self.db.execute("SELECT digest,state FROM plans WHERE plan_id=?", (plan_id,)).fetchone()
+        if not plan:
+            raise LedgerError("unknown plan")
+        counts = self.db.execute("""SELECT COUNT(*),COUNT(r.key) FROM obligations o
+            JOIN tasks t ON t.task_id=o.task_id LEFT JOIN results r ON r.task_id=o.task_id AND r.key=o.key
+            WHERE t.plan_id=?""", (plan_id,)).fetchone()
+        states = {r[0]: r[1] for r in self.db.execute(
+            "SELECT state,COUNT(*) FROM tasks WHERE plan_id=? GROUP BY state", (plan_id,))}
+        missing = self.db.execute("""SELECT o.task_id,o.key,t.state FROM obligations o
+            JOIN tasks t ON t.task_id=o.task_id LEFT JOIN results r ON r.task_id=o.task_id AND r.key=o.key
+            WHERE t.plan_id=? AND r.key IS NULL ORDER BY o.task_id,o.key LIMIT ? OFFSET ?""",
+                                  (plan_id, limit, offset)).fetchall()
+        remaining = counts[0] - counts[1]
+        unresolved = sum(n for state, n in states.items() if state != "COMPLETE")
+        return dict(planId=plan_id, digest=plan[0], state=plan[1], unit="TASK_OBLIGATION_ASSIGNMENT",
+                    expected=counts[0], processed=counts[1], remaining=remaining, taskStates=states,
+                    unresolvedTasks=unresolved, approved=None, excluded=None,
+                    readyForReview=counts[0] > 0 and remaining == 0 and unresolved == 0,
+                    canClose=False, closureBlocker="APPROVAL_EVIDENCE_UNAVAILABLE",
+                    missing=[dict(r) for r in missing], offset=offset,
+                    nextOffset=offset+limit if offset+limit < remaining else None)
+
     def _remaining_query(self):
         return (" FROM obligations o WHERE o.task_id=? AND NOT EXISTS "
                 "(SELECT 1 FROM results r WHERE r.task_id=o.task_id AND r.key=o.key)")

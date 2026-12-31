@@ -198,7 +198,10 @@ def page(root, snapshot, profile, task_id):
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
         details = {section: detail_rows(ledger, task_id, section) for section in
                    ('remaining', 'committed', 'staged', 'attempts', 'dependencies', 'conflicts')}
+        completion = ledger.plan_completion_preview(shard['plan']['planId'] + '-' + dg, limit=1)
+        completion.pop('missing')
         return dict(initialized=True, state=row['state'], priority=priority_row[0] if priority_row else 0, planState=plan_state,
+            completionPreview=completion,
             activeAttemptCount=ledger.db.execute("SELECT COUNT(*) FROM attempts WHERE task_id=? "
                 "AND state IN ('CREATED','RUNNING','RESULT_STAGED')", (task_id,)).fetchone()[0],
             subscriptionHistory=subscription_history,
@@ -307,6 +310,18 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation == 'plan-completion-preview':
+        payload = payload or {}
+        if not isinstance(payload, dict) or set(payload) - {'offset', 'limit'}:
+            raise ValueError('invalid completion page')
+        ledger = open_shard(root, dg, shard, readonly=True)
+        if ledger is None:
+            raise ValueError('ledger not initialized')
+        try:
+            return ledger.plan_completion_preview(shard['plan']['planId'] + '-' + dg,
+                                                  payload.get('offset', 0), payload.get('limit', 50))
+        finally:
+            ledger.close()
     if operation == 'subscription-release':
         if (not isinstance(payload, dict) or set(payload) != {'token'}
                 or not isinstance(payload['token'], str) or not payload['token']):

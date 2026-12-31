@@ -76,6 +76,18 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_plan_completion_keeps_approval_separate_from_processing(self):
+        self.plan(2)
+        preview = self.led.plan_completion_preview("P", limit=1)
+        self.assertEqual((preview['expected'], preview['remaining'], len(preview['missing'])), (2, 2, 1))
+        self.assertEqual(preview['nextOffset'], 1)
+        tid, att, gen = self.run_attempt()
+        self.commit_all(tid, att, gen, self.expected[tid])
+        preview = self.led.plan_completion_preview("P")
+        self.assertTrue(preview['readyForReview'])
+        self.assertIsNone(preview['approved'])
+        self.assertFalse(preview['canClose'])
+
     def test_resource_wait_preserves_requested_pause(self):
         self.plan(2)
         tid, att, gen = self.run_attempt()
