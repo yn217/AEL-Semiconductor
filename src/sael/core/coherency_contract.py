@@ -134,6 +134,14 @@ def _check_line(model, inv, line, rows):
         if _missing_agents(model, rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="agent line state missing")
         return _one(inv, PASS, lineRef=line)
+    if kind == "dirty_requires_owner":
+        if any(r.get("dirty") is True and "owner" in r and r["owner"] is None for r in rows):
+            return _one(inv, VIOLATION, lineRef=line, reason="dirty line has no owner")
+        if any(type(r.get("dirty")) is not bool or "owner" not in r or r["owner"] == "unknown" for r in rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="dirty or owner unknown")
+        if _missing_agents(model, rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="agent line state missing")
+        return _one(inv, PASS, lineRef=line)
     return _one(inv, UNKNOWN, lineRef=line, reason="invariant meaning not specified by docs/52")
 
 

@@ -15,10 +15,14 @@ ROW = dict(snapshotId="s", profileId="p", instancePath="top.a", lineRef="L",
 
 class ScopedAnalysisTest(unittest.TestCase):
     def test_same_line_name_in_distinct_instances_is_not_a_conflict(self):
-        result = analyze_scoped(MODEL, [ROW, dict(ROW, instancePath="top.b", agentRef="b")])
+        model = dict(MODEL, agentRefs=["a", "b"],
+                     stateRefs=[dict(id="W", permission="write"), dict(id="R", permission="read")])
+        rows = [ROW, dict(ROW, agentRef="b", stateRef="R"),
+                dict(ROW, instancePath="top.b", agentRef="b"), dict(ROW, instancePath="top.b", stateRef="R")]
+        result = analyze_scoped(model, rows)
         self.assertEqual([i["lineCoherence"]["invariants"][0]["status"] for i in result["instances"]],
                          ["pass", "pass"])
-        conflict = analyze_scoped(MODEL, [ROW, dict(ROW, agentRef="b")])
+        conflict = analyze_scoped(model, [ROW, dict(ROW, agentRef="b")])
         self.assertEqual(conflict["instances"][0]["lineCoherence"]["invariants"][0]["status"], "violation")
 
     def test_stale_and_unscoped_records_are_not_compared(self):
