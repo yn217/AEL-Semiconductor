@@ -69,9 +69,13 @@ def main():
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
 
                         def open_case():
-                            page.locator('details:has(#interaction-preview-open) > summary').click()
-                            page.locator('#interaction-preview-open').click()
                             dialog = page.get_by_role('dialog', name='動作組合せ候補')
+                            if dialog.is_visible():
+                                dialog.locator('[data-close]').first.click()
+                            menu = page.locator('details:has(#interaction-preview-open)')
+                            if not menu.evaluate('element => element.open'):
+                                menu.locator(':scope > summary').click()
+                            page.locator('#interaction-preview-open').click()
                             dialog.locator('[data-left=READ][data-right=WRITE]').click(timeout=30000)
                             with page.expect_response(lambda r: 'interaction-preview' in r.url and 'case=' in r.url) as info:
                                 dialog.locator('[data-cases] button').first.click()
@@ -123,6 +127,7 @@ def main():
                                     expected = item['jump']
                                 page.evaluate('window.jumps.length=0')
                                 button.click()
+                                expect(dialog, f'{target} jump must close the dialog').to_be_hidden(timeout=5000)
                                 jumps = page.evaluate('window.jumps')
                                 assert len(jumps) == 1, jumps
                                 assert (jumps[0]['artifact'], jumps[0]['span']) == (expected['artifact'], expected['span'])

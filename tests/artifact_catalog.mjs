@@ -16,6 +16,9 @@ records=[{kind:'Artifact',artifactKind:'rtl',id:'NEW',hash:'next'}]
 assert.equal(catalog.get('A1'),undefined)
 assert.equal(catalog.get('NEW'),records[0])
 assert.deepEqual(catalog.list(),records)
+records=[...records,{kind:'Artifact',artifactKind:'log',id:'LOG',hash:'log-hash'}]
+assert.equal(catalog.get('LOG'),records[1])
+assert.deepEqual(catalog.list(),[records[0]])
 
 // Sparse matches must advance even through pages containing no results.
 records=Array.from({length:100000},(_,i)=>({

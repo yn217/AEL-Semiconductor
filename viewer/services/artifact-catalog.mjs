@@ -7,15 +7,16 @@ export function createArtifactCatalog(getRecords){
   function refresh(){
     const records=getRecords()
     if(records===owner)return
-    const next=[]
+    const next=[], index=new Map()
     for(const record of records){
-      if(record.kind==='Artifact'&&record.hash&&kinds.has(record.artifactKind))next.push(record)
+      if(record.kind==='Artifact'&&record.hash){
+        index.set(record.id,record)
+        if(kinds.has(record.artifactKind))next.push(record)
+      }
     }
     next.sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id))
-    const index=new Map()
     const kindsIndex=new Map()
     for(const [position,file] of next.entries()){
-      index.set(file.id,file)
       if(!kindsIndex.has(file.artifactKind))kindsIndex.set(file.artifactKind,[])
       kindsIndex.get(file.artifactKind).push(position)
     }
