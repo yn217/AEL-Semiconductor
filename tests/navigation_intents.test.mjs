@@ -1,8 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createNavigationIntents} from '../viewer/state/navigation-intents.mjs'
+import {createNavigationIntents,workspaceHistoryDirection} from '../viewer/state/navigation-intents.mjs'
 import {createSelectionContext} from '../viewer/state/selection-context.mjs'
 import {createCoordinator,createUserEventGuard} from '../viewer/components/selection-event.mjs'
+
+test('workspace history shortcuts respect editing, modifiers and available visits',()=>{
+  const key={altKey:true,key:'ArrowLeft'}
+  assert.equal(workspaceHistoryDirection(key,{canBack:true}),-1)
+  assert.equal(workspaceHistoryDirection({...key,key:'ArrowRight'},{canForward:true}),1)
+  assert.equal(workspaceHistoryDirection(key,{}),0)
+  for(const extra of [{isComposing:true},{keyCode:229},{ctrlKey:true},{shiftKey:true},
+    {defaultPrevented:true},{target:{isContentEditable:true}},{target:{closest:()=>({})}}])
+    assert.equal(workspaceHistoryDirection({...key,...extra},{canBack:true}),0)
+})
 
 test('direct selection cancels a catalog open, including a late response', async ()=>{
   const intents=createNavigationIntents()

@@ -13,7 +13,7 @@ import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
 import {createSelectionContext,createSelectionChangePublisher,describeSelection,temporalVisitIdentity} from '../state/selection-context.mjs'
 import {readWorkspaceDeepLink} from '../state/workspace-deep-link.mjs'
-import {createNavigationIntents} from '../state/navigation-intents.mjs'
+import {createNavigationIntents,workspaceHistoryDirection} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
 import {waitForShared,createSharedReads} from '../services/wait-for-shared.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
@@ -7422,8 +7422,9 @@ document.onkeydown=e=>{
     quickOffset=0;openQuick()
     return
   }
-  if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
-    e.preventDefault();moveHistory(pos+(e.key==='ArrowLeft'?-1:1));return
+  const historyStep=workspaceHistoryDirection(e,{canBack:pos>0,canForward:pos+1<visits.length})
+  if(historyStep){
+    e.preventDefault();if(!e.repeat)moveHistory(pos+historyStep);return
   }
   const focusedPane=e.target.closest('#spec,#rtl,#verification')?.id
   const activeScopes=['workbench','project',...(focusedPane?[focusedPane==='spec'?'spec':'right']:[])]
