@@ -4,6 +4,7 @@ from functools import lru_cache
 
 from sael.project.resources import RESOURCE_ROOT
 from sael.source.model_loader import load_memory_candidate
+from sael.source.contract_scope import project_anchor_catalog
 
 
 @lru_cache(maxsize=1)
@@ -54,3 +55,20 @@ def check_scoped_memory_candidates(records, *, snapshot, profile, instance_path,
     if problems:
         return result("invalid", problems=problems, unchecked=unchecked)
     return result("candidate", accepted=accepted, unchecked=unchecked)
+
+
+def check_project_memory_candidates(records, model, *, instance_path, instance_paths=None):
+    """Bind candidates to the loaded project. Instance existence needs an elaborated catalog."""
+    snapshot, profile = getattr(model, 'snapshot_id', None), getattr(model, 'profile', None)
+    if not snapshot or not profile:
+        return dict(status='unknown', accepted=[], problems=[dict(code='project_scope_unavailable')], approved=False)
+    catalog = project_anchor_catalog(model, snapshot, profile)
+    result = check_scoped_memory_candidates(records, snapshot=snapshot, profile=profile,
+                                            instance_path=instance_path, anchor_ids=catalog)
+    result['instanceStatus'] = 'unchecked' if instance_paths is None else 'resolved'
+    if instance_paths is not None and tuple(instance_path or ()) not in instance_paths:
+        result.update(status='invalid', accepted=[], instanceStatus='unresolved')
+        result['problems'].append(dict(code='unresolved_instance', path=list(instance_path or ())))
+    result['sourceLinks'] = {ref: catalog[ref] for r in result['accepted']
+                             for ref in r['sourceAnchors'] if catalog and ref in catalog}
+    return result

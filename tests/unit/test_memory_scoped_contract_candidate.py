@@ -1,8 +1,9 @@
 """Focused #325 tests for source-bound memory candidates."""
 import unittest
+from types import SimpleNamespace
 
 from test_memory_contract_model import memory, port, rule
-from sael.core.memory_scoped_contract_candidate import check_scoped_memory_candidates
+from sael.core.memory_scoped_contract_candidate import check_scoped_memory_candidates, check_project_memory_candidates
 
 
 def records():
@@ -16,6 +17,19 @@ def check(values, **overrides):
 
 
 class ScopedMemoryCandidateTest(unittest.TestCase):
+    def test_project_catalog_rejects_stale_sources_and_unknown_instances(self):
+        model = SimpleNamespace(snapshot_id='SNAP-1', profile='p1', resolved={'ANC-1'},
+            anchor_spans={'ANC-1': {'startLine': 1}}, stale=set(), records={
+                'ANC-1': dict(kind='Anchor', artifact='ART-1'), 'ART-1': dict(kind='Artifact')})
+        path = ['top', 'u_ram']
+        result = check_project_memory_candidates(records(), model, instance_path=path, instance_paths={tuple(path)})
+        self.assertEqual((result['status'], result['instanceStatus']), ('candidate', 'resolved'))
+        model.stale.add('ART-1')
+        result = check_project_memory_candidates(records(), model, instance_path=path, instance_paths=set())
+        self.assertEqual(result['accepted'], [])
+        self.assertIn('unresolved_anchor', {p['code'] for p in result['problems']})
+        self.assertEqual(result['instanceStatus'], 'unresolved')
+
     def test_unknown_results_are_preserved(self):
         values = records()
         values[-1]["readResult"] = "unknown"
