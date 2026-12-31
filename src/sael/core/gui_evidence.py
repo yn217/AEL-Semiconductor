@@ -55,6 +55,9 @@ def verify_execution_report(run, obligations, root):
             assertions = row.get("assertions")
             if not isinstance(assertions, list) or not assertions:
                 return ["EXECUTION_REPORT_ASSERTIONS_REQUIRED"]
+            oracle = obligations[oid].get("assertionOracle")
+            if not isinstance(oracle, dict) or not oracle or any(not isinstance(k, str) or not k for k in oracle):
+                return ["OBLIGATION_ASSERTION_ORACLE_REQUIRED"]
             ids = set()
             for assertion in assertions:
                 if (not isinstance(assertion, dict) or not isinstance(assertion.get("id"), str)
@@ -63,6 +66,12 @@ def verify_execution_report(run, obligations, root):
                         or json.dumps(assertion["expected"], sort_keys=True) != json.dumps(assertion["actual"], sort_keys=True)):
                     return ["EXECUTION_REPORT_ASSERTION_FAILED"]
                 ids.add(assertion["id"])
+                if (assertion["id"] not in oracle or
+                        json.dumps(assertion["expected"], sort_keys=True, allow_nan=False) !=
+                        json.dumps(oracle[assertion["id"]], sort_keys=True, allow_nan=False)):
+                    return ["EXECUTION_REPORT_ORACLE_MISMATCH"]
+            if ids != set(oracle):
+                return ["EXECUTION_REPORT_ORACLE_COVERAGE_MISMATCH"]
         return [] if seen == expected else ["EXECUTION_REPORT_COVERAGE_MISMATCH"]
     except (OSError, ValueError, TypeError, RuntimeError):
         return ["EXECUTION_REPORT_UNAVAILABLE"]

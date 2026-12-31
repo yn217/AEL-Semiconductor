@@ -14,7 +14,7 @@ D = "a" * 64
 
 def ob(i, severity="critical", rev="r1", expected="FIFO Full=1 write is rejected"):
     return {**{f: "x" for f in gate.OBLIGATION_FIELDS}, "obligationId": i, "severity": severity,
-            "specRevision": rev, "expected": expected + i}
+            "specRevision": rev, "expected": expected + i, "assertionOracle": {"reject": False}}
 
 
 def run(ids, result="PASS", rev="r1", **extra):
@@ -88,6 +88,13 @@ class GateTest(unittest.TestCase):
                 [ob("O1")], manifests, [], specs, baseline, reviews, provisional=False,
                 evidence_root=directory)["gates"]["G0"]["reasons"])
             report["results"][0]["assertions"][0]["actual"] = False
+            report["results"][0]["assertions"][0].update(expected=True, actual=True)
+            report_path.write_text(json.dumps(report), encoding="utf8")
+            manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+            self.assertIn("EXECUTION_ASSERTIONS_UNVERIFIED", gate.evaluate_gui_gates(
+                [ob("O1")], manifests, [], specs, baseline, reviews, provisional=False,
+                evidence_root=directory)["gates"]["G0"]["reasons"])
+            report["results"][0]["assertions"][0].update(expected=False, actual=False)
             report_path.write_text(json.dumps(report), encoding="utf8")
             manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
             evidence.write_bytes(b"changed evidence")
@@ -114,7 +121,8 @@ class GateTest(unittest.TestCase):
 
     def test_coverage_indexes_run_members_once(self):
         obs = [ob("O%d" % i) for i in range(100)]
-        runs = [run([o["obligationId"] for o in obs]), run(["O2"], rev="old")]
+        runs = [run([o["obligationId"] for o in obs]),
+                run(["O2"], rev="old", finishedAt="2026-01-01T00:02:00Z")]
         with patch.object(gate, "validate_manifest", wraps=gate.validate_manifest) as validate:
             cov = gate.coverage(obs, runs)
         self.assertEqual(validate.call_count, 2)

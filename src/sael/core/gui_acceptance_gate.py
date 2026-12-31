@@ -131,7 +131,9 @@ def coverage(obligations, runs, approvals=(), provisional=False):
     """Expected E, executed V, current PASS P, approved A and approved not-applicable X, kept separate."""
     expected = {o["obligationId"] for o in obligations}
     candidates = {}
+    manifest_validity = {}
     for run in runs:
+        manifest_validity[id(run)] = not validate_manifest(run)
         for oid in run.get("obligationIds") or []:
             if oid in expected:
                 candidates.setdefault(oid, []).append(run)
@@ -157,7 +159,8 @@ def coverage(obligations, runs, approvals=(), provisional=False):
         if run is None:
             results[oid] = "UNKNOWN"
             continue
-        valid = not validate_manifest(run)
+        key = id(run)
+        valid = manifest_validity[key]
         status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
         if status == "PASS" and run.get("flaky") is True:
             status = "FLAKY"
