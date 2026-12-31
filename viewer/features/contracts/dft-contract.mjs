@@ -1,6 +1,7 @@
 import {jumpToAnchor} from '../../components/hierarchy.js'
 // Renders Core results (dft_contract.py build_view) as table models. No judgement here: unknown stays unknown.
-const cell=v=>v===undefined||v===null||v===''||(typeof v==='object'&&!Array.isArray(v))?'unknown':Array.isArray(v)?v.join(', '):String(v)
+const cell=v=>v===undefined||v===null||v===''||(typeof v==='object'&&!Array.isArray(v))?'unknown':
+  Array.isArray(v)?(v.length?v.map(cell).join(', '):'[]'):String(v)
 const table=(columns,rows)=>({columns,rows:rows.map(r=>({id:r.id,anchorRef:r.anchorRef,span:r.span,
   reportAnchorRef:typeof r.reportAnchorRef==='string'&&r.reportAnchorRef?r.reportAnchorRef:null,
   rtlAnchorRefs:Array.isArray(r.rtlAnchorRefs)?r.rtlAnchorRefs:[],
@@ -15,7 +16,7 @@ export function dftTables(view){
   if(!view||!view.modes)throw new Error('dft view required')
   return {
     profile:view.profile,snapshot:view.snapshot,
-    modes:table(['id','kind','entryConditions','exitConditions','clockRefs','resetRules','scanEnableRule'],view.modes.rows),
+    modes:table(['id','kind','entryConditions','exitConditions','clockRefs','resetRules','scanEnableRule','allowedFunctionalOperations'],view.modes.rows),
     chains:table(['id','modeRef','clockDomainRef','elementCount','phases'],view.chains.rows),
     memories:table(['id','status','testRefs','exclusionReason'],view.memories.rows),
     report:table(['id','memoryRef','result','applicability','execution','exclusionReason'],view.report.rows),

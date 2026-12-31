@@ -35,6 +35,14 @@ test('undetermined marker object shows unknown, never [object Object]',()=>{
   const t=dftTables({modes:{rows:[{id:'M',entryConditions:{status:'unknown'}}],findings:[]},chains:e,memories:e,report:e})
   assert.equal(t.modes.rows[0].cells[t.modes.columns.indexOf('entryConditions')],'unknown')
 })
+
+test('mode lists retain empty and unknown elements',()=>{
+  const e={rows:[],findings:[]}
+  const t=dftTables({modes:{rows:[{id:'M',clockRefs:['CLK',{status:'unknown'}],allowedFunctionalOperations:[]}],findings:[]},chains:e,memories:e,report:e})
+  const row=t.modes.rows[0]
+  assert.equal(row.cells[t.modes.columns.indexOf('clockRefs')],'CLK, unknown')
+  assert.equal(row.cells[t.modes.columns.indexOf('allowedFunctionalOperations')],'[]')
+})
 test('row selection returns id and source anchor; unknown id returns null',()=>{
   const t=dftTables(view)
   assert.deepEqual(selectDftRow(t,'memories','MEM-B'),{id:'MEM-B',anchorRef:'ANC-B',span:{startLine:1,endLine:2}})

@@ -226,6 +226,8 @@ def mode_table(modes):
     _ids(modes, findings, "mode")
     for mode in modes:
         row = dict(_label(mode), kind=mode.get("kind"))
+        row["allowedFunctionalOperations"] = (_shown(mode["allowedFunctionalOperations"])
+                                              if "allowedFunctionalOperations" in mode else UNKNOWN)
         if mode.get("kind") not in MODE_KINDS:
             findings.append(dict(code="MODE_KIND_UNKNOWN", **_label(mode)))
         for key in ("entryConditions", "exitConditions", "clockRefs", "resetRules", "scanEnableRule"):
