@@ -441,6 +441,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(plan.status, "needs_input")
         self.assertEqual(plan.assignments, ())
         self.assertEqual(plan.unprocessed, request.slices)
+        # Configuration strings must never count as explicit permission.
+        for switch, allowed in (("false", True), (True, "false"), (1, True)):
+            with self.subTest(switch=switch, allowed=allowed):
+                plan = self.router.plan(replace(request, external_allowed=allowed), [self.general],
+                                        external_send_enabled=switch)
+                self.assertEqual(plan.assignments, ())
 
     def test_sensitivity_must_be_explicitly_supported(self):
         request = task("propose_pattern", [part("REQ-BUNDLE", 40_000, artifact="REQ-1")],

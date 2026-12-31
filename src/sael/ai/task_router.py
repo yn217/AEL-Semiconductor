@@ -1137,7 +1137,8 @@ class TaskRouter:
         task.prepare_digest(cancel_event)
         providers = tuple(p for p in providers if p.enabled and task.kind in p.capabilities
                           and task.sensitivity in p.allowed_sensitivity
-                          and (p.is_local or (external_send_enabled and task.external_allowed)))
+                          and (p.is_local is True or (p.is_local is False and external_send_enabled is True
+                                                     and task.external_allowed is True)))
         source_bytes = 0
         if task.kind in {"propose_checkpoint_links", "review_change_impact"}:
             try:
@@ -1318,7 +1319,8 @@ class TaskRouter:
             raise ValueError("assignment ranges or context size do not match current task")
         if task.preamble_digest != assignment.preamble_digest:
             raise ValueError("structured task context changed since route planning")
-        if not assignment.is_local and not (external_send_enabled and task.external_allowed):
+        if assignment.is_local is not True and not (assignment.is_local is False and
+                external_send_enabled is True and task.external_allowed is True):
             raise PermissionError("external context delivery is disabled")
         contexts = []
         for ref in assignment.slices:
