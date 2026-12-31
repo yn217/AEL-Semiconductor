@@ -14,6 +14,20 @@ from sael.core.interrupt_analysis_adapter import analyze_interrupt_source
 
 
 class InterruptScopedAcceptance(unittest.TestCase):
+    def test_at01_at02_sampled_controls_and_ack_are_independent(self):
+        stimuli = [dict(cycle=0, event=0, mask=0, reset=1, clear=0, ack=0),
+                   dict(cycle=1, event=1, mask=1, reset=0, clear=0, ack=1)]
+        samples = [dict(cycle=0, rawEvent=0, pending=0, mask=0, irq=0, ack=0),
+                   dict(cycle=1, rawEvent=1, pending=1, mask=1, irq=0, ack=1)]
+        scope = dict(snapshot='S', profile='P', sample_snapshot='S', sample_profile='P')
+        self.assertEqual(irq.compare_sampled_trace(NOTIFY, stimuli, samples, **scope)['status'], 'match')
+        faulty = [samples[0], dict(samples[1], pending=0)]
+        result = irq.compare_sampled_trace(NOTIFY, stimuli, faulty, **scope)
+        self.assertEqual(result['status'], 'mismatch')
+        self.assertEqual(result['rows'][1]['comparison']['pending'], 'mismatch')
+        missing = [stimuli[0], {k: v for k, v in stimuli[1].items() if k != 'clear'}]
+        self.assertEqual(irq.compare_sampled_trace(NOTIFY, missing, samples, **scope)['status'], 'unknown')
+
     def test_45_AT_01(self):
         for pending, event, previous, mask, clear in itertools.product((0, 1), repeat=5):
             for priority in ('hw_set', 'sw_clear'):
