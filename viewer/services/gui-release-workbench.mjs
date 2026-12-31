@@ -125,6 +125,18 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
       table.append(row)
     }
     root.append(table)
+    if(data.report.findings?.length){
+      const heading=document.createElement('h4');heading.textContent='課題別の問題・再試験';root.append(heading)
+      for(const finding of data.report.findings){
+        const detail=document.createElement('details'),label=document.createElement('summary'),body=document.createElement('pre')
+        label.textContent=[finding.taskId,finding.step,finding.id,finding.severity,finding.status].join(' · ')
+        body.textContent=[['分類',finding.category],['再現',finding.reproduction],['期待',finding.expected],
+          ['実際',finding.actual],['証跡',finding.evidenceRef],['改善案',finding.improvement],
+          ['再試験条件',finding.retestCondition],['再試験',finding.retest?JSON.stringify(finding.retest):'未実施']]
+          .map(([key,value])=>key+' · '+value).join('\n')
+        detail.append(label,body);root.append(detail)
+      }
+    }
     if(data.report.gaze){
       const heading=document.createElement('h4');heading.textContent='視線集計（校正済み・同意済みのみ）';root.append(heading)
       const gazeTable=document.createElement('table'),head=document.createElement('tr')

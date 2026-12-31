@@ -28,6 +28,23 @@ def study():
 
 
 class UsabilityObservations(unittest.TestCase):
+    def test_findings_require_target_and_observed_retest_on_new_build(self):
+        data = study()
+        finding = dict(id='F1', taskId=FIFO_TASK['id'], step='compare', category='missing-information',
+                       severity='major', reproduction='Open comparison', expected='Show evidence',
+                       actual='Evidence hidden', evidenceRef='E1', improvement='Show evidence panel',
+                       retestCondition='Repeat comparison', retest=dict(guiBuild='build2', result='PASS',
+                       evidenceDigest='a'*64, reviewRef='R1'))
+        data['findings'] = [finding]
+        self.assertEqual(analyze(data)['findings'][0]['status'], 'RETEST_REQUIRED')
+        data['measurementType'] = 'observed'
+        self.assertEqual(analyze(data)['findings'][0]['status'], 'RETEST_REPORTED_PASS')
+        finding['retest']['guiBuild'] = 'build1'
+        self.assertEqual(analyze(data)['findings'][0]['status'], 'RETEST_REQUIRED')
+        finding['taskId'] = 'unknown'
+        with self.assertRaises(ValueError):
+            analyze(data)
+
     def test_design_checks_counterbalance_and_equivalent_fixtures(self):
         data = study()
         data['design'] = dict(baseline='A', candidate='B', equivalenceReview='review1',

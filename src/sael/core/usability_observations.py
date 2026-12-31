@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 
 from . import usability_eval as evaluation
 from .usability_design import analyze_design
+from .usability_findings import analyze_findings
 
 
 _KEY = ("participantId", "taskId", "condition")
@@ -106,7 +107,7 @@ def analyze(document):
     Missing attempts remain in the accuracy denominator. Provenance is declared by
     the supplier and is never independently verified by this function.
     """
-    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison", "gaze", "design"))
+    _fields(document, ("measurementType", "context", "tasks", "assignments", "attempts", "events", "comparison", "gaze", "design", "findings"))
     if document.get("measurementType") not in ("observed", "synthetic"):
         raise ValueError("measurementType must be observed or synthetic")
     context = document.get("context")
@@ -238,6 +239,7 @@ def analyze(document):
             raise ValueError("Study design must match comparison conditions")
         design = analyze_design(document["design"], assigned, attempts, evaluation)
     gaze = _gaze_summary(document["gaze"], assigned, attempts) if "gaze" in document else None
-    return dict(measurementType=document["measurementType"], context=context, groups=results, gaze=gaze,
+    findings = analyze_findings(document.get('findings', []), tasks, context, document['measurementType'])
+    return dict(measurementType=document["measurementType"], context=context, groups=results, gaze=gaze, findings=findings,
                 pairedTimeComparison=comparison, qualityComparison=quality, studyDesign=design,
                 interpretation="Declared observations only; no human acceptance or causal improvement is established.")

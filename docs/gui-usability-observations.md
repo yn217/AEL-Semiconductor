@@ -23,3 +23,7 @@ python -B tools/gui_usability_report.py tests/contracts/gui-usability-study-synt
 未実行の割当は精度の分母に残る。時間は完了かつ測定された試行のみを集計し、操作ログがない群の操作数は不明とする。操作数の測定対象試行数も表示する。少数標本は警告し、対応比較では参加者単位で再標本化する。時間差だけで改善を認定しない。
 
 評価計画、仮説、NASA-TLX、自由記述、同意と保存期間は適切なアクセス制御下で別途管理する。本ツールは画面録画、視線座標、個人評価の収集を行わない。入力前に同意を確認し、撤回時は元データと既存集計を保存方針に従って削除・再集計する。アクセス制御と保存期限は評価担当者が管理する。実際の GUI 操作と独立した採点を経るまで、人間評価は未実施として扱う。
+
+## 問題と再試験
+
+任意の findings に id、taskId、step、category、severity、reproduction、expected、actual、evidenceRef、improvement、retestCondition を記録できる。説明には参加者情報や機密原文を含めない。retest は guiBuild、result、evidenceDigest、reviewRef を指定する。観測データで元のビルドと異なる場合も報告結果として表示し、独立承認とは扱わない。
