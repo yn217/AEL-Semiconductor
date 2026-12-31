@@ -78,6 +78,7 @@ def select_input(targets):
 # established from syntax plus approved evidence is reported as unknown.
 import itertools
 import re
+from bisect import bisect_right
 
 import sv_adapter
 
@@ -294,7 +295,7 @@ class _Source:
         self.starts = [0] + [i + 1 for i, byte in enumerate(self.raw) if byte == 10]
 
     def position(self, offset):
-        line = max(i for i, start in enumerate(self.starts) if start <= offset) if offset else 0
+        line = bisect_right(self.starts, offset) - 1
         column = len(self.raw[self.starts[line]:offset].decode("utf8", "replace")) + 1
         return line + 1, column
 
@@ -433,7 +434,7 @@ class _Extractor:
         for child in _children(node, self.syntax):
             if child.kind.name.endswith("AssignmentExpression"):
                 self.assignment(child, [], ctx)
-            elif child.kind.name == "SeparatedList" or True:
+            else:
                 for inner in _children(child, self.syntax):
                     if inner.kind.name.endswith("AssignmentExpression"):
                         self.assignment(inner, [], ctx)

@@ -23,6 +23,13 @@ def ob(oid, **kw):
 
 
 class Targets(unittest.TestCase):
+    def test_tbd_literal_is_not_generatable(self):
+        for value in (None, '', 'TBD', 'unknown'):
+            exp = dict(kind='literal', value=value, sourceAnchorRefs=['ANC-1'])
+            self.assertEqual(m.classify(ob('OB1'), dict(expectation=exp))[0], 'spec_undecided')
+        exp = dict(kind='literal', value=0, sourceAnchorRefs=['ANC-1'])
+        self.assertEqual(m.classify(ob('OB1'), dict(expectation=exp))[0], 'generatable')
+
     def test_join_and_key(self):
         cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL),
                                              dict(id="E2", obligationRefs=["OB1"], expectation=None)])]

@@ -383,6 +383,15 @@ class TwoStageRunTest(unittest.TestCase):
         self.keys = r.issue_target_keys(self.plan, applicability={('U1', 'SR-01'): 'applicable'})
         self.key = next(k for k in self.keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
 
+    def test_unretrieved_plan_unit_downgrades_finding(self):
+        plan = r.build_plan('S1', 'P1', ['U1', 'U2'], ['REQ-1'])
+        keys = r.issue_target_keys(plan, applicability={('U1', 'SR-01'): 'applicable'})
+        key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+        out = r.run_two_stage(plan, keys,
+            lambda p: [finding(targetKey=key['keyId'])], lambda p: [],
+            key['keyId'], 'SR-01', ['U1'], ['spec'])
+        self.assertEqual(out['integration']['bundles'][0]['classifications'], ['incomplete_search'])
+
     def run_pair(self, keys, plan, seen):
         def a(payload):
             seen.append(('A', payload))

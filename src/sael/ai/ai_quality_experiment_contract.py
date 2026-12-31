@@ -57,7 +57,7 @@ def validate_gold_evidence(gold, *, snapshot_id, profile_id, sources, reviews):
                 errors.append(case["id"] + ": reviewer identity or version mismatch " + ref)
                 continue
             if (case["id"] in review.get("caseIds", [])
-                    and set(case["sourceRefs"]) <= set(review.get("sourceRefs", []))
+                    and refs <= set(review.get("sourceRefs", []))
                     and review.get("decision") == "approved"):
                 approved = True
         if not approved:

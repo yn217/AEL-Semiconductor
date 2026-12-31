@@ -46,6 +46,11 @@ def _expectation_state(expectation):
     value = expectation.get("expectation")
     if not isinstance(value, dict) or value.get("kind") not in EXPECTATION_KINDS:
         return "spec_undecided", "expectation undecided"
+    if value["kind"] in ("literal", "expression"):
+        literal = value.get("value")
+        if (literal is None or isinstance(literal, str) and
+                literal.strip().casefold() in ("", "tbd", "todo", "unknown", "未定", "未確定")):
+            return "spec_undecided", "expectation value undecided"
     if not value.get("sourceAnchorRefs"):
         return "insufficient_material", "expectation has no source anchor"
     return None, ""

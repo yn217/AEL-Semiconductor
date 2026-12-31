@@ -32,9 +32,12 @@ class EvidenceTest(unittest.TestCase):
         source["contentDigest"] = "sha256:" + hashlib.sha256(b"full").hexdigest()
         sources = {"SRC": source, "ANC": source}
         review = dict(reviewerId="reviewer", snapshotId="S", profileId="P", caseIds=["CASE-GOLD"],
-                      sourceRefs=["SRC"], decision="approved")
+                      sourceRefs=["SRC", "ANC"], decision="approved")
         args = dict(snapshot_id="S", profile_id="P", sources=sources, reviews={"reviewer": review})
         self.assertEqual(validate_gold_evidence(g, **args)["status"], "ready")
+        review["sourceRefs"] = ["SRC"]
+        self.assertEqual(validate_gold_evidence(g, **args)["status"], "unknown")
+        review["sourceRefs"] = ["SRC", "ANC"]
         self.assertEqual(validate_gold_evidence(g, **(args | {"reviews": {}}))["status"], "unknown")
         source["text"] = "modified"
         self.assertEqual(validate_gold_evidence(g, **args)["status"], "invalid")

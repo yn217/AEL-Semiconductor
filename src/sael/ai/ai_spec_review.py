@@ -586,6 +586,7 @@ def integrate_independent_reviews(plan, issued_key, source_units, allowed_materi
                     raise ReviewError(role + ': search scope outside plan')
                 if isinstance(f.get('missingUnits'), list) and all(not _blank(u) for u in f['missingUnits']):
                     f['missingUnits'] = list(dict.fromkeys(f['missingUnits']
+                        + [u for u in plan['sourceUnitRefs'] if u not in units]
                         + [u for u in scope_units if u not in units]))
             checked_findings.append(f)
         manifests[role] = expected
