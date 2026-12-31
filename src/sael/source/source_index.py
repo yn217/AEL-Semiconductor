@@ -13,6 +13,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from operator import itemgetter
 from pathlib import Path
+from .search_blocks import search_blocks
 
 STRIDE = 256
 SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
@@ -1507,7 +1508,8 @@ class Source:
                 if cancel is not None and cancel.is_set():
                     raise IndexCancelled("source search canceled")
                 size = 4096 if length == 0 else 64 * 1024
-                chunk = stream.read(min(size, budget - length))
+                chunk = search_blocks.read(stream, (str(self.path), self.stamp, self.hash),
+                                           min(size, budget - length))
                 if not chunk:
                     break
                 if not chunk.isascii():

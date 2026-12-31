@@ -11,6 +11,27 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_search_blocks_reuse_versioned_reads_and_bound_memory(self):
+        from io import BytesIO
+        from sael.source.search_blocks import SearchBlocks
+        class CountingStream(BytesIO):
+            reads = 0
+            def read(self, size=-1):
+                self.reads += 1
+                return super().read(size)
+        stream = CountingStream(b'abcdefghijklmnop')
+        cache = SearchBlocks(block_size=4, max_bytes=8)
+        stream.seek(2)
+        self.assertEqual(cache.read(stream, 'v1', 5), b'cdefg')
+        self.assertEqual(stream.tell(), 7)
+        stream.seek(1)
+        self.assertEqual(cache.read(stream, 'v1', 6), b'bcdefg')
+        self.assertEqual(stream.reads, 2)
+        stream.seek(0)
+        self.assertEqual(cache.read(stream, 'v2', 4), b'abcd')
+        self.assertEqual(stream.reads, 3)
+        self.assertLessEqual(cache.bytes, 8)
+
     def test_ascii_crlf_skip_preserves_byte_and_column_at_split(self):
         from source_index import LIMIT
         with tempfile.TemporaryDirectory() as tmp:
