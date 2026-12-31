@@ -60,6 +60,17 @@ class BackupRestore(unittest.TestCase):
     def snapshot_files(self):
         return {p.name: p.read_bytes() for p in self.src.glob("*.db")}
 
+    def test_unfinished_restore_journal_blocks_retry_without_modification(self):
+        br.create_backup(self.paths, self.bak)
+        journal = self.src.with_name(self.src.name + '.recovery-journal.json')
+        journal.write_text('{"state":"staging"}', encoding='utf8')
+        before = self.snapshot_files()
+        self.assertIn('recovery_required', br.preview_database_restore(self.bak, self.src)['blockers'])
+        with self.assertRaisesRegex(br.BackupRejected, 'recovery_required'):
+            br.restore_databases(self.bak, self.src, approve_overwrite=True)
+        self.assertEqual(journal.read_text(encoding='utf8'), '{"state":"staging"}')
+        self.assertEqual(before, self.snapshot_files())
+
     def test_backup_hash_streams_large_files(self):
         path = self.root / "large.bin"
         expected = hashlib.sha256()

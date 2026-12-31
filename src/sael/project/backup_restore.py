@@ -395,13 +395,17 @@ def preview_database_restore(backup, target):
     manifest = verify_backup(backup)
     blockers = []
     resolved_backup, resolved_target = backup.resolve(), target.resolve()
+    if target.is_symlink():
+        blockers.append("target_symlink")
     if (resolved_backup == resolved_target or resolved_backup in resolved_target.parents
             or resolved_target in resolved_backup.parents):
         blockers.append("overlapping_paths")
     exists = target.exists()
     if exists and not target.is_dir():
         blockers.append("target_not_directory")
-    if target.with_name(target.name + ".restore-staging").exists() or target.with_name(target.name + ".prev").exists():
+    recovery_paths = [target.with_name(target.name + suffix)
+                      for suffix in (".restore-staging", ".prev", ".recovery-journal.json")]
+    if any(p.exists() or p.is_symlink() for p in recovery_paths):
         blockers.append("recovery_required")
     old_registry = target / "registry.db"
     if old_registry.is_file():
@@ -422,6 +426,8 @@ def restore_databases(backup, target, approve_overwrite=False, _fail_at=None):
     """Restore `backup` into directory `target` via a separate staging area.
     Existing target needs approval and must not be newer than the backup (no request-id loss)."""
     backup, target = Path(backup), Path(target)
+    if target.is_symlink():
+        raise BackupRejected("target_symlink")
     manifest = verify_backup(backup)
     if backup.resolve() == target.resolve() or backup.resolve() in target.resolve().parents or target.resolve() in backup.resolve().parents:
         raise BackupRejected("overlapping_paths")
@@ -435,10 +441,14 @@ def restore_databases(backup, target, approve_overwrite=False, _fail_at=None):
             raise BackupRejected("stale_backup")
     staging = target.with_name(target.name + ".restore-staging")
     prev = target.with_name(target.name + ".prev")
-    if staging.exists() or prev.exists():
-        raise BackupRejected("recovery_required")
     journal = target.with_name(target.name + ".recovery-journal.json")
-    journal.write_text(json.dumps({"state": "staging", "backup": str(backup)}), encoding="utf-8")
+    if any(p.exists() or p.is_symlink() for p in (staging, prev, journal)):
+        raise BackupRejected("recovery_required")
+    try:
+        with journal.open("x", encoding="utf-8") as stream:
+            json.dump({"state": "staging", "backup": str(backup)}, stream)
+    except FileExistsError as exc:
+        raise BackupRejected("recovery_required") from exc
     try:
         staging.mkdir(parents=True)
         for f in manifest["files"]:
@@ -468,6 +478,10 @@ def restore_databases(backup, target, approve_overwrite=False, _fail_at=None):
     except BaseException:
         _rmtree(staging)
         journal.write_text(json.dumps({"state": "failed", "backup": str(backup)}), encoding="utf-8")
+        # A handled failure may be retried only after rollback and cleanup are
+        # confirmed. A process crash leaves the journal for explicit recovery.
+        if not staging.exists() and not prev.exists() and target.exists() == exists:
+            journal.unlink()
         raise
     journal.unlink()
     report["activationState"] = "activated"
