@@ -10,12 +10,14 @@ from formal_solver import digest
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
 from .formal_check_coverage import model_coverage
+from . import formal_result_review
 from sael.analysis.formal_control import formal_run_scope, request_formal_cancel, FormalCanceled
 
 
 OPERATIONS = {"formal-evidence-preview", "formal-preview", "formal-save", "formal-approve-preview",
               "formal-approve", "formal-run", "formal-page", "formal-detail", "formal-retry", "formal-diagnose",
-              "formal-assumption-audit", "formal-sensitivity", "formal-cancel"}
+              "formal-assumption-audit", "formal-sensitivity", "formal-cancel",
+              "formal-result-review-preview", "formal-result-review"}
 
 
 def _ledger(root):
@@ -44,6 +46,9 @@ def _model(db, scope, model_digest):
     rows = db.execute("SELECT ordinal,json_extract(body,'$.result') FROM results WHERE binding=? AND model=?",
                       (binding, model_digest)).fetchall()
     coverage = model_coverage(spec["obligations"], rows, approval is not None)
+    reviews = formal_result_review.coverage(db, binding, model_digest, len(spec["obligations"]))
+    coverage.update(resultReviews=reviews, approvedRate=reviews["approvedRate"],
+                    resultApproval="REVIEWED" if reviews["reviewed"] else "NOT_REVIEWED")
     statuses = coverage["statuses"]
     count = coverage["recorded"]
     decided = coverage["decided"]
@@ -120,7 +125,6 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 return dict(index=index, obligation=spec["obligations"][index],
                             assumptions=workbench.obligation_assumptions(spec, spec["obligations"][index]),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
-                              resourceLimit=spec.get("resourceLimit"),
                             resourceLimit=spec.get("resourceLimit"),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "assumption-audit-preview":
@@ -191,6 +195,9 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
             obligation = spec["obligations"][index]
             result = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
                                 (scope_binding(scope), args["modelDigest"], index)).fetchone()
+            review = formal_result_review.latest(db, scope_binding(scope), args["modelDigest"], index)
+            if review and (not result or review["resultDigest"] != digest(json.loads(result[0]))):
+                review = None  # A retried result needs a fresh review.
             if operation == "evidence-bundle":
                 if result is None:
                     raise ValueError("Recorded formal result required")
@@ -202,7 +209,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                               approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                               obligation=obligation, assumptions=workbench.obligation_assumptions(spec, obligation), types=spec["types"],
                               evidence={k: spec["evidence"][k] for k in sorted(refs)}, result=json.loads(result[0]),
-                              resultApproval="NOT_REVIEWED", rtlProof="NOT_ESTABLISHED")
+                              resultApproval=review or "NOT_REVIEWED", rtlProof="NOT_ESTABLISHED")
                 return dict(bundle=bundle, bundleDigest=digest(bundle))
             diagnostic = db.execute("SELECT body FROM diagnostics WHERE binding=? AND model=? AND ordinal=?",
                                     (scope_binding(scope), args["modelDigest"], index)).fetchone()
@@ -219,7 +226,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
             return dict(model=info, index=index, obligation=obligation, types=spec["types"],
                         approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                         resourceLimit=spec.get("resourceLimit"), assumptions=scoped_assumptions, evidence=spec["evidence"],
-                        result=json.loads(result[0]) if result else None,
+                        result=json.loads(result[0]) if result else None, resultReview=review,
                         diagnostics=json.loads(diagnostic[0]) if diagnostic else None, assumptionAudit=audit)
     if operation not in OPERATIONS:
         raise ValueError("Unknown formal operation")

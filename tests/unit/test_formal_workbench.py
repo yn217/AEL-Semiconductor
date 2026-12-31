@@ -35,6 +35,26 @@ class FormalWorkbenchTests(unittest.TestCase):
             result = call("formal-run", "reviewer", dict(modelDigest=dg))
             self.assertEqual(result["items"][0]["result"], "SAT")
             self.assertEqual(call("formal-detail", "reviewer", dict(modelDigest=dg, index=0))["result"]["replay"], "CONFIRMED")
+            payload = dict(modelDigest=dg, index=0, decision="APPROVE")
+            with self.assertRaises(ValueError):
+                call("formal-result-review-preview", "author", payload)
+            review = call("formal-result-review-preview", "reviewer", payload)
+            commit = dict(payload, previewDigest=review["previewDigest"])
+            recorded = call("formal-result-review", "reviewer", commit)
+            self.assertEqual((recorded["decision"], recorded["revision"]), ("APPROVE", 1))
+            with self.assertRaises(ValueError):
+                call("formal-result-review", "reviewer", commit)
+            hold = dict(payload, decision="HOLD")
+            preview = call("formal-result-review-preview", "reviewer", hold)
+            self.assertEqual(preview["previous"]["revision"], 1)
+            corrected = call("formal-result-review", "reviewer", dict(hold, previewDigest=preview["previewDigest"]))
+            self.assertEqual(corrected["revision"], 2)
+            import sqlite3
+            from contextlib import closing
+            from sael.verification.formal_result_review import coverage
+            with closing(sqlite3.connect(Path(tmp, ".sael", "coverage", "formal.sqlite3"))) as db:
+                counts = coverage(db, wb.scope_binding(scope), dg, 1)
+                self.assertEqual((counts["reviewed"], counts["approved"], counts["approvedRate"]), (1, 0, 0))
             with self.assertRaises(ValueError):
                 call("formal-page", "reviewer", dict(modelDigest=dg), dict(scope, snapshotId="s2"))
 

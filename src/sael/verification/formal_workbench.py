@@ -323,6 +323,8 @@ def action(root, scope, operation, actor, reason, payload):
             PRIMARY KEY(binding,model,engine));
           CREATE TABLE IF NOT EXISTS sensitivity_runs(binding TEXT,model TEXT,token TEXT,body TEXT,
             PRIMARY KEY(binding,model,token));
+          CREATE TABLE IF NOT EXISTS result_reviews(binding TEXT,model TEXT,ordinal INTEGER,revision INTEGER,body TEXT,
+            PRIMARY KEY(binding,model,ordinal,revision));
         """)
         if operation == "formal-evidence-preview":
             return dict(evidence=bound_evidence(root, scope, payload.get("evidence", [])))
@@ -407,6 +409,14 @@ def action(root, scope, operation, actor, reason, payload):
             return report
         if not db.execute("SELECT 1 FROM approvals WHERE binding=? AND digest=?", (binding, dg)).fetchone():
             raise ValueError("formal model approval required")
+        if operation in ("formal-result-review-preview", "formal-result-review"):
+            from . import formal_result_review as review
+            index, decision = payload.get("index"), payload.get("decision")
+            if type(index) is not int or not 0 <= index < len(spec["obligations"]):
+                raise ValueError("Invalid formal result index")
+            if operation == "formal-result-review-preview":
+                return review.plan(db, binding, dg, index, actor, reason, decision)
+            return review.commit(db, binding, dg, index, actor, reason, decision, payload.get("previewDigest"))
         if operation == "formal-sensitivity":
             i, aid = payload.get("index"), payload.get("assumptionId")
             plan = sensitivity_plan(spec, binding, dg, i, aid)

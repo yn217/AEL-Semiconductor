@@ -317,7 +317,11 @@ export function setupLocalFormal({request,snapshot}){
     '<button data-what-run>仮定を除いて検査</button> <button data-what-cancel>取消</button></section><pre data-what-result style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
     '<details><summary>Solver 入力（SMT-LIB）</summary><div data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></div></details>'+
-    '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
+    '<div data-witness></div><button data-review>モデルの独立承認を確認</button> <button data-approve disabled>承認</button> '+
+    '<section><h4>選択した結果の独立レビュー</h4><p data-result-review-status role="status"></p>'+
+    '<label>判断 <select data-result-decision><option value="HOLD">保留</option><option value="APPROVE">結果を承認</option><option value="REJECT">却下</option></select></label> '+
+    '<button data-result-preview disabled>判断を確認</button><section data-result-confirm hidden>'+
+    '<pre data-result-plan></pre><button data-result-commit>判断を記録</button> <button data-result-cancel>取消</button></section></section>'+
     '<button data-export disabled>選択義務の証跡 JSON を保存</button> '+
     '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
     '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
@@ -335,7 +339,10 @@ export function setupLocalFormal({request,snapshot}){
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
-  let busy=false,translationNext=null,runPreview=null,whatPreview=null,checkPreview=null,attemptNext=null,inspectedDetail=null
+  let busy=false,translationNext=null,runPreview=null,whatPreview=null,checkPreview=null,attemptNext=null,inspectedDetail=null,resultReviewPreview=null
+  function clearResultReview(){resultReviewPreview=null;$('result-confirm').hidden=true;$('result-plan').textContent=''}
+  $('result-decision').onchange=clearResultReview
+  $('result-cancel').onclick=clearResultReview
   function clearCheck(){checkPreview=null;$('check-confirm').hidden=true;$('check-plan').textContent=''}
   function clearRunPreview(){runPreview=null;$('run-confirm').hidden=true;$('run-plan').textContent=''}
   function clearWhat(){whatPreview=null;$('what-confirm').hidden=true;$('what-plan').textContent=''}
@@ -365,6 +372,7 @@ export function setupLocalFormal({request,snapshot}){
     finally{busy=false}
   }}
   function clearDetail(){
+    clearResultReview();$('result-preview').disabled=true;$('result-review-status').textContent=''
     inspectedDetail=null;$('assumption-raw').textContent=''
     clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
     selected=null;for(const k of ['source','assumptions','result','witness','smtlib'])$(k).replaceChildren()
@@ -396,6 +404,7 @@ export function setupLocalFormal({request,snapshot}){
     if(!detail.assumptions.length)host.append(node('p','登録された仮定なし'))
   }
   async function inspect(index){
+    clearResultReview();$('result-preview').disabled=true;$('result-review-status').textContent=''
     if(!model)return
     clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
     clearWhat();$('what-result').textContent='';$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true
@@ -404,6 +413,10 @@ export function setupLocalFormal({request,snapshot}){
     $('source').textContent=pretty({obligation:d.obligation,types:d.types,evidence:Object.fromEntries([...refs].map(k=>[k,d.evidence[k]]))})
     inspectedDetail=d;renderAssumptions(d,d.assumptionAudit)
     const r=d.result||{}
+    $('result-preview').disabled=!d.result||!model.approval||d.model.engineStale
+    $('result-review-status').textContent=d.resultReview
+      ?d.resultReview.decision+' · '+d.resultReview.actor+' · 版 '+d.resultReview.revision
+      :'未レビュー · RTL 全体の証明にはなりません。'
     $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
@@ -461,7 +474,8 @@ export function setupLocalFormal({request,snapshot}){
         ' ('+rate(c.recordedRate)+') · 未記録 '+c.notRecorded+' · SAT/UNSAT '+c.decided+
         ' ('+rate(c.decidedRate)+') · 未判定 '+c.undecided+' · 結果内訳 '+JSON.stringify(c.statuses)+
         ' · BMC 判定 '+c.boundedDecided+' · モデル承認 '+(c.modelApproved?'済み':'未承認')+
-        ' · 結果承認率・承認済み除外・プロジェクト全体の分母は未評価。証明成功率は未評価。'+
+        ' · 結果レビュー '+c.resultReviews.reviewed+' · 結果承認 '+c.resultReviews.approved+
+        ' ('+rate(c.approvedRate)+') · 承認済み除外・プロジェクト分母・証明成功率は未評価。'+
         (model.engineStale?' · エンジン版が異なるため再確認が必要。':'')+
         (c.unexpectedOrdinals.length?' · 対象外の記録 '+c.unexpectedOrdinals.length+' 件を集計から除外。':'')
     }
@@ -521,6 +535,22 @@ export function setupLocalFormal({request,snapshot}){
   action('approve',async()=>{if(!approval||approval.digest!==model?.modelDigest)throw Error('承認対象を確認してください。')
     await scoped('formal-approve',{modelDigest:model.modelDigest,previewDigest:approval.token},true)
     invalidate();await obligations();await models();$('status').textContent='承認を記録しました。'})
+  action('result-preview',async()=>{
+    clearResultReview()
+    if(!model||selected===null||!inspectedDetail?.result)return
+    const dg=model.modelDigest,index=selected,decision=$('result-decision').value
+    const plan=await scoped('formal-result-review-preview',{modelDigest:dg,index,decision},true)
+    if(dg!==model?.modelDigest||index!==selected||decision!==$('result-decision').value)return
+    resultReviewPreview={dg,index,decision,token:plan.previewDigest}
+    $('result-plan').textContent=pretty(plan);$('result-confirm').hidden=false
+  })
+  action('result-commit',async()=>{
+    const p=resultReviewPreview
+    if(!p||p.dg!==model?.modelDigest||p.index!==selected||p.decision!==$('result-decision').value)
+      throw Error('判断対象を再確認してください。')
+    await scoped('formal-result-review',{modelDigest:p.dg,index:p.index,decision:p.decision,previewDigest:p.token},true)
+    clearResultReview();await inspect(p.index);$('status').textContent='結果レビューを記録しました。'
+  })
   action('run',async()=>{if(!model)return;clearRunPreview();const dg=model.modelDigest,version=editVersion
     const plan=await scoped('run-preview',{modelDigest:dg})
     if(dg!==model?.modelDigest||version!==editVersion)return
