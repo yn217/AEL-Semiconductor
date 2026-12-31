@@ -41,7 +41,7 @@ def analyze_power_transition(records, transition_id, *, snapshot, profile, ancho
         return unknown("transition adoption is unresolved")
     if not isinstance(role_bindings, dict):
         return unknown("role bindings are unresolved")
-    events, order, missing = [], [], []
+    events, order, missing, missing_order = [], [], [], []
     steps = transition["steps"]
     for step in steps:
         sid = step["stepId"]
@@ -53,7 +53,12 @@ def analyze_power_transition(records, transition_id, *, snapshot, profile, ancho
         events.append(dict(id=sid, role=binding["role"]))
     event_ids = {e["id"] for e in events}
     for step in steps:
-        for before in step["after"]:
+        predecessors = step["after"]
+        if not isinstance(predecessors, list):
+            if predecessors.get("status") == "unknown":
+                missing_order.append(step["stepId"])
+            continue
+        for before in predecessors:
             if before in event_ids and step["stepId"] in event_ids:
                 order.append(dict(before=before, after=step["stepId"]))
     in_flight = list(in_flight)
@@ -61,7 +66,8 @@ def analyze_power_transition(records, transition_id, *, snapshot, profile, ancho
     evidence = {"upf": list(upf), "measured": list(measured)}
     result = power_contract.analyze(dict(events=events, order=order, inFlight=flights, evidence=evidence,
                                         snapshot=snapshot, profile=profile))
-    if missing or len(flights) != len(in_flight):
+    if missing or missing_order or len(flights) != len(in_flight):
         if result["status"] != "conflict":
             result["status"] = "unknown"
-    return dict(result, unresolvedSteps=missing, uncheckedReferences=catalog["unchecked"], approved=False)
+    return dict(result, unresolvedSteps=missing, unresolvedOrder=missing_order,
+                uncheckedReferences=catalog["unchecked"], approved=False)

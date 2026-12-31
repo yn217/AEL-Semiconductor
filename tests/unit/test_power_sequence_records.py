@@ -21,6 +21,15 @@ def inputs():
 
 
 class PowerSequenceRecordsTest(unittest.TestCase):
+    def test_unknown_predecessors_do_not_produce_determined_order(self):
+        records, options = inputs()
+        records[3]["steps"][2]["after"] = dict(status="unknown")
+        options["adoption"]["recordDigest"] = transition_digest(records[3])
+        result = analyze_power_transition(records, "PT-DOWN", **options)
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["unresolvedOrder"], ["ST-2"])
+        self.assertFalse(any(edge["after"] == "ST-2" for edge in result["constraints"]))
+
     def test_only_explicit_edges_and_separate_evidence(self):
         records, options = inputs()
         options.update(upf=[dict(id="UPF-1", snapshot="SNAP1", profile="PROF1")],
