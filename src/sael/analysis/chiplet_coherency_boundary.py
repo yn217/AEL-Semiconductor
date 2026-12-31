@@ -33,15 +33,23 @@ def compare(document):
                 if any(source.get(k) != document[k] for k in ('snapshotId', 'profileId')):
                     break
                 value = source.get(topic)
-                if not isinstance(value, dict) or not value.get('ruleId') or not value.get('anchor') or not isinstance(value.get('contractKey'), str) or not value['contractKey']:
+                if (not isinstance(value, dict)
+                        or not all(isinstance(value.get(k), str) and value[k].strip()
+                                   for k in ('ruleId', 'anchor', 'contractKey'))
+                        or value.get('scopeRef') != boundary['id']
+                        or value.get('reviewState') != 'approved'
+                        or not isinstance(value.get('definition'), dict) or not value['definition']):
                     break
                 declarations.append(value)
             if len(declarations) != 2:
                 rows.append(dict(boundaryId=boundary['id'], topic=topic, status='unknown'))
             else:
                 a, b = declarations
+                # Keys identify declarations. Compare their explicit contents,
+                # including assumptions, before treating them as equivalent.
                 rows.append(dict(boundaryId=boundary['id'], topic=topic,
-                                 status='match' if a['contractKey'] == b['contractKey'] else 'conflict',
+                                 status='match' if json.dumps(a['definition'], sort_keys=True)
+                                 == json.dumps(b['definition'], sort_keys=True) else 'conflict',
                                  chiplet=a, coherency=b))
     return dict(snapshotId=document['snapshotId'], profileId=document['profileId'],
                 status='conflict' if any(r['status'] == 'conflict' for r in rows) else

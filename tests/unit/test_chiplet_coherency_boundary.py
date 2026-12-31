@@ -14,7 +14,9 @@ def fixture():
     pin = dict(snapshotId='S1', profileId='P1')
     def side(prefix):
         return dict(pin, **{topic: dict(ruleId=prefix + topic, anchor=prefix + '/spec',
-                                        contractKey=topic + ':explicit-v1') for topic in TOPICS})
+                                        contractKey=topic + ':explicit-v1', scopeRef='bridge0',
+                                        reviewState='approved', definition=dict(rule=topic, assumption='v1'))
+                            for topic in TOPICS})
     return dict(pin, boundaries=[dict(id='bridge0', chiplet=side('D-'), coherency=side('C-'))])
 
 
@@ -27,7 +29,7 @@ class BoundaryTest(unittest.TestCase):
             result = subprocess.run([sys.executable, '-m', 'sael.analysis.chiplet_coherency_boundary', str(path)],
                                     cwd=ROOT / 'src', text=True, capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout)['status'], 'match')
-        doc['boundaries'][0]['coherency']['ordering']['contractKey'] = 'relaxed-v1'
+        doc['boundaries'][0]['coherency']['ordering']['definition']['rule'] = 'relaxed'
         self.assertEqual(compare(doc)['status'], 'conflict')
         doc['boundaries'][0]['coherency']['snapshotId'] = 'old'
         self.assertEqual(compare(doc)['status'], 'unknown')
@@ -36,3 +38,15 @@ class BoundaryTest(unittest.TestCase):
         doc = fixture()
         del doc['boundaries'][0]['chiplet']['reset']['anchor']
         self.assertEqual(compare(doc)['rows'][1]['status'], 'unknown')
+
+    def test_same_key_cannot_hide_unapproved_or_different_contract(self):
+        doc = fixture()
+        side = doc['boundaries'][0]['coherency']['ordering']
+        side['reviewState'] = 'proposed'
+        self.assertEqual(compare(doc)['rows'][0]['status'], 'unknown')
+        side['reviewState'] = 'approved'
+        side['definition']['assumption'] = 'different'
+        self.assertEqual(compare(doc)['rows'][0]['status'], 'conflict')
+        side['definition']['assumption'] = 'v1'
+        side['contractKey'] = 'alias'
+        self.assertEqual(compare(doc)['rows'][0]['status'], 'match')
