@@ -483,7 +483,8 @@ def _requirement_states(side):
         else:
             state = "applicable" if profile in profiles else "notApplicable"
         entry = dict(applicability=state, condition=scope.get("condition") if isinstance(scope, dict) else None,
-                     revision=requirement.get("revision"), lifecycle=requirement.get("lifecycle"))
+                     revision=requirement.get("revision"), lifecycle=requirement.get("lifecycle"),
+                     sourceAnchorRefs=requirement.get("sourceAnchorRefs", []))
         # Ambiguous IDs cannot safely be aligned across snapshots.
         rows[rid] = dict(applicability=UNKNOWN, condition=None, revision=None, lifecycle=None) if rid in rows else entry
     return rows
@@ -563,9 +564,12 @@ def diff(base, target):
     for oid in sorted(set(oa) | set(ob)):
         sa, sb = _state(oa.get(oid), executed_a), _state(ob.get(oid), executed_b)
         if sa != sb or sa in (UNKNOWN, "undecided"):
-            obligations.append(dict(id=oid, base=sa, target=sb))
+            obligations.append(dict(id=oid, base=sa, target=sb,
+                                    baseAnchors=(oa.get(oid) or {}).get("sourceAnchorRefs", []),
+                                    targetAnchors=(ob.get(oid) or {}).get("sourceAnchorRefs", [])))
     evidence = [dict(id=rid, side=label, profileId=row["profileId"], freshness=row.get("freshness", UNKNOWN),
                      result=row.get("result", UNKNOWN),
+                     sourceAnchorRefs=row.get("sourceAnchorRefs", []),
                      counts=row.get("freshness") == "current" and bool(row.get("obligationRefs")))
                 for label, runs in (("base", ra), ("target", rb)) for rid, row in sorted(runs.items())]
     requirements, requirements_status = _requirement_diff(base, target)

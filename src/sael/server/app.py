@@ -5066,6 +5066,7 @@ class Handler(BaseHTTPRequestHandler):
                             elaboration=getattr(model, "elaboration_result", None),
                             obligations=list(model.by_kind["VerificationObligation"]),
                             runs=[dict(id=r["id"], profileId=r["profileId"],
+                                       snapshotId=model.snapshot_id, sourceAnchorRefs=r.get("sourceAnchorRefs", []),
                                        freshness=getattr(model, "runs", {}).get(r["id"], "unknown"),
                                        obligationRefs=configuration_contract.run_obligation_refs(r, patterns))
                                   for r in model.by_kind["EvidenceRun"]])

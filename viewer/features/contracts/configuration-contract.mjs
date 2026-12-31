@@ -13,13 +13,13 @@ export function configurationRows(result){
     rows.push({kind:'instance',id:path,cells:[path,k,typeof entry==='string'?'':JSON.stringify(entry.base),typeof entry==='string'?'':JSON.stringify(entry.target)]})
   }
   for(const path of result.unresolvedInstances||[])rows.push({kind:'instance',id:path,cells:[path,'未判定','','']})
-  for(const o of result.obligations||[])rows.push({kind:'obligation',id:o.id,cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
-  for(const r of result.requirements||[])rows.push({kind:'requirement',id:r.id,cells:[r.id,r.change,LABEL[r.base]||r.base,LABEL[r.target]||r.target],
+  for(const o of result.obligations||[])rows.push({kind:'obligation',id:o.id,anchors:o.targetAnchors||[],cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
+  for(const r of result.requirements||[])rows.push({kind:'requirement',id:r.id,anchors:r.targetRecord?.sourceAnchorRefs||[],cells:[r.id,r.change,LABEL[r.base]||r.base,LABEL[r.target]||r.target],
     detail:[r.baseRecord?.condition,r.targetRecord?.condition].filter(Boolean).join(' / ')})
   if(result.requirementsStatus==='unknown')rows.push({kind:'status',id:'requirements-unknown',cells:['要求適用性','未判定','要求一覧を取得できません','']})
   for(const e of result.evidence||[]){
     const value=(e.counts?'現行の実行記録':'義務への算入なし')+' / '+(LABEL[e.freshness]||e.freshness)+' / '+(e.result||'unknown')
-    rows.push({kind:'evidence',id:e.side+'#'+e.id,cells:[e.id,'',e.side==='base'?value:'',e.side==='target'?value:'']})
+    rows.push({kind:'evidence',id:e.side+'#'+e.id,anchors:e.side==='target'?e.sourceAnchorRefs||[]:[],cells:[e.id,'',e.side==='base'?value:'',e.side==='target'?value:'']})
   }
   if(!rows.length)rows.push({kind:'status',id:'none',cells:['差分なし','','','']})
   return rows
@@ -99,7 +99,13 @@ export function setupConfigurationContract(button,{request,snapshot}){
       for(const row of configurationRows(result)){
         const tr=document.createElement('tr')
         tr.dataset.kind=row.kind;tr.dataset.id=row.id
+        tr.anchorRefs=row.anchors||[]
         for(const text of row.cells){const td=document.createElement('td');td.textContent=text;tr.append(td)}
+        for(const id of tr.anchorRefs){
+          const link=document.createElement('button');link.textContent='原文 '+id
+          link.onclick=()=>window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))
+          tr.firstChild.append(link)
+        }
         if(row.detail){const detail=document.createElement('small');detail.textContent=row.detail;tr.firstChild.append(detail)}
         body.append(tr)
       }
@@ -107,7 +113,7 @@ export function setupConfigurationContract(button,{request,snapshot}){
   }
   window.addEventListener('sael:anchor-jump',event=>{
     if(!dialog.open)return
-    const rows=[...$('[data-findings]').children]
+    const rows=[...$('[data-findings]').children,...$('tbody').children]
     const matches=new Set(configurationAnchorMatches(rows.map(row=>({id:row.dataset.id,anchorRefs:row.anchorRefs})),event.detail?.id))
     for(const row of rows){
       const selected=matches.has(row.dataset.id)
