@@ -65,6 +65,10 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(status(res, "M1"), "stale")
         self.assertEqual(status(res, "X1"), "unjudged")
 
+    def test_metric_from_another_instance_cannot_judge_measurement(self):
+        res = run(dict(METRIC, instancePath=["other"]), MEAS)
+        self.assertEqual(res["X1"], dict(status="unjudged", errors=["metricRef instance mismatch"]))
+
     def test_duplicate_id_invalid(self):
         self.assertEqual(status(run(METRIC, METRIC), "M1"), "invalid")
 

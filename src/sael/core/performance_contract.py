@@ -45,6 +45,8 @@ def check_records(records, profile, snapshot_id):
         metric = by_id.get(r["metricRef"])
         if metric is None or metric["kind"] != "Metric" or out[r["metricRef"]]["status"] != "valid":
             out[rid] = {"status": "unjudged", "errors": ["metricRef unresolved"]}
+        elif metric["instancePath"] != r["instancePath"]:
+            out[rid] = {"status": "unjudged", "errors": ["metricRef instance mismatch"]}
         elif r["value"]["state"] != "known":
             out[rid] = {"status": "unjudged", "errors": ["value " + r["value"]["state"]]}
     return out
