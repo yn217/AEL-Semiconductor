@@ -467,6 +467,13 @@ class DocxExtendedTests(unittest.TestCase):
 
 
 class MarkdownExtendedTests(unittest.TestCase):
+    def test_pipe_cells_preserve_inline_code_and_escaped_separators(self):
+        line = r" | `a|b` | c\|d | ``x`|y`` | tail | "
+        cells = ds._split_cells(line, 10)
+        self.assertEqual([c[0] for c in cells], [r"`a|b`", r"c\|d", "``x`|y``", "tail"])
+        for text, start, end in cells:
+            self.assertEqual(line[start - 10:end - 10], text)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.dir = Path(self.tmp.name)

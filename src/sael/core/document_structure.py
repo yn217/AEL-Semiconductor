@@ -118,18 +118,33 @@ def _split_cells(line, base):
     """Cells of a pipe row as (text, startChar, endChar) with absolute offsets."""
     start = len(line) - len(line.lstrip())
     stop = len(line.rstrip())
-    cells, begin, i = [], start, start
-    if i < stop and line[i] == "|":
-        begin = i + 1
-        i += 1
-    while i <= stop:
-        if i == stop or (line[i] == "|" and line[i - 1] != "\\"):
-            if not (i == stop and line[begin:i].strip() == "" and begin > start and line[stop - 1] == "|"):
-                raw = line[begin:i]
-                lead = len(raw) - len(raw.lstrip())
-                cells.append((raw.strip(), base + begin + lead, base + begin + lead + len(raw.strip())))
-            begin = i + 1
-        i += 1
+    runs = list(re.finditer(r"`+", line[start:stop]))
+    following, nearest = {}, {}
+    for run in reversed(runs):
+        length = len(run.group())
+        following[start + run.start()] = nearest.get(length)
+        nearest[length] = start + run.end()
+    separators, i = [], start
+    while i < stop:
+        if line[i] == "\\":
+            i += 2
+        elif line[i] == "`":
+            end = i + 1
+            while end < stop and line[end] == "`":
+                end += 1
+            i = following.get(i) or end
+        else:
+            if line[i] == "|":
+                separators.append(i)
+            i += 1
+    begin = start + 1 if separators and separators[0] == start else start
+    end = stop - 1 if separators and separators[-1] == stop - 1 else stop
+    cells = []
+    for boundary in [p for p in separators if begin <= p < end] + [end]:
+        raw = line[begin:boundary]
+        lead = len(raw) - len(raw.lstrip())
+        cells.append((raw.strip(), base + begin + lead, base + begin + lead + len(raw.strip())))
+        begin = boundary + 1
     return cells
 
 
