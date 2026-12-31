@@ -12,8 +12,8 @@ import soc_consistency as sc
 
 def contract():
     return {"topRef": "top", "profileRef": "P1",
-        "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1"},
-                       {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1"}],
+        "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1", "contractRefs": ["IF"]},
+                       {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1", "contractRefs": ["IF"]}],
         "connectionRefs": [{"id": "c1", "sourceAnchors": [{"instanceRef": "u_a", "role": "spec", "anchorId": "A1"}],
                             "from": {"instanceRef": "u_a", "width": 32, "direction": "out", "resetDomain": "rd"},
                             "to": {"instanceRef": "u_b", "width": 32, "direction": "in", "resetDomain": "rd"}}],
@@ -21,16 +21,25 @@ def contract():
                              {"id": "as_b", "instanceRef": "u_b", "base": 0x1000, "size": 0x1000}],
         "domainRefs": [{"instanceRef": "u_a", "clock": "clk", "resetRef": "r_a", "after": []},
                        {"instanceRef": "u_b", "clock": "clk", "resetRef": "r_b", "after": ["r_a"]}],
-        "interruptRoutes": [], "performanceBudgets": []}
+        "interruptRoutes": [], "performanceBudgets": [], "transactionRefs": [], "powerRefs": []}
 
 
 def ctx(snap="S1", prof="P1"):
     return {"snapshotId": "S1", "evidence": [{"ref": "e1", "snapshotId": snap, "profileRef": prof,
-                                              "result": "PASS", "dependsOn": ["u_a"]}]}
+                                              "result": "PASS", "dependsOn": ["u_a"]}],
+            "elaboration": {"connections": {"c1": {
+                "from": {"instanceRef": "u_a", "width": 32, "direction": "out"},
+                "to": {"instanceRef": "u_b", "width": 32, "direction": "in"}}}}}
 
 
 def run(c, x=None):
-    r = sc.analyze(c, ctx() if x is None else x)
+    if x is None:
+        x = ctx()
+        # These cases isolate contract consistency; the elaboration fixture describes
+        # the same endpoints. Elaboration mismatch has separate targeted tests.
+        x["elaboration"]["connections"] = {k["id"]: {side: dict(k[side]) for side in ("from", "to")}
+                                            for k in c.get("connectionRefs", [])}
+    r = sc.analyze(c, x)
     return r, {f["ruleId"]: f for f in r["findings"]}
 
 
