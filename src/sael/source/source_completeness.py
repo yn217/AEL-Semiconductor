@@ -102,7 +102,7 @@ def approval_basis(candidate, units):
             (rtl if unit['fetched'] else unfetched_rtl).add(ref)
         elif not unit['fetched']:
             unfetched.add(ref)
-        elif not unit.get('sourceRef') or unit['status'] in OPEN or unit['diagnostics'] or unit['status'] == 'out_of_scope':
+        elif not unit.get('sourceRef') or unit['status'] != 'extracted' or unit['diagnostics']:
             pending.add(ref)        # fetched but unprocessed / needs confirmation / diagnosed / excluded: not a firm basis
         else:
             spec.add(ref)

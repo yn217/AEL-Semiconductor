@@ -127,8 +127,9 @@ class ApprovalTests(unittest.TestCase):
 
     def test_a_fetched_but_unconfirmed_or_diagnosed_unit_is_not_a_firm_basis_and_refs_are_deduplicated(self):
         units = [unit('U', status='unprocessed'), unit('C', status='needs_confirmation'),
-                 dict(unit('D'), diagnostics=['unresolved_reference']), unit('X', status='out_of_scope'), unit('S1')]
-        for ref in ('U', 'C', 'D', 'X'):
+                 dict(unit('D'), diagnostics=['unresolved_reference']), unit('X', status='out_of_scope'),
+                 unit('I', status='info_only'), unit('S1')]
+        for ref in ('U', 'C', 'D', 'X', 'I'):
             got = approval_basis(dict(evidenceRefs=[ref]), units)
             self.assertEqual((got['approvable'], got['reason'], got['unconfirmedEvidence']),
                              (False, 'specification_unit_not_confirmed', [ref]), ref)
