@@ -32,6 +32,12 @@ def codes(result):
 
 
 class DftContract(unittest.TestCase):
+    def test_instance_with_missing_ancestor_cannot_resolve(self):
+        instances = {"I1": dict(parentRef="missing", pathSegments=["parent"]),
+                     "I2": dict(parentRef="I1", pathSegments=["top"])}
+        result = model_loader.check_dft_records([MEM], "P1", "SNAP1", instances=instances)
+        self.assertEqual(codes(result), ["INSTANCE_PARENT_MISSING", "UNRESOLVED_INSTANCE"])
+
     def test_chain_mode_cannot_cross_profile_snapshot_or_instance(self):
         for other in (dict(MODE, profileId="P2"), dict(MODE, baseSnapshotId="SNAP2")):
             self.assertIn("UNRESOLVED_REF", codes(run(other, CHAIN)))

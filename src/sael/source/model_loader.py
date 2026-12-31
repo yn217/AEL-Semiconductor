@@ -579,9 +579,23 @@ def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=Non
     paths, cyclic = set(), set()
     if instances is not None:
         cyclic = _instance_cycles(instances)
-        paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in cyclic}
+        dangling = {k for k, v in instances.items() if v.get("parentRef") is not None
+                    and v.get("parentRef") not in instances}
+        children = defaultdict(list)
+        for k, v in instances.items():
+            children[v.get("parentRef")].append(k)
+        invalid = set(cyclic) | dangling
+        pending = list(dangling)
+        while pending:
+            for child in children[pending.pop()]:
+                if child not in invalid:
+                    invalid.add(child)
+                    pending.append(child)
+        paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in invalid}
         for iid in sorted(cyclic):
             findings.append(dict(code="INSTANCE_CYCLE", id=iid))
+        for iid in sorted(dangling):
+            findings.append(dict(code="INSTANCE_PARENT_MISSING", id=iid, parentRef=instances[iid]["parentRef"]))
     def resolve(rid, field, value, source, code="UNRESOLVED_REF"):
         refs = [value] if isinstance(value, str) else value if isinstance(value, list) else []
         if source is None:
