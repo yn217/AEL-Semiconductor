@@ -81,7 +81,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
   let failureContext=null, failureTick=null
   let projectionController=null
-  let point=null,pointTimer=null,eventFrame=null,eventTable=null
+  let point=null,pointTimer=null,eventFrame=null,eventTable=null,eventPage=0
+  const eventPageSize=16
   const pointCache=new Map()
   const slices=new Map()
   const savedViews=new Map()
@@ -654,6 +655,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('edge-result').textContent=''
     activeSeek?.abort();activeSeek=null;seekGeneration++
     activeSignal=id!==null&&chosen.has(id)?id:null
+    const position=activeSignal===null?undefined:cursorSignalIndex().get(activeSignal)
+    if(position!==undefined&&$('tick-events').open){
+      const page=Math.floor(position/eventPageSize)
+      if(page!==eventPage){eventPage=page;eventTable=null}
+    }
     $('cursor-signal').value=activeSignal===null?'':String(activeSignal)
     if(cursor!==null)setCursor(cursor)
     else paintCursor()
@@ -710,7 +716,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('edge-result').textContent=''
     if(reset){
       if(eventFrame!==null)cancelAnimationFrame(eventFrame)
-      eventFrame=null;eventTable=null;pointCache.clear();$('event-rows').replaceChildren()
+      eventFrame=null;eventTable=null;eventPage=0;pointCache.clear();$('event-rows').replaceChildren()
     }
   }
   function resolvePoint(tick){
@@ -759,15 +765,24 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const table=node('table'),head=node('tr'),title=node('strong')
     for(const label of ['信号','変化数','直前','時刻末','期待値（全幅）','照合'])head.append(node('th',label))
     table.append(head)
-    const rows=wave.signals.map(s=>{
+    const start=eventPage*eventPageSize
+    const rows=wave.signals.slice(start,start+eventPageSize).map(s=>{
       const row=node('tr'),label=node('button',s.name),cell=node('td')
       label.onclick=()=>setCursorSignal(s.id)
       const cells=Array.from({length:5},()=>node('td'))
       cell.append(label);row.append(cell,...cells);table.append(row)
       return {row,label,cells}
     })
-    $('event-rows').replaceChildren(title,table)
-    return {wave,title,rows}
+    const controls=node('div'),prev=node('button','前の信号'),next=node('button','次の信号')
+    prev.disabled=eventPage===0;next.disabled=start+eventPageSize>=wave.signals.length
+    const move=delta=>{
+      eventPage=Math.max(0,Math.min(Math.ceil(wave.signals.length/eventPageSize)-1,eventPage+delta))
+      eventTable=null;eventRows()
+    }
+    prev.onclick=()=>move(-1);next.onclick=()=>move(1)
+    controls.append(prev,node('span',' '+(start+1)+'–'+Math.min(start+eventPageSize,wave.signals.length)+' / '+wave.signals.length+' '),next)
+    $('event-rows').replaceChildren(title,controls,table)
+    return {wave,title,rows,start}
   }
   function eventRows(){
     if(eventFrame!==null||!$('tick-events').open)return
@@ -776,15 +791,20 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       if(!wave||cursor===null||!$('tick-events').open)return
       const view=cursorView(),raw=point?.raw??rawWave
       const expectedAt=new Map(expectedRows().filter(e=>e.tick===cursor).map(e=>[e.id,e.value]))
-      if(eventTable?.wave!==wave)eventTable=buildEventTable()
+      if(eventTable?.wave!==wave){
+        if(eventTable&&eventTable.wave!==wave)eventPage=0
+        eventPage=Math.min(eventPage,Math.max(0,Math.ceil(wave.signals.length/eventPageSize)-1))
+        eventTable=buildEventTable()
+      }
       const radix=$('radix').value
       eventTable.title.textContent='tick '+cursor+' · '+view.signals.length+' 信号'
-      for(const [i,s] of view.signals.entries()){
+      for(const [local,{row,label,cells}] of eventTable.rows.entries()){
+        const i=eventTable.start+local,s=view.signals[i]
+        if(!s)continue
         const events=signalEventWindow(s,cursor,cursor),value=cursorValue(s,cursor)
         const omitted=s.validBefore!=null&&cursor>=BigInt(s.validBefore)
         const display=v=>waveValuePreview(formatWaveValue(v,s.width,radix),60).text
         const expected=expectedAt.get(s.id)
-        const {row,label,cells}=eventTable.rows[i]
         const selected=String(activeSignal===s.id)
         if(label.getAttribute('aria-pressed')!==selected)label.setAttribute('aria-pressed',selected)
         let verdict='—'
