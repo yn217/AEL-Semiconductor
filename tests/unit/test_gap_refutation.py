@@ -8,17 +8,17 @@ from gap_refutation import refute
 OCC = ["empty", "middle", "full"]
 EXPECT = {f"{o}|{r}|{w}": f"exp-{o}-{r}-{w}" for o in OCC for r in (0, 1) for w in (0, 1)}
 EXPECT["full|1|1"] = "wr_accept=0,rd_accept=1,occupancy=7"
-REQ = dict(observable="occupancy", phase="post")
+REQ = dict(observable="occupancy", phase="post", checkerRef="CHK-O", expectedRef="EXP-O")
 FULL_SIM = dict(occ="full", rd=1, wr=1)
 
 
 def obligation(**kw):
     return dict(id="OB-007", variables=dict(occ=OCC, rd=[0, 1], wr=[0, 1]), expectations=dict(EXPECT),
-                requiredCheckpoint=REQ, sourceRefs=["ANC-REQ-007"], **kw)
+                requiredCheckpoint=REQ, sourceRefs=["ANC-REQ-007"], scopeDigest="S", **kw)
 
 
 def cp(assignments, status="approved", **kw):
-    return dict(id="CP", status=status, assignments=assignments, **dict(REQ, **kw))
+    return dict(id="CP", status=status, assignments=assignments, obligationRef="OB-007", scopeDigest="S", **dict(REQ, **kw))
 
 
 def all12():
@@ -88,14 +88,30 @@ class MissingIndependentSourceTest(unittest.TestCase):
 
 
 class IndependentCheckpointTest(unittest.TestCase):
+    def test_missing_identity_and_wrong_scope_do_not_cover(self):
+        missing = cp(all12())
+        del missing["obligationRef"]
+        stale = dict(cp(all12()), scopeDigest="old")
+        for mapping in (missing, stale):
+            result = refute(obligation(), [mapping])
+            self.assertEqual(len(result["witnesses"]), 12)
+            self.assertFalse(result["checkpointReview"][0]["includedInCoverage"])
+
+    def test_global_checkpoint_budget(self):
+        ob = obligation()
+        ob["requiredCheckpoints"] = [dict(id="A", **REQ), dict(id="B", **REQ)]
+        result = refute(ob, [], bound=20)
+        self.assertEqual(result["verdict"], "unknown")
+        self.assertEqual(result["unprocessedCheckpointRefs"], ["A", "B"])
+
     def test_full_occupancy_does_not_cover_pointer_or_memory(self):
         ob = obligation()
         ob["requiredCheckpoints"] = [dict(id="OCC", observable="occupancy", phase="post", checkerRef="CHK-O", expectedRef="EXP-O"),
                                      dict(id="PTR", observable="pointer", phase="post", checkerRef="CHK-P", expectedRef="EXP-P")]
         cps = [dict(id="C-O", requiredCheckpointRef="OCC", status="approved", observable="occupancy", phase="post",
-                    checkerRef="CHK-O", expectedRef="EXP-O", assignments=all12()),
+                    checkerRef="CHK-O", expectedRef="EXP-O", assignments=all12(), obligationRef="OB-007", scopeDigest="S"),
                dict(id="C-P", requiredCheckpointRef="PTR", status="approved", observable="pointer", phase="post",
-                    checkerRef="CHK-WRONG", expectedRef="EXP-P", assignments=all12())]
+                    checkerRef="CHK-WRONG", expectedRef="EXP-P", assignments=all12(), obligationRef="OB-007", scopeDigest="S")]
         result = refute(ob, cps)
         self.assertEqual(len(result["witnesses"]), 12)
         self.assertTrue(all(w["missingCheckpointRefs"] == ["PTR"] for w in result["witnesses"]))
@@ -112,7 +128,7 @@ class IndependentCheckpointTest(unittest.TestCase):
         ob = obligation()
         ob["requiredCheckpoints"] = [dict(id="OCC", observable="occupancy", phase="post", checkerRef="CHK-O", expectedRef="EXP-O")]
         cps = [dict(id="C", requiredCheckpointRef="OCC", status="approved", observable="occupancy", phase="post",
-                    checkerRef="CHK-O", expectedRef="EXP-X", assignments=all12())]
+                    checkerRef="CHK-O", expectedRef="EXP-X", assignments=all12(), obligationRef="OB-007", scopeDigest="S")]
         self.assertEqual(len(refute(ob, cps)["witnesses"]), 12)
         cps[0]["expectedRef"] = "EXP-O"
         self.assertEqual(refute(ob, cps)["verdict"], "no_candidate_in_scope")
@@ -126,8 +142,10 @@ class IndependentCheckpointTest(unittest.TestCase):
 
     def test_type_distinction_and_ambiguous_legacy_keys(self):
         ob = dict(id="O", variables={"a": [True, 1]}, expectations={"True": "E1", "1": "E2"},
-                  requiredCheckpoint=dict(observable="o", phase="post"), sourceRefs=["spec"])
-        result = refute(ob, [dict(id="C", status="approved", observable="o", phase="post", assignments=[{"a": 1}])])
+                  requiredCheckpoint=dict(observable="o", phase="post", checkerRef="C", expectedRef="E"),
+                  sourceRefs=["spec"], scopeDigest="S")
+        result = refute(ob, [dict(id="C", status="approved", observable="o", phase="post", checkerRef="C",
+                                  expectedRef="E", obligationRef="O", scopeDigest="S", assignments=[{"a": 1}])])
         self.assertEqual([w["assignment"] for w in result["witnesses"]], [{"a": True}])
         ob["variables"] = {"a": [1, "1"]}
         self.assertIn("ambiguous_assignment_key", refute(ob, [])["limitations"])

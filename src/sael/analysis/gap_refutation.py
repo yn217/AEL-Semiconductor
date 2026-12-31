@@ -28,6 +28,14 @@ def refute(obligation, checkpoints, *, bound=10000):
         raise ValueError("requiredCheckpoints must contain identified checkpoints")
     if len({r["id"] for r in required}) != len(required):
         raise ValueError("duplicate required checkpoint id")
+    if type(bound) is not int or bound < 0:
+        raise ValueError("nonnegative integer bound required")
+    size = prod(len(v) for v in obligation["variables"].values()) * len(required)
+    if size > bound:
+        return dict(obligationRef=obligation["id"], engineVersion=ENGINE_VERSION, solverStatus="unknown", verdict="unknown",
+                    witnesses=[], queue=[], limitations=["global_bound_exceeded"],
+                    scope=dict(bound=bound, requiredEvaluations=size),
+                    unprocessedCheckpointRefs=[r["id"] for r in required])
     if any(not all(isinstance(r.get(k), str) and r[k] for k in
                    ("observable", "phase", "checkerRef", "expectedRef")) for r in required):
         return dict(obligationRef=obligation["id"], engineVersion=ENGINE_VERSION, solverStatus="unknown", verdict="unknown",
@@ -36,7 +44,7 @@ def refute(obligation, checkpoints, *, bound=10000):
     results = []
     for requirement in required:
         mappings = [cp for cp in checkpoints if cp.get("requiredCheckpointRef") == requirement["id"]
-                    and cp.get("obligationRef", obligation["id"]) == obligation["id"]]
+                    and cp.get("obligationRef") == obligation["id"]]
         scoped = dict(obligation, requiredCheckpoint={k: v for k, v in requirement.items() if k != "id"})
         if "expectations" in requirement:
             scoped["expectations"] = requirement["expectations"]
@@ -99,12 +107,18 @@ def _refute_one(obligation, checkpoints, *, bound):
                         scope=dict(bound=bound, size=len(legal)))
         names[name] = key
     required = obligation["requiredCheckpoint"]
+    if not isinstance(required, dict) or not all(isinstance(required.get(k), str) and required[k]
+            for k in ("observable", "phase", "checkerRef", "expectedRef")) or not obligation.get("scopeDigest"):
+        return dict(obligationRef=obligation["id"], solverStatus="unknown", verdict="unknown",
+                    witnesses=[], queue=[], limitations=["incomplete_checkpoint_or_scope"], scope=dict(bound=bound))
     covered, unapproved = set(), set()
     checkpoint_review = []
     for cp in checkpoints:
         mismatches = sorted(k for k, v in required.items() if cp.get(k) != v)
-        if cp.get("obligationRef", obligation["id"]) != obligation["id"]:
+        if cp.get("obligationRef") != obligation["id"]:
             mismatches.append("obligationRef")
+        if cp.get("scopeDigest") != obligation["scopeDigest"]:
+            mismatches.append("scopeDigest")
         assignments = cp.get("assignments")
         if not isinstance(assignments, (list, tuple)) or any(
                 not isinstance(a, dict) or any(v not in a or type(a[v]) not in (str, int, bool) for v in variables)
