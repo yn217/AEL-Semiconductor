@@ -114,21 +114,29 @@
     "left": [
       {
         "id": 1,
-        "value": "a"
+        "value": "a",
+        "snapshot": "SNAP-CHIPLET-DEMO",
+        "profile": "P-CHIPLET-DEMO"
       },
       {
         "id": 2,
-        "value": "b"
+        "value": "b",
+        "snapshot": "SNAP-CHIPLET-DEMO",
+        "profile": "P-CHIPLET-DEMO"
       }
     ],
     "right": [
       {
         "id": 1,
-        "value": "a"
+        "value": "a",
+        "snapshot": "SNAP-CHIPLET-DEMO",
+        "profile": "P-CHIPLET-DEMO"
       },
       {
         "id": 3,
-        "value": "c"
+        "value": "c",
+        "snapshot": "SNAP-CHIPLET-DEMO",
+        "profile": "P-CHIPLET-DEMO"
       }
     ]
   },
