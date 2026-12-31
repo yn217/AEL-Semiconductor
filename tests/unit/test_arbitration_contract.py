@@ -165,6 +165,13 @@ class ArbitrationContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ac.requester_table(self.c, [1, 1, 1], "IDLE")
 
+    def test_request_unknown_is_not_truthy_or_false(self):
+        table = ac.requester_table(self.c, ['unknown', 0], 'IDLE')
+        self.assertIsNone(table['rows'][0]['request'])
+        self.assertIsNone(table['rows'][0]['eligible'])
+        self.assertEqual(table['selected'], ac.UNKNOWN)
+        self.assertIs(ac.requester_table(self.c, [0, None], 'WRITE')['rows'][1]['eligible'], False)
+
     def test_present_accept_complete_pointer(self):
         ev = [{"cycle": 1, "kind": "grant_present", "requester": 0},
               {"cycle": 2, "kind": "accept", "requester": 0},

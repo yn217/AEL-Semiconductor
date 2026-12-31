@@ -329,20 +329,19 @@ def requester_table(contract, requests, state):
     rule = (contract["eligibility"] or {}).get("rule", UNKNOWN)
 
     def elig(q):
-        if not q:
-            return False
-        if state is None or rule != IDLE_RULE or state not in contract["states"]:
-            return None
-        return state == "IDLE"
+        request = bool(q) if type(q) is bool or type(q) is int and q in (0, 1) else None
+        permit = (state == 'IDLE' if rule == IDLE_RULE and state in contract['states'] else None)
+        return eligible(request, permit)
 
-    rows = [{"requester": r["id"], "request": bool(q), "eligible": elig(q)}
+    rows = [{"requester": r["id"], "request": bool(q) if type(q) is bool or type(q) is int and q in (0, 1) else None,
+             "eligible": elig(q)}
             for r, q in zip(contract["requesters"], requests)]
-    eligible = [r["requester"] for r in rows if r["eligible"] is not False]
+    eligible_ids = [r["requester"] for r in rows if r["eligible"] is not False]
     if any(r["eligible"] is None for r in rows):
         sel = UNKNOWN
-    elif len(eligible) == 1:
-        sel = eligible[0]
-    elif not eligible:
+    elif len(eligible_ids) == 1:
+        sel = eligible_ids[0]
+    elif not eligible_ids:
         sel = None
     else:
         sel = UNKNOWN
