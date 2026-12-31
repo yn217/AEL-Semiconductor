@@ -55,9 +55,11 @@ class AuthoringInventoryTests(unittest.TestCase):
         handoff = review_handoff(manifest, task, draft)
         self.assertEqual(handoff["A"]["inputDigest"], handoff["B"]["inputDigest"])
         self.assertFalse(handoff["A"]["peerConclusionIncluded"])
-        a = dict(inputDigest=handoff["A"]["inputDigest"], findings=[])
+        a = dict(inputDigest=handoff["A"]["inputDigest"], findings=[], reviewerId='reviewer-a')
         self.assertEqual(integrate_reviews(handoff, {"A": a})["missingReviewers"], ["B"])
-        both = integrate_reviews(handoff, {"A": a, "B": a})
+        with self.assertRaisesRegex(ValueError, 'distinct identities'):
+            integrate_reviews(handoff, {"A": a, "B": a})
+        both = integrate_reviews(handoff, {"A": a, "B": dict(a, reviewerId='reviewer-b')})
         self.assertEqual(both["state"], "awaiting_human_review")
         self.assertFalse(both["autoApproved"])
         with self.assertRaises(ValueError):

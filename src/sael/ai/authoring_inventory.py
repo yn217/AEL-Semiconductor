@@ -170,9 +170,15 @@ def integrate_reviews(handoff, submissions):
     """Keep independent findings and missing reviewers visible; never approve a draft."""
     if set(submissions) - {"A", "B"}:
         raise ValueError("unknown reviewer")
-    findings = {}
+    findings, reviewers = {}, {}
     for role, submission in submissions.items():
         issued = handoff[role]
+        actor = submission.get('reviewerId') if isinstance(submission, dict) else None
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError('reviewer identity required')
+        if actor.strip().casefold() in {v.casefold() for v in reviewers.values()}:
+            raise ValueError('independent reviewers must have distinct identities')
+        reviewers[role] = actor.strip()
         if submission.get("inputDigest") != issued["inputDigest"]:
             raise ValueError("stale reviewer input")
         items = submission.get("findings")
@@ -185,7 +191,7 @@ def integrate_reviews(handoff, submissions):
         findings[role] = items
     merged = review.integrate(findings.get("A", []), findings.get("B", []))
     missing = sorted({"A", "B"} - set(findings))
-    return dict(merged, missingReviewers=missing, state="partial" if missing else "awaiting_human_review",
+    return dict(merged, reviewers=reviewers, missingReviewers=missing, state="partial" if missing else "awaiting_human_review",
                 autoApproved=False)
 
 
