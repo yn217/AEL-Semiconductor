@@ -2,6 +2,7 @@
 and section 9.4 profile difference."""
 import ast
 import re
+from collections import deque
 
 import expr_eval
 import semiconductor_model as sm
@@ -23,13 +24,15 @@ def _names(expression):
 
 def dependency_order(parameters):
     """Topological order of parameters by derivedExpr/dependencyRefs; cycles are diagnosed, never ordered."""
-    deps = {}
+    deps, invalid = {}, []
     for name, spec in parameters.items():
         refs = set(spec.get("dependencyRefs", []))
         if "derivedExpr" in spec:
             found = _names(spec["derivedExpr"])
             if found is not None:
                 refs.update(found)
+            else:
+                invalid.append(name)
         deps[name] = sorted(refs)
     unknown_refs = {n: [r for r in d if r not in parameters] for n, d in deps.items()}
     unknown_refs = {n: r for n, r in unknown_refs.items() if r}
@@ -58,9 +61,28 @@ def dependency_order(parameters):
                 frames.append(iter(deps[ref]))
         if cycle:
             break
-    if cycle:
-        return {"status": "cycle", "order": [], "cycle": cycle, "unresolvedRefs": unknown_refs}
-    return {"status": "ok", "order": order, "cycle": [], "unresolvedRefs": unknown_refs}
+    # Independently order the resolvable subgraph even when another component
+    # contains a cycle or an unresolved expression/reference.
+    dependents = {name: [] for name in parameters}
+    degree = {}
+    for name, refs in deps.items():
+        degree[name] = len(refs)
+        for ref in refs:
+            if ref in dependents:
+                dependents[ref].append(name)
+    ready = deque(sorted(n for n, d in degree.items() if d == 0 and n not in invalid))
+    partial = []
+    while ready:
+        name = ready.popleft()
+        partial.append(name)
+        for child in sorted(dependents[name]):
+            degree[child] -= 1
+            if degree[child] == 0 and child not in invalid:
+                ready.append(child)
+    return {"status": "cycle" if cycle else "unknown" if invalid or unknown_refs else "ok",
+            "order": [] if cycle else partial, "partialOrder": partial, "cycle": cycle or [],
+            "unresolvedRefs": unknown_refs, "invalidExpressions": sorted(invalid),
+            "blocked": sorted(set(parameters) - set(partial))}
 
 
 def is_current(evidence, profile, snapshot):
@@ -125,14 +147,17 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
     graph = dependency_order(parameters)
     result = {"order": graph, "parameters": {}, "constraints": [], "status": LEGAL,
               "profile": profile, "snapshot": snapshot}
-    if graph["status"] == "cycle":
-        result["status"] = UNKNOWN
-        for name in parameters:
-            result["parameters"][name] = _entry(UNKNOWN, reason="dependency cycle: " + " -> ".join(graph["cycle"]))
-        return result
     values, out = {}, result["parameters"]
     unresolved = graph["unresolvedRefs"]
-    for name in graph["order"]:
+    for name in graph["blocked"]:
+        if name in graph["invalidExpressions"]:
+            reason = "derived expression is not supported"
+        elif name in unresolved:
+            reason = "unresolved dependency: " + ", ".join(unresolved[name])
+        else:
+            reason = "blocked by dependency cycle or unresolved dependency"
+        out[name] = _entry(UNKNOWN, reason=reason)
+    for name in graph["partialOrder"]:
         spec = parameters[name]
         if spec.get("type") not in _TYPES:
             out[name] = _entry(UNKNOWN, reason="type is missing or not supported")
