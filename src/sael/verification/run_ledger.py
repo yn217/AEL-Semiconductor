@@ -144,6 +144,41 @@ class RunLedger:
         for col in ("created_at", "started_at", "heartbeat_at", "ended_at"):
             if col not in cols("attempts"):
                 self.db.execute(f"ALTER TABLE attempts ADD COLUMN {col} REAL")
+        self._migrate_queue_totals()
+
+    def _migrate_queue_totals(self):
+        """Materialize exact assignment counts once; triggers keep them transactionally current."""
+        exists = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_totals'"
+        if self.db.execute(exists).fetchone():
+            return
+        with self._tx():
+            if self.db.execute(exists).fetchone():
+                return
+            self.db.execute("CREATE TABLE queue_totals(id INTEGER PRIMARY KEY CHECK(id=1), "
+                            "expected INTEGER NOT NULL, committed INTEGER NOT NULL)")
+            self.db.execute("INSERT INTO queue_totals SELECT 1,(SELECT COUNT(*) FROM obligations),"
+                            "(SELECT COUNT(*) FROM obligations o JOIN results r ON r.task_id=o.task_id AND r.key=o.key)")
+            def match(table, ref):
+                return f"EXISTS(SELECT 1 FROM {table} WHERE task_id={ref}.task_id AND key={ref}.key)"
+            for table, other in (("obligations", "results"), ("results", "obligations")):
+                expected = "+1" if table == "obligations" else "+0"
+                for event, ref, sign in (("INSERT", "NEW", "+"), ("DELETE", "OLD", "-")):
+                    delta = expected if sign == "+" else expected.replace("+", "-")
+                    self.db.execute(f"CREATE TRIGGER queue_{table}_{event} AFTER {event} ON {table} BEGIN "
+                        f"UPDATE queue_totals SET expected=expected{delta}, "
+                        f"committed=committed{sign}{match(other, ref)} WHERE id=1; END")
+                self.db.execute(f"CREATE TRIGGER queue_{table}_UPDATE AFTER UPDATE OF task_id,key ON {table} BEGIN "
+                    f"UPDATE queue_totals SET committed=committed-{match(other, 'OLD')}+{match(other, 'NEW')} "
+                    "WHERE id=1; END")
+
+    def queue_totals(self):
+        """Read exact counts, including for older read-only ledgers without the cache."""
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue_totals'").fetchone():
+            row = self.db.execute("SELECT expected,committed FROM queue_totals WHERE id=1").fetchone()
+            return row[0], row[1]
+        row = self.db.execute("SELECT (SELECT COUNT(*) FROM obligations), (SELECT COUNT(*) FROM obligations o "
+                              "JOIN results r ON r.task_id=o.task_id AND r.key=o.key)").fetchone()
+        return row[0], row[1]
 
     def close(self):
         self.db.close()

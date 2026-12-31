@@ -294,9 +294,7 @@ def queue_page(root, snapshot, profile, task_id, offset=0, limit=50, state=None,
                 item['blockers'].append(dict(taskId=dep['depends_on'], state=dep['state']))
         # Count task/pass assignments, retaining the task key so independent
         # passes never collapse into one obligation. Approval is a separate axis.
-        expected = db.execute('SELECT COUNT(*) FROM obligations').fetchone()[0]
-        committed = db.execute('SELECT COUNT(*) FROM obligations o JOIN results r '
-                               'ON r.task_id=o.task_id AND r.key=o.key').fetchone()[0]
+        expected, committed = ledger.queue_totals()
         metrics = dict(unit='TASK_OBLIGATION_ASSIGNMENT', expected=expected, committed=committed,
                        remaining=expected-committed, approved=None)
         return dict(initialized=True, items=items, counts=counts, total=total, offset=offset, location=location,

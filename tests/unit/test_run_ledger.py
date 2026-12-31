@@ -245,6 +245,17 @@ class StateTests(LedgerCase):
 
 
 class LeaseTests(LedgerCase):
+    def test_queue_totals_follow_commits_without_recounting(self):
+        self.plan(3)
+        self.assertEqual(self.led.queue_totals(), (3, 0))
+        tid, att, gen = self.run_attempt()
+        self.commit_all(tid, att, gen, ['T0-0000', 'T0-0001'])
+        self.assertEqual(self.led.queue_totals(), (3, 2))
+        self.led.db.execute("DELETE FROM results WHERE task_id=? AND key=?", (tid, 'T0-0000'))
+        self.assertEqual(self.led.queue_totals(), (3, 1))
+        self.led.db.execute("UPDATE obligations SET key=? WHERE task_id=? AND key=?", ('other', tid, 'T0-0001'))
+        self.assertEqual(self.led.queue_totals(), (3, 0))
+
     def test_deadline_is_expired_and_invalid_times_cannot_commit(self):
         self.plan(2)
         tid, att, gen = self.run_attempt(ttl=5)
