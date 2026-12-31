@@ -8,7 +8,8 @@ import sqlite3
 
 from gap_journal import GapJournal
 from gap_review import GapConflict, GapState, current_view
-from interaction_preview import gap_candidates, load_gap_interaction, interaction_findings
+from interaction_preview import gap_candidates, load_gap_interaction as load_interaction, interaction_findings
+from interaction_cases import interaction_diagnostics, sequence_diagnostics
 from model_loader import safe_path
 import gap_drafts
 from sael.analysis.gap_questions_candidate import question_for_manual_gap
@@ -176,7 +177,7 @@ class GapEvaluation:
     """Share one preview read and one diagnostic calculation per case in a request."""
     def __init__(self, model):
         self.model = model
-        _, self.cases, _, self.preview_digest = load_gap_interaction(model)
+        _, self.cases, _, self.preview_digest = load_interaction(model)
         self.diagnostics = {}
 
     def case(self, case_id):
@@ -185,7 +186,14 @@ class GapEvaluation:
         if case_id not in self.diagnostics:
             case = self.cases[case_id]
             expectations = case['expectations']
-            findings = interaction_findings(self.model, case)
+            if case.get('kind') == 'InteractionCase':
+                findings = interaction_findings(self.model, case)
+            else:
+                anchors = {a for e in expectations for a in e['sourceAnchorRefs']
+                           if a in self.model.resolved and a in self.model.anchor_spans}
+                findings = interaction_diagnostics(expectations, anchors)
+                if expectations and 'steps' in case:
+                    findings.extend(sequence_diagnostics(case['steps'], expectations))
             if not expectations:
                 findings.append(dict(code='no_expectation', expectationIds=[]))
             by_code, by_endpoint = {}, {}
