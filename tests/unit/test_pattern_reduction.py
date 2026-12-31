@@ -27,6 +27,9 @@ class ReductionTest(unittest.TestCase):
         self.assertEqual(r({1}, {2}, legal={3}), "empty")
         self.assertEqual(r({1}, None), "unknown")
         self.assertEqual(r({1, 5}, {1, 6}, legal={1}), "equivalent_candidate")
+        self.assertEqual(r([True], [1]), "disjoint")
+        self.assertEqual(r([False, 0], [False]), "right_included_in_left_candidate")
+        self.assertEqual(r([{"value": 1}], [1]), "unknown")
 
     def test_scope_and_checkpoint(self):
         a = dict(snapshotId="s", profileId="p", scopeDigest="d", signatureVersion="1",

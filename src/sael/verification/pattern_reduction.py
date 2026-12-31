@@ -25,10 +25,9 @@ def _digest(pattern):
 
 def _finite(value):
     if isinstance(value, (set, frozenset, list, tuple)):
-        try:
-            return frozenset(value)
-        except TypeError:
-            return None  # Structured stimuli require a typed comparison, not implicit coercion.
+        if any(type(v) not in (str, int, bool) for v in value):
+            return None  # Structured stimuli require an explicit typed comparison.
+        return frozenset((type(v).__name__, v) for v in value)
     return None
 
 
@@ -72,8 +71,10 @@ def classify_stimulus(left, right, legal=None):
         result = "right_included_in_left_candidate"
     else:
         result = "partial_overlap"
-    return dict(result=result, leftOnly=sorted(only_l, key=repr), rightOnly=sorted(only_r, key=repr),
-                common=sorted(both, key=repr), scope="stimulus only; not a pattern-level relation")
+    def values(items):
+        return [v for _, v in sorted(items, key=repr)]
+    return dict(result=result, leftOnly=values(only_l), rightOnly=values(only_r),
+                common=values(both), scope="stimulus only; not a pattern-level relation")
 
 
 def scope_mismatch(left_input, right_input):
