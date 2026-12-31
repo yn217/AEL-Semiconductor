@@ -7085,7 +7085,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/review-thread-receipt", "/api/v1/review-thread-search", "/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/rtl-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/review-thread-receipt", "/api/v1/review-thread-search", "/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/rtl-import","/api/v1/profile-sources","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/gui-release-workbench", "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -8299,6 +8299,26 @@ class Handler(BaseHTTPRequestHandler):
                 data = review_export.pack(model, body["requirements"], body.get("runId"))
                 return self.send(redacted_export(dict(data=dict(text=review_export.render(data, body["kind"]),
                                                        snapshotId=model.snapshot_id)), self.state.token))
+            if self.path == "/api/v1/profile-sources":
+                from sael.source import profile_sources
+                if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})
+                        or not isinstance(body["snapshotId"], str)
+                        or not isinstance(body["files"], list) or not 1 <= len(body["files"]) <= 32
+                        or any(not isinstance(p, str) or not 1 <= len(p) <= 512 for p in body["files"])
+                        or ("planDigest" in body and not isinstance(body["planDigest"], str))):
+                    return self.error(400, "Invalid profile sources")
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or model.snapshot_id != body["snapshotId"]:
+                        return self.error(409, "Reload the snapshot")
+                    if "planDigest" in body:
+                        model = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
+                        result = profile_sources.apply(model, body["files"], body["snapshotId"], body["planDigest"])
+                        updated = self.state.publish(model_loader.load(self.state.project, self.state.profile, previous=model))
+                    else:
+                        result, _, _ = profile_sources.plan(model, body["files"])
+                        updated = model
+                return self.send(encode(dict(snapshotId=updated.snapshot_id, data=result)))
             if self.path == "/api/v1/rtl-import":
                 from sael.source import rtl_import
                 if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})

@@ -39,6 +39,20 @@ def main():
                 expect(dialog).not_to_be_visible(timeout=30000)
                 assert source.read_text(encoding="utf8") == "module extra; endmodule\n"
                 assert list((project / ".sael/imports").rglob("ART-RTL-*.json"))
+                page.locator('details:has(#project-open) > summary').click()
+                page.locator("#project-open").click()
+                page.get_by_role("button", name="解析順にRTLを追加").click()
+                dialog = page.get_by_role("dialog", name="解析順にRTLを追加")
+                dialog.locator("[data-files]").fill("rtl/extra.sv")
+                dialog.get_by_role("button", name="変更を確認").click()
+                expect(dialog.locator("[data-order]")).to_contain_text("rtl/extra.sv")
+                dialog.locator("[data-confirm]").check()
+                dialog.locator("[data-save]").click()
+                expect(dialog).not_to_be_visible(timeout=30000)
+                import json
+                config = json.loads((project / "sael.project.yaml").read_text(encoding="utf8"))
+                assert config["profiles"][0]["orderedSources"][-1] == "rtl/extra.sv"
+
             finally:
                 browser.close()
                 server.shutdown()

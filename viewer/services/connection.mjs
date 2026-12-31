@@ -19,7 +19,7 @@ const persistentRoutes=new Set([
   '/api/v1/gap-review','/api/v1/gap-drafts','/api/v1/gap-draft-rechecks',
   '/api/v1/interaction-draft','/api/v1/decision-draft','/api/v1/decision-rule-review','/api/v1/decision-case-review',
   '/api/v1/partition-review','/api/v1/partition-drafts',
-  '/api/v1/rtl-semantic-review','/api/v1/verification-semantic-review','/api/v1/spec-import','/api/v1/rtl-import',
+  '/api/v1/rtl-semantic-review','/api/v1/verification-semantic-review','/api/v1/spec-import','/api/v1/rtl-import','/api/v1/profile-sources',
   '/api/v1/tasks/patterns/save','/api/v1/tasks/checkpoints/save','/api/v1/tasks/requirements/save',
   '/api/v1/spec-review','/api/v1/impact-evidence-review'
 ])

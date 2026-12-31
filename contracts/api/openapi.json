@@ -22832,6 +22832,144 @@
         }
       }
     },
+        "/api/v1/profile-sources": {
+          "post": {
+            "operationId": "previewOrApplyProfileSources",
+            "description": "Preview appending registered RTL to the active profile. Confirm the digest to update only the profile source list.",
+            "requestBody": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "files": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "planDigest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      }
+                    },
+                    "required": [
+                      "snapshotId",
+                      "files"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "Profile source order preview or applied report.",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "snapshotId",
+                        "data"
+                      ],
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "snapshotId",
+                            "profileId",
+                            "before",
+                            "after",
+                            "added",
+                            "sourceHashes",
+                            "configHash",
+                            "planDigest"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "snapshotId": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "profileId": {
+                              "type": "string"
+                            },
+                            "before": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "after": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "added": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "sourceHashes": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "configHash": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "planDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "409": {
+                "description": "Snapshot or plan changed",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              },
+              "422": {
+                "description": "Invalid or unregistered RTL paths",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
       "/api/v1/rtl-import": {
         "post": {
           "operationId": "previewOrApplyRtlImport",

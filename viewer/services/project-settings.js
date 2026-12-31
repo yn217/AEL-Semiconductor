@@ -17,7 +17,7 @@ export function setupProjectSettings(snapshot,migration){
     <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
     <button data-apply-stored-mode hidden>別タブの表示設定を適用</button>
     <p data-migration-status role="status"></p></fieldset>
-    <button data-import>仕様書を追加</button> <button data-rtl-import>RTL原文を登録</button>
+    <button data-import>仕様書を追加</button> <button data-rtl-import>RTL原文を登録</button> <button data-profile-sources>解析順にRTLを追加</button>
     <fieldset><legend>登録済みプロジェクト</legend>
       <select data-projects aria-label="開くプロジェクト"></select>
       <select data-project-profile aria-label="開くプロファイル" disabled></select>
@@ -71,6 +71,7 @@ export function setupProjectSettings(snapshot,migration){
   }
   find('[data-theme]').onclick=()=>document.getElementById('theme').click()
   find('[data-close]').onclick=()=>dialog.close()
+  find('[data-profile-sources]').onclick=()=>openProfileSources(snapshot)
   find('[data-rtl-import]').onclick=()=>{
     if(!snapshot.session)return
     dialog.close();openRtlImport(snapshot)
@@ -275,6 +276,54 @@ function openRtlImport(snapshot){
       const result=await send({snapshotId:snapshot.snapshotId,files:plan.files,planDigest:plan.digest})
       if(ticket!==generation)return
       location.reload()
+    }catch(error){if(ticket===generation){invalidate();q('status').textContent=error.message}}
+  }
+  dialog.showModal()
+}
+
+// Append only explicitly selected, registered RTL files to the active profile.
+function openProfileSources(snapshot){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','解析順にRTLを追加')
+  dialog.innerHTML=`<form><header><strong>解析順にRTLを追加</strong><button type="button" data-close>閉じる</button></header>
+    <p>登録済みRTLを現在のプロファイルの末尾に追加します。既存の順序は保持します。</p>
+    <label>登録済み相対パス（1行に1件、最大32件）<textarea data-files required rows="5"></textarea></label>
+    <button>変更を確認</button><ol data-order></ol>
+    <label><input type="checkbox" data-confirm disabled> 解析順の変更を確認した</label>
+    <button type="button" data-save disabled>プロファイルを保存</button><p role="status" data-status></p></form>`
+  document.body.append(dialog)
+  const q=name=>dialog.querySelector('[data-'+name+']')
+  let preview=null,generation=0
+  function invalidate(){generation++;preview=null;q('order').replaceChildren()
+    q('confirm').checked=false;q('confirm').disabled=true;q('save').disabled=true}
+  async function send(body){
+    const response=await fetch('/api/v1/profile-sources',{method:'POST',headers:{
+      'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'},body:JSON.stringify(body)})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.message||'解析順を変更できません。')
+    return data
+  }
+  q('files').oninput=invalidate
+  q('close').onclick=()=>dialog.close()
+  dialog.onclose=()=>{generation++;dialog.remove()}
+  dialog.querySelector('form').onsubmit=async event=>{
+    event.preventDefault();invalidate()
+    const ticket=generation,files=q('files').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+    try{
+      const {data}=await send({snapshotId:snapshot.snapshotId,files})
+      if(ticket!==generation)return
+      for(const path of data.after){const li=document.createElement('li');li.textContent=path+(data.added.includes(path)?' （追加）':'');q('order').append(li)}
+      q('status').textContent=data.added.length?'変更内容を確認してください。':'指定ファイルはすでに含まれています。'
+      if(data.added.length){preview={files,digest:data.planDigest};q('confirm').disabled=false}
+    }catch(error){if(ticket===generation)q('status').textContent=error.message}
+  }
+  q('confirm').onchange=()=>q('save').disabled=!preview||!q('confirm').checked
+  q('save').onclick=async()=>{
+    if(!preview||!q('confirm').checked)return
+    const plan=preview,ticket=++generation
+    q('save').disabled=true
+    try{await send({snapshotId:snapshot.snapshotId,files:plan.files,planDigest:plan.digest})
+      if(ticket===generation)location.reload()
     }catch(error){if(ticket===generation){invalidate();q('status').textContent=error.message}}
   }
   dialog.showModal()
