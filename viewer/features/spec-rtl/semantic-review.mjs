@@ -1,3 +1,4 @@
+import {matchesJudgmentReceipt} from '../../services/judgment-recovery.mjs'
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 import {reverseCoverageLabel,reverseLinkLabel,validSignalName} from './rtl-signal-compare.mjs'
@@ -577,7 +578,17 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       version:current.judgments[aspect].version,key:key||crypto.randomUUID()}
     key=judgment.key;busy=true;dialog.inert=true;updateSave()
     try{
-      const saved=await post({operation:'write',judgment})
+      let saved
+      try{saved=await post({operation:'write',judgment})}
+      catch(error){
+        // The server may have committed before the response was lost. Keep
+        // the same key and draft unless the exact receipt can be confirmed.
+        let result=null
+        try{result=await post({operation:'read',snapshotId:ctx.snapshotId,profileId:ctx.profileId,
+          traceId:ctx.traceId,instance:ctx.instance})}catch{}
+        if(!matchesJudgmentReceipt(result,judgment))throw Error(error.message+' · 保存結果は未確認です。同じ判断の再試行では同じ要求IDを使用します。')
+        saved=result.judgments[aspect]
+      }
       drafts.delete(draftId(aspect))
       const receipt='判断を記録しました。'+ctx.traceId+' · '+aspect+' · 版 '+saved.version
       const refreshed=advance?await stepTrace(1):await load()
