@@ -1714,6 +1714,28 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         if(!value)continue
         const row=document.createElement('p');row.textContent=value;summary.append(row)
       }
+      if(d.completionPreview){
+        const c=d.completionPreview, panel=document.createElement('details')
+        const heading=document.createElement('summary')
+        heading.textContent='計画終了判定 · 未処理 '+c.remaining+' · 未解決タスク '+c.unresolvedTasks
+        const note=document.createElement('p')
+        note.textContent='期待 '+c.expected+' / 処理済み '+c.processed+' · 人間承認は未確認のため終了不可'
+        const load=document.createElement('button'), rows=document.createElement('pre')
+        load.textContent='未処理の次ページを表示'
+        let offset=0
+        load.onclick=async()=>{
+          load.disabled=true
+          try{
+            const page=await runControlAction('plan-completion-preview',{offset,limit:50})
+            if(task!==selected)return
+            rows.textContent=JSON.stringify(page.missing,null,2)
+            offset=page.nextOffset??0
+            load.textContent=page.nextOffset==null?'先頭ページを表示':'未処理の次ページを表示'
+          }catch(error){rows.textContent=error.message}
+          finally{load.disabled=false}
+        }
+        panel.append(heading,note,load,rows);summary.append(panel)
+      }
       if(d.subscriptionHistory===null){
         const warning=document.createElement('p');warning.textContent='外部 AI の実行履歴を取得できません。'
         summary.append(warning)

@@ -22,11 +22,16 @@ def main():
                         items=[dict(id='T', status='PLANNED', shard='S')], total=1, nextOffset=None)
                 elif '/run-workbench?' in path:
                     data = dict(shardDigest='S', initialized=True, state='RETRY_WAIT',
+                        completionPreview=dict(expected=2, processed=1, remaining=1, unresolvedTasks=1),
                         subscriptionHistory=[dict(attempt='A', generation=1, state='failed')],
                         subscriptionHolds=[] if released else [dict(providerId='fixture', token='hold', reason='QUOTA_EXHAUSTED')])
                 else:
-                    released.append(json.loads(route.request.post_data))
-                    data = dict(released=True)
+                    body = json.loads(route.request.post_data)
+                    if body['operation'] == 'plan-completion-preview':
+                        data = dict(missing=[dict(task_id='T', key='K', state='RETRY_WAIT')], nextOffset=None)
+                    else:
+                        released.append(body)
+                        data = dict(released=True)
                 route.fulfill(json=dict(data=data))
 
             for pattern in ('**/api/v1/planner-workbench?*', '**/api/v1/run-workbench?*', '**/api/v1/run-action'):
@@ -41,18 +46,21 @@ def main():
             planner.get_by_text('外部 AI の実行履歴', exact=False).click()
             button = planner.get_by_role('button', name='提供元の停止を解除')
             expect(button).to_be_visible()
-            if output := os.environ.get('SAEL_UI_EVIDENCE'):
-                directory = Path(output)
-                directory.mkdir(parents=True, exist_ok=True)
-                page.screenshot(path=str(directory / 'dark.png'))
-                page.locator('body').evaluate("body => body.classList.add('light')")
-                page.screenshot(path=str(directory / 'light.png'))
             planner.locator('[data-run-actor]').fill('reviewer')
             planner.locator('[data-run-reason]').fill('quota restored')
             page.once('dialog', lambda dialog: dialog.accept())
             button.click()
             expect(button).to_have_count(0)
             assert released[0]['payload'] == dict(token='hold')
+            planner.get_by_text('計画終了判定', exact=False).click()
+            planner.get_by_role('button', name='未処理の次ページを表示').click()
+            expect(planner.locator('[data-run-summary] pre')).to_contain_text('RETRY_WAIT')
+            if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                directory = Path(output)
+                directory.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(directory / 'dark.png'))
+                page.locator('body').evaluate("body => body.classList.add('light')")
+                page.screenshot(path=str(directory / 'light.png'))
         finally:
             browser.close()
 
