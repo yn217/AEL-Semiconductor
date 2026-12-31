@@ -299,6 +299,12 @@ def explore(model, entries, kind, operation_ids, cursor=None, size=100):
     total = skeleton_count(kind, len(operations))
     rows, next_cursor = page(plan, cursor, total,
                              lambda i: skeleton_at(kind, operations, i), size)
+    for row in rows:
+        members = row['value']
+        row.update(symmetric=kind != 'ordered_pair',
+                   repeatedOperationIds=sorted({op for op in members if members.count(op) > 1}),
+                   expansionState='not_expanded',
+                   unexpandedDimensions=['phase', 'instance', 'transaction', 'resource', 'conditions', 'time_window'])
     selected = set(operations)
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, plan=plan, kind=kind,
                 operations=operations, unselectedOperations=[key for key in catalog_ids if key not in selected],
