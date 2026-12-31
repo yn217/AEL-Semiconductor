@@ -45,6 +45,11 @@ def _valid_record(rec, scope):
     for f in ('taskId', 'attemptId'):
         if rec.get(f) != scope[f]:
             return 'SCOPE_MISMATCH_' + f
+    for field in ('clauseRefs', 'coveredItems'):
+        value = rec.get(field)
+        if value is not None and (not isinstance(value, list) or
+                                  not all(isinstance(item, str) for item in value)):
+            return 'INVALID_' + field
     result = rec.get('result')
     if not isinstance(result, str):
         return 'UNKNOWN_RESULT'
@@ -55,6 +60,14 @@ def _valid_record(rec, scope):
         reqs = rec.get('requirements')
         if not isinstance(reqs, list) or not reqs:
             return 'EMPTY_REQUIREMENTS'
+        for req in reqs:
+            if not isinstance(req, (str, dict)):
+                return 'INVALID_REQUIREMENT'
+            if isinstance(req, dict):
+                refs = req.get('clauseRefs')
+                if not isinstance(req.get('text', ''), str) or (refs is not None and
+                        (not isinstance(refs, list) or not all(isinstance(r, str) for r in refs))):
+                    return 'INVALID_REQUIREMENT'
     elif result != 'UNCERTAIN':
         return 'UNKNOWN_RESULT'
     if result != 'UNCERTAIN' and (not isinstance(rec.get('evidence'), list) or not rec['evidence']):

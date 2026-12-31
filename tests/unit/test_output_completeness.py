@@ -45,6 +45,13 @@ class OutputCompletenessTest(unittest.TestCase):
         self.assertTrue(r['complete'])
         self.assertEqual(r['remainingKeys'], [])
 
+    def test_malformed_semantic_fields_are_quarantined(self):
+        result = check_output(self.manifest(2), raw(rec(0, requirements=[{'text': None}]),
+                                                    rec(1, coveredItems=[{}])), NORMAL)
+        self.assertEqual([q['reason'] for q in result['quarantined']],
+                         ['INVALID_REQUIREMENT', 'INVALID_coveredItems'])
+        self.assertFalse(result['complete'])
+
     def test_count_match_but_duplicates_and_missing(self):
         recs = [rec(i) for i in range(90)] + [rec(0)] * 10
         r = check_output(self.manifest(100), raw(*recs), dict(NORMAL, completionMarker=True))

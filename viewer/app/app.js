@@ -6843,6 +6843,9 @@ window.addEventListener('sael:source-trace',async event=>{
     $('notice').textContent='原文の版が一致しません。再読み込みしてください。'
     return
   }
+  // This is an explicit navigation too. Fence pending requirement and source
+  // navigation before loading, so an older response cannot replace this trace.
+  cancelNavigation()
   clearSearchHighlight()
   searchHighlight={artifact,span:{startLine:line,endLine:line,startColumn:column,endColumn}}
   rightKind='rtl';assertions=false;setMobilePane('right')

@@ -18,6 +18,12 @@ DEPTH = dict(id="DEPTH", legalDomain=dict(min=1, max=16), defaultValue=8)
 
 
 class ExplorationTests(unittest.TestCase):
+    def test_malformed_forbidden_rules_remain_unknown(self):
+        result = ce.explore([DEPTH], [dict(id="K", forbidden=[None, {}]), dict(id="M", forbidden="invalid")])
+        self.assertEqual(by(result, "forbidden_combination", "K.0")["legalStatus"], "unknown")
+        self.assertEqual(by(result, "forbidden_combination", "M")["explorationStatus"], "undetermined")
+        self.assertEqual(by(result, "min", "DEPTH")["legalStatus"], "unknown")
+
     def test_missing_domain_and_partial_forbidden_bindings_do_not_prove_legality(self):
         r = ce.explore([dict(id="X", defaultValue=2)], [dict(id="C", forbidden=[{"OTHER": None}])])
         self.assertEqual(by(r, "default", "X")["legalStatus"], "unknown")

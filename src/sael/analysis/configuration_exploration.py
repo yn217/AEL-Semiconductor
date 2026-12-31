@@ -91,7 +91,9 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     except ValueError as error:
         diagnostics.append(dict(code="invalid_dependency", message=str(error)))
         cyclic = True
-    constraint_unknown = any(not isinstance(c.get("forbidden"), list) for c in constraints)
+    constraint_unknown = any(not isinstance(c.get("forbidden"), list) or
+                             any(not isinstance(item, dict) or not item for item in c["forbidden"])
+                             for c in constraints)
 
     def derived(key):
         return key in params and _derived(params[key])
@@ -128,8 +130,9 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             if (low is not None and value < low) or (high is not None and value > high):
                 return "illegal"
         for c in constraints:
-            for item in c.get("forbidden") or []:
-                if not isinstance(item, dict):
+            forbidden = c.get("forbidden")
+            for item in forbidden if isinstance(forbidden, list) else []:
+                if not isinstance(item, dict) or not item:
                     unknown = True
                     continue
                 if not item or any(k in bindings and bindings[k] != v for k, v in item.items()):
@@ -206,10 +209,17 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                         add(kind, key + "." + ref, {}, "unknown", "unbounded_domain", scope=p,
                             derivedParameterRefs=[key])
     for c in constraints:
-        if "predicateRef" in c:
+        if "predicateRef" in c or not isinstance(c.get("forbidden"), list):
             add("forbidden_combination", c["id"], {}, "unknown", "predicate_not_evaluated", scope=c)
-        for index, item in enumerate(c.get("forbidden") or []):
-            add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal", scope=c)
+        forbidden = c.get("forbidden")
+        if not isinstance(forbidden, list):
+            continue
+        for index, item in enumerate(forbidden):
+            if not isinstance(item, dict) or not item:
+                add("forbidden_combination", "%s.%d" % (c["id"], index), {}, "unknown",
+                    "predicate_not_evaluated", scope=c)
+            else:
+                add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal", scope=c)
     by_definition = {}
     for inst in instances:
         if not isinstance(inst, dict) or not isinstance(inst.get("id"), str) or not isinstance(inst.get("definitionRef"), str):
