@@ -4,6 +4,24 @@ import unittest
 from sael.analysis.change_impact import compare, dependency_path_page, incoming_page, version_dependency_path_page
 
 
+class DependencyComponentTest(unittest.TestCase):
+    def test_self_dependency_is_a_cycle(self):
+        from sael.analysis.change_impact import dependency_components
+        self.assertEqual(dependency_components(["A", "B"], [("A", "A")]), {"A": ("A", 1)})
+
+    def test_eco_cache_binds_both_snapshots(self):
+        from sael.analysis.change_impact import ImpactRows
+        from unittest.mock import patch
+        old, current, other = object(), object(), object()
+        rows = ImpactRows([], old, current)
+        with patch("sael.analysis.eco_change_review.build_review", side_effect=[1, 2]) as build:
+            self.assertEqual(rows.eco_review(old, current), 1)
+            self.assertEqual(rows.eco_review(old, current), 1)
+            self.assertEqual(rows.eco_review(old, other), 2)
+            self.assertEqual(rows.eco_review(old, other), 2)
+            self.assertEqual(build.call_count, 2)
+
+
 class DeepImpactPathTest(unittest.TestCase):
     def test_added_and_removed_roots_do_not_exist_in_opposite_version(self):
         def snapshot(name, key):

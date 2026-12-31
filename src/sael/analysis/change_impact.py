@@ -21,9 +21,12 @@ NOT_EVALUATED = ["blackbox", "unresolved_hierarchy", "budget"]
 def dependency_components(nodes, edges):
     """Iterative Kosaraju SCCs for the traversed graph, including long chains."""
     forward, reverse = defaultdict(list), defaultdict(list)
+    self_loops = set()
     for source, target in edges:
         forward[source].append(target)
         reverse[target].append(source)
+        if source == target:
+            self_loops.add(source)
     visited, order = set(), []
     for node in nodes:
         if node in visited:
@@ -52,7 +55,7 @@ def dependency_components(nodes, edges):
                 if child not in visited:
                     visited.add(child)
                     stack.append(child)
-        if len(component) > 1:
+        if len(component) > 1 or node in self_loops:
             identity = min(component)
             for member in component:
                 result[member] = (identity, len(component))
@@ -71,14 +74,16 @@ class ImpactRows(list):
         self._retest_lock = Lock()
         self._eco = None
         self._eco_key = None
+        self._eco_current = None
         self._eco_lock = Lock()
 
     def eco_review(self, baseline, current):
         from sael.analysis.eco_change_review import build_review
         with self._eco_lock:
-            if self._eco is None or self._eco_key is not baseline or self.current is not current:
+            if self._eco is None or self._eco_key is not baseline or self._eco_current is not current:
                 self._eco = build_review(baseline, current, self)
                 self._eco_key = baseline
+                self._eco_current = current
             return self._eco
 
     def retest(self, current):
