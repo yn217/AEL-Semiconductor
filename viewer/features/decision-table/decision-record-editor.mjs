@@ -1,6 +1,7 @@
 import {changeNoticeKey,validChangeNotice} from '../../services/connection.mjs'
 import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
+import {createCanonicalDecisionFields} from './decision-record-fields.mjs'
 
 // Local draft editor for canonical DecisionTable records. Source records are read-only.
 export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved=()=>{}}){
@@ -21,7 +22,8 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   let draft=null,dirty=false,saving=false,offset=0
   rebase.hidden=true;save.disabled=preview.disabled=next.disabled=true
   const history=bindTextHistory(text,()=>{dirty=true;preview.disabled=next.disabled=true})
-  dialog.append(title,status,comparison,text,history.undo,history.redo,reason,save,rebase,preview,next,reload,close,output)
+  const fields=createCanonicalDecisionFields(text)
+  dialog.append(title,status,comparison,fields,text,history.undo,history.redo,reason,save,rebase,preview,next,reload,close,output)
   document.body.append(dialog);dialog.showModal()
   const headers={'X-SAEL-Session':snapshot.session||''}
   const query=extra=>new URLSearchParams({snapshot:snapshot.snapshotId,table:tableId,...extra})
@@ -58,9 +60,10 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   save.onclick=async()=>{
     if(!draft||saving)return
     try{
+      if(fields.hasPending())throw Error('構造編集の入力を候補 JSON に反映してください。')
       const table=JSON.parse(text.value)
       if(!reason.value.trim())throw Error('変更理由を入力してください。')
-      saving=true;save.disabled=close.disabled=true;text.disabled=reason.disabled=true
+      saving=true;save.disabled=close.disabled=true;text.disabled=reason.disabled=true;fields.inert=true
       const response=await request('/api/v1/decision-record-draft',{method:'POST',signal:controller.signal,
         headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId:snapshot.snapshotId,tableId,baseDigest:draft.baseDigest,
@@ -69,7 +72,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
       if(!response.ok)throw Error('形式または参照を確認してください。')
       const saved=await response.json();show(saved);reason.value='';onSaved(saved)
     }catch(error){status.textContent=error.message}
-    finally{saving=false;close.disabled=text.disabled=reason.disabled=false;save.disabled=!!draft?.stale}
+    finally{saving=false;close.disabled=text.disabled=reason.disabled=false;fields.inert=false;save.disabled=!!draft?.stale}
   }
   async function evaluate(start){
     if(!draft?.revision||dirty)return
