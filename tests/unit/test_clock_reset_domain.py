@@ -110,14 +110,20 @@ class GatingTests(unittest.TestCase):
 
 class EvidenceTests(unittest.TestCase):
     def test_snapshot_mode_mismatch(self):
-        cr = [{"id": "c1", "snapshot": "s1", "mode": "m1"}]
-        ev = [{"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1"},
-              {"tool": "sta", "crossingId": "c1", "snapshot": "s0", "mode": "m2"},
+        cr = [{"id": "c1", "snapshot": "s1", "mode": "m1", "profile": "p1"}]
+        ev = [{"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1", "profile": "p1"},
+              {"tool": "sta", "crossingId": "c1", "snapshot": "s0", "mode": "m2", "profile": "p1"},
               {"tool": "rdc", "crossingId": "zz", "snapshot": "s1", "mode": "m1"}]
         res = crd.reconcile_evidence(cr, ev)
         self.assertEqual(res[0]["status"], "usable")
         self.assertEqual(codes(res[1]), ["snapshot_mismatch", "mode_mismatch"])
         self.assertEqual(codes(res[2]), ["crossing_unmatched"])
+
+    def test_missing_profile_on_both_sides_is_unknown(self):
+        crossing = dict(id="c1", snapshot="s1", mode="m1")
+        evidence = dict(crossingId="c1", snapshot="s1", mode="m1")
+        result = crd.reconcile_evidence([crossing], [evidence])[0]
+        self.assertEqual((result["status"], codes(result)), ("unknown", ["profile_unknown"]))
 
     def test_analyze_end_to_end(self):
         out = crd.analyze({"crossings": [{"id": "c", "transferKind": "pulse", "width": 1}]})

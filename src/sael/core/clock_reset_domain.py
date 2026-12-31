@@ -269,8 +269,7 @@ def reconcile_evidence(crossings, evidence):
             for key in ("snapshot", "mode", "profile"):
                 ev, cv = e.get(key), c.get(key)
                 if ev is None or cv is None:
-                    if key != "profile" or (ev is None) != (cv is None):
-                        diags.append(_diag(key + "_unknown", "%s missing on evidence or crossing" % key))
+                    diags.append(_diag(key + "_unknown", "%s missing on evidence or crossing" % key))
                 elif ev != cv:
                     diags.append(_diag(key + "_mismatch", "evidence %s differs from crossing" % key))
         rejected = any(not d["code"].endswith("_unknown") for d in diags)
