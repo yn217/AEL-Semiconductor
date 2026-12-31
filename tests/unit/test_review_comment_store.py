@@ -10,6 +10,18 @@ from reviews import Conflict
 
 
 class CommentStoreTest(unittest.TestCase):
+    def test_anchor_only_thread_and_duplicate_refs(self):
+        model = SimpleNamespace(snapshot_id='S', profile='P', resolved={'A'},
+                                records={'A': {'kind': 'Anchor', 'snapshot': {}}})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'cache_dir', return_value=Path(tmp)):
+            request = dict(snapshotId='S', profileId='P', actorId='alice', operation='create',
+                           anchorRefs=['A'], targetRefs=[], body='原文の指摘')
+            thread = store.update(tmp, model, request)
+            self.assertEqual(thread['anchorRefs'], ['A'])
+            self.assertEqual(thread['targetRefs'], [])
+            with self.assertRaises(ValueError):
+                store.update(tmp, model, dict(request, anchorRefs=['A', 'A']))
+
     def test_filter_is_applied_before_result_limit(self):
         model = SimpleNamespace(profile='P', snapshot_id='S')
         with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'cache_dir', return_value=Path(tmp)):
@@ -20,6 +32,8 @@ class CommentStoreTest(unittest.TestCase):
                             for i in range(1001)]
                 db.executemany('INSERT INTO threads VALUES (?,?,?,?)',
                                [(r['id'], 'P', 1, json.dumps(r)) for r in records])
+                for record in records:
+                    store._project_thread(db, record, 'P')
                 db.commit()
             finally:
                 db.close()

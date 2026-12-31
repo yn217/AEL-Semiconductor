@@ -53,6 +53,11 @@ class PromptTests(unittest.TestCase):
 
 
 class ResponseTests(unittest.TestCase):
+    def test_non_resolving_recursive_schema_is_blocked(self):
+        result = pp.check_response('{"results":[]}', ["T1"], {"A1"}, output_schema={"$ref": "#/$defs/loop",
+            "$defs": {"loop": {"$ref": "#/$defs/loop"}}})
+        self.assertEqual(result["status"], "invalid_output")
+
     def test_non_string_target_and_non_json_numbers_are_rejected(self):
         self.assertEqual(check([item(targetKey=[])])["status"], "invalid_output")
         self.assertEqual(check(None, text='{"results":[NaN]}')["status"], "invalid_output")

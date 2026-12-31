@@ -3402,8 +3402,10 @@ const ensureReviewComments=createLazyFeature(async()=>{
   reviewCommentsView=setupReviewComments(reviewCommentsButton,{request:fetch,snapshot,
     getSelection:()=>{
       const anchors=(current?.sourceAnchors||[]).map(id=>db.get(id)).filter(a=>a?.kind==='Anchor'&&a.valid)
-      const anchor=anchors.find(a=>a.id===lastJump?.id)||anchors[0]
-      return {anchorRefs:anchor?[anchor.id]:[],targetRefs:current?.id?[current.id]:[]}
+      const jumped=db.get(lastJump?.id)
+      const anchor=(jumped?.kind==='Anchor'&&jumped.valid?jumped:null)||anchors[0]
+      const related=anchor&&anchors.some(a=>a.id===anchor.id)
+      return {anchorRefs:anchor?[anchor.id]:[],targetRefs:related&&current?.id?[current.id]:[]}
     },
     openTarget:id=>void openCatalogItem(id),
     openAnchor:(id,revision)=>{

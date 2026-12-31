@@ -113,6 +113,9 @@ export function renderThreadDrawer(thread,ctx){
   const comments=thread.comments.map(c=>`<li data-comment-id="${esc(c.id)}"${c.replyTo?` data-reply-to="${esc(c.replyTo)}"`:''}><b>${esc(c.actorId)}</b> <time>${esc(c.createdAt)}</time>${c.editedAt?' (編集済)':''}<div class="comment-body">${renderCommentMarkdown(c.body)}</div></li>`)
   const [first,...replies]=comments
   return `<section class="review-thread-drawer" data-thread-id="${esc(thread.id)}" data-status="${esc(v.status)}" data-stale="${v.stale}" data-profile-mismatch="${v.profileMismatch}" data-revision="${thread.revision}">`+
+    `<p class="thread-metadata">${esc(thread.id)} · ${esc(v.status)} · rev ${esc(thread.revision)} · `+
+    `版 ${esc(thread.baseSnapshotId)} · Profile ${esc(thread.profileId)}`+
+    (thread.assignee?` · 担当 ${esc(thread.assignee)}`:'')+`</p>`+
     `<h4>指摘</h4><ol>${first||''}</ol>`+
     `<h4>根拠</h4><ul>${thread.anchorRefs.map(a=>`<li data-anchor="${esc(a)}">${esc(a)}</li>`).join('')}${thread.targetRefs.map(a=>`<li data-target="${esc(a)}">${esc(a)}</li>`).join('')}</ul>`+
     `<h4>返信</h4><ol>${replies.join('')}</ol>`+
@@ -370,7 +373,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     body.append(filter)
     const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
     for(const [index,t] of visible.entries()){
-      const item=action(t.id+' · '+t.status,()=>{
+      const item=action(t.id+' · '+stateOf(t),()=>{
         switchThread(t);render();body.querySelectorAll('nav button')[index]?.focus()
       })
       item.setAttribute('aria-pressed',String(selected?.id===t.id))
@@ -405,7 +408,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const who=el('input');who.placeholder='投稿者';who.value=actor;who.oninput=()=>actor=who.value
     const text=el('textarea');text.placeholder='コメントまたは解決理由';text.value=draft;text.oninput=()=>draft=text.value
     controls.append(who,text)
-    const stale=selected&&selected.baseSnapshotId!==snapshot.snapshotId
+    const stale=selected&&(selected.status==='stale'||selected.baseSnapshotId!==snapshot.snapshotId)
     if(selected&&selected.profileId!==snapshot.profileId){
       controls.replaceChildren(el('p','profileが異なるため操作できません。'));return
     }

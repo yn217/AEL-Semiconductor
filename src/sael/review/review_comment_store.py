@@ -219,12 +219,15 @@ def update(project, model, request):
             if op == 'create':
                 anchors = request.get('anchorRefs')
                 targets = request.get('targetRefs')
-                if not isinstance(anchors, list) or not isinstance(targets, list) or not targets:
+                if (not isinstance(anchors, list) or not anchors or not isinstance(targets, list)
+                        or len(anchors) > 100 or len(targets) > 100):
                     raise ValueError('Anchors and targets required')
                 for anchor in anchors:
                     _anchor(model, anchor)
                 if any(not isinstance(t, str) or t not in model.records for t in targets):
                     raise ValueError('Unknown target')
+                if len(set(anchors)) != len(anchors) or len(set(targets)) != len(targets):
+                    raise ValueError('Duplicate anchors or targets')
                 thread = comments.create_thread('THREAD-' + uuid.uuid4().hex, model.snapshot_id, model.profile,
                                                 anchors, targets, actor, request.get('body'))
                 thread['anchorBindings'] = {a: _binding(model, a) for a in anchors}

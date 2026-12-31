@@ -174,7 +174,7 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, 
                 invalid_items.add(path[1])
             else:
                 return dict(base, status="invalid_output", diagnostics=["output does not match schema"])
-    except (ValueError, Unresolvable):
+    except (ValueError, Unresolvable, RecursionError):
         return dict(base, status="invalid_output", diagnostics=["output schema is unavailable or invalid"])
     # Conflicting responses for one target have no authoritative winner.
     counts = Counter(item["targetKey"] for item in data["results"]

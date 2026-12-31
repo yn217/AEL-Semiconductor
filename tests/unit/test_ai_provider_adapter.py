@@ -55,6 +55,13 @@ class SendPolicyTests(unittest.TestCase):
         self.assertIn("manifest-empty", check_send(pol(), REMOTE, [], NOW)["reasons"])
         self.assertIn("manifest-invalid", check_send(pol(), REMOTE, None, NOW)["reasons"])
 
+    def test_malformed_identifiers_block_without_raising(self):
+        decision = check_send(pol(), dict(REMOTE, providerId=["P1"]),
+                              [{"artifactId": ["A1"], "classification": "internal"}], NOW)
+        self.assertEqual(decision["status"], "blocked")
+        self.assertIn("provider-not-allowed", decision["reasons"])
+        self.assertIn("artifact-not-allowed", decision["reasons"])
+
     def test_local_provider_needs_no_external_flag_but_still_allowlist(self):
         local = {"providerId": "P1", "locality": "local"}
         self.assertEqual(check_send(pol(allowExternal=False), local, MAN, NOW)["status"], "allow")

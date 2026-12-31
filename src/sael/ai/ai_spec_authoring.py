@@ -743,9 +743,7 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
                 errors.append(f"{key}: independent review state {record.get('state')!r} is not accepted")
 
     def cross_chapter_check_stage():
-        resolution = resolve_cross_references(references or {})
-        errors.extend(f'{key}: cyclic chapter reference awaits approval' for key in resolution['cyclicChapters'])
-        errors.extend(f'unknown chapter reference: {ref}' for ref in resolution['unknownReferences'])
+        return None
 
     def human_review_stage():
         raise RuntimeError('awaiting human review')
@@ -764,6 +762,10 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     })
     if pipeline['error'] not in (None, 'no handler registered') and pipeline['failedStage'] not in PENDING_STAGES:
         errors.append(f"{pipeline['failedStage']}: {pipeline['error']}")
+    # Structural reference problems remain visible while independent review is pending.
+    resolution = resolve_cross_references(references or {})
+    errors.extend(f'{key}: cyclic chapter reference awaits approval' for key in resolution['cyclicChapters'])
+    errors.extend(f'unknown chapter reference: {ref}' for ref in resolution['unknownReferences'])
     checks = {} if chapter_checks is None else chapter_checks
     if not isinstance(checks, dict) or any(k not in CHAPTER_TEMPLATE for k in checks):
         errors.append('chapterChecks: unknown chapter or invalid object')
@@ -798,6 +800,8 @@ if __name__ == '__main__':
     package = json.loads(args.package.read_text(encoding='utf-8'))
     result = evaluate_harness(package['plan'], package['sourceUnits'], package['drafts'],
                               snapshot_id=args.snapshot, profile_id=args.profile,
+                              reviews=package.get('reviews'),
+                              references=package.get('references'),
                               chapter_checks=package.get('chapterChecks'),
                               applicability=package.get('chapterApplicability'),
                               source_manifest=package.get('sourceManifest'))

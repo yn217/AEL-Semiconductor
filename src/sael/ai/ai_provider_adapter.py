@@ -78,7 +78,8 @@ def check_send(policy, provider, manifest, now=None):
             undetermined.add("locality-unknown")
         if locality != "local" and not policy.allowExternal:
             reasons.append("external-send-disabled")
-        if not isinstance(provider, dict) or provider.get("providerId") not in policy.allowedProviderIds:
+        provider_id = provider.get("providerId") if isinstance(provider, dict) else None
+        if not isinstance(provider_id, str) or not provider_id or provider_id not in policy.allowedProviderIds:
             reasons.append("provider-not-allowed")
         expired = _expired(policy.expiresAt, now)
         if expired is None:
@@ -92,7 +93,8 @@ def check_send(policy, provider, manifest, now=None):
             if not isinstance(item, dict):
                 bad_artifacts += 1
                 continue
-            if item.get("artifactId") not in policy.allowedArtifactIds:
+            artifact_id = item.get("artifactId")
+            if not isinstance(artifact_id, str) or not artifact_id or artifact_id not in policy.allowedArtifactIds:
                 bad_artifacts += 1
             if not isinstance(item.get("classification"), str) or not item["classification"]:
                 undetermined.add("classification-unknown")
