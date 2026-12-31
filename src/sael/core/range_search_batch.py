@@ -11,6 +11,68 @@ from sael.core import resolver
 from sael.source import source_index
 
 
+def _unknown_single_line(source, anchors, cancel_event):
+    """Search every possible column for hash-only ranges in one bounded pass."""
+    widths, hits = {}, {}
+    for anchor in anchors:
+        span = anchor['snapshot']['span']
+        width = span['endColumn'] - span['startColumn']
+        if not 1 <= width <= 4096:
+            continue
+        widths.setdefault(width, {}).setdefault(anchor['locator']['textHash'], []).append(anchor['id'])
+        hits[anchor['id']] = []
+    if not widths:
+        return {}
+    sv = source.path.suffix.lower() in ('.sv', '.svh')
+    in_comment = continuation = False
+    work = hashed = 0
+    def lines():
+        with source.path.open('rb') as stream:
+            source.check(stream)
+            for line in range(1, source.lines + 1):
+                raw = stream.readline(source_index.LIMIT + 1)
+                if len(raw) > source_index.LIMIT:
+                    raise resolver._AnchorWindowLimit('Anchor window exceeds 1 MiB')
+                yield line, raw.removesuffix(b'\n').removesuffix(b'\r').decode('utf8')
+            source.check(stream)
+
+    for line, raw in lines():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled('Anchor relocation canceled')
+        code, directive_start = raw, None
+        if sv:
+            code, in_comment = resolver._code(raw, in_comment)
+            directive = bool(resolver._directive.match(code))
+            previous = continuation
+            continuation = (directive or previous) and raw.rstrip().endswith('\\')
+            if previous:
+                continue
+            if directive:
+                directive_start = len(raw) - len(raw.lstrip())
+        for width, digests in widths.items():
+            for start in range(max(0, len(raw) - width + 1)):
+                work += 1
+                if work > 250000 or hashed > 16 * 1024 * 1024:
+                    # Do not launch a separate full-file scan for every
+                    # anchor after the shared search budget is exhausted.
+                    return {aid: resolver._result('unsupported') for aid in hits}
+                if directive_start is not None and start not in (0, directive_start):
+                    continue
+                fragment = raw[start:start + width]
+                if sv:
+                    left, right = len(fragment) - len(fragment.lstrip()), len(fragment.rstrip())
+                    if (left >= right or code[start + left] != raw[start + left] or
+                            not resolver._identifier_boundary(code, start + left, start + right)):
+                        continue
+                hashed += width
+                ids = digests.get(sha256(fragment.encode()).hexdigest(), ())
+                for aid in ids:
+                    if len(hits[aid]) < 2:
+                        hits[aid].append(resolver._span(line, start + 1, line, start + width + 1))
+    return {aid: resolver._result('ambiguous' if len(found) > 1 else 'resolved' if found else 'missing', found)
+            for aid, found in hits.items()}
+
+
 def search_single_line(source, anchors, cancel_event=None):
     """Return results for supported anchors, or {} when a budget is exceeded.
 
@@ -22,6 +84,24 @@ def search_single_line(source, anchors, cancel_event=None):
     # force one full-file scan per anchor; the work budgets below still apply.
     if len(anchors) > 4096:
         return {}
+    with resolver._lock:
+        unknown_anchors = [a for a in anchors if not resolver._known.get(a['locator']['textHash'])]
+    if unknown_anchors:
+        unknown_ids = {a['id'] for a in unknown_anchors}
+        try:
+            results = _unknown_single_line(source, [a for a in unknown_anchors
+                if a['locator']['type'] == 'range' and a['snapshot']['span']['startLine'] ==
+                   a['snapshot']['span']['endLine'] and a['snapshot']['span']['startLine'] >= 1
+                   and a['snapshot']['span']['startColumn'] >= 1
+                   and a['snapshot']['span']['endColumn'] > a['snapshot']['span']['startColumn']
+                   and a['snapshot']['contentHash'] not in (source.hash, source.lf_hash)],
+                cancel_event)
+        except resolver._AnchorWindowLimit:
+            results = {}
+        known_anchors = [a for a in anchors if a['id'] not in unknown_ids]
+        if known_anchors:
+            results.update(search_single_line(source, known_anchors, cancel_event))
+        return results
     sv = source.path.suffix.lower() in ('.sv', '.svh')
     known, unknown, entries, labels = {}, {}, {}, set()
     total = 0
@@ -39,6 +119,10 @@ def search_single_line(source, anchors, cancel_event=None):
             continue
         digest = anchor['locator']['textHash']
         old = remembered[digest]
+        # A hash at the original column cannot rule out a second occurrence
+        # at another column. Let the exhaustive bounded resolver handle it.
+        if not old:
+            continue
         label = resolver._sv.match(old) if sv and old else None
         label = label[0] if label else None
         if label:
@@ -192,7 +276,8 @@ def search_single_line(source, anchors, cancel_event=None):
                     needle = terminal[output]
                     start = pos - len(needle)
                     token = len(needle) - len(needle.lstrip())
-                    if not sv or token < len(needle) and code[start + token:start + token + 1] == needle[token:token + 1]:
+                    if not sv or (token < len(needle) and code[start + token:start + token + 1] == needle[token:token + 1]
+                                  and resolver._identifier_boundary(code, start + token, start + len(needle.rstrip()))):
                         hits = matches[known[needle][0]]
                         if len(hits) < 2:
                             hits.append(resolver._span(line, start + 1, line, pos + 1))
@@ -279,7 +364,11 @@ def search_multiline_hashes(source, anchors, cancel_event=None):
                 found = matches[aid]
                 status = ("ambiguous" if len(found) > 1 else "resolved" if found else
                           "changed" if anchor["snapshot"]["span"]["startLine"] in changed else "missing")
-                results[aid] = resolver._result(status, found)
+                # Hash-only searches at the old column cannot establish
+                # uniqueness or absence at other columns. Fall back unless
+                # two occurrences already prove ambiguity.
+                if len(found) > 1:
+                    results[aid] = resolver._result(status, found)
     return results
 
 def search_multiline_text(source, anchors, cancel_event=None):

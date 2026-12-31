@@ -2148,13 +2148,11 @@ class Model:
             # A small RTL artifact can be searched for an exact, unique hash
             # after a source change. Keep the artifact's stale diagnostic;
             # unresolved or ambiguous anchors never authorize a jump/review.
-            relocate = (art in self.stale and self.records[art].get("artifactKind") == "rtl"
-                        and source.stamp[2] <= 1024 * 1024
-                        and self.range_anchor_counts.get(art, 0) <= 256)
-            # An unchanged specification range remains valid at its original
-            # coordinates even when another section of the file was edited.
-            # If its lines moved, only a unique exact text match is accepted.
-            verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
+            relocate = (art in self.stale and (self.records[art].get("artifactKind") == "spec" or
+                        self.records[art].get("artifactKind") == "rtl" and source.stamp[2] <= 1024 * 1024
+                        and self.range_anchor_counts.get(art, 0) <= 256))
+            # A matching old span in a changed file does not establish uniqueness.
+            verify_span = False
             if cached is not None and not batch_verified:
                 source.check_cached_path()
             batch_relocation = (batch_verified and cached is not None and art in self.stale
@@ -2257,9 +2255,8 @@ class Model:
             if (r["id"] not in self.resolved and r["anchorKind"] == "range"
                     and r["locator"]["type"] == "range" and art in self.sources
                     and self.records[art]["kind"] == "Artifact"
-                    and ((art in self.stale and self.records[art].get("artifactKind") == "spec")
-                         or (art not in self.stale and r["snapshot"]["contentHash"] in
-                             (self.sources[art].hash, self.sources[art].lf_hash)))):
+                         and r["snapshot"]["contentHash"] in
+                             (self.sources[art].hash, self.sources[art].lf_hash)):
                 groups[art].append(r)
         for art, anchors in groups.items():
             # Validation results are keyed by anchor ID. Visit source blocks
@@ -2276,7 +2273,7 @@ class Model:
                             (span["endLine"], span["endColumn"])):
                         continue
                     try:
-                        result = resolve(reader, anchor, search=False, verify_span=art in self.stale)
+                        result = resolve(reader, anchor, search=False)
                     except ValueError:
                         continue
                     if result["status"] == "resolved":

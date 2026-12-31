@@ -18,6 +18,18 @@ TEXT = "assign wr_accept = rst_n && wr_en && !full;"
 
 
 class Reindex(unittest.TestCase):
+    def test_spec_duplicate_at_original_position_is_ambiguous(self):
+        model = self.before
+        anchor = 'ANC-SPEC-002'
+        line = model.anchor_spans[anchor]['startLine']
+        path = model.sources['ART-SPEC'].path
+        lines = path.read_text(encoding='utf8').splitlines(keepends=True)
+        lines.insert(line, lines[line - 1])
+        path.write_text(''.join(lines), encoding='utf8', newline='')
+        current = model_loader.load(self.root, previous=model)
+        self.assertNotIn(anchor, current.resolved)
+        self.assertIn(anchor, current.ambiguous_anchors)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
