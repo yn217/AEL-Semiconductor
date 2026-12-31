@@ -575,6 +575,15 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   const tableMore=dialog.querySelector('[data-table-more]'), tableStatus=dialog.querySelector('[data-table-status]')
   let canonicalTable=null,tableCursor=null,tableLoad=0,tablesStarted=false
   function bindTable(query){if(canonicalTable)query.set('table',canonicalTable);return query}
+  function requestDecisionPage(query,options){
+    if(query.has('table')&&query.has('draft')){
+      const recordQuery=new URLSearchParams(query)
+      recordQuery.set('revision',recordQuery.get('draft'));recordQuery.delete('draft')
+      return request('/api/v1/decision-record-draft?'+recordQuery,options)
+    }
+    return request('/api/v1/decision-preview?'+query,options)
+  }
+  const recordSource=kind=>kind==='canonical'||kind==='record-draft'
   async function loadTables(cursor=null){
     const ticket=++tableLoad
     tableMore.disabled=true;tableStatus.textContent='一覧を取得中…'
@@ -598,15 +607,19 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   }
   tableMore.onclick=()=>{if(tableCursor)loadTables(tableCursor)}
   tableSelect.onchange=()=>{
+    draftLookup.cancel();draftView.checked=false;draftRevision=null
     canonicalTable=tableSelect.value;digest=null;reviewDigest=null;retainedCell=null
     filters.clear();gapsOnly.checked=false;search='';searchInput.value='';history.length=0;filterLabels();page(0n)
   }
   let draftRevision=null
   const draftLookup=createDecisionRequestGate()
   dialog.querySelector('[data-edit]').onclick=async()=>{
-    if(lastData?.sourceKind==='canonical'&&canonicalTable){
+    if(recordSource(lastData?.sourceKind)&&canonicalTable){
       openDecisionRecordEditor({tableId:canonicalTable,snapshot,request,
-        onSaved:()=>{status.textContent='正規形式の候補を保存しました。原文は変更していません。'}})
+        onSaved:saved=>{
+          draftLookup.cancel();draftRevision=saved.revision;draftView.checked=true
+          digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
+        }})
       return
     }
     if(dirty&&draftContext){editor.showModal();return}
@@ -730,7 +743,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     if(context.filters.size)query.set('filter',JSON.stringify(Object.fromEntries(context.filters)))
     if(context.gaps)query.set('gaps','1')
     if(context.search)query.set('q',context.search)
-    const response=await request('/api/v1/decision-preview?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    const response=await requestDecisionPage(query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
     if(!response.ok)throw Error('評価ページを取得できません。')
     const data=await response.json()
     if(evidenceJumpBlock(data,snapshot)||data.previewDigest!==context.digest||data.reviewDigest!==context.review||
@@ -1128,7 +1141,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     const sourcePage=lastData
     const evidenceJump=target=>jumpToEvidence(target,sourcePage,row)
     if(row){
-      if(lastData?.sourceKind==='canonical'){
+      if(recordSource(lastData?.sourceKind)){
         const conditions=document.createElement('pre')
         conditions.textContent=row.id+' · '+JSON.stringify(row.selections,null,2)
         detail.append(conditions)
@@ -1200,7 +1213,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     if((cell.matchedRuleIds||[]).length){
       const compare=document.createElement('button');compare.textContent='この出力の規則・根拠を比較'
       compare.onclick=()=>{
-        if(lastData?.sourceKind!=='canonical'){
+        if(!recordSource(lastData?.sourceKind)){
           compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict'||cell.candidateConflict);return
         }
         const cards=compareDialog.querySelector('[data-cards]'), status=compareDialog.querySelector('[data-status]')
@@ -1219,7 +1232,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         compareDialog.showModal()
       };detail.append(compare)
     }
-    for(const id of lastData?.sourceKind==='canonical'?[]:cell.matchedRuleIds||[]){
+    for(const id of recordSource(lastData?.sourceKind)?[]:cell.matchedRuleIds||[]){
       const button=document.createElement('button')
       button.textContent=id+' · 規則をレビュー'
       button.onclick=()=>openRuleReview(id)
@@ -1465,7 +1478,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
       if(gapsOnly.checked)query.set('gaps','1')
       if(search)query.set('q',search)
-      const response=await request('/api/v1/decision-preview?'+query,{
+      const response=await requestDecisionPage(query,{
         signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
       const data=await response.json()
@@ -1475,13 +1488,13 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
       reviewDigest=data.reviewDigest
-      if(data.sourceKind==='canonical'){
+      if(recordSource(data.sourceKind)){
         canonicalTable=data.tableId;tablePicker.hidden=false
         if(!tablesStarted){tablesStarted=true;loadTables()}
       }
-      draftView.disabled=data.sourceKind==='canonical'
+      draftView.disabled=false
       dialog.querySelector('[data-edit]').disabled=false
-      dialog.querySelector('[data-diff]').disabled=draftView.disabled
+      dialog.querySelector('[data-diff]').disabled=recordSource(data.sourceKind)
       partitions=data.partitions
       lastData=data
       scanStart.disabled=false
@@ -1529,7 +1542,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
         if(gaps)query.set('gaps','1')
         if(querySearch)query.set('q',querySearch)
-        const response=await request('/api/v1/decision-preview?'+query,{
+        const response=await requestDecisionPage(query,{
           signal:AbortSignal.any([active.signal,stop.signal]),headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('マトリクスを取得できません。')
         const result=await response.json()
@@ -1595,7 +1608,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
         if(exportSearch)query.set('q',exportSearch)
-        const response=await request('/api/v1/decision-preview?'+query,{
+        const response=await requestDecisionPage(query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
@@ -1653,7 +1666,9 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     if(draftView.checked){
       status.textContent='保存候補を取得中…'
       try{
-        const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId})
+        if(canonicalTable)query.set('table',canonicalTable)
+        const response=await request((canonicalTable?'/api/v1/decision-record-draft?':'/api/v1/decision-draft?')+query,{
           signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('保存候補を取得できません。')
         const ctx=await response.json()

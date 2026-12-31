@@ -49,7 +49,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
         body:JSON.stringify({snapshotId:snapshot.snapshotId,tableId,baseDigest:draft.baseDigest,
           revision:draft.revision,table,reason:reason.value,rebase:!!draft.rebase})})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。候補を開き直してください。':'形式または参照を確認してください。')
-      show(await response.json());reason.value='';onSaved()
+      const saved=await response.json();show(saved);reason.value='';onSaved(saved)
     }catch(error){status.textContent=error.message}
     finally{saving=false;close.disabled=text.disabled=reason.disabled=false;save.disabled=!!draft?.stale}
   }

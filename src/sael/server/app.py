@@ -6535,11 +6535,15 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, KeyError, OSError, sqlite3.Error):
                     return self.error(400, "Rule review unavailable")
             if url.path == "/api/v1/decision-record-draft":
-                if (not {"snapshot", "table"} <= set(params) or set(params) - {"snapshot", "table", "start", "revision"}
+                if (not {"snapshot", "table"} <= set(params)
+                        or set(params) - {"snapshot", "table", "start", "revision", "size", "filter", "gaps", "q"}
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["table"])
                         or ("start" in params) != ("revision" in params)
+                        or "start" not in params and set(params) & {"size", "filter", "gaps", "q"}
+                        or params.get("gaps", "0") not in {"0", "1"} or len(params.get("q", "")) > 128
+                        or len(params.get("filter", "")) > 2048
                         or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 128
-                               for k in ("start", "revision") if k in params)):
+                               for k in ("start", "revision", "size") if k in params)):
                     return self.error(400, "Invalid decision record context")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
@@ -6547,8 +6551,10 @@ class Handler(BaseHTTPRequestHandler):
                 from sael.core import decision_record_drafts as drafts
                 try:
                     if "start" in params:
+                        filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
                         return self.send(encode(drafts.preview(model, params["table"], int(params["revision"]),
-                                                               int(params["start"]))))
+                            int(params["start"]), int(params.get("size", "20")), filters=filters,
+                            gaps=params.get("gaps") == "1", search=params.get("q", ""))))
                     return self.send(encode(drafts.load(model, params["table"])))
                 except drafts.DecisionDraftConflict as exc:
                     return self.error(409, str(exc))

@@ -100,11 +100,32 @@ def save(model, table_id, *, snapshot, base_digest, revision, table, reason, reb
         return payload
 
 
-def preview(model, table_id, revision, start=0, size=20):
+def preview(model, table_id, revision, start=0, size=20, *, filters=None, gaps=False, search=""):
     draft = load(model, table_id)
     if draft["revision"] != revision or draft["stale"]:
         raise DecisionDraftConflict("Draft revision unavailable")
     table = draft["table"]
-    if type(size) is not int or not 1 <= size <= 20 or size * len(table["outputs"]) > 2000:
+    if type(size) is not int or not 1 <= size <= 100 or size * len(table["outputs"]) > 2000:
         raise ValueError("Invalid decision page size")
-    return DecisionTablePreview(table).page(start, size)
+    from sael.combination.combination_preview import related_links, related_patterns
+    preview = DecisionTablePreview(table)
+    page = preview.page(start, size, filters, gaps, search)
+    digest = model_loader.digest(table)
+    review_digest = model_loader.digest([model.snapshot_id, model.profile, digest, revision])
+    for row in page["rows"]:
+        row["evaluationDigest"] = model_loader.digest([review_digest, row])
+    ids = {a for row in page["rows"] for cell in row["cells"]
+           for value in cell["expectationCandidates"] for a in value["sourceAnchorRefs"]}
+    anchors = {}
+    for key in ids:
+        record = model.records.get(key)
+        if record and record["kind"] == "Anchor" and key in model.resolved:
+            anchors[key] = dict(artifact=record["artifact"], span=model.anchor_spans[key],
+                                hash=getattr(model.sources.get(record["artifact"]), "hash", None))
+    return dict(page, title=table["title"], sourceKind="record-draft", tableId=table_id,
+                snapshotId=model.snapshot_id, profileId=model.profile,
+                projectId=getattr(model, "config", {}).get("projectId"),
+                previewDigest=digest, reviewDigest=review_digest, anchors=anchors,
+                relatedLinks=related_links(model, anchors), relatedPatterns=related_patterns(model, anchors),
+                axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],
+                partitions={a["id"]: [p["id"] for p in a["partitions"]] for a in table["axes"]})

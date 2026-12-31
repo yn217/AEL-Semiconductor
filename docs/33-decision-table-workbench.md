@@ -120,6 +120,8 @@ Enterで根拠を表示する。マトリクスの矢印移動は未登録セル
 
 ローカル候補用の追加経路は `/api/v1/decision-record-draft`。
 GET は `snapshot, table` を必須とし、`revision, start` を同時に指定すると評価ページを返す。
+評価時には `size, filter, gaps, q` を指定できる。保存後は比較画面で候補を表示し、
+原文への移動、絞り込み、CSV を利用できる。候補の判定・承認は正規レコードと分離する。
 POST は `snapshotId, tableId, baseDigest, revision, table, reason, rebase` を受け取る。
 既存のプレビュー候補 API と正規スキーマは変更しない。版競合は 409 を返す。
 この経路はローカル候補の編集専用で、正式承認や原文への反映は別工程となる。
