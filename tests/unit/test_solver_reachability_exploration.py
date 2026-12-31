@@ -93,6 +93,25 @@ class Tests(unittest.TestCase):
                        dict(state="unknown"), dict(state="deferred")):
             self.assertFalse(ep.prune_candidate(**dict(base, **change))["skipDescendants"])
 
+    def test_prefix_pruning_requires_consistent_solver_scope(self):
+        task = dict(snapshotId="S", profileId="P", modelDigest="M", adapterVersion="V")
+        constraints = [dict(op="var", name="a"), dict(op="var", name="b")]
+        calls = []
+
+        def solve(request):
+            calls.append(request)
+            return dict(status="unsat", assumptionStatus="consistent", inputDigest="digest", solverVersion="v1")
+
+        result = ep.evaluate_prefix(task, constraints, source="spec", execute=solve)
+        self.assertTrue(result["candidate"]["skipDescendants"])
+        self.assertFalse(result["candidate"]["autoApproved"])
+        self.assertEqual(calls[0]["terms"]["condition"], dict(op="and", args=constraints))
+        self.assertFalse(ep.evaluate_prefix(task, constraints, source="rtl", execute=solve)["candidate"]["skipDescendants"])
+        result = ep.evaluate_prefix(task, constraints, source="spec", execute=lambda _: dict(
+            status="unsat", assumptionStatus="inconsistent", inputDigest="digest", solverVersion="v1"))
+        self.assertEqual(result["state"], "unknown")
+        self.assertFalse(result["candidate"]["skipDescendants"])
+
     def test_partitions_register_and_map_to_obligations(self):
         import coverage_report
         import decision_table

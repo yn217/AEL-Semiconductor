@@ -42,3 +42,30 @@ def prune_candidate(*, state, assumptions_approved, monotone, query_digest, solv
                            descendants=None if descendants is None else str(descendants)),
                 autoApproved=False, removesForbiddenStimulusCheck=False,
                 reason=None if ok else "not_prunable")
+
+
+def evaluate_prefix(task, constraints, *, source, descendants=None, execute=None):
+    """Evaluate a conjunctive prefix with the versioned solver adapter.
+
+    Descendants of this prefix may only add conjuncts under the same task scope.
+    A result is a pruning candidate and never an approved exclusion.
+    """
+    from . import solver_task_adapter
+
+    if not isinstance(constraints, list) or not constraints:
+        raise ValueError("A non-empty prefix constraint list is required")
+    if source not in ("spec", "approved_model", "rtl"):
+        raise ValueError("Unknown constraint source")
+    query = constraints[0] if len(constraints) == 1 else dict(op="and", args=constraints)
+    request = dict(task, kind="satisfiability", terms=dict(condition=query))
+    result = (execute or solver_task_adapter.execute)(request)
+    status = result.get("status")
+    state = "pending" if status == "sat" else "proven_unsat" if status == "unsat" else "unknown"
+    if result.get("assumptionStatus") != "consistent":
+        state = "unknown"
+    scope = {key: request.get(key) for key in ("snapshotId", "profileId", "modelDigest", "adapterVersion")}
+    candidate = prune_candidate(state=state, assumptions_approved=result.get("assumptionStatus") == "consistent",
+                                monotone=True, query_digest=result.get("inputDigest"),
+                                solver_version=result.get("solverVersion"), scope=scope,
+                                descendants=descendants, source=source)
+    return dict(state=state, solverResult=result, candidate=candidate)
