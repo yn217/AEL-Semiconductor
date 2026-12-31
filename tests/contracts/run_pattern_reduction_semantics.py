@@ -52,7 +52,8 @@ class Semantics(unittest.TestCase):
             r["expectedChecks"][0]["condition"] = "x != 1"
             self.assertEqual(pr.compare_pattern_signatures(l, r, scope)["classification"], "partial_overlap")
         elif n == 3:
-            self.assertEqual(pr.classify_stimulus([("A", "B")], [("B", "A")])["result"], "disjoint")
+            self.assertEqual(pr.classify_stimulus([("A", "B")], [("B", "A")])["result"], "unknown")
+            self.assertEqual(pr.classify_stimulus(["A→B"], ["B→A"])["result"], "disjoint")
         elif n == 7:
             self.assertEqual(pr.classify_stimulus([], [1])["result"], "empty")
         elif n in (8, 9):
