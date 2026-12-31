@@ -51,6 +51,18 @@ class ExtractionReviewTest(unittest.TestCase):
         res.update(changes)
         return ob, res, {ob['reviewObligationId']: pkg['inputDigest']}
 
+    def test_negative_review_separates_blind_and_compare_inputs(self):
+        ob = dict(reviewObligationId='NEG-1', mode='NEGATIVE_REVIEW')
+        blind = er.build_input(ob, SRC, requirements=['R1'], prior=['decision'])
+        self.assertNotIn('requirements', blind)
+        self.assertNotIn('priorFindings', blind)
+        self.assertTrue(er.check_blind_isolation(blind))
+        blind['priorFindings'] = ['decision']
+        self.assertFalse(er.check_blind_isolation(blind))
+        compare = er.build_input(ob, SRC, requirements=['R1'], prior=['decision'], stage='COMPARE')
+        self.assertEqual(compare['requirements'], ['R1'])
+        self.assertNotEqual(blind['inputDigest'], compare['inputDigest'])
+
     def check(self, res, ob, digests):
         return er.validate_result(res, {ob['reviewObligationId']: ob}, digests, {'EVID-002'})
 

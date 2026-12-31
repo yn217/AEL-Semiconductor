@@ -73,21 +73,29 @@ def generate_obligations(occurrences, policy, requirements_digest):
     return out
 
 
-def build_input(obligation, source_text, requirements=(), context=(), prior=None):
+def build_input(obligation, source_text, requirements=(), context=(), prior=None, *, stage='BLIND'):
     """Isolated input package. Blind never carries extraction results."""
     mode = obligation['mode']
+    if stage not in ('BLIND', 'COMPARE') or (stage == 'COMPARE' and mode != 'NEGATIVE_REVIEW'):
+        raise ReviewError('invalid review stage')
     package = {'obligationId': obligation['reviewObligationId'], 'mode': mode,
                'source': source_text, 'context': list(context)}
+    if mode == 'NEGATIVE_REVIEW':
+        package['stage'] = stage
     if mode in ('FORWARD_REVIEW', 'REVERSE_REVIEW', 'ADVERSARIAL_REVIEW'):
         package['requirements'] = list(requirements)
-    if mode != 'BLIND_REVIEW' and prior is not None:
+    if mode == 'NEGATIVE_REVIEW' and stage == 'COMPARE':
+        package['requirements'] = list(requirements)
+    if (mode in ('FORWARD_REVIEW', 'REVERSE_REVIEW', 'ADVERSARIAL_REVIEW')
+            or (mode == 'NEGATIVE_REVIEW' and stage == 'COMPARE')) and prior is not None:
         package['priorFindings'] = list(prior)
     package['inputDigest'] = digest(package)
     return package
 
 
 def check_blind_isolation(package, leaked_texts=()):
-    if package['mode'] != 'BLIND_REVIEW':
+    if package['mode'] != 'BLIND_REVIEW' and not (
+            package['mode'] == 'NEGATIVE_REVIEW' and package.get('stage', 'BLIND') == 'BLIND'):
         return True
     if any(k in package for k in BLIND_FORBIDDEN):
         return False
