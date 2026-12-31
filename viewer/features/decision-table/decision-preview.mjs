@@ -29,6 +29,7 @@ export function rowStateText(row,states=[...new Set(row.cells.map(cell=>cell.spe
   return parts.join(' · ')
 }
 const CSV_ROW_LIMIT=200n
+const CSV_FALLBACK_BYTES=32*1024*1024
 import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
 const CSV_PAGE_SIZE=100n
 const CSV_GAP_PAGES=10
@@ -98,7 +99,9 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
   let cursor=0n,total=null,count=0n,first=true,layout=null
   while(true){
     if(signal.aborted)throw abortedExport(cursor,total,count)
-    const data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)
+    let data
+    try{data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)}
+    catch(error){if(signal.aborted)throw abortedExport(cursor,total,count);throw error}
     if(signal.aborted)throw abortedExport(cursor,total,count)
     const currentTotal=BigInt(data.total)
     if((total!==null&&total!==currentTotal)||currentTotal<cursor||data.rows.length>Number(CSV_PAGE_SIZE))
@@ -1471,18 +1474,32 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'
         return
       }
-      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(fetchPage,exportGaps,active.signal)
+      const chunks=[], encoder=new TextEncoder()
+      let bytes=0,progress={scanned:0n,total:null,count:0n},partial=false
+      try{
+        await streamDecisionExport(fetchPage,chunk=>{
+          const encoded=encoder.encode(chunk)
+          if(bytes+encoded.byteLength>CSV_FALLBACK_BYTES){
+            const error=Error('CSV のブラウザ内保存上限に達しました。');error.csvLimit=true;throw error
+          }
+          chunks.push(encoded);bytes+=encoded.byteLength
+        },exportGaps,active.signal,value=>{progress=value})
+      }catch(error){
+        if(!error.csvLimit)throw error
+        partial=true
+      }
       if(active.signal.aborted)return
-      const csv=buildDecisionCsv(axes,outputs,rows)
-      const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
+      if(partial&&!chunks.length){status.textContent='CSV の先頭ページがブラウザ内保存上限を超えたため出力できません。';return}
+      const {scanned,total,count}=progress
+      const blob=new Blob(chunks,{type:'text/csv;charset=utf-8'})
       const url=URL.createObjectURL(blob)
       const link=document.createElement('a')
-      link.href=url;link.download='decision-preview.csv'
+      link.href=url;link.download=partial?'decision-preview-partial-0-'+scanned+'.csv':'decision-preview.csv'
       document.body.append(link);link.click();link.remove()
       setTimeout(()=>URL.revokeObjectURL(url),0)
-      status.textContent=complete?
-        'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
-        'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
+      status.textContent=partial?
+        'CSV を部分出力しました（走査 1–'+scanned+' / '+total+' 行、出力 '+count+' 行、未評価 '+(scanned+1n)+'–'+total+' 行）。':
+        'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+count+' 行）。'
     }catch(error){
       if(error.progress&&cancelled===active||!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
     }

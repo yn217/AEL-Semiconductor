@@ -1,8 +1,10 @@
 """DT-AT-08: compare a filtered, multi-page table with its CSV download."""
 import csv
 import json
+import os
 import platform
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 import shutil
 import sys
@@ -22,7 +24,7 @@ def main():
                                   ignore=shutil.ignore_patterns('.sael-cache'))
         fixture = project / 'analysis/decision-table-preview.json'
         table = json.loads(fixture.read_text(encoding='utf8'))
-        table['axes'].append(dict(id='scenario', partitions=[dict(id=f's{i}') for i in range(3)]))
+        table['axes'].append(dict(id='scenario', partitions=[dict(id=f's{i}') for i in range(21)]))
         fixture.write_text(json.dumps(table, ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
@@ -75,16 +77,25 @@ def main():
                         download.value.save_as(path)
                         with path.open(encoding='utf-8-sig', newline='') as stream:
                             exported = list(csv.DictReader(stream))
-                        assert pages >= 2 and len(exported) == len(seen) == 36, (pages, len(exported), len(seen))
+                        assert pages >= 2 and len(exported) == len(seen) == 252, (pages, len(exported), len(seen))
+                        assert download.value.suggested_filename == 'decision-preview.csv'
+                        expect(dialog.locator('[role=status]').first).to_contain_text('CSV を出力しました')
+                        if destination := os.environ.get('SAEL_UI_EVIDENCE'):
+                            out = Path(destination)
+                            out.mkdir(parents=True, exist_ok=True)
+                            for theme in ('dark', 'light'):
+                                page.evaluate("theme => document.body.classList.toggle('light', theme === 'light')", theme)
+                                page.screenshot(path=str(out / f'decision-csv-{theme}.png'))
                         for row in exported:
                             axes, outputs = seen.pop(row['caseId'])
                             assert axes == [row[a['id']] for a in table['axes']]
                             assert row['rst'] == '1'
                             assert outputs == {out: (row[out + ':state'], row[out + ':expectation']) for out in outputs}
                         assert not seen
-                        evidence = dict(browser=f'msedge {browser.version}', fixture='sync_fifo + 3 scenarios',
-                                        commit=subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                        evidence = dict(browser=f'msedge {browser.version}', fixture='sync_fifo + 21 scenarios',
+                                        baseCommit=subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
                                                               text=True, check=True).stdout.strip(),
+                                        viewerSha256=sha256((ROOT / 'viewer/features/decision-table/decision-preview.mjs').read_bytes()).hexdigest(),
                                         platform=platform.platform(), python=platform.python_version(), issue=110,
                                         filter={'rst': '1', 'gaps': True}, pages=pages, rows=len(exported),
                                         result='pass', independentReview='pending')

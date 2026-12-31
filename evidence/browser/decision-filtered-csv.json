@@ -1,7 +1,6 @@
 {
   "browser": "msedge 159.0.4402.55",
-  "fixture": "sync_fifo + 3 scenarios",
-  "commit": "118663003eb693f35996e31668ef37e49eb75905",
+  "fixture": "sync_fifo + 21 scenarios",
   "platform": "Windows-10-10.0.19045-SP0",
   "python": "3.10.9",
   "issue": 110,
@@ -9,8 +8,10 @@
     "rst": "1",
     "gaps": true
   },
-  "pages": 2,
-  "rows": 36,
+  "pages": 13,
+  "rows": 252,
   "result": "pass",
-  "independentReview": "pending"
+  "independentReview": "pending",
+  "baseCommit": "8eba1f15d24e581ca863decf0bb63bb82f3d5d07",
+  "viewerSha256": "77737fe31175d003f27925c60be5a5e7da0e77d2b9bf08a45afe12d8fc770215"
 }
