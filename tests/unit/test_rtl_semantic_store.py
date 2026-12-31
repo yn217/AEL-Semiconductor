@@ -12,6 +12,14 @@ import rtl_semantic_store as store
 
 
 class SemanticStoreTests(unittest.TestCase):
+    def test_requirement_execution_never_inherits_an_unlinked_or_missing_result(self):
+        self.model.execution = {"R": "pass"}
+        self.model.execution_audit = {"R": {"checkpointCount": 2, "counts": {"PASS": 2}}}
+        self.assertIsNone(store.requirement_execution(self.model, "R", "CANDIDATE"))
+        self.assertIsNone(store.requirement_execution(self.model, "other", "LINKED"))
+        result = store.requirement_execution(self.model, "R", "LINKED")
+        self.assertEqual((result["scope"], result["requirementId"], result["state"]), ("requirement", "R", "pass"))
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

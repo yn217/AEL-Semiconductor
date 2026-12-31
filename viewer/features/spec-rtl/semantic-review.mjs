@@ -19,11 +19,13 @@ export function aspectRequirementEvidence(requirement,aspect){
 // supplies a formal or execution result for the comparison.
 export function reviewStatusAxes(context,judgment){
   const current=context?.linkState==='LINKED'&&judgment?.freshness==='CURRENT'
+  const execution=context?.linkState==='LINKED'&&context?.requirementExecution?.scope==='requirement'&&
+    context.requirementExecution.requirementId===context.requirement?.id ? context.requirementExecution : null
   return [
     {axis:'link',value:context?.linkState||'UNLINKED'},
     {axis:'semantic',value:current?(judgment.state||'UNKNOWN'):'UNKNOWN'},
     {axis:'formal',value:'未関連付け'},
-    {axis:'execution',value:'未関連付け'},
+    {axis:'execution',value:execution ? `要求 ${execution.requirementId} · ${execution.state}` : '未関連付け'},
     {axis:'human',value:current&&judgment.version>0?'記録済み':'未記録'}
   ]
 }

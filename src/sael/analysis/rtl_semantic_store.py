@@ -117,6 +117,17 @@ def trace_candidates(model):
     return result
 
 
+def requirement_execution(model, requirement_id, link_state):
+    """Return current requirement-level evidence without attributing it to an RTL aspect."""
+    if link_state != "LINKED":
+        return None
+    audit = getattr(model, "execution_audit", {}).get(requirement_id)
+    state = getattr(model, "execution", {}).get(requirement_id)
+    if not audit or state not in ("pass", "fail", "incomplete", "inconclusive", "stale", "not_run"):
+        return None
+    return dict(scope="requirement", requirementId=requirement_id, state=state, audit=audit)
+
+
 def context(model, trace_id, instance):
     if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*(?:\[\d+\])?)*", instance) or len(instance) > 256:
         raise ValueError("Instance path is required")
@@ -140,6 +151,7 @@ def context(model, trace_id, instance):
     link_state = {"approved": "LINKED", "stale": "STALE"}.get(info["reviewState"], "CANDIDATE")
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, traceId=trace_id,
                 traceDigest=info["targetDigest"], linkState=link_state, linkReviewState=info["reviewState"],
+                requirementExecution=requirement_execution(model, req["id"], link_state),
                 requirement=dict(id=req["id"], title=req["title"], statement=req["statement"],
                                  selectedFieldId=trace["from"].get("fieldId"),
                                  applicability=req.get("applicability"),

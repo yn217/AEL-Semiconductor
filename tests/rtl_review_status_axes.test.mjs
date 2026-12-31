@@ -14,3 +14,14 @@ test('old human decisions cannot appear as current',()=>{
   assert.equal(values({linkState:'STALE'},{state:'MATCH',freshness:'STALE',version:1}).human,'未記録')
   assert.equal(values({linkState:'STALE'},{state:'MATCH',freshness:'CURRENT',version:1}).semantic,'UNKNOWN')
 })
+
+test('requirement execution is scoped and never implies aspect or formal success',()=>{
+  const context={linkState:'LINKED',requirement:{id:'R1'},
+    requirementExecution:{scope:'requirement',requirementId:'R1',state:'pass'}}
+  const axes=values(context,{state:'UNKNOWN',freshness:'NONE'})
+  assert.equal(axes.execution,'要求 R1 · pass')
+  assert.equal(axes.semantic,'UNKNOWN')
+  assert.equal(axes.formal,'未関連付け')
+  assert.equal(values({...context,linkState:'STALE'},{}).execution,'未関連付け')
+  assert.equal(values({...context,requirement:{id:'R2'}},{}).execution,'未関連付け')
+})
