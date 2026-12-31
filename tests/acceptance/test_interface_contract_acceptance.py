@@ -29,6 +29,18 @@ def tx(*rows):
 
 
 class InterfaceContractAcceptance(unittest.TestCase):
+    def test_catalog_does_not_hide_cross_page_connection(self):
+        edges = [dict(instance=i, module='leaf', connectionMode='named', artifactId='A',
+                      connectionCount=1, connections=[dict(name=p, expression='wire_n')])
+                 for i, p in [('u0', 'out'), ('u1', 'in')]]
+        def fetch(start, size):
+            return dict(status='available', module='top', artifactId='T', start=start, total=2,
+                        items=edges[start:start + 1], snapshot='S', profile='P')
+        catalog = ic().connection_catalog(fetch)
+        self.assertEqual([e['instance'] for e in catalog['items'][0]['endpoints']], ['u0', 'u1'])
+        self.assertTrue(catalog['complete'])
+        self.assertFalse(ic().connections(fetch(1, 1))['complete'])
+
     def test_d01_valid_without_ready_is_not_accepted(self):
         m = ic()
         self.assertEqual(m.accepted_cycles(RV, tx((1, 1, 5), (1, 0, 6), (0, 1, 7), (0, 0, 8))), [0])
