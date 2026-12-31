@@ -62,12 +62,20 @@ class ProviderTests(unittest.TestCase):
         error = urllib.error.HTTPError('https://example.com', 429, 'limited', {}, BytesIO())
         budget = RequestBudget(2)
         with patch('providers._open_provider', side_effect=error) as call, \
-                patch('providers.time.monotonic', side_effect=[10, 10.1, 10.5]), \
+                patch('providers.time.monotonic', side_effect=[10, 10.1, 10.2, 10.5]), \
                 patch('providers.time.sleep') as sleep:
             with self.assertRaises(TimeoutError):
                 _open_with_retry('request', 1, 2, budget.acquire)
         self.assertEqual((call.call_count, budget.used), (1, 1))
         sleep.assert_not_called()
+
+    def test_authorization_cannot_dispatch_after_deadline(self):
+        from providers import _open_with_retry
+        with patch('providers.time.monotonic', side_effect=[10, 10.1, 11.2]), \
+                patch('providers._open_provider') as send:
+            with self.assertRaises(TimeoutError):
+                _open_with_retry('request', 1, 0, acquire=lambda: None)
+        send.assert_not_called()
 
     def test_opt_in_retry_only_for_transient_http_rejections(self):
         from providers import _open_with_retry

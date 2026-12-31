@@ -346,13 +346,16 @@ def _open_with_retry(request, timeout, retries, acquire=None, *, deadline=None):
     """Retry transient rejections within one connection-attempt time budget."""
     deadline = time.monotonic() + timeout if deadline is None else deadline
     for attempt in range(retries + 1):
-        remaining = timeout if attempt == 0 else deadline - time.monotonic()
-        if attempt == 0 and time.monotonic() >= deadline:
-            raise TimeoutError("provider request deadline exceeded")
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("provider request deadline exceeded")
         if acquire:
             acquire()
+        # Authorization and durable budget reservation may themselves take time.
+        # Never dispatch with a timeout measured before those operations.
+        remaining = min(timeout, deadline - time.monotonic())
+        if remaining <= 0:
+            raise TimeoutError("provider request deadline exceeded")
         try:
             return _open_provider(request, timeout=remaining)
         except urllib.error.HTTPError as exc:
