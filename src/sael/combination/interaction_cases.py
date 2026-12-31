@@ -219,9 +219,21 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
             ta, tb = (o.get('transactionLabel', o.get('transactionRef')) for o in (a, b))
             transaction = 'unknown' if ta is None or tb is None else 'same' if ta == tb else 'distinct'
             resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
+            phases = [next((p.get('samplingPhase') for p in operations[o['operationId']]['phases']
+                            if p['id'] == o['phaseId']), None) for o in (a, b)]
+            if not same_domain:
+                sample_order = dict(order='unknown', reason='different_domains')
+            elif all(p in SAMPLING_PHASES for p in phases):
+                sample_order = event_order(dict(domainRef=left['domainRef'], edge=left['edge'], phase=phases[0]),
+                                           dict(domainRef=right['domainRef'], edge=right['edge'], phase=phases[1]))
+            elif left['edge'] != right['edge']:
+                sample_order = dict(order=edge_relation, edgeDelta=right['edge'] - left['edge'], sameEdge=False)
+            else:
+                sample_order = dict(order='unknown', reason='sampling_phase_unrecorded')
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
-                              edgeRelation=edge_relation, transaction=transaction, resource=resource))
+                              edgeRelation=edge_relation, sampleOrder=sample_order,
+                              transaction=transaction, resource=resource))
         offset = 0
         if len(pairs) == size:
             break

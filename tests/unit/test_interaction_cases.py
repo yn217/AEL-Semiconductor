@@ -9,6 +9,18 @@ from interaction_cases import (validate_interaction, interaction_diagnostics, se
 
 
 class InteractionTest(unittest.TestCase):
+    def test_pair_distinguishes_sampling_phases_on_the_same_edge(self):
+        case = deepcopy(self.case)
+        case['occurrences'][1]['stepRef'] = 'S0'
+        case['relations'] = []
+        self.ops['READ']['phases'][0]['samplingPhase'] = 'pre'
+        self.ops['WRITE']['phases'][0]['samplingPhase'] = 'post'
+        pair = classify_interaction_pairs(case, self.ops)['pairs'][0]
+        self.assertEqual(pair['edgeRelation'], 'same_edge')
+        self.assertEqual(pair['sampleOrder']['order'], 'before')
+        del self.ops['WRITE']['phases'][0]['samplingPhase']
+        self.assertEqual(classify_interaction_pairs(case, self.ops)['pairs'][0]['sampleOrder']['order'], 'unknown')
+
     def setUp(self):
         self.ops = {"WRITE": {"phases": [dict(id="accept", domainRef="CLK")]},
                     "READ": {"phases": [dict(id="accept", domainRef="CLK")]}}

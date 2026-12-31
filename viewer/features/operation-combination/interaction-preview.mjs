@@ -1649,7 +1649,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           endpoints.replaceChildren()
           if(pair)endpoints.append(occurrenceButton(left.value),' / ',occurrenceButton(right.value))
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
-            ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
+            +' · sampling '+(labels[pair.sampleOrder]||'不明')+' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
           if(!pair)return
           const registered=c.relations.filter(r=>(r.from===left.value&&r.to===right.value)||(r.from===right.value&&r.to===left.value))
           if(!registered.length){result.append(' · 登録された時間関係なし');return}
@@ -2089,7 +2089,10 @@ export function compareOccurrencePair(a,b,steps,relations){
     states.add(rx===ry?'same':distinct.some(([p,q])=>(p===rx&&q===ry)||(p===ry&&q===rx))?'distinct':'unknown')
   }
   const resource=!left.length||!right.length?'unbound':states.size===1?[...states][0]:'unknown'
-  return {timing,transaction,resource}
+  const phases=['pre','sample','post'],pa=phases.indexOf(a.samplingPhase),pb=phases.indexOf(b.samplingPhase)
+  const sampleOrder=timing==='before'||timing==='after'?timing:
+    timing!=='same_edge'||pa<0||pb<0?'unknown':pa===pb?'same':pa<pb?'before':'after'
+  return {timing,transaction,resource,sampleOrder}
 }
 
 // A pair's start-edge ordering alone cannot distinguish overlap from

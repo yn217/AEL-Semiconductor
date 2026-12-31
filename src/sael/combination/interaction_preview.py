@@ -468,11 +468,16 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     related_observations = [case['expectations'][expectation_positions[key]]
                             for key in sorted({key for f in continuity for key in f['expectationIds']}
                                               - visible_ids)]
-    occurrences = [case['occurrences'][i] for i in action_ids]
+    def with_sampling_phase(occurrence):
+        phases = data['operations'][occurrence['operationId']]['phases']
+        phase = next((p.get('samplingPhase') for p in phases if p['id'] == occurrence['phaseId']), None)
+        return dict(occurrence, samplingPhase=phase)
+
+    occurrences = [with_sampling_phase(case['occurrences'][i]) for i in action_ids]
     relation_ids = {i for step in step_ids for i in relation_index.get(step, ())}
     relations = [case['relations'][i] for i in sorted(relation_ids)]
     endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
-    related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
+    related_occurrences = {key: dict(with_sampling_phase(by_occurrence[key]), stepIndex=step_positions[by_occurrence[key]['stepRef']],
                                      edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'],
                                      domainRef=steps[step_positions[by_occurrence[key]['stepRef']]]['domainRef'])
                            for key in endpoints}
