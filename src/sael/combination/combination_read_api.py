@@ -103,6 +103,26 @@ def _preview_table(view):
     return table, preview, digest
 
 
+def _sorted_keys(view, scope, generation, build):
+    """Reuse ordered immutable keys across pages without retaining old snapshots."""
+    key = scope, generation
+    with _CASE_CACHE_LOCK:
+        owner, cache = getattr(view, "_combination_sorted_keys", (None, None))
+        if owner is not view.model:
+            cache = OrderedDict()
+            view._combination_sorted_keys = (view.model, cache)
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    keys = build()
+    with _CASE_CACHE_LOCK:
+        cache[key] = keys
+        cache.move_to_end(key)
+        while len(cache) > 16:
+            cache.popitem(last=False)
+    return keys
+
+
 def _canonical_records(view, kind):
     """Reuse indexes for the lifetime of a snapshot view."""
     import canonical_combination_read as canonical
@@ -140,7 +160,7 @@ def _tables(view, params):
             generation = digest([tables, view.model.snapshot_id, view.model.reviews])
             view._combination_tables_generation = (view.model, generation)
         query = _Query(view, "tables", {}, params, generation)
-        ids, token = _page_by_key(query, sorted(tables))
+        ids, token = _page_by_key(query, _sorted_keys(view, "tables", generation, lambda: sorted(tables)))
         return [tables[key] for key in ids], token
     table, preview, digest = _preview_table(view)
     query = _Query(view, "tables", {}, params, digest)
@@ -258,7 +278,7 @@ def _cases(view, table_id, params):
 
 def _cases_by_id(view, table, preview, query, state, digest):
     ordinals = _case_ordinals(view, preview, table, digest)
-    keys = sorted(ordinals)
+    keys = _sorted_keys(view, ("case-ids", table["id"]), digest, lambda: sorted(ordinals))
     position = 0 if query.last is None else bisect_right(keys, query.last)
     items, scanned, diagnostics = [], 0, []
     while position < len(keys) and len(items) < query.limit and scanned < SCAN_BUDGET:
@@ -356,7 +376,8 @@ def _interaction(view):
 def _operations(view, params):
     data, _, _, digest, _ = _interaction(view)
     query = _Query(view, "operations", {}, params, digest)
-    keys, token = _page_by_key(query, sorted(data["operations"]))
+    keys, token = _page_by_key(query, _sorted_keys(
+        view, "operations", digest, lambda: sorted(data["operations"])))
     return [dict(data["operations"][key], id=key) for key in keys], token
 
 
@@ -376,7 +397,9 @@ def _interactions(view, params):
     if a is not None:
         ids = list(pairs.get((kind, a, b), ()))
     elif kind is not None:
-        ids = sorted({case for key, values in pairs.items() if key[0] == kind for case in values})
+        ids = _sorted_keys(view, ("relation", kind), digest,
+                           lambda: sorted({case for key, values in pairs.items()
+                                           if key[0] == kind for case in values}))
     else:
         ids = list(indexes.case_ids)
     keys, token = _page_by_key(query, ids)

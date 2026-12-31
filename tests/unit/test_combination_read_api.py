@@ -17,6 +17,21 @@ from api_read import View
 from model_loader import load
 
 
+class CombinationSortedKeysTest(unittest.TestCase):
+    def test_sorted_keys_are_reused_only_for_the_same_snapshot_generation(self):
+        view = SimpleNamespace(model=object())
+        calls = []
+        def build():
+            calls.append(1)
+            return ["A", "B"]
+        first = api._sorted_keys(view, "operations", "g1", build)
+        self.assertIs(api._sorted_keys(view, "operations", "g1", build), first)
+        api._sorted_keys(view, "operations", "g2", build)
+        view.model = object()
+        api._sorted_keys(view, "operations", "g1", build)
+        self.assertEqual(len(calls), 3)
+
+
 class CombinationReadApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
