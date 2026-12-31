@@ -18,6 +18,14 @@ def explored(axis, **case):
 
 
 class Exploration(unittest.TestCase):
+    def test_array_hit_excludes_stride_gaps_and_unknown_layout(self):
+        from sael.analysis.register_map_exploration import _hit
+        register = dict(offsetBytes=16, width=16, count=2, strideBytes=4)
+        self.assertTrue(_hit(register, 20))
+        self.assertFalse(_hit(register, 18))
+        self.assertFalse(_hit(register, 24))
+        self.assertIsNone(_hit(dict(register, strideBytes=None), 20))
+
     def test_disabled_and_read_only_bits_are_non_target(self):
         reg = dict(width=16, fields=[dict(name="A", lsb=0, msb=3, access="RW"),
                                     dict(name="RO", lsb=4, msb=7, access="RO"),

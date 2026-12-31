@@ -130,7 +130,16 @@ def _hit(register, address):
     base = register["offsetBytes"]
     if type(base) is not int or base < 0:
         raise ValueError("offsetBytes must be a non-negative integer")
-    return base <= address < base + (register["width"] + 7) // 8
+    count, stride = register.get("count", 1), register.get("strideBytes")
+    if type(count) is not int or count < 1:
+        raise ValueError("count must be a positive integer")
+    if count > 1 and (type(stride) is not int or stride < (register["width"] + 7) // 8):
+        return None  # The array layout is unknown or overlaps.
+    if address < base:
+        return False
+    index = (address - base) // stride if count > 1 else 0
+    start = base + (index * stride if count > 1 else 0)
+    return index < count and address < start + (register["width"] + 7) // 8
 
 
 def _bus_access(axis, register, case, structural):
