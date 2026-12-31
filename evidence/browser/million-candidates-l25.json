@@ -1,0 +1,254 @@
+{
+  "issue": 198,
+  "requirement": "REM-054",
+  "seed": 198,
+  "total": "1157625",
+  "axes": 3,
+  "provenance": {
+    "commit": "a8e14bf7db31d1d588e11f8a717f76feccad58cd",
+    "uncommittedSources": false,
+    "sourceSha256": {
+      "tests/benchmark_million_candidates.py": "72dfee22ba0e1706ee584a76c707beb1affcea9a3523e4b147ed8c9ab805ab1a",
+      "src/sael/combination/partition_space.py": "d88dd277bc38d467488b52108e9d1bf438ed19982766e65c42a9b71d6bee2f15",
+      "src/sael/analysis/exploration_plan.py": "60803bd56832b91fdb48853f4d13574541f787120fabee504855189b67542590",
+      "src/sael/server/app.py": "c0edad2b4ddbbdffcdc6f2479415c1f9a9c4ac40139b87603307877709612651",
+      "src/sael/source/model_loader.py": "acf79faa3f862b0809f91db1c9fe54169b476b2281af970171f00629cf9dd38a",
+      "viewer/features/verification-plan/verification-plan.mjs": "f1a1240655b3d3d103b35b1de4596535cfc060377d9e84060cebfc1dbef478de",
+      "viewer/styles/style.css": "f2905e085486088d6fd21621847dc1ccc749d3262329f92bfa29ab3b294bdb24"
+    },
+    "reproduce": "python -B tests/benchmark_million_candidates.py --channel msedge --report <new-output.json>"
+  },
+  "partitionsPerAxis": 105,
+  "pageSize": 50,
+  "samples": 30,
+  "os": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "cpuCount": 20,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "core": {
+    "firstMs": 34.2509001493454,
+    "repeats": {
+      "samples": 30,
+      "p50Ms": 47.120000002905726,
+      "p95Ms": 59.08180004917085,
+      "maxMs": 60.42180000804365,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 47.120000002905726,
+        "p95Ms": 59.08180004917085,
+        "p99Ms": 60.42180000804365,
+        "maxMs": 60.42180000804365,
+        "verdict": "no_goal"
+      }
+    },
+    "tracemallocPeakBytesSeparatePass": 415175,
+    "rssBeforeBytes": 63315968,
+    "rssAfterTimedPassBytes": 63414272
+  },
+  "http": {
+    "firstMs": 36.0812998842448,
+    "repeats": {
+      "samples": 30,
+      "p50Ms": 49.88160007633269,
+      "p95Ms": 69.74890013225377,
+      "maxMs": 84.74079985171556,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 49.88160007633269,
+        "p95Ms": 69.74890013225377,
+        "p99Ms": 84.74079985171556,
+        "maxMs": 84.74079985171556,
+        "verdict": "no_goal"
+      }
+    },
+    "rssAfterBytes": 63950848,
+    "note": "Includes JSON encode/decode, local loopback and server lock"
+  },
+  "browser": {
+    "browser": "159.0.4402.55",
+    "channel": "msedge",
+    "heading": "全 1157625 区間組合せ · 開始 1500 · 期待値は未評価",
+    "rowsPerPage": 50,
+    "pagesVisited": 31,
+    "firstExpandMs": 251.75620010122657,
+    "forwardPages": {
+      "samples": 30,
+      "p50Ms": 181.42729997634888,
+      "p95Ms": 270.85150009952486,
+      "maxMs": 293.7057998497039,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 181.42729997634888,
+        "p95Ms": 270.85150009952486,
+        "p99Ms": 293.7057998497039,
+        "maxMs": 293.7057998497039,
+        "verdict": "no_goal"
+      }
+    },
+    "backPages": {
+      "samples": 5,
+      "p50Ms": 264.0734000597149,
+      "p95Ms": 298.6945000011474,
+      "maxMs": 298.6945000011474,
+      "assessment": {
+        "samples": 5,
+        "requiredSamples": 5,
+        "counts": {
+          "success": 5,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 264.0734000597149,
+        "p95Ms": 298.6945000011474,
+        "p99Ms": 298.6945000011474,
+        "maxMs": 298.6945000011474,
+        "verdict": "no_goal"
+      }
+    },
+    "arbitrarySeeks": {
+      "samples": 30,
+      "p50Ms": 159.57890008576214,
+      "p95Ms": 191.32560002617538,
+      "maxMs": 218.08580006472766,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 159.57890008576214,
+        "p95Ms": 191.32560002617538,
+        "p99Ms": 218.08580006472766,
+        "maxMs": 218.08580006472766,
+        "verdict": "no_goal"
+      }
+    },
+    "jsHeapBefore": {
+      "usedSize": 6226524,
+      "totalSize": 11608064,
+      "embedderHeapUsedSize": 22204736,
+      "backingStorageSize": 1364059
+    },
+    "jsHeapAfter": {
+      "usedSize": 6062284,
+      "totalSize": 8273920,
+      "embedderHeapUsedSize": 21377664,
+      "backingStorageSize": 1454353
+    },
+    "domCounters": {
+      "documents": 2,
+      "nodes": 6648,
+      "jsEventListeners": 1120
+    },
+    "rawMs": {
+      "forward": [
+        139.22800007276237,
+        183.6538000497967,
+        151.4288999605924,
+        260.6622001621872,
+        217.43290009908378,
+        213.18239998072386,
+        252.70870001986623,
+        175.7264998741448,
+        164.35019997879863,
+        133.31320020370185,
+        198.90039996244013,
+        173.42649982310832,
+        170.32659985125065,
+        180.28789991512895,
+        167.47200000099838,
+        146.81140007451177,
+        153.1744000967592,
+        137.96059996820986,
+        171.88589996658266,
+        241.79890006780624,
+        194.93430014699697,
+        293.7057998497039,
+        222.68010000698268,
+        219.00600008666515,
+        181.42729997634888,
+        212.3911001253873,
+        192.80790002085268,
+        191.11070013605058,
+        270.85150009952486,
+        169.15380000136793
+      ],
+      "back": [
+        137.23649992607534,
+        231.35180003009737,
+        264.0734000597149,
+        297.2498000599444,
+        298.6945000011474
+      ],
+      "seeks": [
+        171.16409982554615,
+        159.22680008225143,
+        144.49199987575412,
+        155.20200016908348,
+        175.50910008139908,
+        168.83490001782775,
+        173.53260004892945,
+        182.37819988280535,
+        191.32560002617538,
+        175.67230015993118,
+        170.94129999168217,
+        167.16800001449883,
+        137.08400004543364,
+        126.77870015613735,
+        218.08580006472766,
+        127.45949998497963,
+        139.8633001372218,
+        126.35430018417537,
+        130.10790012776852,
+        134.62619995698333,
+        112.16740007512271,
+        134.3124001286924,
+        154.21670000068843,
+        166.50269995443523,
+        159.57890008576214,
+        134.68619994819164,
+        173.55940002016723,
+        165.2516999747604,
+        163.36279991082847,
+        174.7387999203056
+      ]
+    }
+  },
+  "correctness": "Sampled page ordinals and interval selections checked against independent fixture arithmetic; total checked across layers",
+  "limits": [
+    "Candidates are enumerated as intervals; none is evaluated, executed or approved.",
+    "Browser seeks are seeded; only the selected pages are rendered.",
+    "Synthetic sync_fifo fixture with benchmark approvals; not a real SoC.",
+    "Only the local OS was measured; other OS, hardware and the 8core/32GB reference are not run."
+  ]
+}
