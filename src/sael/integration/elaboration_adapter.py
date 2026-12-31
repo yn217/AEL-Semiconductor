@@ -100,6 +100,8 @@ def normalize_profile(profile):
         raise ProfileError("compilationUnit ids must be unique")
     if set(ordered) != {s for u in units for s in u["sources"]}:
         raise ProfileError("compilationUnits must cover all orderedSources")
+    if [s for u in units for s in u['sources']] != ordered:
+        raise ProfileError('compilationUnits must preserve orderedSources exactly once')
     env = profile["allowedEnvironment"]
     if not (isinstance(env, list) and all(isinstance(v, str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*", v) for v in env)):
         raise ProfileError("allowedEnvironment must list variable names")

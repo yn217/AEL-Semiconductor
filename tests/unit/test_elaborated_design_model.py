@@ -21,6 +21,12 @@ def digest(**edits):
 
 
 class ProfileTests(unittest.TestCase):
+    def test_units_cannot_duplicate_or_reorder_sources(self):
+        for units in ([dict(id='U1', sources=['a.sv', 'b.sv']), dict(id='U2', sources=['a.sv'])],
+                      [dict(id='U1', sources=['b.sv', 'a.sv'])]):
+            with self.assertRaises(ea.ProfileError):
+                ea.normalize_profile(dict(PROFILE, compilationUnits=units))
+
     def test_fixed_fields_and_order_are_kept(self):
         p = ea.normalize_profile(PROFILE)
         self.assertEqual(p["defines"], [["A", "1"], ["B", "2"]])
