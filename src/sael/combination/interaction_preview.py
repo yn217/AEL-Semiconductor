@@ -292,10 +292,11 @@ def interaction_findings(model, case):
             findings.append(dict(code='missing_basis' if not refs else 'unresolved_basis', expectationIds=[key]))
         if kind == 'literal':
             value = spec['value']
-            point = (item['stepRef'], item['phase'], item['observable'])
+            identity = json.dumps(item['observableRef'], sort_keys=True, separators=(',', ':'))
+            point = (item['stepRef'], item['phase'], identity)
             literals[point].append((key, json.dumps(value, sort_keys=True)))
             if value['type'] == 'integer':
-                numeric.append(item)
+                numeric.append(dict(item, observable=identity))
     for entries in literals.values():
         if len({value for _, value in entries}) > 1:
             findings.append(dict(code='conflicting_literals', expectationIds=sorted(key for key, _ in entries)))

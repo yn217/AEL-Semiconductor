@@ -32,6 +32,14 @@ class CanonicalCombinationReadTest(unittest.TestCase):
             self.assertEqual({g['group'] for g in gaps}, {'unknown', 'undefined', 'basis_unconfirmed'})
             self.assertTrue(all(g['interactionDigest'] == 'D' and g['reviewState'] == 'candidate' for g in gaps))
             self.assertEqual(preview.interaction_observation(model, 'IC-1', 'E1')[1], 'D')
+        a, b = expectation('L1', 'literal', 'A-SPEC'), expectation('L2', 'literal', 'A-SPEC')
+        a['typedExpectation']['value'] = dict(type='integer', value='0')
+        b['typedExpectation']['value'] = dict(type='integer', value='1')
+        b['observableRef'] = dict(symbol='q', instancePath=['other'])
+        case['expectations'] = [a, b]
+        self.assertFalse(preview.interaction_findings(model, case))
+        b['observableRef'] = a['observableRef']
+        self.assertEqual(preview.interaction_findings(model, case)[0]['code'], 'conflicting_literals')
 
     def test_decision_viewer_uses_registered_tables_without_candidate_file(self):
         import copy
