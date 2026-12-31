@@ -178,6 +178,9 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
         state_counts = published_state_counts(str(root), scope_binding(scope), sid, group, document)
         whole_counts = published_state_counts(str(root), scope_binding(scope), sid, None, None)
         whole_den = sum(whole_counts["processing"].values())
+        whole = published_totals(str(root), scope_binding(scope), sid, None, None, field,
+                                 view_clause, tuple(clause_args))
+        whole_n, whole_processed, whole_approved, whole_excluded, whole_overlap, whole_num, whole_filtered = whole
         rows = db.execute(f"""SELECT m.id,m.states,m.refs,m.processed,m.defined,m.approved,m.passed,m.excluded
           FROM members m WHERE m.binding=? AND m.snapshot=? AND {clause} ORDER BY m.ordinal LIMIT ? OFFSET ?""",
           [*args, limit+1, offset]).fetchall()
@@ -188,6 +191,10 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
                     denominator=den if known else None, knownMembers=den, numerator=numerator if known else None,
                     processed=processed, approved=approved, excluded=excluded,
                     stateCounts=state_counts, wholeDenominator=whole_den if known else None,
+                    whole=dict(denominator=whole_n if known else None, numerator=whole_num if known else None,
+                               processed=whole_processed, approved=whole_approved, excluded=whole_excluded,
+                               remaining=whole_n-whole_approved-whole_excluded+whole_overlap if known else None,
+                               filteredCount=whole_filtered),
                     remaining=den-approved-excluded+overlap if known else None, filteredCount=count)
     finally:
         db.close()

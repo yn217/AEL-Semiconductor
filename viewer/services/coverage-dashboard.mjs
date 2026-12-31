@@ -324,6 +324,12 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
           ' · 選択範囲の元の分母 '+(data.denominator??'不明')+
           ' · 完了残件 '+(data.remaining??'不明')+' · 表示対象 '+(data.filteredCount??'—')+
           (state.document?' · 文書 '+state.document:'')+(state.group?' · グループ '+state.group:'')))
+        if(data.whole){
+          const w=data.whole
+          content.append(el('p','全体 · 指標 '+(w.numerator??'不明')+'/'+(w.denominator??'不明')+
+            ' · 処理 '+w.processed+' · 承認 '+w.approved+' · 除外 '+w.excluded+
+            ' · 完了残件 '+(w.remaining??'不明')+' · 同条件の表示対象 '+w.filteredCount))
+        }
         if(data.stateCounts){
           const labels={processing:'処理',semantic:'仕様定義',review:'レビュー',reachability:'到達性',execution:'実行'}
           content.append(table(['区分','状態別件数'],Object.entries(data.stateCounts).map(([key,counts])=>
