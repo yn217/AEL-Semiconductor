@@ -96,3 +96,13 @@ snapshot または profile が変わった場合は旧 run を stale にして�
 `--start 100 --size 50` で登録済み範囲をページ表示できる。
 応答の `next` が次の開始位置を示す。確認時はキューを読み取り専用で開き、
 登録 cursor を進めない。版やカタログが一致しない場合は表示を拒否する。
+
+
+### 正規決定表の列挙を再開する
+
+`decision-enumerate --table DT-ID --run-id RUN-ID --cursor 0 --size 50` は
+指定位置の登録または登録済みページの再取得を行う。応答の `page.next` を次の cursor に使う。
+同じ run の予算は初回の `--budget` で固定できる。停止と再開には
+`--pause`、`--resume` を使い、その後 cursor から登録を続ける。
+`--inspect` は保存済み範囲を読み取り、`--inspect --compare-current` は現行版との差を表示する。
+列挙は検証実行や承認を行わない。版が変わった run は新しい ID で開始する。

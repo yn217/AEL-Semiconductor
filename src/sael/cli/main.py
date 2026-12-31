@@ -124,7 +124,12 @@ def parse(argv):
     decision_run.add_argument("--table", required=True, help="canonical DecisionTable ID")
     decision_run.add_argument("--run-id", required=True, help="create or resume this run")
     decision_run.add_argument("--size", type=int, default=100, help="page size, 1–100")
-    decision_run.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_actions = decision_run.add_mutually_exclusive_group()
+    decision_actions.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_actions.add_argument("--pause", action="store_true", help="pause the validated run")
+    decision_actions.add_argument("--resume", action="store_true", help="resume a paused run")
+    decision_run.add_argument("--cursor", help="register or replay the page at this decimal ordinal")
+    decision_run.add_argument("--budget", help="fixed maximum number of distinct targets started")
     decision_run.add_argument("--compare-current", action="store_true", help="with --inspect, compare the frozen run with the current plan")
     decision_run.add_argument("--start", default="0", help="decimal ordinal for inspection")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
@@ -589,12 +594,14 @@ def execute(args):
         return dict(data=plan, inputDigest=input_digest), 0
     if args.command == "decision-enumerate":
         from contextlib import closing
-        from sael.combination.decision_enumeration import compare_run, inspect_run, register_page
+        from sael.combination.decision_enumeration import compare_run, inspect_run, register_page, control_run
         from sael.core import exploration_queue as queue
         if not args.inspect and args.start != "0":
             raise ValueError("--start requires --inspect")
         if args.compare_current and not args.inspect:
             raise ValueError("--compare-current requires --inspect")
+        if (args.inspect or args.pause or args.resume) and (args.cursor is not None or args.budget is not None):
+            raise ValueError("--cursor and --budget require registration")
         name = ".sael-workbench/decision-enumeration.sqlite"
         for suffix in ("", "-journal", "-wal", "-shm"):
             loader.safe_path(m.root, name + suffix)
@@ -612,7 +619,11 @@ def execute(args):
                 path.parent.mkdir(exist_ok=True)
                 loader.safe_path(m.root, name)
                 with closing(queue.open_queue(path)) as conn:
-                    data = register_page(m, conn, args.run_id, args.table, args.size)
+                    if args.pause or args.resume:
+                        data = control_run(m, conn, args.run_id, args.table, "pause" if args.pause else "resume")
+                    else:
+                        data = register_page(m, conn, args.run_id, args.table, args.size,
+                                             at_ordinal=args.cursor, budget=args.budget)
         except queue.QueueError as exc:
             raise ValueError(str(exc)) from exc
         return dict(data=data), 0

@@ -64,34 +64,85 @@ def _run(conn, model, run_id, table_id, plan_digest, *, mutate):
     return row
 
 
-def register_page(model, conn, run_id, table_id, size=100):
+def register_page(model, conn, run_id, table_id, size=100, *, at_ordinal=None, budget=None):
     if type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Page size must be 1..100')
+    import re
+    if at_ordinal is not None and (not isinstance(at_ordinal, str) or not re.fullmatch(r"0|[1-9][0-9]{0,127}", at_ordinal)):
+        raise ValueError("Invalid decimal cursor")
+    if budget is not None:
+        queue._decimal(budget, "budget")
     _check_snapshot(conn, model, run_id, table_id, mutate=True)
     preview, scope, fingerprint = _plan(model, table_id)
     existing = _run(conn, model, run_id, table_id, fingerprint, mutate=True)
     if existing is None:
         conn.execute('BEGIN IMMEDIATE')
         try:
-            queue.create_run(conn, dict(runId=run_id, projectId=model.config['projectId'],
+            if conn.execute("SELECT 1 FROM exploration_run WHERE run_id=?", (run_id,)).fetchone():
+                conn.execute("COMMIT")
+                return register_page(model, conn, run_id, table_id, size, at_ordinal=at_ordinal, budget=budget)
+            if at_ordinal not in (None, "0"):
+                raise queue.QueueError("A new run must start at zero")
+            spec = dict(runId=run_id, projectId=model.config['projectId'],
                 snapshotId=model.snapshot_id, profileId=model.profile, planId=table_id,
-                planRevision=1, inputDigest=fingerprint, total=scope['total']), _now())
+                planRevision=1, inputDigest=fingerprint, total=scope['total'])
+            if budget is not None:
+                spec["budget"] = budget
+            queue.create_run(conn, spec, _now())
             conn.execute('UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?',
                          (json.dumps(scope, sort_keys=True), run_id))
             conn.execute('COMMIT')
         except BaseException:
-            conn.execute('ROLLBACK')
+            if conn.in_transaction:
+                conn.execute('ROLLBACK')
             raise
+    current = conn.execute("SELECT budget,state FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    if budget is not None and current["budget"] != budget:
+        raise queue.QueueError("Run budget is fixed; use a new run ID")
     progress = queue.progress(conn, run_id)
     start = int(progress['enumerated'])
+    limit = min(size, max(1, 2000 // len(preview.outputs)))
+    def replay(first):
+        end = min(first + limit, preview.total)
+        latest = queue.progress(conn, run_id)
+        if first > int(latest["enumerated"]) or end > int(latest["enumerated"]):
+            raise queue.QueueError("Requested page is not fully registered")
+        rows = []
+        for ordinal in range(first, end):
+            key = preview.case_identity_at(ordinal)
+            stored = conn.execute("SELECT target_key FROM exploration_item WHERE run_id=? AND ordinal=?",
+                                  (run_id, str(ordinal))).fetchone()
+            if not stored or stored["target_key"] != key:
+                raise queue.QueueError("Registered page is inconsistent")
+            rows.append(dict(ordinal=str(ordinal), caseId=key))
+        return dict(runId=run_id, scope=scope, progress=latest, evaluated=False, approved=False,
+                    replayed=True, page=dict(start=str(first), next=str(end) if end < preview.total else None, items=rows))
+    if at_ordinal is not None:
+        requested = int(at_ordinal)
+        if requested < start:
+            return replay(requested)
+        if requested > start:
+            raise queue.QueueError("Cursor exceeds the stored position")
+    if current["state"] in ("pausing", "paused"):
+        raise queue.QueueError("Run is paused; resume it before registering")
     if not progress['exhausted']:
         page = preview.page(start, min(size, max(1, 2000 // len(preview.outputs))))
         rows = page['rows']
         end = start + len(rows)
         items = [(str(start + i), row['id']) for i, row in enumerate(rows)]
-        queue.save_page(conn, run_id, str(start), items, str(end), end == preview.total, _now())
+        try:
+            queue.save_page(conn, run_id, str(start), items, str(end), end == preview.total, _now())
+        except queue.QueueError:
+            if int(queue.progress(conn, run_id)["enumerated"]) >= end and end > start:
+                return replay(start)
+            raise
         progress = queue.progress(conn, run_id)
-    return dict(runId=run_id, scope=scope, progress=progress, evaluated=False, approved=False)
+    result = dict(runId=run_id, scope=scope, progress=progress, evaluated=False, approved=False)
+    if not progress["exhausted"] or start < preview.total:
+        end = min(start + limit, preview.total)
+        result["page"] = dict(start=str(start), next=str(end) if end < preview.total else None,
+            items=[dict(ordinal=str(i), caseId=preview.case_identity_at(i)) for i in range(start, end)])
+    return result
 
 
 def inspect_run(model, conn, run_id, table_id, start='0', size=100):
@@ -155,3 +206,16 @@ def compare_run(model, conn, run_id, table_id, start='0', size=100):
     return dict(runId=run_id, previousScope=json.loads(run['frozen_input_json']), currentScope=scope,
                 inputsChanged=changed, currentAvailable=preview is not None, progress=progress, items=items,
                 next=str(end) if end < registered else None, evaluated=False, approved=False)
+
+
+def control_run(model, conn, run_id, table_id, action):
+    """Pause or resume registration only after validating the frozen run inputs."""
+    if action not in ("pause", "resume"):
+        raise ValueError("Invalid run action")
+    _check_snapshot(conn, model, run_id, table_id, mutate=True)
+    _, _, fingerprint = _plan(model, table_id)
+    if _run(conn, model, run_id, table_id, fingerprint, mutate=True) is None:
+        raise queue.QueueError("Unknown run")
+    state = getattr(queue, action)(conn, run_id, _now())
+    return dict(runId=run_id, state=state, progress=queue.progress(conn, run_id),
+                evaluated=False, approved=False)

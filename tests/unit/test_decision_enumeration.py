@@ -77,6 +77,23 @@ class DecisionEnumerationTest(unittest.TestCase):
                 enumeration.register_page(m, conn, 'RUN-1', 'DT-1')
             self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'stale')
 
+    def test_cursor_replay_pause_and_fixed_budget(self):
+        m = model()
+        with closing(queue.open_queue()) as conn:
+            first = enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3, at_ordinal='0', budget='5')
+            replay = enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3, at_ordinal='0')
+            self.assertEqual(first['page'], replay['page'])
+            self.assertTrue(replay['replayed'])
+            self.assertEqual(replay['progress']['enumerated'], '3')
+            enumeration.control_run(m, conn, 'RUN-1', 'DT-1', 'pause')
+            with self.assertRaises(queue.QueueError):
+                enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3, at_ordinal='3')
+            enumeration.control_run(m, conn, 'RUN-1', 'DT-1', 'resume')
+            with self.assertRaises(queue.QueueError):
+                enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3, budget='6')
+            self.assertEqual(enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3,
+                                                       at_ordinal='3')['progress']['enumerated'], '6')
+
     def test_blocking_table_and_invalid_bounds_are_rejected(self):
         m = model()
         with closing(queue.open_queue()) as conn:
