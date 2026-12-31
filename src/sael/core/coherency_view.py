@@ -102,12 +102,14 @@ def litmus_results(litmus, observed, snapshot, profile):
     return rows
 
 
-KINDS = ("LineState", "CoherenceOperation", "Litmus", "LitmusObservation")
+KINDS = ("CoherenceModel", "LineState", "CoherenceOperation", "Litmus", "LitmusObservation")
 
 
 def _analysis(model, line_states, operations, snapshot, profile):
     if model is None:
         return dict(status="unknown", reason="model not stated")
+    if ("snapshotId" in model or "profileId" in model) and _stale(model, snapshot, profile):
+        return dict(status="unknown", reason="stale_snapshot_or_profile")
     if any(_stale(r, snapshot, profile) for r in line_states + operations):
         return dict(status="unknown", reason="stale_snapshot_or_profile")
     return coherency_contract.analyze(model, line_states, operations)
@@ -121,6 +123,12 @@ def read_view(snapshot_id, profile_id, records, model=None):
                     reason="coherency records are not stated", lines=[], timeline=[], litmus=[],
                     analysis=dict(status="unknown", reason="coherency records are not stated"))
     of = lambda kind: [r for r in records if r["kind"] == kind]
+    if model is None:
+        current_models = [r for r in of("CoherenceModel") if not _stale(r, snapshot_id, profile_id)]
+        if len(current_models) == 1:
+            model = current_models[0]
+        elif len(current_models) > 1:
+            model = None  # No model reference selects one of the competing declarations.
     litmus = []
     for lit in of("Litmus"):
         mine = [o for o in of("LitmusObservation") if o.get("litmusRef") == lit.get("id")]

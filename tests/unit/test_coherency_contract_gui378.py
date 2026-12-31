@@ -31,6 +31,14 @@ class ExpectedOutcomes(unittest.TestCase):
 
 
 class Analysis(unittest.TestCase):
+    def test_model_record_drives_view_and_stale_model_does_not(self):
+        model = dict(MODEL, kind="CoherenceModel", **S)
+        rows = [ls("a", "A0", "M"), ls("b", "A1", "S")]
+        view = cv.read_view("s1", "p", [model, *rows])
+        self.assertEqual(view["analysis"]["lineCoherence"]["invariants"][0]["status"], "pass")
+        stale = cv.read_view("s1", "p", rows, model=dict(model, snapshotId="old"))
+        self.assertEqual(stale["analysis"]["status"], "unknown")
+
     def test_two_writers_on_same_line_is_violation(self):
         v = cv.read_view("s1", "p", [ls("a", "A0", "M"), ls("b", "A1", "M")], model=MODEL)
         inv = v["analysis"]["lineCoherence"]["invariants"]
