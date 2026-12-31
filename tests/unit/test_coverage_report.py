@@ -9,6 +9,10 @@ from sael.verification.coverage_report import _cell
 
 
 class DenominatorTest(unittest.TestCase):
+    def test_incomplete_large_population_never_displays_full_coverage(self):
+        self.assertEqual(_cell(999999, 1000000, 'missing')['percent'], 99.99)
+        self.assertEqual(_cell(1000000, 1000000, 'missing')['percent'], 100.0)
+
     def test_empty_and_unknown_denominators_are_distinct(self):
         self.assertEqual(_cell(0, 0, 'unknown')['state'], 'not_applicable')
         self.assertEqual(_cell(0, 0, 'unknown')['denominator'], 0)

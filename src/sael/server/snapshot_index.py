@@ -369,13 +369,23 @@ def _open_ro(path):
 
 def _find(db_path, snapshot_id):
     db_path = Path(db_path)
+    unreadable = False
     for p in _retained(db_path):
         if p.exists():
-            db = _open_ro(p)
-            row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+            db = None
+            try:
+                db = _open_ro(p)
+                row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+            except (OSError, sqlite3.Error):
+                if db is not None:
+                    db.close()
+                unreadable = True
+                continue
             if row and row[0] in ("ready", "partial"):
                 return db, row[0]
             db.close()
+    if unreadable:
+        raise IndexBuildError("retained snapshot index is unreadable; inspect index status")
     raise SnapshotGone(f"snapshot {snapshot_id} is no longer retained; reindex")
 
 

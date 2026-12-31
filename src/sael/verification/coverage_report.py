@@ -13,6 +13,14 @@ from model_loader import approved_na, digest
 from .verification_result_gui import audit_checkpoint_record
 
 
+def coverage_percent(numerator, denominator):
+    """Keep an incomplete population below 100% after display rounding."""
+    if not denominator:
+        return None
+    value = round(100 * numerator / denominator, 2)
+    return min(value, 99.99) if numerator < denominator else value
+
+
 def measurements(model, requirement_ids=None, run_id=None):
     """Yield independently measured bin counts; never combine runs or infer PASS."""
     for run in sorted(model.by_kind["EvidenceRun"], key=lambda r: (r["runId"], r["id"])):
@@ -25,7 +33,7 @@ def measurements(model, requirement_ids=None, run_id=None):
                 continue
             total = item["total"]
             yield dict(item, runId=run["runId"], profileId=model.profile, tool=run["tool"],
-                       percent=round(100 * item["covered"] / total, 2) if total else None)
+                       percent=coverage_percent(item["covered"], total))
 
 
 def report(model, by="requirement", run_id=None, *, summary_only=False, requirement_ids=None, row_sink=None,
@@ -148,7 +156,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     def count_metrics(counts, gaps=None):
         a, n, u = (counts[key] for key in ("applicable", "na", "undecided"))
         def ratio(num, den):
-            return dict(numerator=num, denominator=den, percent=round(100 * num / den, 2) if den else None)
+            return dict(numerator=num, denominator=den, percent=coverage_percent(num, den))
         return dict(counts=counts, gaps=gaps if gaps is not None else gap_counts(), rates={"applicability": ratio(a + n, a + n + u),
             **{k: ratio(counts[k], None if u else a) for k in ("plan", "implementation", "evaluated", "passed")}})
 
@@ -305,7 +313,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     summary_result["executionStates"] = execution_counts
     def dimension(numerator, denominator):
         return dict(numerator=numerator, denominator=denominator,
-                    percent=round(100 * numerator / denominator, 2) if denominator else None)
+                    percent=coverage_percent(numerator, denominator))
     evaluated_keys, passed_keys, failed_keys, ambiguous_keys = set(), set(), set(), set()
     for key in checkpoint_keys:
         outcomes = runs.get(key, ())
@@ -707,7 +715,7 @@ def _cell(numerator, denominator, reason):
     if denominator is None:
         return dict(numerator=None, denominator=None, percent=None, state="unknown",
                     reason=reason)
-    return dict(numerator=numerator, denominator=denominator, percent=round(100 * numerator / denominator, 2),
+    return dict(numerator=numerator, denominator=denominator, percent=coverage_percent(numerator, denominator),
                 state="complete" if numerator == denominator else "incomplete", reason=None)
 
 

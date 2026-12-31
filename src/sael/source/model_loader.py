@@ -2769,7 +2769,7 @@ class Model:
                                            if r["anchorKind"] == "range")
         self.resolve_range_batches(cancel_event)
         self.resolve_sv_batches(cancel_event)
-        parents = {}
+        parents, revision_predecessors = {}, {}
         for rid, r in self.records.items():
             if r.get("edaConstraints"):
                 ids = set()
@@ -2878,6 +2878,8 @@ class Model:
                         self.report("REF-001", rid, "Invalid requirement revision reference")
                     else:
                         predecessor = self.ref(rid, prior["id"], "Requirement")
+                        if predecessor:
+                            revision_predecessors[rid] = prior["id"]
                         if predecessor and (predecessor["lifecycle"] == "deprecated"
                                             or not set(profiles(r)).intersection(profiles(predecessor))):
                             self.report("REF-001", rid, "Requirement revision predecessor unavailable in profile")
@@ -2916,6 +2918,18 @@ class Model:
                 positions[node] = len(path)
                 path.append(node)
                 node = parents[node]
+            done.update(path)
+        done = set()
+        for node in sorted(revision_predecessors):
+            path, positions = [], {}
+            while node in revision_predecessors and node not in done:
+                if node in positions:
+                    for member in path[positions[node]:]:
+                        self.report("REF-001", member, "Requirement revision predecessor cycle")
+                    break
+                positions[node] = len(path)
+                path.append(node)
+                node = revision_predecessors[node]
             done.update(path)
         self.check_reviews()
         for r in self.by_kind["VerificationObligation"]:

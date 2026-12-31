@@ -14,6 +14,22 @@ import reviews
 
 
 class ManualRequirementRevision(unittest.TestCase):
+    def test_revision_predecessor_cycle_is_reported_only_on_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = shutil.copytree(ROOT / 'examples/sync_fifo', Path(tmp) / 'project',
+                                   ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench'))
+            ids = ['REQ-FIFO-001', 'REQ-FIFO-002', 'REQ-FIFO-004']
+            for rid, prior in zip(ids, [ids[1], ids[0], ids[0]]):
+                path = root / '.sael' / 'requirements' / (rid + '.json')
+                record = json.loads(path.read_text(encoding='utf8'))
+                record.setdefault('extensions', {})['manualDraft'] = {
+                    'revises': dict(id=prior, revision=1, digest='0' * 64)}
+                path.write_text(json.dumps(record), encoding='utf8')
+            model = model_loader.load(root)
+            cyclic = {d['entityId'] for d in model.diagnostics
+                      if d['message'] == 'Requirement revision predecessor cycle'}
+            self.assertEqual(cyclic, set(ids[:2]))
+
     def test_revision_keeps_original_and_binds_predecessor(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = shutil.copytree(ROOT / 'examples/sync_fifo', Path(tmp) / 'project',

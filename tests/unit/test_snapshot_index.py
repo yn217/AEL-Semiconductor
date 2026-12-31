@@ -37,6 +37,16 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_damaged_live_does_not_hide_retained_snapshot(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "index.db"
+            si.build_index(path, snap("S1"), tables())
+            si.build_index(path, snap("S2"), tables())
+            path.write_bytes(b"damaged")
+            self.assertEqual(si.list_records(path, "S1", b"secret")["snapshotId"], "S1")
+            with self.assertRaises(si.IndexBuildError):
+                si.list_records(path, "S2", b"secret")
+
     def test_recovery_restores_previous_if_publication_interrupted_after_rotation(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / 'index.db'
