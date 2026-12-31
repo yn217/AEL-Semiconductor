@@ -1,3 +1,4 @@
+import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
 
 // Edit a canonical interaction as a local, unapproved record.
@@ -14,7 +15,8 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   field.setAttribute('aria-label','動作組合せ JSON');field.style.cssText='width:100%;height:40vh;font-family:monospace'
   reason.placeholder='変更理由';reason.setAttribute('aria-label','変更理由')
   save.disabled=true;rebase.hidden=true
-  dialog.append(title,status,comparison,field,reason,save,rebase,close);document.body.append(dialog);dialog.showModal()
+  const history=bindTextHistory(field,()=>{dirty=true})
+  dialog.append(title,status,comparison,field,history.undo,history.redo,reason,save,rebase,close);document.body.append(dialog);dialog.showModal()
   const controller=new AbortController(),headers={'X-SAEL-Session':snapshot.session||''}
   let context=null,dirty=false,saving=false,rebasing=false,reviewed=[]
   field.oninput=reason.oninput=()=>{dirty=true}
@@ -22,7 +24,7 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,case:id})
     const response=await request('/api/v1/interaction-record-draft?'+query,{signal:controller.signal,headers})
     if(!response.ok)throw Error('候補を取得できません。')
-    context=await response.json();field.value=JSON.stringify(context.case,null,2)
+    context=await response.json();field.value=JSON.stringify(context.case,null,2);history.reset(field.value)
     status.textContent='候補版 '+context.revision+' · '+(context.stale?'元の版が変更されています。':'未承認')
     save.disabled=!!context.stale;rebase.hidden=!context.stale
     if(context.stale){
@@ -41,7 +43,7 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
     try{
       if(!confirm('表示された全候補の差分を確認しましたか？ 自動統合は行いません。'))return
       const record=JSON.parse(field.value);record.baseSnapshotId=snapshot.snapshotId;record.lifecycle='draft'
-      field.value=JSON.stringify(record,null,2);context.baseDigest=context.currentBaseDigest
+      field.value=JSON.stringify(record,null,2);history.record(field.value);context.baseDigest=context.currentBaseDigest
       rebasing=dirty=true;save.disabled=false;rebase.hidden=true;comparison.hidden=true
       status.textContent='他の候補も現行版で参照を再検査します。'
     }catch{status.textContent='JSONを確認してください。'}

@@ -1,3 +1,4 @@
+import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
 
 // Local draft editor for canonical DecisionTable records. Source records are read-only.
@@ -17,7 +18,8 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
   const close=make('button','閉じる'),controller=new AbortController()
   let draft=null,dirty=false,saving=false,offset=0
   rebase.hidden=true;save.disabled=preview.disabled=next.disabled=true
-  dialog.append(title,status,comparison,text,reason,save,rebase,preview,next,close,output)
+  const history=bindTextHistory(text,()=>{dirty=true;preview.disabled=next.disabled=true})
+  dialog.append(title,status,comparison,text,history.undo,history.redo,reason,save,rebase,preview,next,close,output)
   document.body.append(dialog);dialog.showModal()
   const headers={'X-SAEL-Session':snapshot.session||''}
   const query=extra=>new URLSearchParams({snapshot:snapshot.snapshotId,table:tableId,...extra})
@@ -27,7 +29,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
     return response.json()
   }
   function show(d){
-    draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);dirty=false
+    draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);history.reset(text.value);dirty=false
     status.textContent='候補版 '+d.revision+' · '+(d.stale?'元の版が変更されています。':'未承認')
     comparison.hidden=true
     rebase.hidden=!d.stale;save.disabled=d.stale
@@ -46,7 +48,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
     try{
       if(!confirm('基準版と現行版を確認しましたか？ 候補の内容は自動統合されません。'))return
       const table=JSON.parse(text.value);table.baseSnapshotId=snapshot.snapshotId;table.lifecycle='draft'
-      text.value=JSON.stringify(table,null,2)
+      text.value=JSON.stringify(table,null,2);history.record(text.value)
       draft.baseDigest=draft.currentBaseDigest;draft.stale=false;draft.rebase=true;dirty=true
       comparison.hidden=true;rebase.hidden=true;save.disabled=false;status.textContent='候補を現行版と照合し、変更理由を入力してください。'
     }catch{status.textContent='JSONを確認してください。'}
