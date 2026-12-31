@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from memory_exploration import CATEGORIES, explore_memory, summarize
+from memory_exploration import CATEGORIES, explore_memory, summarize, port_pair_targets
 from fsm_memory_obligations import memory_obligations, memory_port_combinations
 from decision_table import memory_candidate_rows
 from coverage_report import map_memory_cells_to_obligations
@@ -315,6 +315,21 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertEqual(cell['division']['condition'], ['r0', 'r1', 'w0', 'w1'])
         self.assertEqual(cell['division']['resource'], dict(bankCount=2, ports=4))
         self.assertEqual(cell['division']['time'], dict(readLatency={'r0': None, 'r1': None}))
+
+
+class PortPairPageTests(unittest.TestCase):
+    def test_pair_evidence_is_exact_and_pages_are_stable(self):
+        spec = dict(MEM, instance='top/ram')
+        all_pairs = port_pair_targets(spec)['targets']
+        first = port_pair_targets(spec, limit=2)
+        second = port_pair_targets(spec, limit=10, offset=first['nextOffset'])
+        self.assertEqual([p['id'] for p in first['targets'] + second['targets']], [p['id'] for p in all_pairs])
+        ledger = [dict(targetId=all_pairs[0]['id'], snapshot='S1', profile='P1', instance='top/ram',
+                       runId='RUN-1', evidenceRefs=['EV-1'])]
+        result = port_pair_targets(spec, ledger=ledger)['targets']
+        self.assertEqual([p['status'] for p in result].count('explored'), 1)
+        self.assertTrue(all(p['status'] == 'unexplored' for p in port_pair_targets(spec, ledger=[dict(ledger[0], runId='')])['targets']))
+        self.assertTrue(all(len(p['division']['condition']) == 2 for p in result))
 
 
 if __name__ == '__main__':

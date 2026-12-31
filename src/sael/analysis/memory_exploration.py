@@ -10,6 +10,7 @@ ledger entry for the same snapshot/profile/instance), stale (ledger entry for an
 say, or it both states and denies a feature). Nothing is excluded or filled in without a stated basis.
 """
 from hashlib import sha256
+from itertools import combinations, islice
 import json
 
 from fsm_memory_obligations import classify_accesses, memory_obligations, memory_port_combinations
@@ -236,6 +237,56 @@ def summarize(cells):
     for cell in cells:
         counts[cell['status']] = counts.get(cell['status'], 0) + 1
     return dict(total=len(cells), byStatus=counts)
+
+
+def port_pair_targets(memory, *, limit=500, offset=0, ledger=None):
+    """Enumerate concrete port pairs separately from category-level exploration.
+
+    A category ledger cannot establish that a particular pair was explored.
+    No addresses, timing or expected values are inferred for these targets.
+    """
+    if type(limit) is not int or not 1 <= limit <= 5000 or type(offset) is not int or offset < 0:
+        raise ValueError('Invalid port-pair page')
+    cells = {c['category']: c for c in explore_memory(memory)}
+    ports = memory.get('ports', [])
+    obligations = memory_obligations(memory) + memory_port_combinations(memory)
+    identity = [memory.get(k) for k in ('snapshot', 'profile', 'instance')]
+    by_pair = {}
+    for obligation in obligations:
+        pair = obligation['scope'].get('ports', [])
+        by_pair.setdefault(frozenset(pair), []).append(obligation)
+    if ledger is not None and not (isinstance(ledger, list) and all(isinstance(e, dict) for e in ledger)):
+        raise ValueError('Ledger must be a list of objects')
+    explored_ids = {e.get('targetId') for e in ledger or [] if isinstance(e.get('targetId'), str)
+                    and isinstance(e.get('runId'), str) and e['runId'].strip()
+                    and isinstance(e.get('evidenceRefs'), list) and e['evidenceRefs']
+                    and all(isinstance(ref, str) and ref.strip() for ref in e['evidenceRefs'])
+                    and [e.get(k) for k in ('snapshot', 'profile', 'instance')] == identity and all(identity)}
+
+    def targets():
+        for first, second in combinations(sorted(ports, key=lambda p: p['id']), 2):
+            for category, pair in [('read_read', (first, second)), ('write_write', (first, second)),
+                                   ('read_write', (first, second)), ('read_write', (second, first))]:
+                a, b = pair
+                ops = {'read_read': ('r', 'r'), 'write_write': ('w', 'w'), 'read_write': ('r', 'w')}[category]
+                if ops[0] not in a['kind'] or ops[1] not in b['kind']:
+                    continue
+                ids = [a['id'], b['id']]
+                seed = json.dumps([identity, category, ids], ensure_ascii=False, separators=(',', ':'))
+                tid = 'MEMP-' + sha256(seed.encode()).hexdigest()[:16].upper()
+                refs = sorted(o['id'] for o in by_pair.get(frozenset(ids), [])
+                              if o['kind'] in OBLIGATION_KINDS[category])
+                base = cells[category]
+                explored = tid in explored_ids
+                yield dict(base, id=tid, status='explored' if explored else 'unexplored',
+                           reason='specific pair evidence' if explored else 'no evidence for this port pair',
+                           obligationRefs=refs, obligationState='mapped' if refs else 'no_obligation_for_this_memory',
+                           expectedDefinition=UNKNOWN, expectedBasis='pair expectation not evaluated',
+                           division=dict(base['division'], condition=ids, operations=list(ops)))
+
+    page = list(islice(targets(), offset, offset + limit + 1))
+    more = len(page) > limit
+    return dict(targets=page[:limit], nextOffset=offset + limit if more else None)
 
 
 def access_pair_candidate(memory, first, second):
