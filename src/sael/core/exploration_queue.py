@@ -409,6 +409,8 @@ def finalize(conn, run_id, now, budget_stopped=False):
     """Set the run to `completed` only when the whole known set is enumerated and every item is finished
     (proposed / needs_review / reviewed). Anything else - a budget stop, an unfinished enumeration, an unknown
     total, a blocked / failed / queued / stale item - is `partial`. Stale and canceled runs are left alone."""
+    if type(budget_stopped) is not bool:
+        raise QueueError('budget_stopped must be a boolean')
     _utc(now, 'now')
     nested = _begin(conn)
     try:

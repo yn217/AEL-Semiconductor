@@ -23,6 +23,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_finalize_rejects_non_boolean_budget_flag(self):
+        from sael.core.exploration_queue import QueueError, finalize
+        for value in ("false", 0, 1, None):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(QueueError, "boolean"):
+                    work_run(None, None, None, None, None, "R", "request", "finalize",
+                             {"budgetStopped": value})
+                with self.assertRaisesRegex(QueueError, "boolean"):
+                    finalize(None, "R", "2026-01-01T00:00:00Z", value)
+
     def test_progress_aggregates_statuses_without_loading_candidate_ids(self):
         statuses = ['queued', 'running', 'proposed', 'needs_review', 'reviewed',
                     'blocked', 'failed', 'canceled', 'stale', 'proposed']

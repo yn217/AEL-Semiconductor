@@ -145,6 +145,8 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
     """
     if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume", "approve", "cancel") or not isinstance(params, dict):
         raise ValueError("Invalid work action")
+    if action == "finalize" and type(params.get("budgetStopped", False)) is not bool:
+        raise queue.QueueError("budgetStopped must be a boolean")
     now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     run = conn.execute("SELECT project_id,snapshot_id,profile_id,input_digest,state FROM exploration_run WHERE run_id=?",
                        (run_id,)).fetchone()
@@ -199,7 +201,7 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
             queue.commit_item(conn, run_id, params.get("targetKey"), params.get("token"), params.get("status"),
                               now, params.get("output"))
             return dict(action=action, targetKey=params["targetKey"], status=params["status"])
-        return dict(action=action, state=queue.finalize(conn, run_id, now, bool(params.get("budgetStopped"))))
+        return dict(action=action, state=queue.finalize(conn, run_id, now, params.get("budgetStopped", False)))
 
     response = queue.submit_request(conn, model.config["projectId"], request_id, digest([action, params]), run_id, respond)
     return dict(runId=run_id, response=response, progress=_progress(conn, run_id))
