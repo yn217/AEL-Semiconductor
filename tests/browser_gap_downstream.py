@@ -50,7 +50,7 @@ def main():
                         detail.get_by_role('button', name='仕様原文を検索').click()
                         detail.locator('button[type="button"]').filter(has_text='ANC-SPEC-003-A').click()
                         expect(detail.get_by_label('反証となる仕様原文アンカー ID')).to_have_value('ANC-SPEC-003-A')
-                        expect(detail.locator('pre')).to_contain_text('full')
+                        expect(detail.locator('pre').filter(has_text='full')).to_be_visible()
                     finally:
                         browser.close()
             finally:
