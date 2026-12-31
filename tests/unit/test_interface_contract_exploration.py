@@ -46,6 +46,11 @@ class ExplorationTest(unittest.TestCase):
 
     def test_not_applicable_requires_reason_and_anchor(self):
         with self.assertRaises(ValueError):
+            explore([channel()], "P", not_applicable={"CH0:id": dict(reason="no ids", sourceAnchors="A")})
+        with self.assertRaises(ValueError):
+            explore([channel()], "P", registrations={"CH0:id": "C1"},
+                    not_applicable={"CH0:id": dict(reason="no ids", sourceAnchors=["A"])})
+        with self.assertRaises(ValueError):
             explore([channel()], "P", not_applicable={"CH0:id": dict(reason="", sourceAnchors=["A"])})
         with self.assertRaises(ValueError):
             explore([channel()], "P", not_applicable={"CH0:id": dict(reason="no ids", sourceAnchors=[])})

@@ -139,8 +139,12 @@ def _item(candidate, cid, category, variant, missing, clauses, profile, snapshot
           registrations, not_applicable, obligation_map, known):
     na = not_applicable.get(candidate)
     if na is not None:
-        if not na.get("reason") or not na.get("sourceAnchors"):
+        if (not isinstance(na, dict) or not isinstance(na.get("reason"), str) or not na["reason"].strip()
+                or not isinstance(na.get("sourceAnchors"), list) or not na["sourceAnchors"]
+                or not all(isinstance(a, str) and a.strip() for a in na["sourceAnchors"])):
             raise ValueError("Not-applicable requires reason and source anchors")
+        if candidate in registrations:
+            raise ValueError("Candidate cannot be both registered and not applicable")
         status = "not_applicable"
     elif missing:
         status = "unknown"
