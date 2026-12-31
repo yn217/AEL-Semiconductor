@@ -32,8 +32,13 @@ class ResolverTest(unittest.TestCase):
             new.write_text(statement + "\n  " + statement + "\n", encoding="utf8")
             with patch("resolver._known", {}):
                 result = resolve(open_source(new), anchor)
-            self.assertNotEqual(result["status"], "resolved")
+            self.assertEqual(result["status"], "ambiguous")
             self.assertIsNone(result["span"])
+            new.write_text("// moved\n  " + statement + "\n", encoding="utf8")
+            with patch("resolver._known", {}):
+                result = resolve(open_source(new), anchor)
+            self.assertEqual(result["status"], "resolved")
+            self.assertEqual(result["span"]["startColumn"], 3)
 
     def test_page_lexical_context_and_markdown_cell_coordinates(self):
         with tempfile.TemporaryDirectory() as tmp:
