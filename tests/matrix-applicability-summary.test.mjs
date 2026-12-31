@@ -14,4 +14,8 @@ test('applicability summary retains undecided and approved exclusions when filte
   const filtered=query({term:'',flag:'適用未決',start:0,size:10,ticket:2})
   assert.equal(filtered.total,2)
   assert.deepEqual(filtered.summary,all.summary)
+  const searched=query({term:'  OB-B  ',flags:'対象外・承認済み|適用未決',match:'any'})
+  assert.equal(searched.total,1)
+  assert.equal(searched.items[0].ob.id,'OB-B')
+  assert.deepEqual(searched.summary,all.summary)
 })

@@ -144,7 +144,8 @@ function inspect(records, profile) {
 // the thread boundary, with the request ID to discard superseded filters.
 export function matrixQuery(records,profile){
   let summary,rows,filtered,lastKey
-  return ({term,flag='',flags='',match='all',order='source',start,size,ticket})=>{
+  return ({term='',flag='',flags='',match='all',order='source',start=0,size=100,ticket})=>{
+    term=term.trim().toLowerCase()
     if(!summary){
       const data=inspect(records,profile)
       rows=data.rows
