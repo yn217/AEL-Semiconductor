@@ -208,6 +208,7 @@ MOVED = {
     "sva.js": "features/waveform/sva.js",
     "task-catalog.mjs": "features/change-review/task-catalog.mjs",
     "task.js": "features/change-review/task.js",
+    "manual-ai-review.mjs": "features/change-review/manual-ai-review.mjs",
     "timing-chart.mjs": "features/waveform/timing-chart.mjs",
     "timing-source.mjs": "features/waveform/timing-source.mjs",
     "timing-view.js": "features/waveform/timing-view.js",
