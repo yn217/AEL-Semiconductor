@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { createCoverageController } from "../viewer/features/coverage/coverage-dashboard.mjs";
+import { coverageWorkTarget } from "../viewer/features/coverage/coverage-resolution.mjs";
+
+assert.deepEqual(coverageWorkTarget("COV-005"), {kind:"source", id:"source-map-open"});
+assert.deepEqual(coverageWorkTarget("COV-019"), {kind:"tool", id:"formal-verification-open"});
+assert.deepEqual(coverageWorkTarget("COV-021"), {kind:"tool", id:"rtl-semantic-review-open"});
+assert.equal(coverageWorkTarget("UNKNOWN"), null);
 
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 

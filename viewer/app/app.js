@@ -952,6 +952,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
       }})
   },error=>{$('notice').textContent=error.message})
   const aiSpecReviewButton=document.createElement('button')
+  aiSpecReviewButton.id='ai-spec-review-open'
   aiSpecReviewButton.textContent='AI仕様書レビュー'
   diagnosticsButton.before(aiSpecReviewButton)
   bindLazyButton(aiSpecReviewButton,async()=>{

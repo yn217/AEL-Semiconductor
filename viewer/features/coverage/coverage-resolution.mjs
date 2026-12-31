@@ -1,5 +1,17 @@
 // Read-only UI for the coverage_resolution API. The caller supplies the scoped transport.
-export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()=>{},downloadCsv=null}){
+// Only source-family references are valid Source Coverage Map identities.
+export function coverageWorkTarget(family){
+  const n=Number(String(family).replace('COV-',''))
+  if([1,2,3,4,5,6,8,11].includes(n))return {kind:'source',id:'source-map-open'}
+  const tools={7:'ai-planner-open',9:'ai-spec-review-open',10:'ai-spec-review-open',
+    12:'relation-map',13:'relation-map',14:'decision-preview-open',15:'interaction-preview-open',
+    16:'interaction-preview-open',17:'interaction-preview-open',18:'interaction-preview-open',
+    19:'formal-verification-open',20:'human-review-open',21:'rtl-semantic-review-open',
+    22:'verification-plan-open',23:'verification-sources-open',24:'regression-management-open'}
+  return tools[n]?{kind:'tool',id:tools[n]}:null
+}
+
+export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()=>{},openTool=()=>{},downloadCsv=null}){
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);return n}
   const button=(text,fn)=>{const n=el('button',text);n.type='button';n.onclick=fn;return n}
   const root=el('section'), heading=el('h3','残件解消と版比較'), status=el('p'), controls=el('nav')
@@ -161,7 +173,17 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   function references(id,refs=[],count=refs.length){
     const box=el('span')
     if(!refs.length){box.textContent='参照なし';return box}
-    for(const ref of refs)box.append(button(String(ref),()=>openTarget(id,[ref])))
+    const target=coverageWorkTarget(root.dataset.family)
+    for(const ref of refs){
+      if(target?.kind==='source')box.append(button(String(ref),()=>openTarget(id,[ref])))
+      else box.append(el('span',String(ref)+' · '))
+    }
+    if(target?.kind==='tool'){
+      const message=el('small')
+      box.append(button('関連ツールを開く',()=>{
+        if(!openTool(target.id))message.textContent='この環境では関連ツールを開けません。'
+      }),message)
+    }
     if(count>refs.length)box.append(el('small',' 他 '+(count-refs.length)+' 件'))
     return box
   }
