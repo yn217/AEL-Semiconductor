@@ -33,6 +33,18 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_overridden_rule_links_do_not_verify_winning_expectation(self):
+        table = fifo_table()
+        table['rules'] = [dict(id=rule, selector={}, expectations={'wr_accept': literal(value)},
+                               priority=priority, priorityAnchorRefs=['P'])
+                          for rule, value, priority in [('LOW', 0, 1), ('HIGH', 1, 2)]]
+        preview = DecisionTablePreview(table, verified_rule_ids=['LOW', 'HIGH'], output_links={
+            ('LOW', 'wr_accept'): dict(obligationRefs=['LOW-OB'], traceRefs=['LOW-TR']),
+            ('HIGH', 'wr_accept'): dict(obligationRefs=['HIGH-OB'], traceRefs=['HIGH-TR'])})
+        cell = preview.page(0, 1)['rows'][0]['cells'][0]
+        self.assertEqual(cell['obligationRefs'], ['HIGH-OB'])
+        self.assertEqual(cell['traceRefs'], ['HIGH-TR'])
+
     def test_identity_index_does_not_evaluate_rules(self):
         from unittest.mock import patch
         from types import SimpleNamespace

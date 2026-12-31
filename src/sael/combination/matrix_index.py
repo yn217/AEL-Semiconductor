@@ -150,7 +150,8 @@ class MatrixIndex:
                     check_cancel(cancel, i)
                     run, result = entry["run"], entry["result"]
                     synthetic = run["provenance"] == "synthetic"
-                    artifact_valid = entities.get(result.get("artifactId"), {}).get("kind") == "Artifact"
+                    artifact = entities.get(result.get("artifactId"), {})
+                    artifact_valid = artifact.get("kind") == "Artifact" and artifact.get("artifactKind") in ("log", "other")
                     live = run.get("freshness") == "current" and not synthetic
                     executed = live and result["status"] != "not_run"
                     if live:
@@ -169,7 +170,8 @@ class MatrixIndex:
                 if live_count == 1:
                     result = live_result
                     artifact = entities.get(result.get("artifactId"), {})
-                    evidence = result.get("status") in ("pass", "fail") and artifact.get("kind") == "Artifact"
+                    evidence = (result.get("status") in ("pass", "fail") and artifact.get("kind") == "Artifact"
+                                and artifact.get("artifactKind") in ("log", "other"))
                 run_summaries[key] = dict(payload=payload, labels=labels, current=current,
                                           evidence=evidence, demo=demo, failed=failed)
             return run_summaries[key]

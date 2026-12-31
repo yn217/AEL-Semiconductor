@@ -204,6 +204,8 @@ class MatrixIndexTest(unittest.TestCase):
                'results': [{'patternId': 'VP', 'checkpointId': 'CP', 'status': 'pass', 'artifactId': 'ART',
                             'reason': 'test'}]}
         records.append(run)
+        records.append({'id': 'LOG', 'kind': 'Artifact', 'artifactKind': 'log'})
+        run['results'][0]['artifactId'] = 'LOG'
         for freshness, status, provenance, sufficient in (
                 ('current', 'pass', 'measured', True), ('stale', 'pass', 'measured', False),
                 ('current', 'not_run', 'measured', False), ('current', 'pass', 'synthetic', False),
@@ -212,6 +214,10 @@ class MatrixIndexTest(unittest.TestCase):
             run['results'][0]['status'] = status
             row = MatrixIndex(records, profile).page(size=1)['items'][0]
             self.assertEqual('証跡不足' not in row['flags'], sufficient)
+        run.update(freshness='current', provenance='measured')
+        run['results'][0].update(status='pass', artifactId='ART')
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertIn('証跡不足', row['flags'])
 
     def test_historical_failure_and_implementation_are_independent(self):
         profile, records = fixture(1, 1)

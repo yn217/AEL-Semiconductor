@@ -60,6 +60,18 @@ def _resolve(candidates):
     return ("undefined" if kind == "undefined" else "unknown" if kind == "unknown" else "defined"), [merged]
 
 
+def _effective_candidates(candidates):
+    """Exclude superseded rules from the selected output's verification links."""
+    if len({_value(value) for _, value in candidates}) <= 1:
+        return candidates
+    if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule, _ in candidates):
+        highest = max(rule["priority"] for rule, _ in candidates)
+        winners = [(rule, value) for rule, value in candidates if rule["priority"] == highest]
+        if len(winners) == 1:
+            return winners
+    return candidates
+
+
 GAP_KINDS = {"undefined": "spec_missing", "unknown": "evidence_unconfirmed",
              "needs_review": "evidence_unconfirmed", "conflict": "conflict", "defined": None}
 
@@ -520,7 +532,7 @@ class DecisionTablePreview:
             # Conflicting proposals are useful for review, but cannot change
             # the specification state until their rules are approved.
             candidate_conflict = len(candidates) > 1 and state != "conflict" and _resolve(candidates)[0] == "conflict"
-            refs = {key: sorted({ref for rule, _ in approved
+            refs = {key: sorted({ref for rule, _ in _effective_candidates(approved)
                     for ref in self.output_links.get((rule["id"], output), {}).get(key, [])})
                     for key in ("obligationRefs", "traceRefs", "evidenceRefs")}
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],

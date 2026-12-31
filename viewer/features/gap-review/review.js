@@ -10,6 +10,16 @@ const states = {proposed:'候補', reproposed:'再提案', approved:'承認済�
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
+// A conflict is a definitive rejection even if the subsequent read fails.
+export async function readReviewConflictSnapshot(fetcher){
+  const response=await fetcher('/api/snapshot')
+  if(!response.ok)throw Error('最新版を取得できません。')
+  const latest=await response.json()
+  if(typeof latest?.snapshotId!=='string'||!latest.snapshotId||!Array.isArray(latest.records))
+    throw Error('最新版の形式を確認できません。')
+  return latest
+}
+
 function add(parent, tag, text) {
   const el = document.createElement(tag)
   el.textContent = text
@@ -1256,14 +1266,20 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         lock(false, true)
       } else if (res.status === 409) {
         lock(false, true)
+        confirm.checked=false
         status.textContent = '409 版競合　変更内容を確認し、最新版から操作してください。'
         const previous = pending
-        const latest = await fetch('/api/snapshot').then(r => r.json())
-        let item = latest.records.find(r => r.id === pending.id)
+        let latest
+        try{latest=await readReviewConflictSnapshot(fetch)}
+        catch{add(status,'p','保存は拒否されました。最新版を取得できないため、再読み込みしてください。');return}
+        let item = latest.records.find(r => r.id === pending.id), detailUnavailable=false
         if(!item&&latest.windowed&&!draft){
           const kind=pending.kind==='VerificationPattern'?'pattern':'trace'
-          const detail=await fetch('/api/browse/'+latest.snapshotId+'/'+kind+'/'+pending.id)
-          if(detail.ok)item=await detail.json()
+          try{
+            const detail=await fetch('/api/browse/'+latest.snapshotId+'/'+kind+'/'+pending.id)
+            if(detail.ok)item=await detail.json()
+            else if(detail.status!==404)detailUnavailable=true
+          }catch{detailUnavailable=true}
         }
         add(status, 'p', '当初 ' + snapshotId.slice(0,12) + ' → 現在 ' + latest.snapshotId.slice(0,12))
         if (item) {
@@ -1280,7 +1296,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
           }
           status.append(diff)
           showReviewChanges(status, item)
-        } else add(status,'p','最新版に対象がありません。最新版を読み込んでください。')
+        } else add(status,'p',detailUnavailable?'対象の変更差分を取得できません。最新版を再読み込みしてください。':
+          '最新版に対象がありません。最新版を読み込んでください。')
         confirm.checked=false
       } else {
         confirm.checked = false
