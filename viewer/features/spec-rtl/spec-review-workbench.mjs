@@ -109,6 +109,12 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
   }
   dialog.addEventListener('close',stopMeasurement)
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
+  const processedThisSession=new Set()
+  const sessionCount=document.createElement('output')
+  sessionCount.setAttribute('aria-live','polite')
+  el('summary').after(sessionCount)
+  const updateSessionCount=()=>{sessionCount.textContent='この画面で記録 '+processedThisSession.size+' 件'}
+  updateSessionCount()
   let savedItem = null, queueId = null, previewController = null
   let split='horizontal', revealed=false, basisLoaded=false
   const drafts = new Map(), history = createReviewDraftHistory()
@@ -408,7 +414,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         el('kind').value + ' · 登録要求の期待義務 ' + result.summary.denominator + ' 件（原文全体の分母は暫定） · ' +
         '未処理 ' + result.summary.unprocessedCount + ' / 保留 ' + counts.on_hold + ' / 承認 ' + counts.approved +
         ' / 却下 ' + counts.rejected + ' / 修正要求 ' + counts.revision_requested + ' / 失効 ' + counts.expired +
-        (result.summaryBasis==='queue_created'?' · キュー作成時の集計（対象一覧を更新すると再集計）':'')
+        ' · 承認未達 ' + (result.summary.denominator-counts.approved) +
+        + (result.summaryBasis==='queue_created'?' · キュー作成時の集計（対象一覧を更新すると再集計）':'')
       el('status').textContent = '現在の状態・優先度フィルター：' + result.total + ' 件'
       for (const item of result.items) {
         const row = document.createElement('button')
@@ -471,7 +478,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
     const destination=next
     if(destination!==null)requestPageNavigation(()=>{remember();load(destination)})
   }
-  function unprocessed(item){return ['pending','on_hold','expired'].includes(item.obligation.state)}
+  function unprocessed(item){return ['pending','on_hold','expired','revision_requested'].includes(item.obligation.state)}
   async function nextUnprocessed(originId){
     const index=page?.items.findIndex(item=>item.obligation.id===originId)??-1
     const item=page?.items.slice(index+1).find(unprocessed)
@@ -610,36 +617,45 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         showMeasurement()
         if(measurement.report().targetReached)stopMeasurement()
       }
+      processedThisSession.add(ob.id);updateSessionCount()
       drafts.delete(ob.id); history.remove(ob.id); sessionDrafts.remove(ob)
       if (!dialog.open) return
       const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
       if (recordedIndex >= 0) page.items[recordedIndex] = {...page.items[recordedIndex], obligation:recorded}
       if (advance) {
-        const index = page.items.findIndex(entry => entry.obligation.id === ob.id)
-        if (index >= 0 && index + 1 < page.items.length) {
-          moved = true
-          remember()
-          choose(page.items[index + 1])
-          visit()
-          el('status').textContent = '判断を記録しました。次の対象を表示しています。'
+        const originOffset=offset
+        const eligible=entry=>unprocessed(entry)&&!processedThisSession.has(entry.obligation.id)
+        let index=page?.items.findIndex(entry=>entry.obligation.id===ob.id)??-1
+        let candidate=page?.items.slice(index+1).find(eligible)
+        if(candidate){
+          moved=true;remember();choose(candidate);visit()
+          el('status').textContent='判断を記録しました。次の未処理対象を表示しています。'
           return
         }
-        if (next !== null) {
-          const destination = next
-          remember()
-          const loaded = await load(destination)
-          if (accessLost) return true
-          if (loaded && offset === destination && page?.items.length) {
-            moved = true
-            choose(page.items[0])
-            el('status').textContent = '判断を記録しました。次のページを表示しています。'
-          } else {
-            savedItem = {...item, obligation:recorded}
-            el('return').hidden = false
-            el('status').textContent = '判断は記録済みです。次のページを取得できませんでした。ページ移動を再試行してください。'
+        // Traverse the frozen queue once. Held decisions remain unresolved and
+        // can be revisited explicitly, while this pass avoids processing them twice.
+        remember()
+        let destination=next
+        while(destination!==null&&destination>offset){
+          const loaded=await load(destination,null,false)
+          if(accessLost)return true
+          if(!loaded||offset!==destination){
+            savedItem={...item,obligation:recorded};el('return').hidden=false
+            el('status').textContent='判断は記録済みです。次の対象を取得できませんでした。'
+            return true
           }
-          return
+          candidate=page.items.find(eligible)
+          if(candidate){
+            moved=true;choose(candidate);visit()
+            el('status').textContent='判断を記録しました。次の未処理対象を表示しています。'
+            return
+          }
+          destination=next
         }
+        if(offset!==originOffset)await load(originOffset,ob.id,false)
+        else choose({...item,obligation:recorded})
+        el('status').textContent='この連続処理の対象は終了しました。保留などの未解決項目は残件に含まれます。'
+        return
       }
       const refreshed = await load(offset, ob.id, false)
       if (accessLost) return true
@@ -697,7 +713,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
       if(!accessLost)detail.textContent='最新判断を取得できません。版または権限を確認し、対象一覧を更新してください。'
     }
   }
-  button.onclick = () => { dialog.showModal(); resetFilters() }
+  button.onclick = () => { processedThisSession.clear(); updateSessionCount(); dialog.showModal(); resetFilters() }
   dialog.showModal()
   load()
 }
