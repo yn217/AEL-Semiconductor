@@ -188,7 +188,8 @@ class AiReviewViewHttp(unittest.TestCase):
         self.assertEqual(self.view([dict(answer=self.answer), dict(answer=self.answer)], merged=True)[0], 422)
 
     def test_cli_auth_failure_never_falls_back_to_a_paid_api(self):
-        route = dict(routeId='cli-1', method='cli', authenticated=False, contractActive=True, usageAllowed=True)
+        route = dict(routeId='cli-1', method='cli', authenticated=False, contractActive=True, usageAllowed=True,
+                     capabilities=['local-bundle-export', 'answer-import'])
         _, body = self.view([dict(answer=self.answer)], route=route, requestSend=True)
         self.assertEqual(body['route']['status'], 'unconnected')
         self.assertEqual(body['route']['billing'], 'none')
@@ -200,7 +201,8 @@ class AiReviewViewHttp(unittest.TestCase):
         self.assertNotIn('"x"', json.dumps(secret))
 
     def test_external_send_is_refused_by_default_and_never_performed(self):
-        route = dict(routeId='cli-1', method='cli', authenticated=True, contractActive=True, usageAllowed=True)
+        route = dict(routeId='cli-1', method='cli', authenticated=True, contractActive=True, usageAllowed=True,
+                     capabilities=['local-bundle-export', 'answer-import'])
         _, body = self.view([dict(answer=self.answer)], route=route, requestSend=True)
         self.assertEqual((body['send']['refused'], body['send']['reason']), (True, 'external-send-disabled'))
         self.state.external_send_enabled = True

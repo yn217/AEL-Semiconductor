@@ -10,7 +10,9 @@ import re
 STATES = ("available", "unconnected", "out-of-terms", "blocked")
 PERMITTED_METHODS = ("local-bundle", "file-import", "clipboard-import", "cli")
 _SECRET_KEYS = {"apiKey", "token", "cookie", "secret", "password", "sessionToken"}
-_KEYS = {"routeId", "method", "authenticated", "contractActive", "usageAllowed", "paidApiFallback"}
+_KEYS = {"routeId", "method", "authenticated", "contractActive", "usageAllowed", "paidApiFallback", "capabilities"}
+_METHOD_CAPABILITIES = {method: frozenset(("local-bundle-export", "answer-import"))
+                        for method in PERMITTED_METHODS}
 
 
 def read_status(report):
@@ -32,8 +34,14 @@ def read_status(report):
         reasons.append("paid-fallback-forbidden")
     elif "paidApiFallback" in report and type(report["paidApiFallback"]) is not bool:
         reasons.append("field-invalid:paidApiFallback")
+    capabilities = report.get("capabilities")
+    allowed = _METHOD_CAPABILITIES.get(report.get("method")) if isinstance(report.get("method"), str) else None
+    if (not isinstance(capabilities, list) or not capabilities or
+            not all(isinstance(c, str) and allowed and c in allowed for c in capabilities) or
+            len(set(capabilities)) != len(capabilities)):
+        reasons.append("capabilities-unconfirmed")
     if reasons:
-        return _out(route, "blocked", reasons)
+        return _out(None, "blocked", reasons)
     for key in ("authenticated", "contractActive", "usageAllowed"):
         if not isinstance(report.get(key), bool):
             return _out(route, "blocked", ["field-invalid:" + key])
@@ -45,7 +53,8 @@ def read_status(report):
         return _out(route, "out-of-terms", ["usage-limit-or-terms"])
     result = _out(route, "available", [])
     result["method"] = report["method"]
-    result["capabilities"] = ["local-bundle-export", "answer-import"]
+    result["capabilities"] = list(capabilities)
+    result["capabilityBasis"] = "probe-report-unverified"
     return result
 
 

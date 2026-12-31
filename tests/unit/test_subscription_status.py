@@ -8,12 +8,20 @@ from subscription_status import read_status
 
 def rep(**kw):
     r = {'routeId': 'fake-cli', 'method': 'cli', 'authenticated': True,
-         'contractActive': True, 'usageAllowed': True}
+         'contractActive': True, 'usageAllowed': True,
+         'capabilities': ['local-bundle-export', 'answer-import']}
     r.update(kw)
     return r
 
 
 class SubscriptionStatusTest(unittest.TestCase):
+    def test_capabilities_must_be_reported_and_are_not_verified(self):
+        result = read_status(rep(capabilities=['answer-import']))
+        self.assertEqual(result['capabilities'], ['answer-import'])
+        self.assertEqual(result['capabilityBasis'], 'probe-report-unverified')
+        self.assertEqual(read_status(rep(capabilities=[]))['status'], 'blocked')
+        self.assertEqual(read_status(rep(capabilities=['send']))['status'], 'blocked')
+
     def test_available(self):
         r = read_status(rep())
         self.assertEqual((r['status'], r['reasons']), ('available', []))
