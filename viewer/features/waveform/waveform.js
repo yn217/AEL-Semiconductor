@@ -837,7 +837,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const status=$('cursor'), radix=$('radix').value
     let changed=cursorWave!==cursorView()||summarySignal!==activeSignal
     cursorWave=cursorView();summarySignal=activeSignal
-    const signals=cursorSignals()
+    const allSignals=cursorSignals()
+    // Pointer motion must not format or concatenate every lane in a large
+    // trace. All signals remain available through the signal selector and
+    // value inspector; disclose the omitted summary entries explicitly.
+    const signals=allSignals.length>12?allSignals.slice(0,12):allSignals
     for(const signal of signals){
       const value=cursorValue(signal,tick)
       let formatted=formattedValues.get(signal)
@@ -852,7 +856,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const tickText='tick '+tick
     if(cursorTick.textContent!==tickText)cursorTick.textContent=tickText
     if(changed||!attached||cursorSummary===null){
-      const text=' · '+signals.map(signal=>formattedValues.get(signal).label).join(' · ')
+      const text=' · '+signals.map(signal=>formattedValues.get(signal).label).join(' · ')+
+        (allSignals.length>signals.length?' · ほか '+(allSignals.length-signals.length)+' 信号（信号選択で確認）':'')
       if(text!==cursorSummary||!attached)cursorValues.textContent=text
       cursorSummary=text
     }
