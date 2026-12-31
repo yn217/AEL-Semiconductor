@@ -234,7 +234,7 @@ def evaluate_rollback(plan):
     return dict(status="BLOCKED" if reasons else "REQUIRES_EVIDENCE_REVIEW", reasons=reasons)
 
 
-def evaluate_flag_contract(flag, now):
+def evaluate_flag_contract(flag, now, *, retiring=False):
     """Check a proposed staged UI switch without changing persisted state.
 
     now is an aware datetime supplied by the caller. Evidence remains subject
@@ -249,7 +249,7 @@ def evaluate_flag_contract(flag, now):
         reasons.append('dependencyIds required')
     try:
         expiry = datetime.fromisoformat(flag.get('expiresAt', '').replace('Z', '+00:00'))
-        if expiry.tzinfo is None or now.tzinfo is None or expiry <= now:
+        if expiry.tzinfo is None or now.tzinfo is None or (expiry <= now and not retiring):
             reasons.append('flag expired or timezone missing')
     except (ValueError, TypeError, AttributeError):
         reasons.append('invalid expiry')
@@ -263,7 +263,7 @@ def evaluate_flag_contract(flag, now):
     return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons)
 
 
-def evaluate_flag_rollout(flags, now, no_flags_reason=None):
+def evaluate_flag_rollout(flags, now, no_flags_reason=None, *, retiring=()):
     """Validate staged switches and their dependency order without enabling them."""
     if not isinstance(flags, list) or len(flags) > 256:
         return dict(status='BLOCKED', reasons=['feature flag inventory required'], order=[])
@@ -278,7 +278,8 @@ def evaluate_flag_rollout(flags, now, no_flags_reason=None):
             reasons.append('invalid or duplicate workId')
             continue
         indexed[work] = flag
-        reasons.extend(work + ': ' + reason for reason in evaluate_flag_contract(flag, now)['reasons'])
+        reasons.extend(work + ': ' + reason for reason in evaluate_flag_contract(
+            flag, now, retiring=work in retiring)['reasons'])
     deps = {}
     for work, flag in indexed.items():
         values = flag.get('dependencyIds')
@@ -309,7 +310,11 @@ def evaluate_flag_rollout(flags, now, no_flags_reason=None):
 
 def preview_flag_transition(flags, enabled, desired, audience, workspace, now):
     """Plan a scoped switch without enabling flags or modifying workspace data."""
-    rollout = evaluate_flag_rollout(flags, now)
+    # Expiry must prevent activation, while still allowing an enabled flag to
+    # be switched off during recovery. Keep all other contract checks active.
+    retiring = (set(enabled) - set(desired) if isinstance(enabled, list) and isinstance(desired, list)
+                and all(isinstance(v, str) for v in enabled + desired) else set())
+    rollout = evaluate_flag_rollout(flags, now, retiring=retiring)
     reasons = list(rollout['reasons'])
     if not flags:
         reasons.append('flag inventory required')

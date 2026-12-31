@@ -1,9 +1,25 @@
 import unittest
+from datetime import datetime, timezone
 
 from sael.core.gui_migration_ledger import evaluate_data_preview, evaluate_migration_evidence, evaluate_rollback
+from sael.core.gui_migration_ledger import preview_flag_transition
 
 
 class MigrationPreservationTests(unittest.TestCase):
+    def test_expired_flag_can_be_disabled_but_not_enabled(self):
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        flag = dict(workId='W1', audience='team', schemaCompatibility='v1', expiresAt='2026-11-01T00:00:00Z',
+                    dependencyIds=[], sharedCanonicalStore=True, sharedCAS=True, sharedIdempotency=True,
+                    draftPreserved=True, selectionPreserved=True, permissionsRechecked=True,
+                    snapshotBound=True, evidenceDigest='a'*64)
+        workspace = dict(projectId='P', snapshotId='S', profileId='F', dirty=False)
+        off = preview_flag_transition([flag], ['W1'], [], 'team', workspace, now)
+        self.assertEqual(off['disable'], ['W1'])
+        self.assertFalse(off['canonicalChanged'])
+        on = preview_flag_transition([flag], [], ['W1'], 'team', workspace, now)
+        self.assertEqual(on['status'], 'BLOCKED')
+        self.assertEqual(on['enable'], [])
+
     def test_rollback_requires_actionable_stop_conditions_and_procedure(self):
         plan = dict(layers=['ui-flag'], targetCanReadCurrentSchema=True, preservationTestDigest='a'*64,
                     stopConditions=['誤承認を検出'], recoveryProcedure='切替を停止して記録を確認')
