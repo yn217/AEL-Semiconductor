@@ -175,7 +175,7 @@ export function coverageLines({counts, rates, gaps, dimensions, executionStates}
     ['evaluated', '実行・評価記録'], ['passed', '現行記録 PASS'],
   ]) {
     const {numerator, denominator, percent} = rates[key]
-    lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+    lines.push(`${label} ${numerator}/${denominator ?? '?'} (${percent === null ? (denominator === null ? '分母未確定' : '分母なし') : percent + '%'})`)
   }
   if (executionStates) lines.push('登録パタンの現行実行記録（承認・実装充足と独立） · ' +
     Object.entries(executionStates).map(([state,count])=>`${state} ${count}`).join(' · '))
@@ -187,7 +187,7 @@ export function coverageLines({counts, rates, gaps, dimensions, executionStates}
       const rate = dimensions[key]
       if (!rate) continue
       const {numerator, denominator, percent} = rate
-      lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+      lines.push(`${label} ${numerator}/${denominator ?? '?'} (${percent === null ? (denominator === null ? '分母未確定' : '分母なし') : percent + '%'})`)
     }
     const states = dimensions.evidenceStates
     if (states) lines.push(`評価 FAIL ${states.failed} · 評価競合 ${states.ambiguous} · 証跡不足・未実施 ${states.insufficient_or_unexecuted}`)

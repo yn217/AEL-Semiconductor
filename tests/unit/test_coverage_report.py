@@ -111,13 +111,14 @@ class CoverageReportTest(unittest.TestCase):
         rates = report(model)["summary"]["rates"]
         self.assertEqual(rates["applicability"], dict(numerator=2, denominator=3, percent=66.67))
         for metric in ("plan", "implementation", "evaluated", "passed"):
-            self.assertEqual(rates[metric], dict(numerator=1, denominator=1, percent=100.0))
+            self.assertEqual(rates[metric], dict(numerator=1, denominator=None, percent=None))
+        self.assertIsNone(report(model)["summary"]["dimensions"]["obligations"]["percent"])
         model.by_kind["VerificationObligation"][0].update(applicability="NA", reviewId="REV-OB-0")
         model.reviews["OB-0"] = dict(id="REV-OB-0", decision="approved")
         summary_result = report(model)["summary"]
         self.assertEqual(summary_result["counts"]["na"], 2)
         self.assertEqual(summary_result["counts"]["undecided"], 1)
-        self.assertEqual(summary_result["rates"]["passed"], dict(numerator=0, denominator=0, percent=None))
+        self.assertEqual(summary_result["rates"]["passed"], dict(numerator=0, denominator=None, percent=None))
         model.by_kind["Requirement"] = []
         self.assertEqual(report(model)["summary"]["rates"]["applicability"],
                          dict(numerator=0, denominator=0, percent=None))
@@ -130,7 +131,7 @@ class CoverageReportTest(unittest.TestCase):
         self.assertEqual((counts["applicable"], counts["na"], counts["undecided"]), (1, 1, 1))
         self.assertEqual(counts["plan"], 1)
         self.assertEqual((counts["implementation"], counts["evaluated"], counts["passed"]), (0, 0, 0))
-        self.assertEqual(result["summary"]["rates"]["passed"], dict(numerator=0, denominator=1, percent=0.0))
+        self.assertEqual(result["summary"]["rates"]["passed"], dict(numerator=0, denominator=None, percent=None))
         self.assertEqual(result["summary"]["gaps"]["insufficient_evidence"], 1)
         self.assertEqual(len(result["rows"]), 3)
         self.assertEqual(sum(g["counts"]["undecided"] for g in result["groups"]), counts["undecided"])
@@ -190,7 +191,8 @@ class CoverageReportTest(unittest.TestCase):
         model.reviews.update({k: dict(decision="approved") for k in ("SVA", "TR-C")})
         model.valid_traces.add("TR-C")
         dims = report(model)["summary"]["dimensions"]
-        for key in ("obligations", "patterns", "checkers", "checkpointEvidence", "checkpointPass"):
+        self.assertEqual(dims["obligations"], dict(numerator=1, denominator=None, percent=None))
+        for key in ("patterns", "checkers", "checkpointEvidence", "checkpointPass"):
             self.assertEqual(dims[key], dict(numerator=1, denominator=1, percent=100.0))
         model.by_kind["EvidenceRun"].append(dict(id="RUN-2", runId="R2", profileId="p",
             provenance="simulation", results=[dict(patternId="PAT", checkpointId="CP", status="fail")]))

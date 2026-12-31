@@ -129,7 +129,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         def ratio(num, den):
             return dict(numerator=num, denominator=den, percent=round(100 * num / den, 2) if den else None)
         return dict(counts=counts, gaps=gaps if gaps is not None else gap_counts(), rates={"applicability": ratio(a + n, a + n + u),
-            **{k: ratio(counts[k], a) for k in ("plan", "implementation", "evaluated", "passed")}})
+            **{k: ratio(counts[k], None if u else a) for k in ("plan", "implementation", "evaluated", "passed")}})
 
     def metrics(rows):
         counts, gaps = empty_counts(), gap_counts()
@@ -303,7 +303,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         audit_states[{"SUSPECT": "suspect", "UNVERIFIED": "unverified",
                       "VERIFIED": "qualified"}.get(status, "suspect")] += 1
     summary_result["dimensions"] = dict(
-        obligations=dimension(summary_counts["passed"], summary_counts["applicable"]),
+        obligations=dimension(summary_counts["passed"], None if summary_counts["undecided"] else summary_counts["applicable"]),
         patterns=dimension(len(linked_patterns), len(dimension_patterns)),
         checkers=dimension(len(linked_checkers), len(checker_ids)),
         checkpointEvidence=dimension(len(evaluated_keys), len(checkpoint_keys)),

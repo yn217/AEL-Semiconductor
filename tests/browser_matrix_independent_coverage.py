@@ -32,6 +32,7 @@ def main():
                 dialog = page.get_by_role('dialog', name='検証マトリクス')
                 expect(dialog.get_by_text('チェックポイント評価', exact=False)).to_be_visible(timeout=15000)
                 expect(dialog.get_by_text('記録 PASS の証跡監査', exact=False)).to_be_visible(timeout=15000)
+                expect(dialog.get_by_text('分母未確定', exact=False).first).to_be_visible(timeout=15000)
                 expect(dialog.get_by_text('登録パタンの現行実行記録', exact=False)).to_be_visible(timeout=15000)
                 if os.environ.get('SAEL_SCREENSHOT_DIR'):
                     directory = Path(os.environ['SAEL_SCREENSHOT_DIR'])
