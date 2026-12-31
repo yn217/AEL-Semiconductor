@@ -72,6 +72,41 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     target.focus();target.scrollIntoView({block:'nearest'})
   })
   const clear=button('選択を解除',()=>{clearSelection();updateActions();load()})
+  const assignments=button('割当履歴',async()=>{
+    const signal=begin();detail.replaceChildren(el('p','割当履歴を取得中…'))
+    try{
+      const r=await api('assignments',{snapshotId:metricId,offset:0},signal)
+      if(signal.aborted||dead)return
+      detail.replaceChildren(el('h4','再処理の割当履歴'))
+      function showRequest(item){
+        const section=el('section')
+        section.append(el('pre',JSON.stringify(item,null,2)))
+        const inspect=button('割当対象の根拠を表示',async()=>{
+          try{
+            const p=await api('preview',{snapshotId:metricId,ids:item.targets},signal)
+            if(signal.aborted||dead)return
+            const list=el('div')
+            for(const x of p.targets){const row=el('p',x.id+' · ');row.append(references(x.id,x.refs,x.refCount));list.append(row)}
+            for(const x of p.skipped)list.append(el('p',x.id+' · '+x.reason))
+            inspect.replaceWith(list)
+          }catch(error){if(!signal.aborted)section.append(el('p',error.message))}
+        })
+        section.append(inspect);detail.append(section)
+      }
+      for(const item of r.items)showRequest(item)
+      if(!r.items.length)detail.append(el('p','割当はありません。'))
+      function addNext(offset){
+        if(offset==null)return
+        const more=button('次の履歴',async()=>{
+          const page=await api('assignments',{snapshotId:metricId,offset},signal)
+          if(signal.aborted||dead)return
+          more.remove();for(const item of page.items)showRequest(item)
+          addNext(page.nextOffset)
+        });detail.append(more)
+      }
+      addNext(r.nextOffset)
+    }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
+  })
   const csv=button('表示条件を CSV 出力',async()=>{
     if(!downloadCsv||mode!=='residual')return
     downloadController?.abort();downloadController=new AbortController();const signal=downloadController.signal
@@ -87,7 +122,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     finally{if(!signal.aborted)csv.disabled=false}
   })
   csv.hidden=!downloadCsv
-  actions.append(prev,following,nextResidual,batch,previewButton,clear,csv)
+  actions.append(prev,following,nextResidual,batch,previewButton,clear,csv,assignments)
   function updateActions(){
     previewButton.disabled=mode!=='residual'||!residualReady||!selected.size
     batch.disabled=mode!=='residual'||!residualReady||(batchDone&&batchKey===JSON.stringify([metricId,view,group]))
@@ -207,6 +242,35 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
         detail.append(item)
       }
       for(const x of data.skipped)detail.append(el('p',x.id+' · 対象外 '+x.reason))
+      if(data.targets.length){
+        const form=el('section'), owner=el('input'), reason=el('input'), plan=el('pre')
+        owner.placeholder='担当者';owner.setAttribute('aria-label','再処理担当者')
+        reason.placeholder='再処理理由';reason.setAttribute('aria-label','再処理理由')
+        const ids=data.targets.map(x=>x.id)
+        let proposal=null
+        const confirm=button('割当を記録',async()=>{
+          if(!proposal)return
+          confirm.disabled=true
+          try{
+            const result=await api('assign',{...proposal.payload,previewDigest:proposal.digest})
+            if(dead||!form.isConnected)return
+            plan.textContent='割当 '+result.requestId+' · 実行未開始 · 承認未適用'
+            proposal=null
+          }catch(error){plan.textContent=error.message;confirm.disabled=false}
+        });confirm.disabled=true
+        const invalidate=()=>{proposal=null;confirm.disabled=true;plan.textContent=''}
+        owner.oninput=reason.oninput=invalidate
+        const prepare=button('割当内容を確認',async()=>{
+          invalidate()
+          const payload={snapshotId:metricId,ids,assignee:owner.value.trim(),reason:reason.value.trim()}
+          try{
+            const r=await api('assignment-preview',payload,signal)
+            if(signal.aborted||dead||!form.isConnected||payload.assignee!==owner.value.trim()||payload.reason!==reason.value.trim())return
+            proposal={payload,digest:r.previewDigest};plan.textContent=JSON.stringify(r.plan,null,2);confirm.disabled=false
+          }catch(error){if(!signal.aborted)plan.textContent=error.message}
+        })
+        form.append(el('h4','再処理の割当'),owner,reason,prepare,plan,confirm);detail.append(form)
+      }
     }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
   }
   const retry=button('再取得',()=>load());controls.append(retry)

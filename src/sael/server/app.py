@@ -7417,6 +7417,16 @@ class Handler(BaseHTTPRequestHandler):
                         data = resolution.groups(root, scope, p["snapshotId"], group_ids=p.get("groupIds"), offset=p.get("offset", 0))
                     elif op == "preview" and set(p) == {"snapshotId", "ids"}:
                         data = resolution.preview(root, scope, p["snapshotId"], p["ids"])
+                    elif op in ("assignment-preview", "assign", "assignments"):
+                        from sael.verification import coverage_reprocessing as reprocessing
+                        if op == "assignment-preview" and set(p) == {"snapshotId", "ids", "assignee", "reason"}:
+                            data = reprocessing.plan(root, scope, p["snapshotId"], p["ids"], p["assignee"], p["reason"])
+                        elif op == "assign" and set(p) == {"snapshotId", "ids", "assignee", "reason", "previewDigest"}:
+                            data = reprocessing.assign(root, scope, p["snapshotId"], p["ids"], p["assignee"], p["reason"], p["previewDigest"])
+                        elif op == "assignments" and set(p) <= {"snapshotId", "offset"}:
+                            data = reprocessing.requests(root, scope, p["snapshotId"], p.get("offset", 0))
+                        else:
+                            return self.error(400, "Invalid assignment operation")
                     elif op == "selection" and set(p) <= {"snapshotId", "view", "group", "offset"}:
                         data = resolution.selection_page(root, scope, p["snapshotId"], view=p.get("view", "remaining"),
                             group=p.get("group"), offset=p.get("offset", 0))
