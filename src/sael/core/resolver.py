@@ -240,6 +240,58 @@ def _search_single_line_hash(source, span, digest, cancel_event, budget=250000):
     return finish("resolved" if matches else "missing")
 
 
+def _search_multiline_hash(source, span, digest, cancel_event, budget=250000):
+    """Find exact multiline text when only the reviewed hash survives."""
+    count = span["endLine"] - span["startLine"] + 1
+    end = span["endColumn"] - 1
+    if count < 2 or count > PAGE or end < 0:
+        return _result("changed")
+    sv = source.path.suffix.lower() in (".sv", ".svh")
+    matches, checked, hashed, in_comment, continuation = [], 0, 0, False, False
+
+    def finish(status):
+        with source.path.open("rb") as stream:
+            source.check(stream)
+        return _result(status, matches)
+
+    for line, rows in _windows(source, count):
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("Anchor relocation canceled")
+        first, last = rows[0], rows[-1]
+        code = first
+        excluded = False
+        if sv:
+            code, in_comment = _code(first, in_comment)
+            directive = bool(_directive.match(code))
+            excluded = directive or continuation
+            continuation = excluded and first.rstrip().endswith("\\")
+        if excluded or end > len(last):
+            continue
+        tail = "\n" + "\n".join(list(rows)[1:-1]) + ("\n" if count > 2 else "") + last[:end]
+        for start in range(len(first) + 1):
+            checked += 1
+            if checked > budget:
+                return finish("changed")
+            if sv:
+                token = start
+                while token < len(first) and first[token].isspace():
+                    token += 1
+                if token == len(first) or code[token] != first[token]:
+                    continue
+                if not _identifier_boundary(code, token, len(first)):
+                    continue
+            size = len(first) - start + len(tail)
+            hashed += size
+            if hashed > 16 * 1024 * 1024:
+                return finish("changed")
+            text = first[start:] + tail
+            if sha256(text.encode()).hexdigest() == digest:
+                matches.append(_span(line, start + 1, line + count - 1, end + 1))
+                if len(matches) == 2:
+                    return finish("ambiguous")
+    return finish("resolved" if matches else "missing")
+
+
 def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None):
     """Return an internal status. 'changed' never authorizes an automatic jump."""
     if cancel_event is not None and cancel_event.is_set():
@@ -271,8 +323,10 @@ def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None
         return _result("changed")
     with _lock:
         old = _known.get(digest)
-    if old is None and count == 1:
-        return _search_single_line_hash(source, span, digest, cancel_event)
+    if old is None:
+        if count == 1:
+            return _search_single_line_hash(source, span, digest, cancel_event)
+        return _search_multiline_hash(source, span, digest, cancel_event)
     matches = []
     sv = source.path.suffix.lower() in (".sv", ".svh")
     if old and count == 1 and source.path.suffix.lower() in (".md", ".markdown"):

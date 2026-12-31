@@ -66,8 +66,14 @@ class ResolverTest(unittest.TestCase):
             self.assertEqual(resolve(baseline, anchor)['status'], 'resolved')
             new = Path(tmp) / 'new.sv'
             new.write_text('// moved\n      assign a =\n b;\n', encoding='utf8')
-            result = resolve(open_source(new), anchor)
+            with patch('resolver._known', {}):
+                result = resolve(open_source(new), anchor)
             self.assertEqual(result['span'], dict(startLine=2, startColumn=7, endLine=3, endColumn=4))
+            new.write_text('assign a =\n b;\n  assign a =\n b;\n', encoding='utf8')
+            with patch('resolver._known', {}):
+                result = resolve(open_source(new), anchor)
+            self.assertEqual(result['status'], 'ambiguous')
+            self.assertIsNone(result['span'])
             new.write_text('/*\n      assign a =\n b;\n*/\n', encoding='utf8')
             self.assertIsNone(resolve(open_source(new), anchor)['span'])
 
