@@ -76,6 +76,16 @@ class LedgerCase(unittest.TestCase):
 
 
 class StateTests(LedgerCase):
+    def test_plan_rejects_dependency_cycles_before_writing(self):
+        tasks = {name: dict(scope_digest='s', obligations=[name], depends_on=deps)
+                 for name, deps in {'A': ['B'], 'B': ['C'], 'C': ['A'], 'D': ['A']}.items()}
+        with self.assertRaisesRegex(LedgerError, 'dependency cycle'):
+            self.led.create_plan('P', 'digest', tasks)
+        self.assertEqual(self.led.db.execute('SELECT COUNT(*) FROM plans').fetchone()[0], 0)
+        tasks['C']['depends_on'] = []
+        self.led.create_plan('P', 'digest', tasks)
+        self.assertEqual(self.led.db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 4)
+
     def test_plan_completion_keeps_approval_separate_from_processing(self):
         self.plan(2)
         preview = self.led.plan_completion_preview("P", limit=1)

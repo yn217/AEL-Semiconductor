@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import time
+from collections import deque
 from hashlib import sha256
 from pathlib import Path
 
@@ -189,6 +190,27 @@ class RunLedger:
         for tid, spec in tasks.items():
             if any(d not in tasks or d == tid for d in spec.get("depends_on", [])):
                 raise LedgerError(f"{tid}: unknown or self dependency")
+        # Validate the entire graph before writing any plan or task rows.
+        indegree = {tid: len(set(spec.get("depends_on", ()))) for tid, spec in tasks.items()}
+        children = {tid: [] for tid in tasks}
+        for tid, spec in tasks.items():
+            deps = spec.get("depends_on", ())
+            if len(set(deps)) != len(deps):
+                raise LedgerError(f"{tid}: duplicate dependency")
+            for dep in deps:
+                children[dep].append(tid)
+        ready = deque(tid for tid, degree in indegree.items() if degree == 0)
+        visited = 0
+        while ready:
+            parent = ready.popleft()
+            visited += 1
+            for child in children[parent]:
+                indegree[child] -= 1
+                if indegree[child] == 0:
+                    ready.append(child)
+        if visited != len(tasks):
+            blocked = [tid for tid, degree in indegree.items() if degree][:10]
+            raise LedgerError(f"dependency cycle blocks tasks: {', '.join(blocked)}")
         with self._tx():
             self.db.execute("INSERT INTO plans VALUES(?,?,'ACTIVE')", (plan_id, plan_digest))
             ctx = context or {}
