@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { renderUvmEnvironment, acceptUvmEnvironmentResponse } from '../viewer/features/contracts/uvm-environment.mjs'
 
 class El {
-  constructor(tag) { this.tag = tag; this.dataset = {}; this.children = []; this.textContent = ''; this.value = '' }
+  constructor(tag) { this.tag = tag; this.dataset = {}; this.style = {}; this.children = []; this.textContent = ''; this.value = '' }
   append(...c) { this.children.push(...c) }
   replaceChildren() { this.children = [] }
   setAttribute(name, value) { this[name] = value }

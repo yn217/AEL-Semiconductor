@@ -57,14 +57,37 @@ function jumpButton(doc, parent, span, stale, jump) {
   b.onclick = () => { if (span && !stale) jump(span) }
 }
 
+function selectable(el, select) {
+  el.setAttribute('role', 'button')
+  el.tabIndex = 0
+  el.onclick = select
+  el.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() }
+  }
+}
+
 function staticNodes(doc, parent, nodes, selected, onSelect, depth = 0) {
   for (const n of nodes) {
     const label = n.classId ? `${n.instanceName ?? '(top)'} : ${n.classId}` : `${shown(n.instanceName)} : ${n.declaredType ?? UNDECIDED}`
     const id = `${depth}:${n.classId ?? n.declaredType}:${n.instanceName ?? ''}:${n.span?.startLine ?? ''}`
     const el = add(doc, parent, 'div', label + (n.quality === 'static_candidate' ? ' (候補)' : n.quality === 'unknown' ? ` (${UNDECIDED})` : ` (${n.quality})`),
       { node: id, quality: n.quality, selected: String(selected === id) })
-    el.onclick = () => onSelect({ id, node: n })
+    el.style.marginInlineStart = `${depth * 1.25}em`
+    selectable(el, () => onSelect({ id, node: n }))
     staticNodes(doc, parent, n.children || [], selected, onSelect, depth + 1)
+  }
+}
+
+function runtimeNodes(doc, parent, components, selected, onSelect) {
+  const paths = new Set(components.map(c => c.path))
+  for (const c of [...components].sort((a, b) => a.path.localeCompare(b.path))) {
+    const parts = c.path.split('.')
+    let depth = 0
+    for (let i = 1; i < parts.length; i++) if (paths.has(parts.slice(0, i).join('.'))) depth++
+    const el = add(doc, parent, 'div', `${c.path} : ${shown(c.declaredClass)}${c.overridden ? ' → ' + shown(c.actualClass) : ''}`,
+      { node: c.path, selected: String(selected === c.path) })
+    el.style.marginInlineStart = `${depth * 1.25}em`
+    selectable(el, () => onSelect({ id: c.path }))
   }
 }
 
@@ -170,11 +193,7 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
             (cp.bindings?.length ? ' · ' + cp.bindings.map(b => [b.path, b.role].filter(Boolean).join(' / ')).join(', ') : ''))
         }
       }
-      for (const c of rt.components) {
-        const el = add(doc, pane, 'div', `${c.path} : ${shown(c.declaredClass)}${c.overridden ? ' → ' + shown(c.actualClass) : ''}`,
-          { node: c.path, selected: String(state.selected?.id === c.path) })
-        el.onclick = () => onSelect({ id: c.path })
-      }
+      runtimeNodes(doc, pane, rt.components, state.selected?.id, onSelect)
     }
   } else {
     if (view.status !== 'ok') add(doc, pane, 'p', `${UNDECIDED}: ${view.reason}`)
