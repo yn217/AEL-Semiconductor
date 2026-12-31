@@ -103,7 +103,7 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
         names = dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", expr))
         return [n for n in names if n in params and n != spec["id"]]
 
-    def legal(bindings):
+    def legal(bindings, *, complete=True):
         unknown = False
         for key, value in bindings.items():
             if key not in params or derived(key):
@@ -137,6 +137,8 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                 if all(k in bindings for k in item):
                     return "illegal"
                 unknown = True
+        if complete and set(params) - set(bindings):
+            unknown = True
         return "unknown" if constraint_unknown or cyclic or unknown else "legal"
 
     def add(kind, subject, bindings, status=None, reason=None, scope=None, **extra):
@@ -147,7 +149,8 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
         item = dict(id=cid, kind=kind, subjectRef=subject, bindings=bindings,
                     profileId=profile, snapshotId=snapshot, approvalState="unapproved",
                     instanceScope=scope.get("instanceScope"), sourceAnchor=scope.get("sourceAnchor"),
-                    legalStatus=status or legal(bindings), **extra)
+                    legalStatus=status or legal(bindings),
+                    parameterStatus=legal(bindings, complete=False) if bindings else "unknown", **extra)
         if reason in UNDETERMINED:
             item.update(explorationStatus="undetermined", undeterminedReason=reason)
         elif reason:
@@ -160,7 +163,7 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             item["explorationStatus"] = "explored"
         item["applicabilityStatus"] = "not_applicable" if reason and reason not in UNDETERMINED else "unknown"
         item["reachabilityStatus"] = "unknown"
-        item["expectationStatus"] = "defined" if item["legalStatus"] in ("legal", "illegal") else "unknown"
+        item["expectationStatus"] = "defined" if item["parameterStatus"] in ("legal", "illegal") else "unknown"
         item["evidenceStatus"] = "none"
         candidates.append(item)
 

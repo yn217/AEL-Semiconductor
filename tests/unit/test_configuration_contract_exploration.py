@@ -79,7 +79,8 @@ class ExplorationTests(unittest.TestCase):
         r = ce.explore([DEPTH, aw], [dict(id="K", forbidden=[{"DEPTH": 1, "AW": 4}])])
         self.assertEqual(by(r, "min", "DEPTH")["legalStatus"], "unknown")
         self.assertEqual(by(r, "default", "AW")["legalStatus"], "unknown")
-        self.assertEqual(by(r, "max", "DEPTH")["legalStatus"], "legal")
+        self.assertEqual(by(r, "max", "DEPTH")["legalStatus"], "unknown")
+        self.assertEqual(by(r, "max", "DEPTH")["parameterStatus"], "legal")
 
     def test_same_definition_instances(self):
         inst = [dict(id="u0", definitionRef="fifo", bindings={"DEPTH": 1}),
@@ -160,7 +161,8 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual(by(r, "enable", "EN")["bindings"], {"EN": 1})
         self.assertEqual(by(r, "disable", "EN")["bindings"], {"EN": 0})
         self.assertEqual(by(r, "enable", "EN")["legalStatus"], "unknown")
-        self.assertEqual(by(r, "disable", "EN2")["legalStatus"], "legal")
+        self.assertEqual(by(r, "disable", "EN2")["legalStatus"], "unknown")
+        self.assertEqual(by(r, "disable", "EN2")["parameterStatus"], "legal")
         self.assertEqual(sorted(c["kind"] for c in r["candidates"] if c["subjectRef"] == "EN2"), ["disable", "enable"])
 
     def test_derived_expression_dependency_and_unknown_name(self):
@@ -232,7 +234,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertIn("cfg:DEPTH:min", regs)
         self.assertNotIn("cfg:X:min", regs)
         row = next(r for r in rows if r["candidateId"] == "cfg:DEPTH:min")
-        self.assertEqual((row["legalStatus"], row["verified"], row["candidateValue"]), ("legal", False, None))
+        self.assertEqual((row["legalStatus"], row["verified"], row["candidateValue"]), ("unknown", False, None))
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
 
     def test_explored_candidates_are_not_registered_as_rows(self):
