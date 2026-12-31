@@ -193,6 +193,11 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
                                 f"{ref} is not compared only with integer constants including k={d['k']}")
                 part = integer_partition(found, d["lower"], d["upper"])
                 atoms[ref] = [dict(label=str(v), binding=dict(type="Int", value=v)) for v in part["points"]]
+                if not atoms[ref]:
+                    # A boundary outside the legal domain still leaves a legal interval.
+                    # Sample it explicitly without claiming the entire interval was evaluated.
+                    atoms[ref] = [dict(label=f"range:{r['lower']}..{r['upper']}",
+                                       binding=dict(type="Int", value=r['lower'])) for r in part['ranges']]
                 ranges[ref] = part["ranges"]
             elif kind == "enum":
                 enum_name = d.get("enum")
