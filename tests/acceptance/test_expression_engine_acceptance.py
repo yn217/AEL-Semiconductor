@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -33,6 +34,20 @@ def val(result):
         return None
     v = result['value']
     return v['value'] if v['type'] in ('Bool', 'Int', 'UInt') else v
+
+
+class OracleSensitivity(unittest.TestCase):
+    def test_known_faults_fail_the_specification_assertions(self):
+        # Deliberately substitute incorrect results at the public entry point.
+        cases = [
+            (ExprD01, 'test_int_255_plus_1_is_256', dict(status='value', value=dict(type='Int', value=0))),
+            (ExprD02, 'test_division_truncates_toward_zero', dict(status='value', value=dict(type='Int', value=-3))),
+            (ExprD03, 'test_logical_equality_with_xz_is_unknown', dict(status='value', value=boolean(True))),
+        ]
+        for cls, method, wrong in cases:
+            with self.subTest(method=method), patch.object(sys.modules[__name__], 'run', return_value=wrong):
+                with self.assertRaises(AssertionError):
+                    getattr(cls(method), method)()
 
 
 class ExprD01(unittest.TestCase):
