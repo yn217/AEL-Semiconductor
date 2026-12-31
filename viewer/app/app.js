@@ -2937,7 +2937,9 @@ function cycle(){
   renderPending=false
   if(snapshot.windowed&&!loaded.has(current.id)){
     const selected=current, token=navigation
-    const selectionTicket=selectionContext.begin('requirement-window')
+    const selectionTicket=selectionContext.begin('requirement-window',{target:selected.id,
+      targetKind:selected.kind||'Requirement',targetRevision:typeof snapshot.snapshotId==='string'?snapshot.snapshotId:null,
+      range:{representation:'compact'}})
     pendingJump=null
     pendingWindow=new AbortController()
     $('review-open').disabled=true

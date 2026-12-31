@@ -3,6 +3,22 @@ import assert from 'node:assert/strict'
 import {createSelectionContext} from '../viewer/state/selection-context.mjs'
 import {createPrefetchQueue} from '../viewer/rendering/performance-scale.mjs'
 
+test('query cache binds explicit target revision, instance and canonical analysis',()=>{
+  const context=createSelectionContext({project:'P',snapshotId:'S',profile:'F'})
+  const options={target:'A',targetKind:'RTLAnchor',targetRevision:'v1',targetScope:{instance:'u'},
+    analysis:{version:'1',mode:'trace'},scope:'read'}
+  const first=context.begin('trace',options);context.finish(first,'ok',{value:1})
+  const same=context.begin('trace',{...options,analysis:{mode:'trace',version:'1'}})
+  assert.equal(same.key,first.key)
+  assert.deepEqual(context.view('trace').data,{value:1})
+  const other=context.begin('trace',{...options,targetRevision:'v2'})
+  assert.notEqual(other.key,first.key)
+  assert.equal(context.view('trace').data,undefined)
+  const instance=context.begin('trace',{...options,targetScope:{instance:'v'}})
+  assert.notEqual(instance.key,first.key)
+  assert.throws(()=>context.begin('trace',{...options,targetRevision:42}),/Invalid query target identity/)
+})
+
 test('pane changes fence only their own requests including A-B-A',()=>{
   const s=createSelectionContext({project:'P',revisionId:'S',profile:'F'})
   s.pane('rtl','Artifact','A')
