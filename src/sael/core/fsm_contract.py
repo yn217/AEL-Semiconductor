@@ -14,8 +14,9 @@ semantic digest. Formal types/API are still pending contract review; this is a c
 """
 from hashlib import sha256
 import json
-from collections import Counter
+from collections import Counter, deque
 from itertools import product
+from math import prod
 
 MAX_GUARD_ASSIGNMENTS = 4096
 
@@ -272,6 +273,62 @@ def check_reachability(fsm):
     return [_d('unreachable_state', 'warning', dict(state=s), 'no listed transition path from the initial state') for s in ids if s not in seen]
 
 
+def semantic_reachability(fsm, *, budget=MAX_GUARD_ASSIGNMENTS):
+    """Explore finite, memoryless guards from an explicitly anchored reset state.
+
+    A missing guard, priority, or hold rule prevents an unreachability claim.
+    Witnesses describe specification transitions, never RTL execution.
+    """
+    if type(budget) is not int or not 1 <= budget <= MAX_GUARD_ASSIGNMENTS:
+        raise ValueError('Invalid reachability budget')
+    states = [s.get('id') for s in fsm.get('states', []) if isinstance(s, dict)]
+    reset = fsm.get('resetRule')
+    anchors = reset.get('anchors') if isinstance(reset, dict) else None
+    initial = _initial(fsm)
+    domains = fsm.get('signals')
+    if (not states or not all(isinstance(s, str) and s for s in states) or len(set(states)) != len(states)
+            or initial not in states or not isinstance(anchors, list) or not anchors
+            or not all(isinstance(a, str) and a for a in anchors) or not isinstance(domains, dict)
+            or any(not isinstance(k, str) or not k or not isinstance(v, list) or not v
+                   or any(type(x) not in (bool, int, str) for x in v) for k, v in domains.items())):
+        return dict(status='unknown', reason='reset_or_domains_undefined', states=[], checked=0)
+    names = sorted(domains)
+    width = prod(len(domains[n]) for n in names)
+    parents = {initial: None}
+    pending, checked, unresolved = deque([initial]), 0, False
+    while pending:
+        state = pending.popleft()
+        for values in product(*(domains[n] for n in names)):
+            if checked >= budget:
+                unresolved = True
+                break
+            checked += 1
+            inputs = dict(zip(names, values))
+            result = evaluate_transition(fsm, state, inputs)
+            target = result.get('state')
+            if result['status'] not in ('transition', 'held') or target not in states:
+                unresolved = True
+            elif target not in parents:
+                parents[target] = dict(previous=state, inputs=inputs, transition=result.get('transition'))
+                pending.append(target)
+        if checked >= budget and (pending or width > 0 and checked % width != 0):
+            unresolved = True
+            break
+
+    def witness(state):
+        path = []
+        while parents[state] is not None:
+            edge = parents[state]
+            path.append(dict(**edge, target=state))
+            state = edge['previous']
+        return list(reversed(path))
+
+    return dict(status='partial' if unresolved else 'complete', checked=checked, budget=budget,
+                assignmentsPerState=width, origin='spec-model', executionEvidence=False,
+                states=[dict(id=s, status='reachable' if s in parents else 'unknown' if unresolved else 'unreachable',
+                             witness=witness(s) if s in parents else None) for s in states])
+
+
 def analyze_fsm(fsm, snapshot=None, profile=None, verification=None):
     """Result is bound to snapshot/profile (argument, else the input's snapshotId/profileId); unbound stays None."""
     if not isinstance(fsm, dict) or not isinstance(fsm.get('states'), list) or not fsm['states'] \
@@ -287,6 +344,7 @@ def analyze_fsm(fsm, snapshot=None, profile=None, verification=None):
     return dict(snapshotId=snapshot, profileId=profile, verificationTrace=trace_payload(verification, snapshot, profile),
                 encoding=check_encoding(fsm), references=check_references(fsm), guards=check_guards(fsm),
                 illegalEncoding=check_illegal_encodings(fsm), reachability=check_reachability(fsm),
+                semanticReachability=semantic_reachability(fsm),
                 expectations=expectations(fsm), guardPayloads=guard_payloads(fsm))
 
 
