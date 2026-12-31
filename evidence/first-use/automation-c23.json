@@ -1,0 +1,126 @@
+{
+  "fixture": "DEMO-FIFO",
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "2186c87ffb1b7401ffce4ca23c4100a5efefbcb9f25fa622180e30b675149168",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "events": [
+    {
+      "theme": "dark",
+      "screen": "dark-spec-rtl.png",
+      "at": "2026-12-31T18:18:30.33667+09:00",
+      "sha256": "4035d8e42e5e875136c2a31148dc2ec4776207e3b99c2b1a63fa93ebf146346b"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-multiple-links.png",
+      "at": "2026-12-31T18:18:31.47447+09:00",
+      "sha256": "2c0409b4651b37b08da75f101c5ed1d7bf35485307da2bde53ff667a7914b3c0"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-spec-pattern.png",
+      "at": "2026-12-31T18:18:33.098887+09:00",
+      "sha256": "83d5455abbea8b82d4e4fa7b37f83c0201d1c77d89482ffb65ef49f22a6a9db0"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-spec-sva.png",
+      "at": "2026-12-31T18:18:34.117723+09:00",
+      "sha256": "073cab9599c2dd4d825f965a8c49e0d987f5b53a41786eb2f45ad98ecf7fbaf1"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-rtl-sva.png",
+      "at": "2026-12-31T18:18:35.769723+09:00",
+      "sha256": "a6dfb4197315b541867b3defb783389d6bec65448e915a8a3c1f638cf418bd89"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-swapped.png",
+      "at": "2026-12-31T18:18:36.647723+09:00",
+      "sha256": "9784196c0d65601e98efbdda4e137b9e18bed08d4ce010c4cd3dd5c97d4a0c62"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-navigation-collapsed.png",
+      "at": "2026-12-31T18:18:37.144721+09:00",
+      "sha256": "dbfd60402a585fc846190998e319e3227d988371d169596732dd818e5dea5f77"
+    },
+    {
+      "theme": "dark",
+      "screen": "dark-matrix.png",
+      "at": "2026-12-31T18:18:38.666755+09:00",
+      "sha256": "d89abad81c86ff98dd7a7cf102060c7ad4ead840ea603659c57695e3a543d33b"
+    },
+    {
+      "theme": "light",
+      "screen": "light-spec-rtl.png",
+      "at": "2026-12-31T18:18:44.431761+09:00",
+      "sha256": "3b04ad392c64b51dfd69a205a2941184861ca4504a209004c27f55011997cb17"
+    },
+    {
+      "theme": "light",
+      "screen": "light-multiple-links.png",
+      "at": "2026-12-31T18:18:45.468775+09:00",
+      "sha256": "56522be47159411062741b507d3c73f9cc1736b839487bfc383440bb79f4deda"
+    },
+    {
+      "theme": "light",
+      "screen": "light-spec-pattern.png",
+      "at": "2026-12-31T18:18:46.618776+09:00",
+      "sha256": "a9eda212b381cb7dc70c33a9f7862aed4e12d05e94f297bdefff89449c595afe"
+    },
+    {
+      "theme": "light",
+      "screen": "light-spec-sva.png",
+      "at": "2026-12-31T18:18:47.242393+09:00",
+      "sha256": "f9bced0975974818c2b17dd4415e5505b220d1274910900eaa006ed46945bdc1"
+    },
+    {
+      "theme": "light",
+      "screen": "light-rtl-sva.png",
+      "at": "2026-12-31T18:18:48.529429+09:00",
+      "sha256": "da0000500eae96379c138aa24f8c1e5bc5b8af9a52ebe0ce30703ec078575d41"
+    },
+    {
+      "theme": "light",
+      "screen": "light-swapped.png",
+      "at": "2026-12-31T18:18:49.332186+09:00",
+      "sha256": "f7d53c14807482573d53064027d3a7a1ef92f34c0de3d96d696dcba82e23b997"
+    },
+    {
+      "theme": "light",
+      "screen": "light-navigation-collapsed.png",
+      "at": "2026-12-31T18:18:49.922082+09:00",
+      "sha256": "27edf301e99f90cd392dcf19e5a60e935e2196b825562db40ad08d33eb315d1d"
+    },
+    {
+      "theme": "light",
+      "screen": "light-matrix.png",
+      "at": "2026-12-31T18:18:51.553455+09:00",
+      "sha256": "17a5d1a7f801909cf07faf0f60ee91bff36853c0d4fec3f07c3c526c5668cd2a"
+    }
+  ],
+  "videos": {
+    "dark": {
+      "path": "video/page@89afcd45c76ef3c40146c6222253ea81.webm",
+      "sha256": "ae294409d936038b74263995810542906cb8bc6060d44e5fdca895d0d4f08078"
+    },
+    "light": {
+      "path": "video/page@57eda6364270ce63047b28d686e65ed6.webm",
+      "sha256": "3c1d95255def8574c7449180b4e052b46393eb0db53d3149d88b41e97f540845"
+    }
+  },
+  "operator": "automation",
+  "independentEvaluation": false,
+  "taskCard": {
+    "path": "evidence/first-use/task-card.md",
+    "sha256": "1799ad304aacc94d02d074516723be4a1cf637eae599eed1906317df80fe4572"
+  },
+  "review": "Independent review pending",
+  "localArtifactDirectory": ".sael-cache/ui-evidence/c23-automation",
+  "baseSha": "2a5c4b4b0661d81e93c299c618badb98784f6584"
+}
