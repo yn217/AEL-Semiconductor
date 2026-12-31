@@ -15,7 +15,7 @@ class InteractionGapBasisTests(unittest.TestCase):
             resolved={'S', 'R'}, anchor_spans={'S': (1, 2), 'R': (1, 2)})
         case = dict(kind='InteractionCase', expectations=[dict(sourceAnchorRefs=['S', 'R'])])
         self.assertEqual(_spec_anchors(model, case), {'S': True})
-        self.assertEqual(_spec_anchors(model, dict(case, kind='legacy')), {'S': True, 'R': True})
+        self.assertEqual(_spec_anchors(model, dict(case, kind='legacy')), {'S': True})
 
 
 if __name__ == '__main__':

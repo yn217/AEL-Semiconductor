@@ -239,8 +239,7 @@ def _spec_anchors(model, case):
     for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
         record = model.records.get(key)
         if (record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans
-                and (case.get('kind') != 'InteractionCase' or
-                     model.records.get(record['artifact'], {}).get('artifactKind') == 'spec')):
+                and model.records.get(record['artifact'], {}).get('artifactKind') == 'spec'):
             anchors[key] = True
     return anchors
 
