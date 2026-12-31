@@ -1,5 +1,5 @@
 """Explicit query construction and scalar witness replay for SEC-023."""
-from formal_solver import Unsupported, type_key
+from formal_solver import Unsupported, check_expr_shape, type_key
 
 
 def op(name, *args):
@@ -108,6 +108,7 @@ def replay(expr, types, values):
         nodes += 1
         if depth > 80 or nodes > 200000 or not isinstance(e, dict):
             raise Unsupported("expression budget or shape")
+        check_expr_shape(e)
         name = e["op"]
         if name == "var":
             n = e["name"]

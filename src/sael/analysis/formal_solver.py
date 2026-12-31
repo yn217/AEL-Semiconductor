@@ -37,6 +37,17 @@ def type_key(t):
 BOOL = ("bool",)
 
 
+def check_expr_shape(e):
+    """Reject ignored fields and malformed argument containers before compilation or replay."""
+    if not isinstance(e, dict) or not isinstance(e.get('op'), str):
+        raise Unsupported('invalid expression shape')
+    name = e['op']
+    required = ({'op', 'name'} if name == 'var' else {'op', 'type', 'value'} if name == 'lit'
+                else {'op', 'type', 'args'} if name in ('extend', 'truncate', 'reinterpret') else {'op', 'args'})
+    if set(e) != required or ('args' in e and not isinstance(e['args'], list)):
+        raise Unsupported('invalid expression fields')
+
+
 class Compiler:
     def __init__(self, declarations):
         import z3
@@ -81,6 +92,7 @@ class Compiler:
         self.nodes += 1
         if self.nodes > 200000 or depth > 80 or not isinstance(e, dict):
             raise Unsupported("expression budget or shape")
+        check_expr_shape(e)
         op = e.get("op")
         if op == "var":
             if e.get("name") not in env:

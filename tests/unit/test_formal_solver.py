@@ -21,6 +21,15 @@ def lit(t, v):
 
 
 class FormalSolverTests(unittest.TestCase):
+    def test_ignored_expression_fields_are_rejected_in_solver_and_replay(self):
+        malformed = dict(op='var', name='x', args=[lit(BOOL, False)])
+        compiler = formal_solver.Compiler({'x': BOOL})
+        with self.assertRaises(formal_solver.Unsupported):
+            compiler.boolean(malformed, compiler.env())
+        self.assertEqual(replay(malformed, {'x': BOOL}, {'x': True}), 'UNKNOWN')
+        with self.assertRaises(formal_solver.Unsupported):
+            compiler.boolean(dict(op='and', args='x'), compiler.env())
+
     def test_bmc_preserves_unknown_reason_before_popping_query(self):
         import z3
         original = z3.Solver
