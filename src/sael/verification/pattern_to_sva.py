@@ -94,6 +94,20 @@ def convert(pattern, bindings):
         if not _ident(reset):
             reject(unsupported, "invalid reset signal identifier")
             continue
+        timing = b.get("timingBasis")
+        if (not isinstance(timing, dict) or timing.get("checkpointTiming") != cp.get("timing") or
+                not reference_list(b.get("sourceAnchorRefs")) or not timing.get("sourceRef") or
+                timing["sourceRef"] not in b["sourceAnchorRefs"] or
+                timing.get("clockEdge") not in ("posedge", "negedge") or
+                type(timing.get("resetActive")) is not int or timing["resetActive"] not in (0, 1) or
+                timing.get("observationPhase") != "sample" or type(timing.get("offset")) is not int or
+                timing["offset"] != b["offset"]):
+            reject(needs_input, "explicit source-bound clock, reset and sample timing basis required")
+            continue
+        match = re.fullmatch(r"sample\[n(?:\+([0-9]+))?\](?: \(each applicable edge\))?", str(cp.get("timing", "")))
+        if not match or int(match.group(1) or 0) != b["offset"]:
+            reject(unsupported, "sample timing offset does not match checkpoint")
+            continue
         ante, err = _terms(b.get("antecedent"))
         if err:
             reject(unsupported, "antecedent: " + err)
@@ -126,8 +140,9 @@ def convert(pattern, bindings):
         for o in cp.get("observables", []):
             if o not in covered:
                 unconverted.append(dict(checkpointRef=cid, field="observables", text=o))
-        ante = f"{reset} && {ante}"
-        text = f"{label}: assert property (@(posedge {b['clock']}) ({ante}) {OFFSET_OP[b['offset']]} {res});"
+        reset_inactive = reset if timing["resetActive"] == 0 else "!" + reset
+        ante = f"{reset_inactive} && {ante}"
+        text = f"{label}: assert property (@({timing['clockEdge']} {b['clock']}) ({ante}) {OFFSET_OP[b['offset']]} {res});"
         artifacts.append(dict(
             id=label, role="assertion", text=text, status="draft",
             sourceMap=dict(patternRef=pattern.get("id"), checkpointRef=cid, stimulusRef=cp["stimulusRef"],
@@ -136,7 +151,7 @@ def convert(pattern, bindings):
                            preconditionsMappedPerCheckpoint="preconditionRefs" in b,
                            observationRefs=list(cp.get("observables", [])),
                            obligationRefs=list(cp.get("obligationRefs", [])),
-                           sourceAnchorRefs=list(b.get("sourceAnchorRefs", [])))))
+                           sourceAnchorRefs=list(b.get("sourceAnchorRefs", [])), timingBasis=dict(timing))))
     drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts}
     for cp in checkpoints:
         if cp.get("id") not in drafted:

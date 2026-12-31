@@ -10,7 +10,7 @@ import pattern_to_uvm as uvm
 
 PATTERN = json.loads((ROOT / "examples/sync_fifo/.sael/patterns/VP-FIFO-003-03.json").read_text(encoding="utf8"))
 B = {"itemType": "fifo_item", "vifType": "fifo_if",
-     "stimulus": {"ST-01": {"assignments": [{"signal": "wr_en", "value": 1}, {"signal": "rd_en", "value": 1}]}},
+     "stimulus": {"ST-01": {"sourceAnchorRefs": ["A-FIFO-003"], "assignments": [{"signal": "wr_en", "value": 1}, {"signal": "rd_en", "value": 1}]}},
      "checkpoints": {"CP-01": {"preconditionRefs": ["PRE-01"], "sourceAnchorRefs": ["A-FIFO-003"]},
                      "CP-04": {"preconditionRefs": ["PRE-01"]}}}
 
@@ -45,6 +45,7 @@ class PatternToUvmTests(unittest.TestCase):
         self.assertEqual(set(a), {"seq_ST_01", "drv_VP_FIFO_003_03", "mon_CP_01", "mon_CP_04"})
         self.assertEqual(r["status"], "partial")
         self.assertEqual(a["seq_ST_01"]["status"], "draft")
+        self.assertEqual(a["seq_ST_01"]["sourceMap"]["sourceAnchorRefs"], ["A-FIFO-003"])
         self.assertIn("req.wr_en = 1;", a["seq_ST_01"]["text"])
         self.assertIn("repeat (1)", a["seq_ST_01"]["text"])
         self.assertEqual(a["drv_VP_FIFO_003_03"]["status"], "stub")
@@ -155,7 +156,7 @@ class PatternToUvmTests(unittest.TestCase):
         for b in (B, {}):
             r = uvm.convert(PATTERN, b)
             self.assertFalse(r["autoApproved"] or r["autoExecuted"])
-            self.assertIn("driver is a non-executable stub", r["limitations"])
+            self.assertIn("driver requires explicit ready/valid clocking bindings; otherwise it is a stub", r["limitations"])
 
 
 if __name__ == "__main__":

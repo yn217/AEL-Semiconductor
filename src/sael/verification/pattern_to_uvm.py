@@ -167,6 +167,10 @@ def convert(pattern, bindings):
             continue
         stimulus_binding = stim_bind.get(sid) or {}
         asg = _assignments(stimulus_binding.get("assignments") if isinstance(stimulus_binding, dict) else None)
+        anchors = stimulus_binding.get("sourceAnchorRefs", []) if isinstance(stimulus_binding, dict) else []
+        if not reference_list(anchors):
+            unsupported.append(dict(stimulusRef=sid, reason="invalid stimulus source anchors"))
+            continue
         rep = st.get("repeat")
         if asg is None:
             needs_input.append(dict(stimulusRef=sid, reason="typed assignments missing; action text is not converted"))
@@ -184,7 +188,7 @@ def convert(pattern, bindings):
         ob = [o for c in pattern.get("expected", []) if c.get("stimulusRef") == sid for o in c.get("obligationRefs", [])]
         if not add(_name("seq_", sid), "sequence", text, "draft", stimulusRef=sid, checkpointRefs=refs,
                    preconditionRefs=[p.get("id") for p in pattern.get("preconditions", [])], obligationRefs=ob,
-                   sourceAnchorRefs=[]):
+                   sourceAnchorRefs=list(anchors)):
             unsupported.append(dict(stimulusRef=sid, reason="generated identifier invalid or colliding"))
     for st in stimuli:
         sid = st.get("id")

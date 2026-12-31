@@ -12,6 +12,8 @@ import sva_assertion as timing
 
 PATTERN = json.loads((ROOT / "examples/sync_fifo/.sael/patterns/VP-FIFO-003-03.json").read_text(encoding="utf8"))
 BIND = {"clock": "clk", "resetSignal": "rst_n", "offset": 0, "inputsStable": True,
+        "timingBasis": dict(checkpointTiming="sample[n] (each applicable edge)", sourceRef="A-FIFO-003",
+                            clockEdge="posedge", resetActive=0, observationPhase="sample", offset=0),
         "preconditionRefs": ["PRE-01"],
         "antecedent": [{"signal": "full", "value": 1}, {"signal": "wr_en", "value": 1},
                        {"signal": "rd_en", "value": 1}],
@@ -60,8 +62,18 @@ class PatternToSvaTests(unittest.TestCase):
         rel = timing.interpret(rows["a_CP_01"])["relation"]
         self.assertEqual((rel["operator"], rel["consequentEdgeOffset"]), ("|->", 0))
         self.assertIn("!wr_accept", rows["a_CP_01"]["components"]["consequent"]["text"])
-        nxt = conv.convert(PATTERN, {"CP-01": dict(B1, offset=1)})["artifacts"][0]["text"]
+        later = copy.deepcopy(PATTERN)
+        later["expected"][0]["timing"] = "sample[n+1]"
+        basis = dict(B1["timingBasis"], checkpointTiming="sample[n+1]", offset=1)
+        nxt = conv.convert(later, {"CP-01": dict(B1, offset=1, timingBasis=basis)})["artifacts"][0]["text"]
         self.assertIn("|=>", nxt)
+
+    def test_reset_polarity_and_clock_edge_are_explicit(self):
+        basis = dict(B1["timingBasis"], clockEdge="negedge", resetActive=1)
+        text = conv.convert(PATTERN, {"CP-01": dict(B1, timingBasis=basis)})["artifacts"][0]["text"]
+        self.assertIn("negedge clk", text)
+        self.assertIn("!rst_n &&", text)
+        self.assertFalse(conv.convert(PATTERN, {"CP-01": dict(B1, offset=1)})["artifacts"])
 
     def test_post_timing_is_unsupported_not_converted(self):
         r = conv.convert(PATTERN, {"CP-05": dict(BIND, result=[{"signal": "occupancy", "value": 1}])})
