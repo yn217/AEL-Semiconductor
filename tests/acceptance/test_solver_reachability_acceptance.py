@@ -69,14 +69,22 @@ class SolverAcceptance(unittest.TestCase):
     def test_sol_d01_inconsistent_assumption_blocks_coverage_pass(self):
         bad = solve(task('gap', ['x < 4', 'x >= 4'], assumptions=[dict(id='A', expr='x > 9', reviewState='approved')]))
         self.assertEqual(bad['assumptionStatus'], 'inconsistent')
+        self.assertFalse(bad['downstreamCoverageAllowed'])
         self.assertIn('EMPTY_LEGAL_REGION', [d['code'] for d in bad['diagnostics']])
         good = solve(task('gap', ['x < 4', 'x >= 4'], assumptions=[dict(id='A', expr='x > 1', reviewState='approved')]))
         self.assertEqual((good['status'], good['assumptionStatus']), ('unsat', 'consistent'))
+        self.assertTrue(good['downstreamCoverageAllowed'])
 
     def test_sol_d02_complete_partition(self):
         c = CASES['SOL-D02']['conditions']
         self.assertEqual([solve(task(k, c))['status'] for k in ('overlap', 'gap')], ['unsat', 'unsat'])
         self.assertEqual(solve(task('overlap', ['x < 4', 'x >= 3']))['status'], 'sat')  # fault: overlap
+        overlap = solve(task('overlap', ['x < 4', 'x >= 3']))
+        hole = solve(task('gap', ['x < 4', 'x > 5']))
+        self.assertEqual(overlap['witness'], dict(x=3))
+        self.assertEqual(hole['witness'], dict(x=4))
+        self.assertEqual([x for x in range(8) if x < 4 and x >= 3], [3])
+        self.assertEqual([x for x in range(8) if not (x < 4 or x > 5)], [4, 5])
 
     def test_sol_d03_hole_at_3(self):
         got = solve(task('gap', CASES['SOL-D03']['conditions']))
