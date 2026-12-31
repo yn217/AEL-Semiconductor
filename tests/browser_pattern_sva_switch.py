@@ -35,6 +35,11 @@ def main():
             assert checkpoint.get_attribute('aria-pressed') == 'true'
             before = hash_params(page)
             assert before['req'] == 'REQ-FIFO-003-A' and before['pattern'] == 'VP-FIFO-003-01'
+            source_position = page.locator('#spec').evaluate("""el => {
+              el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
+              return el.scrollTop;
+            }""")
+            assert source_position > 0, 'fixture must exercise a scrolled source pane'
 
             page.locator('#right-kind').select_option('sva')
             page.locator('#verification').get_by_text('承認済みの観測コードはありません').wait_for()
@@ -45,12 +50,14 @@ def main():
             assert [k for k in before if k not in sva and k != 'right'] == [], 'selection keys dropped'
             assert page.locator('#verification [data-checkpoint]').count() == 0, 'unlinked SVA must stay missing'
             assert page.locator('#pattern-back').is_visible()
+            assert abs(page.locator('#spec').evaluate('el => el.scrollTop') - source_position) <= 1
 
             page.locator('#right-kind').select_option('pattern')
             restored = page.locator('#verification [data-checkpoint="CP-02"]').first
             restored.wait_for()
             assert restored.get_attribute('aria-pressed') == 'true'
             assert page.locator('#jump').input_value() == 'REQ-FIFO-003-A'
+            assert abs(page.locator('#spec').evaluate('el => el.scrollTop') - source_position) <= 1
             assert hash_params(page)['pattern'] == before['pattern']
 
             page.locator('#verification [data-id="VP-FIFO-003-03"]').click()
