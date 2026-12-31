@@ -17,7 +17,7 @@ export function setupProjectSettings(snapshot,migration){
     <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
     <button data-apply-stored-mode hidden>別タブの表示設定を適用</button>
     <p data-migration-status role="status"></p></fieldset>
-    <button data-import>仕様書を追加</button>
+    <button data-import>仕様書を追加</button> <button data-rtl-import>RTL原文を登録</button>
     <fieldset><legend>登録済みプロジェクト</legend>
       <select data-projects aria-label="開くプロジェクト"></select>
       <select data-project-profile aria-label="開くプロファイル" disabled></select>
@@ -71,6 +71,10 @@ export function setupProjectSettings(snapshot,migration){
   }
   find('[data-theme]').onclick=()=>document.getElementById('theme').click()
   find('[data-close]').onclick=()=>dialog.close()
+  find('[data-rtl-import]').onclick=()=>{
+    if(!snapshot.session)return
+    dialog.close();openRtlImport(snapshot)
+  }
   find('[data-import]').onclick=()=>{
     dialog.close()
     openSpecImport(snapshot)
@@ -211,6 +215,67 @@ function openSpecImport(snapshot){
       await send({snapshotId:snapshot.snapshotId,files:preview.paths,planDigest:preview.digest})
       location.reload()
     }catch(error){invalidate();status.textContent=error.message+' 再度プレビューしてください。'}
+  }
+  dialog.showModal()
+}
+
+
+// Registration is confined to configured RTL roots. Profile compilation order
+// remains unchanged until the project configuration is explicitly edited.
+function openRtlImport(snapshot){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','RTL原文の登録')
+  dialog.innerHTML=`<form><header><strong>RTL原文の登録</strong><button type="button" data-close>閉じる</button></header>
+    <p>設定済み RTL ルート内の Verilog / SystemVerilog ファイルを指定します。原文とプロファイルの解析順は変更しません。</p>
+    <label>プロジェクト相対パス（最大32件、1行に1件）<textarea data-files required rows="5" placeholder="rtl/top.sv"></textarea></label>
+    <button data-preview>解析範囲を確認</button><div data-results></div>
+    <label><input type="checkbox" data-confirm disabled> 登録対象と解析範囲を確認した</label>
+    <button type="button" data-save disabled>原文を登録</button><p role="status" data-status></p></form>`
+  document.body.append(dialog)
+  const q=name=>dialog.querySelector('[data-'+name+']')
+  let preview=null,generation=0
+  function invalidate(){generation++;preview=null;q('confirm').checked=false;q('confirm').disabled=true
+    q('save').disabled=true;q('results').replaceChildren()}
+  async function send(body){
+    const response=await fetch('/api/v1/rtl-import',{method:'POST',headers:{
+      'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'},body:JSON.stringify(body)})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.message||'RTLを登録できません。')
+    return data
+  }
+  q('files').oninput=invalidate
+  q('close').onclick=()=>dialog.close()
+  dialog.onclose=()=>{generation++;dialog.remove()}
+  dialog.querySelector('form').onsubmit=async event=>{
+    event.preventDefault();invalidate()
+    const ticket=generation,files=q('files').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+    q('status').textContent='確認中…'
+    try{
+      const {data}=await send({snapshotId:snapshot.snapshotId,files})
+      if(ticket!==generation)return
+      const list=document.createElement('ul')
+      for(const entry of data.entries){
+        const item=document.createElement('li')
+        item.textContent=entry.path+' · '+entry.id+' · '+({new:'新規',registered:'登録済み',conflict:'競合'}[entry.state]||entry.state)+
+          ' · '+(entry.inProfileSources?'解析順に含まれる':'解析順に未追加')+(entry.protected?' · 暗号化記述あり、解析不可の可能性':'')
+        list.append(item)
+      }
+      q('results').append(list)
+      for(const problem of data.problems){const row=document.createElement('p');row.textContent=problem;q('results').append(row)}
+      q('status').textContent=data.problems.length?'競合を解消してください。':'範囲確認が完了しました。'
+      if(!data.problems.length&&data.planned.length){preview={files,digest:data.planDigest};q('confirm').disabled=false}
+    }catch(error){if(ticket===generation)q('status').textContent=error.message}
+  }
+  q('confirm').onchange=()=>q('save').disabled=!preview||!q('confirm').checked
+  q('save').onclick=async()=>{
+    if(!preview||!q('confirm').checked)return
+    const plan=preview,ticket=++generation
+    q('save').disabled=true
+    try{
+      const result=await send({snapshotId:snapshot.snapshotId,files:plan.files,planDigest:plan.digest})
+      if(ticket!==generation)return
+      location.reload()
+    }catch(error){if(ticket===generation){invalidate();q('status').textContent=error.message}}
   }
   dialog.showModal()
 }

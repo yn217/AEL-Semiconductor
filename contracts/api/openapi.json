@@ -22832,6 +22832,172 @@
         }
       }
     },
+      "/api/v1/rtl-import": {
+        "post": {
+          "operationId": "previewOrApplyRtlImport",
+          "description": "Preview local RTL artifacts under configured RTL roots. A confirmed planDigest publishes draft artifact records only; source files and profile compilation order are unchanged. Protected files are flagged.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "files": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 32,
+                      "items": {
+                        "type": "string",
+                        "maxLength": 512
+                      }
+                    },
+                    "planDigest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "files"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Preview report or the same report after publishing draft artifacts.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "data"
+                    ],
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "snapshotId",
+                          "profileId",
+                          "entries",
+                          "problems",
+                          "planned",
+                          "sourceHashes",
+                          "planDigest"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "snapshotId": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$",
+                            "description": "Snapshot used to calculate the plan."
+                          },
+                          "profileId": {
+                            "type": "string"
+                          },
+                          "entries": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "path",
+                                "id",
+                                "state",
+                                "protected",
+                                "inProfileSources"
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "state": {
+                                  "enum": [
+                                    "new",
+                                    "registered",
+                                    "conflict"
+                                  ]
+                                },
+                                "protected": {
+                                  "type": "boolean"
+                                },
+                                "inProfileSources": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          },
+                          "problems": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "planned": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "sourceHashes": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "planDigest": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "Snapshot changed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Invalid paths, conflicting IDs, or changed preview",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
     "/api/v1/spec-import": {
       "post": {
         "operationId": "previewOrApplySpecificationImport",
