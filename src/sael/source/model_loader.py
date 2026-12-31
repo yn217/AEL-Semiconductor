@@ -2832,11 +2832,15 @@ class Model:
                 if isinstance(draft, dict) and "revises" in draft:
                     prior = draft["revises"]
                     if (not isinstance(prior, dict) or not isinstance(prior.get("id"), str)
-                            or prior["id"] == rid or not isinstance(prior.get("revision"), int)
-                            or not isinstance(prior.get("digest"), str)):
+                            or prior["id"] == rid or type(prior.get("revision")) is not int
+                            or prior["revision"] < 1 or not isinstance(prior.get("digest"), str)
+                            or not re.fullmatch(r"[0-9a-f]{64}", prior["digest"])):
                         self.report("REF-001", rid, "Invalid requirement revision reference")
                     else:
                         predecessor = self.ref(rid, prior["id"], "Requirement")
+                        if predecessor and (predecessor["lifecycle"] == "deprecated"
+                                            or not set(profiles(r)).intersection(profiles(predecessor))):
+                            self.report("REF-001", rid, "Requirement revision predecessor unavailable in profile")
                         if predecessor and (predecessor["revision"] != prior["revision"]
                                             or digest(predecessor) != prior["digest"]):
                             self.report("REV-001", rid, "Requirement revision predecessor changed", partial=True)

@@ -38,6 +38,15 @@ class ManualRequirementRevision(unittest.TestCase):
             self.assertEqual(current.records[prior['id']], prior)
             ref = current.records[body['id']]['extensions']['manualDraft']['revises']
             self.assertEqual(ref, dict(id=prior['id'], revision=prior['revision'], digest=model_loader.digest(prior)))
+            draft_path = root / '.sael' / 'requirements' / body['id'] / (body['id'] + '.json')
+            draft_bytes = draft_path.read_bytes()
+            malformed = json.loads(draft_bytes)
+            malformed['extensions']['manualDraft']['revises']['revision'] = True
+            draft_path.write_text(json.dumps(malformed), encoding='utf8')
+            invalid = model_loader.load(root)
+            self.assertTrue(any(d['ruleId'] == 'REF-001' and d['entityId'] == body['id']
+                                for d in invalid.diagnostics))
+            draft_path.write_bytes(draft_bytes)
             prior_path = root / '.sael' / 'requirements' / (prior['id'] + '.json')
             changed = json.loads(prior_path.read_text(encoding='utf8'))
             changed['statement'] += ' Changed after revision.'
