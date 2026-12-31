@@ -28,7 +28,10 @@ def _path(root):
 
 
 def context(model, case_id, expectation_id):
-    observation, preview_digest = interaction_observation(model, case_id, expectation_id)
+    try:
+        observation, preview_digest = interaction_observation(model, case_id, expectation_id)
+    except KeyError as exc:
+        raise DraftConflict('Draft target no longer exists or is ambiguous') from exc
     anchors = {}
     for key in observation['sourceAnchorRefs']:
         record = model.records.get(key)
@@ -423,9 +426,12 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
             raise ValueError('Draft revision unavailable')
         # The old basis is not current, but the same anchor may still resolve on this snapshot.
         # Its impact is evaluated fresh and kept apart from the stale record's own impact.
-        ctx = context(model, case_id, expectation_id)
+        try:
+            ctx = context(model, case_id, expectation_id)
+        except DraftConflict:
+            ctx = None  # The target itself was removed; preserve the old draft and conflict.
         current = (draft_impact(model, case_id, expectation_id, draft['anchorId'])
-                   if draft['anchorId'] in ctx['anchors'] else None)
+                   if ctx and draft['anchorId'] in ctx['anchors'] else None)
         result = dict(outcome='stale', conflict=str(exc), impact=None, currentImpact=current)
     record = dict(recheckId='GRC-' + request_id.upper(), draftId=draft_id, revision=revision, caseId=case_id,
                   expectationId=expectation_id, snapshotId=model.snapshot_id, profileId=model.profile,

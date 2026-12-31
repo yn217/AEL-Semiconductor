@@ -66,6 +66,16 @@ class GapDraftTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gap_drafts.draft_nested_work_page(self.model, 'C', 'E', first['draftId'], 1, 'OTHER', 'patterns')
 
+    def test_removed_target_recheck_preserves_stale_draft(self):
+        first = gap_drafts.save(self.model, self.body)
+        self.patch.stop()
+        with patch.object(gap_drafts, 'interaction_observation', side_effect=KeyError('removed')):
+            result = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'b'*32, 'target removed')
+        self.assertEqual(result['outcome'], 'stale')
+        self.assertIsNone(result['currentImpact'])
+        self.assertFalse(result['gapResolved'])
+        self.assertIn('target', result['conflict'])
+
     def test_recheck_rolls_back_when_external_basis_changes(self):
         first = gap_drafts.save(self.model, self.body)
         def changed():
