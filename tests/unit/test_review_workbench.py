@@ -80,6 +80,22 @@ class ReviewWorkbenchTest(unittest.TestCase):
                 'evidenceRefs': [pkg['source']['locatorRef']], 'limitations': 'local'}
             self.assertEqual(rw.action(tmp, shard, db, 'gap-submit', 'reviewer', 'test',
                                        dict(args, result=result))['status'], 'SAVED')
+            negative = rw.action(tmp, shard, db, 'gap-create', 'author', 'test', {'policy': {
+                'policyVersion': '2', 'modes': ['NEGATIVE_REVIEW'], 'perspectives': ['REV-004']}})['id']
+            neg = rw.action(tmp, shard, db, 'gap-page', 'author', 'test', {'planId': negative})['obligations'][0]
+            negargs = dict(planId=negative, obligationId=neg['reviewObligationId'])
+            with self.assertRaises(ValueError):
+                rw.action(tmp, shard, db, 'gap-negative-compare', 'reviewer', 'test', negargs)
+            blind = rw.action(tmp, shard, db, 'gap-input', 'reviewer', 'test', negargs)
+            self.assertNotIn('requirements', blind)
+            blind_result = dict(result, reviewObligationId=neg['reviewObligationId'], mode='NEGATIVE_REVIEW',
+                                inputDigest=blind['inputDigest'])
+            rw.action(tmp, shard, db, 'gap-submit', 'reviewer', 'test', dict(negargs, result=blind_result))
+            cid = rw.action(tmp, shard, db, 'gap-negative-compare', 'reviewer', 'test', negargs)['obligationId']
+            compare = rw.action(tmp, shard, db, 'gap-input', 'reviewer', 'test', dict(negargs, obligationId=cid))
+            self.assertEqual(compare['stage'], 'COMPARE')
+            self.assertEqual(compare['priorFindings'][0]['blindResult'], blind_result)
+            self.assertNotEqual(compare['inputDigest'], blind['inputDigest'])
 
     @patch('review_workbench.time.time', return_value=1234.0)
     def test_blind_review_and_conflicting_replay(self, _clock):

@@ -159,7 +159,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<p>実行台帳の状態を取得し、担当と理由を入力してください。盲検入力の外部環境は未検証です。</p>'+
     '<select data-gap-op><option value="gap-create">レビュー計画作成</option><option value="gap-page">義務一覧</option>'+
     '<option value="gap-input">レビュー入力生成</option><option value="gap-submit">レビュー結果登録</option>'+
-    '<option value="gap-transition">指摘状態変更</option><option value="gap-recheck">再レビュー義務作成</option></select> <button data-gap-run>実行</button>'+
+    '<option value="gap-transition">指摘状態変更</option><option value="gap-recheck">再レビュー義務作成</option>'+
+    '<option value="gap-negative-compare">否定レビュー比較作成</option></select> <button data-gap-run>実行</button>'+
     '<textarea data-gap-payload rows="8" style="width:100%"></textarea>'+
     '<nav><button data-gap-prev>前へ</button> <span data-gap-count></span> <button data-gap-next>次へ</button></nav>'+
     '<div style="max-height:15rem;overflow:auto"><table><thead><tr><th>原文</th><th>観点</th><th>方式</th><th>状態</th></tr></thead>'+
@@ -1143,7 +1144,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         $('[data-gap-source]').textContent=JSON.stringify({source:d.source,context:d.context},null,2)
         $('[data-gap-compare]').textContent=JSON.stringify({requirements:d.requirements||[],mode:d.mode,inputDigest:d.inputDigest},null,2)
       }
-      if(operation==='gap-recheck')gapParameters('gap-input',{obligationId:d.obligationId})
+      if(operation==='gap-recheck'||operation==='gap-negative-compare')gapParameters('gap-input',{obligationId:d.obligationId})
     }catch(e){$('[data-gap-result]').textContent=e.message}
   }
   $('[data-gap-prev]').onclick=()=>{gapOffset=Math.max(0,gapOffset-50);gapParameters('gap-page',{offset:gapOffset,limit:50});$('[data-gap-run]').click()}

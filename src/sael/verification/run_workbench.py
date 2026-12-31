@@ -402,7 +402,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             return reference_workbench.action(root, shard, ledger.db, operation, actor, reason, payload)
         finally:
             ledger.close()
-    if operation in ('gap-create', 'gap-page', 'gap-input', 'gap-submit', 'gap-transition', 'gap-recheck'):
+    if operation in ('gap-create', 'gap-page', 'gap-input', 'gap-submit', 'gap-transition', 'gap-recheck', 'gap-negative-compare'):
         import review_workbench
         ledger = open_shard(root, dg, shard)
         if ledger is None:

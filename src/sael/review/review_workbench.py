@@ -74,14 +74,17 @@ def create_plan(db, shard, policy, actor):
     return body
 
 
-def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(), recheck=None):
+def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(), recheck=None, prior=None):
     plan = load_plan(db, plan_id)
     ob = next((o for o in plan['obligations'] if o['reviewObligationId'] == obligation_id), None)
     if not ob or ob['exemptReason']:
         raise ValueError('review obligation unavailable')
     if not isinstance(source, dict) or source.get('occurrenceId') != ob['occurrenceId'] or not source.get('digest'):
         raise ValueError('source binding required')
-    package = review.build_input(ob, source, requirements=requirements, context=context)
+    stage = ob.get('reviewStage', 'BLIND')
+    if stage == 'COMPARE' and prior is None:
+        raise ValueError('blind result required before comparison')
+    package = review.build_input(ob, source, requirements=requirements, context=context, prior=prior, stage=stage)
     if recheck is not None:
         if ob['mode'] == 'BLIND_REVIEW':
             raise ValueError('fix verification requires a non-blind review')
@@ -141,6 +144,19 @@ def action(root, shard, db, operation, actor, reason, payload):
     if operation == 'gap-recheck':
         obligation = create_recheck(db, plan, payload['findingId'], actor)
         return dict(obligationId=obligation['reviewObligationId'])
+    if operation == 'gap-negative-compare':
+        original = next((o for o in plan['obligations'] if o['reviewObligationId'] == payload.get('obligationId')), None)
+        if not original or original['mode'] != 'NEGATIVE_REVIEW' or original.get('reviewStage', 'BLIND') != 'BLIND':
+            raise ValueError('blind negative review required')
+        row = db.execute('SELECT body FROM gap_review_results WHERE id=?', (original['reviewObligationId'],)).fetchone()
+        if not row:
+            raise ValueError('record blind result before comparison')
+        ident = 'REV-' + planner.digest([plan['id'], original['reviewObligationId'], 'COMPARE'])[:24]
+        comparison = dict(original, reviewObligationId=ident, reviewStage='COMPARE',
+                          blindObligationId=original['reviewObligationId'], exemptReason=None)
+        db.execute('INSERT OR IGNORE INTO gap_review_rechecks VALUES (?,?,?)',
+                   (ident, plan['id'], json.dumps(comparison, ensure_ascii=False)))
+        return dict(obligationId=ident)
     if operation == 'gap-transition':
         return transition(db, payload['findingId'], payload['state'], actor, reason,
                           recheck_id=payload.get('recheckObligationId'), plan=plan,
@@ -167,10 +183,13 @@ def action(root, shard, db, operation, actor, reason, payload):
                        extractionPerspectiveRevision=ob['extractionPerspectiveRevision'])
     if operation == 'gap-input':
         requirements = []
+        negative_decisions = []
         for result in db.execute('SELECT payload FROM results'):
             record = json.loads(result[0]).get('outputRecord') or {}
             if record.get('occurrenceId') == ob['occurrenceId'] and record.get('perspectiveId') == ob['extractionPerspectiveId']:
                 requirements.extend(record.get('requirements', []))
+                if record.get('disposition') in ('NO_REQUIREMENT', 'NOT_APPLICABLE'):
+                    negative_decisions.append(record)
         context = []
         for target in ref.get('requires', []):
             related = shard['occurrenceRefs'].get(target['occurrenceId']) or {}
@@ -207,8 +226,14 @@ def action(root, shard, db, operation, actor, reason, payload):
             fix = dict(findingId=recheck_finding_id, finding=finding['finding'],
                        description=finding['fixDescription'], candidate=finding['fixCandidate'],
                        candidateDigest=finding['fixCandidateDigest'], proposedAt=finding['fixProposedAt'])
+        prior = None
+        if ob.get('reviewStage') == 'COMPARE':
+            row = db.execute('SELECT body FROM gap_review_results WHERE id=?', (ob['blindObligationId'],)).fetchone()
+            if not row:
+                raise ValueError('blind result unavailable')
+            prior = [dict(blindResult=json.loads(row[0]), negativeDecisions=negative_decisions)]
         return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context,
-                             recheck=fix)
+                             recheck=fix, prior=prior)
     if operation == 'gap-submit':
         row = db.execute('SELECT body FROM gap_review_inputs WHERE id=? AND plan_id=?', (ident, plan['id'])).fetchone()
         if not row:
