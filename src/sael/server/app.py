@@ -5128,6 +5128,25 @@ class Handler(BaseHTTPRequestHandler):
             data, fmt = registered_original(model, original[2])
             return self.send(data, mime="application/pdf" if fmt == "pdf" else "application/octet-stream",
                              attachment="document.docx" if fmt == "docx" else None)
+        paragraph = re.fullmatch(r"/api/document-paragraph/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if paragraph:
+            from sael.core.document_source import docx_paragraph, registered_original
+            model = next((m for m in versions if m.snapshot_id == paragraph[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "unit" or not re.fullmatch(r"[1-9][0-9]{0,4}", pairs[0][1]):
+                return self.error(400, "Invalid paragraph")
+            provenance = model.records.get(paragraph[2], {}).get("documentSource")
+            if not provenance or provenance.get("format") != "docx":
+                return self.error(404, "DOCX not found")
+            unit = int(pairs[0][1])
+            if unit > len(provenance["locations"]):
+                return self.error(404, "Paragraph not found")
+            data, _ = registered_original(model, paragraph[2])
+            text = docx_paragraph(data, unit)
+            return self.send(encode(dict(unit=unit, unitCount=len(provenance["locations"]), text=text,
+                                         documentHash=provenance["hash"], snapshotId=model.snapshot_id)))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right

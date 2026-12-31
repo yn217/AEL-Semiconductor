@@ -185,3 +185,7 @@ main section h2:has(.command-menu[open]){position:relative;z-index:5}
 body[data-density] :is(#work-commands,.pane-commands,.command-popup) button{min-height:var(--control-height)}
 body[data-density] #work-mode [role=tab]{min-height:var(--control-height)}
 body[data-density] :is(#trace-dock tbody tr,.pattern-index tr,.navigator-row){height:var(--row-height)}
+.original-docx-dialog{width:min(760px,90vw);max-height:85vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px}
+.original-docx-dialog::backdrop{background:rgb(2 9 20/.68)}
+.original-docx-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;min-height:12em;max-height:55vh;overflow:auto;background:var(--bar);border:1px solid var(--line);border-radius:6px;padding:14px}
+.original-docx-dialog button{margin:4px}

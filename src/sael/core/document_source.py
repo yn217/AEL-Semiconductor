@@ -132,6 +132,19 @@ def pdf_page_has_text(data, unit):
     return bool(text.strip())
 
 
+def docx_paragraph(data, unit):
+    """Read the same numbered paragraph used by extraction from pinned DOCX bytes."""
+    import io
+    if type(unit) is not int or not 1 <= unit <= MAX_UNITS:
+        raise ValueError("Invalid paragraph number")
+    for index, text in enumerate(document_units(io.BytesIO(data), "docx"), 1):
+        if index == unit:
+            return text
+        if index >= MAX_UNITS:
+            break
+    raise ValueError("Paragraph not found")
+
+
 def extract(path):
     from source_index import Changed, version
     fmt = path.suffix.lower().lstrip(".")

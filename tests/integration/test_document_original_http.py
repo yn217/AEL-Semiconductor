@@ -67,7 +67,16 @@ class DocumentOriginalHTTP(unittest.TestCase):
                         with urlopen(f"{base}/api/document-location/{model.snapshot_id}/{aid}?line={loc['firstLine']}") as response:
                             data = json.load(response)
                         self.assertEqual(data["location"]["unit"], 2)
+                    paragraph_url = f"{base}/api/document-paragraph/{model.snapshot_id}/{ids[docx]}"
+                    with urlopen(paragraph_url + "?unit=2", timeout=10) as response:
+                        paragraph = json.load(response)
+                    self.assertEqual((paragraph["unit"], paragraph["text"]), (2, "Second"))
+                    self.assertEqual(paragraph["documentHash"], model.records[ids[docx]]["documentSource"]["hash"])
                     self.assertEqual({p: p.read_bytes() for p in originals}, originals)
+                    docx.write_bytes(b"changed outside Workbench")
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(paragraph_url + "?unit=2", timeout=10)
+                    self.assertEqual(error.exception.code, 409)
                     pdf.write_bytes(b"changed outside Workbench")
                     with self.assertRaises(HTTPError) as error:
                         urlopen(f"{base}/api/document-original/{model.snapshot_id}/{ids[pdf]}")

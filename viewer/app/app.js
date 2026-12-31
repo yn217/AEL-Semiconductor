@@ -3,6 +3,7 @@ import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/a
 import {clearManualSessionDrafts} from '../features/gap-review/session-draft.mjs'
 import {clearReviewSessionDrafts} from '../features/spec-rtl/review-session-drafts.mjs'
 import {showOriginalPdf} from '../components/original-pdf.mjs'
+import {showOriginalDocx} from '../components/original-docx.mjs'
 import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId,workspacePaneFocus} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
@@ -3718,6 +3719,12 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
             const preview=document.createElement('button')
             preview.type='button';preview.textContent='原PDFを並べて表示'
             preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount,target)
+            name.append(preview)
+          }
+          if(data.format==='docx'){
+            const preview=document.createElement('button')
+            preview.type='button';preview.textContent='原DOCXの段落を並べて表示'
+            preview.onclick=()=>showOriginalDocx(snapshot.snapshotId,art,unit,data.path,data.documentHash)
             name.append(preview)
           }
         }
