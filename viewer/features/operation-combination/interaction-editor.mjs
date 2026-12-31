@@ -4,7 +4,7 @@ export function createInteractionEditor(root,raw){
   const toggle=node('button','JSON を直接編集'),form=node('fieldset')
   toggle.type='button';root.append(toggle,form)
   let candidate=null,operations={},group='steps',index=0,rawMode=false,flush=()=>{}
-  const groups=[['steps','ステップ'],['occurrences','動作'],['relations','時間関係'],
+  const groups=[['steps','ステップ'],['initialConditions','初期条件'],['occurrences','動作'],['relations','時間関係'],
     ['resourceBindings','資源割当'],['resourceRelations','資源関係'],['expectations','期待値']]
   function field(label,value,kind='text',options=[]){
     const wrap=node('label',label+' '),input=node(kind==='select'?'select':kind==='json'?'textarea':'input')
@@ -27,7 +27,7 @@ export function createInteractionEditor(root,raw){
   }
   function draw(){
     form.replaceChildren(node('legend','ケースの構造'))
-    const title=field('題名',candidate.title),initial=field('初期条件',candidate.initial)
+    const title=field('題名',candidate.title)
     const tabs=node('select')
     for(const [key,label] of groups){const o=node('option',label);o.value=key;tabs.append(o)}
     tabs.value=group;form.append(tabs)
@@ -39,7 +39,10 @@ export function createInteractionEditor(root,raw){
     const add=(key,label,kind='text',options=[])=>readers[key]=field(label,item[key],kind,options)
     if(item){
       if(group==='steps'){
-        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON）','json')
+        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON 配列）','json')
+      }else if(group==='initialConditions'){
+        add('id','ID');add('observable','観測対象（JSON）','json');add('phase','Phase','select',['pre','sample','post'])
+        add('domainRef','Clock domain');add('predicateText','条件');add('sourceAnchorRefs','原文 ID','list')
       }else if(group==='occurrences'){
         add('id','ID')
         const operation=add('operationId','動作','select',Object.keys(operations)).input
@@ -54,33 +57,33 @@ export function createInteractionEditor(root,raw){
           phase.value=choices.includes(previous)?previous:''
         }
         add('stepRef','ステップ','select',ids('steps'))
-        add('transactionRef','Transaction');add('resourceLabel','資源ラベル')
+        add('transactionLabel','Transaction');add('resourceLabels','資源ラベル','list')
       }else if(group==='relations'){
         add('kind','関係','select',['same_edge','before','during','overlap','interrupted_by'])
         add('domainRef','Clock domain');add('from','開始動作','select',ids('occurrences'))
         add('to','相手動作','select',ids('occurrences'))
         add('fromEnd','開始側の終端','select',ids('occurrences'));add('toEnd','相手側の終端','select',ids('occurrences'))
         add('minOffset','最小差','number');add('maxOffset','最大差','number')
+        add('sourceAnchorRefs','原文 ID','list')
       }else if(group==='resourceBindings'){
         add('label','ラベル');add('resourceRef','資源 ID');add('coordinates','座標（JSON）','json')
       }else if(group==='resourceRelations'){
         add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
-        add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象')
-        add('value','期待値');add('sourceAnchorRefs','原文 ID','list')
+        add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象（JSON）','json')
+        add('expectation','期待値と根拠（JSON）','json');add('obligationRefs','義務 ID','list')
       }
     }
     flush=()=>{
       const values=Object.fromEntries(Object.entries(readers).map(([key,read])=>[key,read()]))
       if(item){
         for(const [key,value] of Object.entries(values)){
-          if(key==='value'&&group==='expectations')item[key]=value
-          else if(value===undefined||value==='')delete item[key]
+          if(value===undefined||value==='')delete item[key]
           else item[key]=value
         }
       }
-      candidate.title=title();candidate.initial=initial()
+      candidate.title=title()
     }
     const move=(nextGroup,nextIndex)=>{
       try{flush();group=nextGroup;index=nextIndex;draw()}
@@ -96,12 +99,13 @@ export function createInteractionEditor(root,raw){
         while(items.some(x=>x.id==='NEW-'+n))n++
         const id='NEW-'+n
         const defaults={
-          steps:{id,edge:0,domainRef:'CLK',stimuli:{}},
-          occurrences:{id,operationId:Object.keys(operations)[0]||'',phaseId:'request',stepRef:step},
-          relations:{kind:'same_edge',domainRef:'CLK',from:occ,to:'',minOffset:0,maxOffset:0},
+          steps:{id,edge:0,domainRef:candidate.domainRef,stimuli:[]},
+          initialConditions:{id,domainRef:candidate.domainRef,phase:'pre',observable:{},predicateText:'',sourceAnchorRefs:[]},
+          occurrences:{id,operationId:Object.keys(operations)[0]||'',phaseId:operations[Object.keys(operations)[0]]?.phases?.[0]?.id||'',stepRef:step},
+          relations:{kind:'same_edge',domainRef:candidate.domainRef,from:occ,to:'',minOffset:0,maxOffset:0,sourceAnchorRefs:[]},
           resourceBindings:{label:id,resourceRef:'',coordinates:{}},
           resourceRelations:{kind:'distinct',leftLabel:'',rightLabel:''},
-          expectations:{id,stepRef:step,phase:'sample',observable:'',value:'',sourceAnchorRefs:[]}
+          expectations:{id,stepRef:step,phase:'sample',observable:{},expectation:{kind:'undefined',sourceAnchorRefs:[]},obligationRefs:[]}
         }
         items.push(defaults[group]);index=items.length-1;draw()
       }catch(error){alert(error.message)}
@@ -121,8 +125,13 @@ export function createInteractionEditor(root,raw){
     }catch(error){alert(error.message)}
   }
   return {
-    load(value,ops){candidate=structuredClone(value);operations=ops;group='steps';index=0;rawMode=false
-      raw.parentElement.hidden=true;form.hidden=false;toggle.textContent='JSON を直接編集';draw()},
+    load(value,ops){candidate=structuredClone(value);operations=ops;group='steps';index=0
+      // Legacy preview tables have a different shape from canonical records.
+      const legacy=value.kind!=='InteractionCase'
+      rawMode=legacy;toggle.hidden=legacy;raw.parentElement.hidden=!legacy;form.hidden=legacy
+      toggle.textContent='JSON を直接編集'
+      if(legacy)raw.value=JSON.stringify(candidate,null,2)
+      else draw()},
     read(){if(rawMode)return JSON.parse(raw.value);flush();return structuredClone(candidate)}
   }
 }

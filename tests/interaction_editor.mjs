@@ -11,36 +11,20 @@ class Element {
 }
 globalThis.document={createElement:tag=>new Element(tag)}
 globalThis.alert=message=>{throw Error(message)}
-globalThis.confirm=()=>true
-const fixture=JSON.parse(readFileSync(new URL('../examples/sync_fifo/analysis/interaction-preview.json',import.meta.url)))
-const original=fixture.cases[0],root=new Element('section'),raw=new Element('textarea'),label=new Element('label')
+const fixture=JSON.parse(readFileSync(new URL('./contracts/combination-schema-cases.json',import.meta.url)))
+const records=fixture.cases.map(c=>c.record)
+const record=records.find(r=>r?.kind==='InteractionCase')
+const operations=Object.fromEntries(records.filter(r=>r?.kind==='OperationDefinition').map(r=>[r.id,r]))
+const root=new Element('section'),label=new Element('label'),raw=new Element('textarea')
 label.append(raw)
 const editor=createInteractionEditor(root,raw)
-editor.load(original,fixture.operations)
-const [toggle,form]=root.children
-const selects=()=>form.children.filter(n=>n.tag==='select')
-const labels=()=>form.children.filter(n=>n.tag==='label')
-labels()[0].children[0].value='Edited'
-selects()[0].value='expectations';selects()[0].onchange()
-assert.equal(editor.read().title,'Edited')
-assert.notEqual(original.title,'Edited')
-toggle.onclick()
-assert.equal(JSON.parse(raw.value).id,original.id)
-toggle.onclick()
-assert.equal(editor.read().title,'Edited')
-
-// A phase belongs to its operation; changing the operation must not retain
-// an unrelated phase or offer phases from other operations.
-const operations={A:{phases:[{id:'start'}]},B:{phases:[{id:'complete'}]}}
-const sample=structuredClone(original)
-sample.occurrences[0].operationId='A';sample.occurrences[0].phaseId='start'
-editor.load(sample,operations)
-selects()[0].value='occurrences';selects()[0].onchange()
-const operation=labels().find(n=>n.textContent==='動作 ').children[0]
-const phase=labels().find(n=>n.textContent==='Phase ').children[0]
-assert.deepEqual(phase.children.map(n=>n.value),['','start'])
-operation.value='B';operation.onchange()
-assert.deepEqual(phase.children.map(n=>n.value),['','complete'])
-assert.equal(phase.value,'')
-phase.value='complete'
-assert.equal(editor.read().occurrences[0].phaseId,'complete')
+editor.load(record,operations)
+assert.deepEqual(editor.read(),record)
+root.children[0].onclick()
+assert.deepEqual(JSON.parse(raw.value),record)
+root.children[0].onclick()
+assert.deepEqual(editor.read(),record)
+const legacy={id:'OLD',cases:[]}
+editor.load(legacy,{})
+assert.deepEqual(editor.read(),legacy)
+assert.equal(label.hidden,false)

@@ -6532,8 +6532,9 @@ class Handler(BaseHTTPRequestHandler):
                         context.pop("records")
                         context.pop("sourceBases", None)
                         return self.send(encode(context))
-                    _, cases, _ = drafts.source(model)
+                    operations, cases, _ = drafts.source(model)
                     original = cases[params["case"]]
+                    context["operations"] = operations
                     context["case"] = context["records"].get(original["id"], dict(original, lifecycle="draft",
                                                                                  baseSnapshotId=model.snapshot_id))
                     bases = context.pop("sourceBases", {})

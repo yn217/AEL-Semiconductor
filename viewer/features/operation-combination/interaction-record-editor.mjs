@@ -1,6 +1,6 @@
 import {changeNoticeKey,validChangeNotice} from '../../services/connection.mjs'
-import {bindTextHistory} from '../../state/text-history.mjs'
 import {threeWayChanges} from '../spec-rtl/three-way-diff.mjs'
+import {createInteractionEditor} from './interaction-editor.mjs'
 
 // Edit a canonical interaction as a local, unapproved record.
 export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
@@ -10,6 +10,9 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   dialog.style.cssText='width:min(900px,94vw);max-height:92vh;overflow:auto'
   status.setAttribute('role','status')
   const field=make('textarea'),reason=make('input'),save=make('button','候補を保存')
+  const form=make('section'),raw=make('label','ケース JSON')
+  raw.hidden=true;raw.append(field)
+  const structured=createInteractionEditor(form,field)
   const comparison=make('details'),summary=make('summary','全候補の基準版・現行版・候補の差分'),diff=make('pre')
   comparison.append(summary,diff);comparison.hidden=true
   const reload=make('button','最新版を再読込'),rebase=make('button','現行版と照合して再設定'),close=make('button','閉じる')
@@ -17,16 +20,17 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   field.setAttribute('aria-label','動作組合せ JSON');field.style.cssText='width:100%;height:40vh;font-family:monospace'
   reason.placeholder='変更理由';reason.setAttribute('aria-label','変更理由')
   save.disabled=true;rebase.hidden=true
-  const history=bindTextHistory(field,()=>{dirty=true})
-  dialog.append(title,status,comparison,field,history.undo,history.redo,reason,save,rebase,reload,close);document.body.append(dialog);dialog.showModal()
+  dialog.append(title,status,comparison,form,raw,reason,save,rebase,reload,close);document.body.append(dialog);dialog.showModal()
   const controller=new AbortController(),headers={'X-SAEL-Session':snapshot.session||''}
   let context=null,dirty=false,saving=false,rebasing=false,reviewed=[]
-  field.oninput=reason.oninput=()=>{dirty=true}
+  dialog.addEventListener('input',()=>{dirty=true})
+  dialog.addEventListener('change',()=>{dirty=true})
   async function load(){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,case:id})
     const response=await request('/api/v1/interaction-record-draft?'+query,{signal:controller.signal,headers})
     if(!response.ok)throw Error('候補を取得できません。')
-    reload.hidden=true;dirty=rebasing=false;reviewed=[];context=await response.json();field.value=JSON.stringify(context.case,null,2);history.reset(field.value)
+    reload.hidden=true;dirty=rebasing=false;reviewed=[];context=await response.json();field.value=JSON.stringify(context.case,null,2)
+    structured.load(context.case,context.operations||{})
     status.textContent='候補版 '+context.revision+' · '+(context.stale?'元の版が変更されています。':'未承認')
     save.disabled=!!context.stale;rebase.hidden=!context.stale
     if(context.stale){
@@ -44,8 +48,8 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   rebase.onclick=()=>{
     try{
       if(!confirm('表示された全候補の差分を確認しましたか？ 自動統合は行いません。'))return
-      const record=JSON.parse(field.value);record.baseSnapshotId=snapshot.snapshotId;record.lifecycle='draft'
-      field.value=JSON.stringify(record,null,2);history.record(field.value);context.baseDigest=context.currentBaseDigest
+      const record=structured.read();record.baseSnapshotId=snapshot.snapshotId;record.lifecycle='draft'
+      field.value=JSON.stringify(record,null,2);structured.load(record,context.operations||{});context.baseDigest=context.currentBaseDigest
       rebasing=dirty=true;save.disabled=false;rebase.hidden=true;comparison.hidden=true
       status.textContent='他の候補も現行版で参照を再検査します。'
     }catch{status.textContent='JSONを確認してください。'}
@@ -53,9 +57,9 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
   save.onclick=async()=>{
     if(!context||saving)return
     try{
-      const record=JSON.parse(field.value)
+      const record=structured.read()
       if(record.id!==id||!reason.value.trim())throw Error('IDと変更理由を確認してください。')
-      saving=true;save.disabled=close.disabled=field.disabled=reason.disabled=true
+      saving=true;form.inert=true;save.disabled=close.disabled=field.disabled=reason.disabled=true
       const response=await request('/api/v1/interaction-record-draft',{method:'POST',signal:controller.signal,
         headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:context.baseDigest,
@@ -64,7 +68,7 @@ export function openInteractionRecordEditor({id,snapshot,request,onSaved}){
       if(!response.ok)throw Error('形式と参照を確認してください。')
       const saved=await response.json();dirty=false;onSaved(saved);dialog.close()
     }catch(error){status.textContent=error.message}
-    finally{saving=false;save.disabled=close.disabled=field.disabled=reason.disabled=false}
+    finally{saving=false;form.inert=false;save.disabled=close.disabled=field.disabled=reason.disabled=false}
   }
   close.onclick=()=>{if(!saving&&(!dirty||confirm('未保存の変更を破棄しますか？'))){dirty=false;dialog.close()}}
   dialog.addEventListener('cancel',event=>{if(saving||dirty&&!confirm('未保存の変更を破棄しますか？'))event.preventDefault();else dirty=false})
