@@ -300,7 +300,10 @@ def resolve(source, anchor, search=True, *, verify_span=False, cancel_event=None
                 source.check(stream)
             return _result("ambiguous", matches[:2])
     if matches:
-        return _result("resolved", matches)
+        # A hash alone cannot locate copies at different columns. Without the
+        # original text, the scan above only checked the old column, so it
+        # cannot establish uniqueness in the new source.
+        return _result("resolved" if old else "changed", matches)
     return _result("changed" if changed else "missing")
 
 

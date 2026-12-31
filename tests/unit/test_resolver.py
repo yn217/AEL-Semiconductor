@@ -19,6 +19,22 @@ def record(path):
 
 
 class ResolverTest(unittest.TestCase):
+    def test_hash_only_relocation_cannot_prove_uniqueness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "old.sv"
+            old.write_text("assign x = y;\n", encoding="utf8")
+            baseline = open_source(old)
+            statement = "assign x = y;"
+            anchor = dict(locator=dict(type="range", textHash=sha256(statement.encode()).hexdigest()),
+                          snapshot=dict(contentHash=baseline.hash, span=dict(
+                              startLine=1, startColumn=1, endLine=1, endColumn=len(statement)+1)))
+            new = Path(tmp) / "new.sv"
+            new.write_text(statement + "\n  " + statement + "\n", encoding="utf8")
+            with patch("resolver._known", {}):
+                result = resolve(open_source(new), anchor)
+            self.assertNotEqual(result["status"], "resolved")
+            self.assertIsNone(result["span"])
+
     def test_page_lexical_context_and_markdown_cell_coordinates(self):
         with tempfile.TemporaryDirectory() as tmp:
             md = Path(tmp) / "spec.md"
