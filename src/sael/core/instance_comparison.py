@@ -28,6 +28,7 @@ def definition_instances(result, definition, offset=0, limit=50, *, index=None, 
     items = []
     for row in rows[offset:offset + limit]:
         items.append(dict(path=row['path'], parameters=row.get('parameters') or {},
+                              parameterBindings=row.get('parameterBindings') or [],
                               ports=[dict(name=p['name'], direction=p.get('direction'),
                                           width=(p.get('width') or {}).get('resolved'))
                                      for p in row.get('ports', [])],

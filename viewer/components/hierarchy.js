@@ -325,7 +325,9 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 const response=await fetch('/api/elaboration/'+snapshotId+'?'+params,{headers})
                 if(!response.ok)throw Error('インスタンスを取得できません。')
                 const data=await response.json()
-                if(ticket!==request||!panel.isConnected||data.snapshotId!==snapshotId)return
+                if(ticket!==request||!panel.isConnected)return
+                if(data.snapshotId!==snapshotId||(profileId&&data.profileId!==profileId))
+                  throw Error('インスタンス比較の版または profile が一致しません。')
                 panel.replaceChildren(element('p','展開済み '+data.total+' 件'+(data.partial?' · 部分結果':'')))
                 const table=element('table'), head=element('tr')
                 head.append(element('th','項目'))

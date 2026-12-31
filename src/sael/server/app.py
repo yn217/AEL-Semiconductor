@@ -4838,7 +4838,7 @@ class Handler(BaseHTTPRequestHandler):
                     model.definition_instance_index = cached
                 comparison = definition_instances(result, query["definition"], offset, limit=8, index=cached[1],
                                                   selected=query.get("selected"))
-                return self.send(encode(dict(snapshotId=model.snapshot_id, **comparison)))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **comparison)))
             impact = None
             # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.
             previous = next((m for m in versions[1:] if getattr(m, "elaboration_result", None) is not None), None) \

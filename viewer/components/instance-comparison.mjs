@@ -11,8 +11,19 @@ export function compareInstanceFields(instances) {
     fields.get(key).values[index]=value
   }
   instances.forEach((instance,index)=>{
-    for(const [name,value] of Object.entries(instance.parameters||{}))
+    const bindings=new Map((instance.parameterBindings||[]).map(binding=>[binding.parameterRef,binding]))
+    for(const [name,value] of Object.entries(instance.parameters||{})){
+      if(bindings.has(name))continue
       add('parameter '+name,'parameter',index,known(value)?{state:'known',text:String(value)}:{state:'unknown'})
+    }
+    for(const [name,binding] of bindings){
+      add('parameter '+name,'parameter',index,binding.resolution==='resolved'&&known(binding.value)?
+        {state:'known',text:String(binding.value)}:{state:'unknown'})
+      add('parameter source '+name,'parameter',index,known(binding.source)?
+        {state:'known',text:String(binding.source)}:{state:'unknown'})
+      add('parameter type '+name,'parameter',index,known(binding.typeRef)?
+        {state:'known',text:String(binding.typeRef)}:{state:'unknown'})
+    }
     for(const port of instance.ports||[]){
       if(!port?.name)continue
       for(const [field,label] of [['width','port width '],['direction','port direction ']]){

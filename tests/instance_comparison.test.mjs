@@ -37,3 +37,14 @@ test('frontend direction enums compare with canonical directions',()=>{
   assert.equal(rows.find(r=>r.key==='port direction a').state,'same')
   assert.equal(rows.find(r=>r.key==='port width a').state,'different')
 })
+
+test('type parameters and unresolved bindings use frontend resolution',()=>{
+  const rows=compareInstanceFields([
+    {parameterBindings:[{parameterRef:'T',resolution:'resolved',value:'logic [7:0]',source:'default',typeRef:'logic [7:0]'}]},
+    {parameters:{T:'guessed'},parameterBindings:[{parameterRef:'T',resolution:'unknown'}]}
+  ])
+  const value=rows.find(r=>r.key==='parameter T')
+  assert.deepEqual(value.values.map(v=>v.state),['known','unknown'])
+  assert.equal(value.state,'unknown')
+  assert.equal(rows.find(r=>r.key==='parameter source T').hasUnknown,true)
+})
