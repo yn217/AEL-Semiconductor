@@ -13,6 +13,14 @@ def bits(value, signed=False):
 
 
 class EvalResultTests(unittest.TestCase):
+    def test_enum_and_quantity_result_preserve_type_metadata(self):
+        for literal in (dict(type='Enum', value='IDLE', enumRef='state_t'),
+                        dict(type='Quantity', value='12345678901234567890', unit='cycles')):
+            with self.subTest(literal=literal):
+                result = m.eval_result(dict(status='value', value=literal, inputDigest='test'))
+                self.assertEqual(result['value'], literal)
+                self.assertContractOk(result)
+
     def assertContractOk(self, result):
         self.assertEqual(m.result_problems(result), [])
 
