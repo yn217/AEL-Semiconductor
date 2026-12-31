@@ -9,7 +9,7 @@ def evaluate_registered(model, gap):
 
     Missing targets or unsupported kinds cannot establish resolution.
     """
-    kind = gap["gapKind"]
+    kind = gap.get("gapKind")
     if kind not in ("missing_expected", "evidence_unconfirmed", "conflict", "conflicting_rules"):
         raise GapConflict("No evaluator for this gap kind")
     cases = {}

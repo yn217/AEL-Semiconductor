@@ -10,6 +10,21 @@ from sael.combination.formal_gap_read import (registered_gaps, registered_gap_re
 
 
 class FormalGapReadTest(unittest.TestCase):
+    def test_conflict_rules_do_not_substitute_missing_or_other_profile_cases(self):
+        target = dict(kind='interaction_expectation', caseRef='C', expectationId='E')
+        record = dict(id='G', gapKind='conflict', profileId='p', lifecycle='draft', reason='conflict',
+                      sourceAnchorRefs=[], searchScope=dict(inspectedUnitRefs=['U'], missingUnitRefs=[]),
+                      targets=[target])
+        case = dict(kind='InteractionCase', profileId='p', lifecycle='draft',
+                    expectations=[dict(id='E', expectation=dict(kind='literal', value=1, sourceAnchorRefs=[]))])
+        model = SimpleNamespace(profile='p', snapshot_id='S', by_kind={'GapRecord': [record]},
+                                resolved={'C'}, records={'C': case}, anchor_spans={})
+        rule = registered_gaps(model)[0]['conflictRules'][0]
+        self.assertTrue(rule['available'])
+        self.assertEqual(rule['expectation']['expectation']['value'], 1)
+        case['profileId'] = 'other'
+        self.assertFalse(registered_gaps(model)[0]['conflictRules'][0]['available'])
+
     def test_registered_action_index_filters_head_and_evidence_actions(self):
         from test_gap_record import ACTION, GAP, model
         from sael.combination.formal_gap_read import registered_gap_actions

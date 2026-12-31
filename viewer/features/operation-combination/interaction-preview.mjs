@@ -718,6 +718,28 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const reviews={candidate:'候補',confirmed:'確認済み',rejected:'却下',stale:'旧版・再確認待ち'}
     panel.append(node('p','正式記録のレビュー · '+(reviews[gap.reviewState]||'候補')+
       (gap.disposition?' · '+gap.disposition:'')))
+    if(gap.group==='conflict'){
+      panel.append(node('p','競合する規則を比較してください。優先順位は自動決定しません。'))
+      const comparison=node('div','')
+      comparison.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px'
+      for(const rule of gap.conflictRules||[]){
+        const card=node('section',''), target=rule.target
+        card.append(node('strong',target.kind==='interaction_expectation'?
+          target.caseRef+' · '+target.expectationId:target.tableRef+' · '+target.outputId))
+        if(rule.available&&rule.cell){
+          card.append(node('p','状態 '+rule.cell.specificationState),
+            node('p','規則 '+(rule.cell.matchedRuleIds||[]).join(', ')),
+            node('p','候補の根拠 '+JSON.stringify(rule.cell.candidateBasis||[])))
+        }else if(rule.available&&rule.expectation){
+          const e=rule.expectation
+          card.append(node('p','観測点 '+e.stepRef+' · '+e.phase+' · '+JSON.stringify(e.observable)),
+            node('p','期待 '+JSON.stringify(e.expectation)),
+            node('p','根拠 '+(e.expectation.sourceAnchorRefs||[]).join(', ')))
+        }else card.append(node('p','規則の内容は未取得です。'))
+        comparison.append(card)
+      }
+      panel.append(comparison)
+    }
     if(gap.scopeIncomplete)panel.append(node('p','検索範囲が不完全なため仕様欠落を確定できません。'))
     panel.append(node('p','確認済み範囲: '+(gap.searchScope.inspectedUnitRefs.join(', ')||'なし')+
       ' · 未取得範囲: '+(gap.searchScope.missingUnitRefs.join(', ')||'なし')))

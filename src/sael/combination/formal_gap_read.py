@@ -17,6 +17,7 @@ GROUPS = {
 
 def registered_gaps(model):
     rows = []
+    tables = {}
     for record in getattr(model, 'by_kind', {}).get('GapRecord', ()):
         if record['profileId'] != model.profile or record['lifecycle'] == 'deprecated':
             continue
@@ -35,12 +36,38 @@ def registered_gaps(model):
             if (key in model.resolved and key in model.anchor_spans
                     and model.records.get(key, {}).get('kind') == 'Anchor'):
                 anchors[key] = dict(artifact=model.records[key]['artifact'], span=model.anchor_spans[key])
+        rules = []
+        if group == 'conflict':
+            for target in targets:
+                rule = dict(target=target, available=False)
+                if target['kind'] == 'interaction_expectation':
+                    case_id = target['caseRef']
+                    case = model.records.get(case_id) or {}
+                    if (case_id in model.resolved and case.get('kind') == 'InteractionCase'
+                            and case.get('profileId') == model.profile and case.get('lifecycle') != 'deprecated'):
+                        matches = [e for e in case.get('expectations', ()) if e['id'] == target['expectationId']]
+                        if len(matches) == 1:
+                            rule.update(available=True, expectation=matches[0])
+                elif target['kind'] == 'decision_cell':
+                    from sael.combination.canonical_combination_read import table
+                    key = target['tableRef']
+                    if key not in tables:
+                        tables[key] = table(model, key) if key in model.resolved else None
+                    if tables[key]:
+                        try:
+                            cell = tables[key][1].cell_at(target['selections'], target['outputId'])
+                        except ValueError:
+                            pass
+                        else:
+                            rule.update(available=True, cell=cell)
+                rules.append(rule)
         rows.append(dict(id=record['id'], formal=True, group=group, gapKind=kind,
                          gapClass=group, caseRefs=cases, expectationRefs=expectations,
                          sourceAnchorRefs=record['sourceAnchorRefs'], expectations=[],
                          snapshotId=model.snapshot_id, profileId=model.profile,
                          lifecycle=record['lifecycle'], scopeIncomplete=incomplete,
-                         reason=record['reason'], searchScope=scope, targets=targets, anchors=anchors))
+                         reason=record['reason'], searchScope=scope, targets=targets, anchors=anchors,
+                         conflictRules=rules))
     return sorted(rows, key=lambda row: row['id'])
 
 
