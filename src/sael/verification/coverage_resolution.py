@@ -163,7 +163,7 @@ def generated_cell(root, scope, sid, member_id):
     if not isinstance(member_id, str) or not 1 <= len(member_id) <= 1024:
         raise ValueError("Invalid member ID")
     snap, fresh = coverage_dashboard.selected(root, scope, sid)
-    if not fresh or snap["status"] != "PUBLISHED" or snap["family"] not in ("COV-014", "COV-015", "COV-016", "COV-017"):
+    if not fresh or snap["status"] != "PUBLISHED" or snap["family"] not in ("COV-014", "COV-015", "COV-016", "COV-017", "COV-018"):
         raise ValueError("Current generated coverage snapshot required")
     binding = scope_binding(scope)
     db = coverage_dashboard.readonly(root, "metrics.sqlite3")
@@ -175,6 +175,39 @@ def generated_cell(root, scope, sid, member_id):
     finally:
         db.close()
     refs = json.loads(row[0]) if row else []
+    if snap["family"] == "COV-018":
+        from sequence_workbench import GENERATOR
+        selection = snap["selection"]
+        run, dg, dimension = selection.get("runId"), selection.get("specDigest"), selection.get("dimension")
+        if refs != [run] or run != planner.digest([binding, dg, GENERATOR]) or dimension not in ("state", "transition", "transitionPair"):
+            raise ValueError("Transition identity changed")
+        db = open_store(root, "sequences.sqlite3")
+        try:
+            row = db.execute("SELECT body FROM specs WHERE binding=? AND digest=?", (binding, dg)).fetchone()
+            if not row:
+                raise ValueError("Sequence specification unavailable")
+            policy = json.loads(row[0])["policy"]
+            transitions = policy.get("transitions", [])
+            if dimension == "state":
+                declared = member_id in policy.get("states", [])
+            elif dimension == "transition":
+                declared = any(t["id"] == member_id for t in transitions)
+            else:
+                try:
+                    pair = json.loads(member_id)
+                    by_id = {t["id"]: t for t in transitions}
+                    declared = (isinstance(pair, list) and len(pair) == 2 and planner.canonical(pair) == member_id
+                                and by_id[pair[0]]["to"] == by_id[pair[1]]["from"])
+                except (ValueError, TypeError, KeyError):
+                    declared = False
+            if not declared:
+                raise ValueError("Transition not declared")
+            observed = bool(db.execute("SELECT 1 FROM coverage_items WHERE binding=? AND run=? AND kind=? AND id=?",
+                                       (binding, run, dimension, member_id)).fetchone())
+            return dict(memberId=member_id, runId=run, target=dimension, status="OBSERVED" if observed else "NOT_OBSERVED",
+                        cell=dict(declared=member_id, observed=observed))
+        finally:
+            db.close()
     if len(refs) != 2 or not isinstance(refs[1], str) or not re.fullmatch(r"0|[1-9][0-9]{0,255}", refs[1]):
         raise ValueError("Generated cell reference unavailable")
     run, ordinal = refs

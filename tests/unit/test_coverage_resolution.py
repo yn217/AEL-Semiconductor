@@ -38,6 +38,28 @@ class CoverageResolutionTest(unittest.TestCase):
         db.close()
 
     @patch("coverage_dashboard.selected")
+    def test_transition_cell_separates_declaration_and_observation(self, selected):
+        import sqlite3
+        import ai_task_planner as planner
+        from sequence_workbench import GENERATOR
+        dg = "spec"
+        run = planner.digest([self.binding, dg, GENERATOR])
+        selected.return_value = (dict(status="PUBLISHED", family="COV-018",
+            selection=dict(runId=run, specDigest=dg, dimension="state")), True)
+        db = ledger.open_db(self.root)
+        db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (self.binding, "cell-metric", "idle", 0, 0, 0, 0, 0, 0, 0, json.dumps([run]), "{}", 0, 0))
+        db.close()
+        db = sqlite3.connect(self.root / ".sael/coverage/sequences.sqlite3")
+        db.executescript("CREATE TABLE specs(binding,digest,body); CREATE TABLE coverage_items(binding,run,kind,id);")
+        db.execute("INSERT INTO specs VALUES (?,?,?)", (self.binding, dg, json.dumps(dict(policy=dict(states=["idle"])))))
+        db.commit()
+        db.close()
+        result = resolution.generated_cell(self.root, self.scope, "cell-metric", "idle")
+        self.assertEqual(result["status"], "NOT_OBSERVED")
+        self.assertFalse(result["cell"]["observed"])
+
+    @patch("coverage_dashboard.selected")
     def test_generated_cell_is_scoped_to_exact_target(self, selected):
         import sqlite3
         import ai_task_planner as planner

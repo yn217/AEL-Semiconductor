@@ -171,13 +171,13 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   function cell(tr,content,tag='td'){
     const c=el(tag);if(content instanceof Node)c.append(content);else c.textContent=content??'—';tr.append(c)
   }
-  function hasGeneratedCell(){return ['COV-014','COV-015','COV-016','COV-017'].includes(root.dataset.family)}
+  function hasGeneratedCell(){return ['COV-014','COV-015','COV-016','COV-017','COV-018'].includes(root.dataset.family)}
   async function showGeneratedCell(id){
     const signal=begin();detail.replaceChildren(el('p','生成セルを取得中…'))
     try{
       const result=await api('generated-cell',{snapshotId:metricId,memberId:id},signal)
       if(signal.aborted||dead)return
-      detail.replaceChildren(el('h4','生成セル · '+id),el('p','実行 '+result.runId+' · 番号 '+result.ordinal+
+      detail.replaceChildren(el('h4','対象セル · '+id),el('p','実行 '+result.runId+(result.ordinal!=null?' · 番号 '+result.ordinal:'')+
         (result.target?' · 対象 '+result.target:'')),result.cell==null?el('p','このセルは未生成です。'):
         el('pre',JSON.stringify(result.cell,null,2)))
     }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
@@ -185,7 +185,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   function references(id,refs=[],count=refs.length){
     const box=el('span')
     if(!refs.length){box.textContent='参照なし';return box}
-    if(hasGeneratedCell()){box.append(button('生成セルを表示',()=>showGeneratedCell(id)));return box}
+    if(hasGeneratedCell()){box.append(button('対象セルを表示',()=>showGeneratedCell(id)));return box}
     const target=coverageWorkTarget(root.dataset.family)
     for(const ref of refs){
       if(target?.kind==='source')box.append(button(String(ref),()=>openTarget(id,[ref])))
