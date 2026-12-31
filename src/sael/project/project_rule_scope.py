@@ -62,20 +62,24 @@ def resolve_packs(packs, adopted, project, profile, now):
     packs = list(packs)
     revisions = {}
     digest_revisions = {}
+    pin_counts = {}
     for p in packs:
         if p.get("project") != project:
             continue
         key = (p["packId"], p["revision"])
         revisions.setdefault(key, set()).add(p["digest"])
         digest_revisions.setdefault((p["packId"], p["digest"]), set()).add(p["revision"])
+        exact = (p['packId'], p['revision'], p['digest'])
+        pin_counts[exact] = pin_counts.get(exact, 0) + 1
     out = []
     for p in sorted(packs, key=lambda p: (p["packId"], p["revision"], p["digest"])):
         pin = adopted.get(p["packId"])
         if p.get("project") != project:
             status = "out_of_scope"
-        elif "profiles" in p and not isinstance(p["profiles"], (list, tuple, set)):
+        elif (not isinstance(p.get('profiles'), (list, tuple, set)) or not p['profiles']
+              or any(not isinstance(v, str) or not v for v in p['profiles'])):
             status = "unknown_scope"
-        elif "profiles" in p and profile not in p["profiles"]:
+        elif profile not in p["profiles"]:
             status = "out_of_scope"
         elif p.get("state") != "approved":
             status = "not_approved"
@@ -83,6 +87,8 @@ def resolve_packs(packs, adopted, project, profile, now):
             status = "not_adopted"
         elif len(revisions[(p["packId"], p["revision"])]) != 1:
             status = "revision_conflict"
+        elif pin_counts[(p['packId'], p['revision'], p['digest'])] != 1:
+            status = 'duplicate_pack'
         elif isinstance(pin, dict) and (pin.get("revision"), pin.get("digest")) != (p["revision"], p["digest"]):
             status = "version_mismatch"
         elif isinstance(pin, str) and pin != p["digest"]:

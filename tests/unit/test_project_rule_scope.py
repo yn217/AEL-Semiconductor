@@ -12,6 +12,7 @@ NOW = "2030-01-01T00:00:00Z"
 
 
 def pack(rev, digest, **kw):
+    kw.setdefault('profiles', ['A'])
     return dict(packId="team.fifo", revision=rev, digest=digest, project="P1", state="approved", **kw)
 
 
@@ -44,6 +45,14 @@ class Vectors(unittest.TestCase):
 
 
 class Resolve(unittest.TestCase):
+    def test_missing_scope_and_duplicate_pins_never_apply(self):
+        unscoped = pack(1, 'd')
+        unscoped.pop('profiles')
+        result = prs.resolve_packs([unscoped], {'team.fifo': 'd'}, 'P1', 'A', NOW)
+        self.assertEqual(result[0]['status'], 'unknown_scope')
+        scoped = pack(1, 'd')
+        result = prs.resolve_packs([scoped, dict(scoped)], {'team.fifo': 'd'}, 'P1', 'A', NOW)
+        self.assertEqual([r['status'] for r in result], ['duplicate_pack', 'duplicate_pack'])
     def test_foreign_project_records_do_not_bind_or_conflict(self):
         pin = dict(packId='shared', revision=1, digest='d')
         local = dict(pin, project='P', profiles=['A'], state='approved', parents=[])
