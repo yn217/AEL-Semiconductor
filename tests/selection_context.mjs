@@ -72,3 +72,16 @@ assert.equal(c.accepts(same),false)
   assert.equal(ctx.setTemporal({...event,instanceId:'u1'}).temporal.instanceId,'u0')
   assert.equal(ctx.setTemporal({...event,domainId:'clk2'}).temporal.domainId,'clk')
 }
+
+// Permission scopes must have a stable identity across requests and revocation.
+{
+  const ctx=createSelectionContext({project:'P',profile:'F',snapshotId:'S'})
+  assert.throws(()=>ctx.begin('source',{scope:{role:'reader'}}))
+  assert.throws(()=>ctx.revoke({role:'reader'}))
+  const ticket=ctx.begin('source',{scope:'reader'})
+  assert.throws(()=>ctx.begin('source',{range:{ids:Array(9000).fill('x')}}))
+  assert.equal(ctx.accepts(ticket),true)
+  ctx.revoke('reader')
+  assert.equal(ctx.finish(ticket,'ok','secret'),false)
+  assert.throws(()=>ctx.begin('source',{scope:'reader'}))
+}

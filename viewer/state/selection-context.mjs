@@ -84,12 +84,24 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     if(entry){entry.controller.abort();lanes.delete(lane)}
   }
   function reset(){for(const lane of [...lanes.keys()])stop(lane);views.clear()}
-  function canonicalRange(value,depth=0){
+  function canonicalRange(value,depth=0,budget={remaining:8192}){
     if(depth>8)throw Error('Query range is too deep')
+    budget.remaining-=1+(typeof value==='string'?value.length:0)
+    if(budget.remaining<0)throw Error('Query range is too large')
     if(value===null||typeof value==='string'||typeof value==='boolean'||Number.isFinite(value))return value
-    if(Array.isArray(value))return Object.freeze(value.map(item=>canonicalRange(item,depth+1)))
-    if(value&&Object.getPrototypeOf(value)===Object.prototype)
-      return Object.freeze(Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalRange(value[key],depth+1)])))
+    if(Array.isArray(value)){
+      if(value.length>budget.remaining)throw Error('Query range is too large')
+      return Object.freeze(value.map(item=>canonicalRange(item,depth+1,budget)))
+    }
+    if(value&&Object.getPrototypeOf(value)===Object.prototype){
+      const keys=[]
+      for(const key in value)if(Object.hasOwn(value,key)){
+        budget.remaining-=key.length+1
+        if(budget.remaining<0)throw Error('Query range is too large')
+        keys.push(key)
+      }
+      return Object.freeze(Object.fromEntries(keys.sort().map(key=>[key,canonicalRange(value[key],depth+1,budget)])))
+    }
     throw Error('Invalid query range')
   }
   // Artifact and elaborated-instance IDs may contain path separators or indices.
@@ -384,6 +396,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
       return value()
     },
     begin(lane,options={}){
+      if(options.scope!=null&&!stableId(options.scope))throw Error('Invalid query permission scope')
       if(accessRevoked||revoked.has(options.scope??null))throw Error('Query permission revoked')
       const pane=options.pane??null
       if(pane!==null&&!['spec','rtl','verification'].includes(pane))throw Error('Invalid query pane')
@@ -422,6 +435,7 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
         reset();clearCache();primary=null;temporal=null;condition=null;related=Object.freeze([]);panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
         return value()
       }
+      if(!stableId(scope))throw Error('Invalid query permission scope')
       revoked.add(scope)
       for(const [lane,entry] of [...lanes])if(entry.ticket.scope===scope)stop(lane)
       for(const [key,entry] of cache)if(entry.scope===scope)removeCached(key)
@@ -430,7 +444,10 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
     },
     authorize(scope){
       if(scope===undefined)accessRevoked=false
-      else revoked.delete(scope)
+      else {
+        if(!stableId(scope))throw Error('Invalid query permission scope')
+        revoked.delete(scope)
+      }
     }
   }
 }
