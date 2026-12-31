@@ -19,6 +19,7 @@ RELATIONS = frozenset({
 
 # (kind, element kind searched, pattern). Explicit patterns need a number/label.
 _EXPLICIT = (
+    ("REF-001", "anchor", re.compile(r"\[[^\]\n]+\]\(#([A-Za-z0-9_.:-]+)\)")),
     ("REF-002", "table", re.compile(r"表\s*(\d+(?:-\d+)*)")),
     ("REF-003", "figure", re.compile(r"図\s*(\d+(?:-\d+)*)")),
     ("REF-005", "footnote", re.compile(r"脚注\s*([A-Za-z0-9]+)")),
@@ -66,9 +67,16 @@ def build_index(documents):
     index = {}
     for doc_id, doc in documents.items():
         for el in doc["elements"]:
-            index.setdefault((el["kind"], el["label"]), []).append(
-                {"documentId": doc_id, "revisionId": doc["revisionId"], "sourceId": el["sourceId"],
-                 "occurrenceId": el["occurrenceId"], "scope": el.get("scope")})
+            target = {"documentId": doc_id, "revisionId": doc["revisionId"], "sourceId": el["sourceId"],
+                      "occurrenceId": el["occurrenceId"], "scope": el.get("scope")}
+            keys = {(el["kind"], el["label"])}
+            if el.get("anchor"):
+                keys.add(("anchor", el["anchor"]))
+            for alias in el.get("aliases", ()):
+                if isinstance(alias, dict) and alias.get("approved") is True and isinstance(alias.get("label"), str):
+                    keys.add((el["kind"], alias["label"]))
+            for key in keys:
+                index.setdefault(key, []).append(target)
     return index
 
 
@@ -89,7 +97,7 @@ def resolve(mention, source_doc_id, index, *, revision_constraint=None, scope=No
         return {"targetCandidates": cands[:search_limit], "resolutionState": "SEARCH_INCOMPLETE",
                 "availabilityState": "AVAILABLE", "reason": "search limit reached"}
     same = [c for c in cands if c["documentId"] == source_doc_id]
-    pool = same or cands
+    pool = same if mention.get("targetElementKind") == "anchor" else (same or cands)
     if revision_constraint:
         pool = [c for c in pool if c["revisionId"] == revision_constraint]
     if scope:

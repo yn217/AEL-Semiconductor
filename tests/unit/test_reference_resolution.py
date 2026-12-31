@@ -23,6 +23,17 @@ def fifo_docs():
 
 
 class ReferenceResolutionTest(unittest.TestCase):
+    def test_markdown_anchors_and_approved_aliases_are_document_scoped(self):
+        target = el('T', 'section', '2', 'Reset rules')
+        target.update(anchor='reset-rules', aliases=[{'label': 'Reset', 'approved': True},
+                                                       {'label': 'draft', 'approved': False}])
+        index = rr.build_index({'D': {'revisionId': 'R', 'elements': [target]}})
+        mention = rr.extract_references({'text': '[Reset](#reset-rules)'})[0]
+        self.assertEqual(rr.resolve(mention, 'D', index, revision_constraint='R')['resolutionState'], 'RESOLVED')
+        self.assertEqual(rr.resolve(mention, 'OTHER', index, revision_constraint='R')['resolutionState'], 'NOT_FOUND')
+        self.assertIn(('section', 'Reset'), index)
+        self.assertNotIn(('section', 'draft'), index)
+
     def test_explicit_section_table_figure_footnote(self):
         refs = rr.extract_references(el("O", "section", "1", "2.1節、表2-3、図4-1、脚注1"))
         self.assertEqual({(r["referenceKind"], r["label"]) for r in refs},
