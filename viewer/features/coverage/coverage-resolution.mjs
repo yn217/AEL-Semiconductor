@@ -21,6 +21,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   root.append(heading,status,context,controls,body,actions,detail);host.replaceChildren(root)
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
+  let workContext=null
   let residualReady=false,residualIndex=-1
   let batchKey='',batchOffset=0,batchDone=false
   function clearSelection(){
@@ -181,7 +182,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     if(target?.kind==='tool'){
       const message=el('small')
       box.append(button('関連ツールを開く',()=>{
-        if(!openTool(target.id))message.textContent='この環境では関連ツールを開けません。'
+        if(!openTool(target.id,workContext?{...workContext,obligationId:id}:null))message.textContent='この環境では関連ツールを開けません。'
       }),message)
     }
     if(count>refs.length)box.append(el('small',' 他 '+(count-refs.length)+' 件'))
@@ -242,7 +243,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
         if(!residualReady)selected.clear()
         for(const x of data.items)if(x.approved||x.excluded)selected.delete(x.id)
         updateActions()
-        root.dataset.family=data.family;root.dataset.axis=data.axis
+        root.dataset.family=data.family;root.dataset.axis=data.axis;workContext=data.workContext||null
         status.textContent=data.family+' / '+data.axis+' · '+data.denominatorState+' · '+
           (data.fresh?'入力版一致':'入力版変更あり')+' · 元分母 '+(data.originalDenominator??'不明')+
           ' · 承認 '+data.approved+' · 除外 '+data.excluded+' · 残件 '+(data.remaining??'不明')+

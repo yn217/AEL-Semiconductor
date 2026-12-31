@@ -1,4 +1,5 @@
 import tempfile
+import sqlite3
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -8,6 +9,19 @@ import formal_workbench_gateway as gateway
 
 
 class FormalGatewayTests(unittest.TestCase):
+    def test_locate_is_bound_to_selected_formal_model(self):
+        scope = dict(coverageScopeId="scope", snapshotId="s1", profileId="p", generation=1)
+        with patch("readonly_scope_cache.current_scope", return_value=([], scope)), \
+                patch.object(gateway, "_ledger", side_effect=lambda _: sqlite3.connect(":memory:")), \
+                patch.object(gateway, "_model", return_value=({"obligations": [{"id": "A"}, {"id": "B"}]},
+                                                               {"modelDigest": "digest"})):
+            def locate(oid):
+                return gateway.dispatch("root", "s1", "p", "locate",
+                                        dict(scopeId="scope", modelDigest="digest", obligationId=oid))
+            self.assertEqual(locate("B"), dict(model={"modelDigest": "digest"}, index=1))
+            with self.assertRaises(ValueError):
+                locate("OTHER")
+
     def test_review_inspection_and_scope_isolation(self):
         scope = dict(coverageScopeId="scope", snapshotId="s1", profileId="p", generation=1, documents=[])
         spec = dict(types={"a": {"kind": "bool"}}, evidence=[{}],

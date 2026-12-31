@@ -278,7 +278,12 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
   dialog.querySelector('[data-fv-reload]').onclick=load
   const local=setupLocalFormal({request,snapshot})
   dialog.querySelector('[data-local-formal]').onclick=local.open
-  button.onclick=()=>{dialog.showModal();load()}
+  button.onclick=()=>{
+    const raw=button.dataset.coverageFormal
+    delete button.dataset.coverageFormal
+    if(raw){local.open(JSON.parse(raw));return}
+    dialog.showModal();load()
+  }
 }
 // Left: requirement text and assumptions. Right: property, result and what is not covered.
 export function compareModel(result,sourceText,simSamples){
@@ -636,12 +641,23 @@ export function setupLocalFormal({request,snapshot}){
     resetScope().catch(e=>{$('status').textContent=e.message})}
   $('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{generation++;controller?.abort();busy=false;invalidate()}
-  return {async open(){
+  return {async open(target){
     dialog.showModal();generation++;controller?.abort();controller=new AbortController();invalidate()
     $('status').textContent='処理中…';$('scope').replaceChildren()
     try{const r=await api('scopes');for(const s of r.scopes)$('scope').add(new Option(s.scopeId,s.scopeId))
       if(!r.scopes.length){$('status').textContent='この snapshot の原文範囲がありません。原文カバレッジで範囲を登録してください。';return}
-      await resetScope();$('status').textContent='原文範囲を取得しました。'
+      if(target?.scopeId){
+        if(![...$('scope').options].some(o=>o.value===target.scopeId))throw Error('選択した原文範囲は利用できません。')
+        $('scope').value=target.scopeId
+      }
+      await resetScope()
+      if(target?.modelDigest&&target?.obligationId){
+        const location=await scoped('locate',{modelDigest:target.modelDigest,obligationId:target.obligationId})
+        model=location.model
+        await obligations(Math.floor(location.index/50)*50)
+        await inspect(location.index)
+        $('status').textContent='網羅性で選択した検査義務を表示しました。'
+      }else $('status').textContent='原文範囲を取得しました。'
     }catch(e){if(e.name!=='AbortError')$('status').textContent=e.message}
   }}
 }

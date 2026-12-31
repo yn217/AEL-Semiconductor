@@ -82,6 +82,18 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
+    if operation == "locate":
+        if set(args) != {"modelDigest", "obligationId"} or not isinstance(args["obligationId"], str):
+            raise ValueError("Invalid formal location")
+        db = _ledger(root)
+        if db is None:
+            raise ValueError("Formal ledger unavailable")
+        with closing(db):
+            spec, info = _model(db, scope, args["modelDigest"])
+            index = next((i for i, o in enumerate(spec["obligations"]) if o["id"] == args["obligationId"]), None)
+            if index is None:
+                raise ValueError("Formal obligation unavailable")
+            return dict(model=info, index=index)
     if operation == "execution-history":
         if set(args) - {"modelDigest", "offset"} or "modelDigest" not in args:
             raise ValueError("Invalid execution history parameters")

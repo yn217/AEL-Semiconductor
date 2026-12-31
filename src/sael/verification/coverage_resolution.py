@@ -84,7 +84,9 @@ def residual_page(root, scope, sid, *, view="remaining", offset=0, limit=50, gro
                     remaining=denominator-approved-excluded+overlap if known else None,
                     filteredCount=count, items=[_member(r) for r in rows],
                     nextOffset=offset+limit if offset+limit < count else None,
-                    blockers=snap["blockers"], view=view)
+                    blockers=snap["blockers"], view=view,
+                    workContext=dict(scopeId=scope["coverageScopeId"], modelDigest=snap["selection"].get("modelDigest"))
+                    if fresh and snap["family"] == "COV-019" else None)
     finally:
         db.close()
 

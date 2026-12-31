@@ -249,9 +249,11 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             if(!response.ok)throw Error('CSV を取得できません ('+response.status+')')
             return response.blob()
           },
-          openTool:(id)=>{
+          openTool:(id,context)=>{
             const target=document.getElementById(id)
             if(!target||target.disabled||target.hidden)return false
+            if(id==='formal-verification-open'&&context?.modelDigest&&context?.obligationId)
+              target.dataset.coverageFormal=JSON.stringify(context)
             target.click()
             return true
           },

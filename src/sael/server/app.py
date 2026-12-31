@@ -7408,7 +7408,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = self.state.versions[0] if self.state.versions else None
                 if not model or set(body) != {"snapshot", "operation", "payload", "actor", "reason"} or body["snapshot"] != model.snapshot_id:
                     return self.error(409, "Snapshot changed or invalid formal request")
-                if body["operation"] not in {"scopes", "models", "obligations", "inspect", "translation"}:
+                if body["operation"] not in {"scopes", "models", "obligations", "inspect", "translation", "locate"}:
                     with self.state.lock, publication_lock(self.state.project):
                         latest = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
                         if latest.fatal:
