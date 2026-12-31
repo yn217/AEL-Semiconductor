@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 
-from sael.parsers.sva_assertion import compare_spec_syntax, evaluate_assertion, evaluate_checkpoint
+from sael.parsers.sva_assertion import (compare_spec_syntax, evaluate_assertion, evaluate_checkpoint,
+                                        resolve_tool_semantics)
 from sael.source.model_loader import safe_path
 
 
@@ -27,11 +28,16 @@ def attach(page, project, artifact, snapshot, profile):
                     raise ValueError("duplicate SVA instance")
                 summary = entry.get("summary")
                 semantics = entry.get("toolSemanticsRef")
+                registry = data.get("toolSemantics", {})
+                resolved = resolve_tool_semantics(semantics, registry) if isinstance(registry, dict) else None
                 if summary is not None and (not isinstance(semantics, str) or not semantics.strip()
                         or not isinstance(summary.get("runId"), str) or not summary["runId"].strip()
                         or summary.get("profileId") != profile):
                     evaluated[ref] = dict(instanceRef=ref, kind=instance.get("kind"), status="unknown",
                                           reason="execution_provenance_missing", autoPass=False)
+                elif summary is not None and resolved is None:
+                    evaluated[ref] = dict(instanceRef=ref, kind=instance.get("kind"), status="unknown",
+                                          reason="tool_semantics_unresolved", autoPass=False)
                 else:
                     evaluated[ref] = evaluate_assertion(instance, summary, snapshot, profile, semantics)
                     if "counts" in evaluated[ref]:

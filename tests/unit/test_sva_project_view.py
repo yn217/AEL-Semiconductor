@@ -19,7 +19,10 @@ class SvaProjectViewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "analysis/sva-attempts.json"
             path.parent.mkdir()
-            data = dict(snapshotId="S", profileId="P", instances=[entry], checkpoints=[dict(
+            semantics = dict(ref='tool-v1', tool='sim', toolVersion='1', counting=dict(
+                vacuousCount='excluded_from_attemptCount', disabledCount='included_in_attemptCount',
+                pendingCount='unspecified'))
+            data = dict(snapshotId="S", profileId="P", toolSemantics={'tool-v1': semantics}, instances=[entry], checkpoints=[dict(
                 id="CP", assertionRefs=["I1"], needs=dict(antecedent=True, observation=True, completion=True),
                 remainingObligations=["REQ-OTHER"])])
             path.write_text(json.dumps(data), encoding="utf-8")
@@ -38,3 +41,8 @@ class SvaProjectViewTest(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             result = attach(page, root, "RTL", "S", "P")["items"][0]["assertionResults"][0]
             self.assertEqual((result["status"], result["reason"]), ("unknown", "execution_provenance_missing"))
+            entry['summary']['runId'] = 'R1'
+            del data['toolSemantics']['tool-v1']
+            path.write_text(json.dumps(data), encoding='utf-8')
+            result = attach(page, root, 'RTL', 'S', 'P')['items'][0]['assertionResults'][0]
+            self.assertEqual(result['reason'], 'tool_semantics_unresolved')
