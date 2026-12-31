@@ -30,6 +30,21 @@ def _base(model, body):
     return base
 
 
+def row_reference_index(model, pattern_id):
+    """Index canonical row references, including immutable historical evidence."""
+    refs = {}
+    for trace in model.by_kind.get("Trace", []):
+        for side in ("from", "to"):
+            endpoint = trace.get(side, {})
+            if endpoint.get("id") == pattern_id and endpoint.get("fieldId"):
+                refs.setdefault(endpoint["fieldId"], set()).add(("Trace", trace["id"]))
+    for run in model.by_kind.get("EvidenceRun", []):
+        for result in run.get("results", []):
+            if result.get("patternId") == pattern_id and result.get("checkpointId"):
+                refs.setdefault(result["checkpointId"], set()).add(("EvidenceRun", run["id"]))
+    return {key: sorted(value) for key, value in refs.items()}
+
+
 def _inspect(model, base, body):
     pattern = body["pattern"]
     if not isinstance(pattern, dict) or any(pattern.get(k) != v for k, v in base.items()
@@ -38,16 +53,18 @@ def _inspect(model, base, body):
     if set(pattern) != set(base):
         raise ValueError("Unexpected pattern fields")
     ids = set()
+    references = row_reference_index(model, base["id"])
     for kind, prefix in (("stimulus", "ST"), ("expected", "CP")):
         rows = pattern.get(kind)
         if not isinstance(rows, list) or len(rows) > 2000:
             raise ValueError("Invalid rows")
         old_ids = {r["id"] for r in base[kind]}
         removed = old_ids - {r.get("id") for r in rows if isinstance(r, dict)}
-        for trace in model.by_kind.get("Trace", []):
-            if any(trace.get(side, {}).get("id") == base["id"] and
-                   trace[side].get("fieldId") in removed for side in ("from", "to")):
-                raise ValueError("Referenced rows cannot be removed: " + trace["id"])
+        for rid in sorted(removed):
+            refs = references.get(rid, [])
+            if refs:
+                raise ValueError("Referenced rows cannot be removed: " +
+                                 ", ".join(kind + ": " + ref for kind, ref in refs))
         for row in rows:
             if not isinstance(row, dict) or not isinstance(row.get("id"), str):
                 raise ValueError("Invalid row")

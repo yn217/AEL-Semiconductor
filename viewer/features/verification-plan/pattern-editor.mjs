@@ -223,6 +223,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   const patterns=records.filter(r=>r.kind==='VerificationPattern')
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
   const traces=records.filter(r=>r.kind==='Trace')
+  const evidence=records.filter(r=>r.kind==='EvidenceRun')
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
   dialog.append(head,select,reviewButton,previewStored,saveStored,reloadStored,rebaseStored,download,handoff,status,conflictPanel,originPanel,historyBar,split);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
@@ -475,6 +476,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       const ep=t[side]
       if(ep?.id===currentId&&ep.fieldId)out.push(['Trace',t.id,ep.fieldId])
     }
+    for(const run of evidence)for(const result of run.results||[])
+      if(result.patternId===currentId&&result.checkpointId)out.push(['EvidenceRun',run.id,result.checkpointId])
     return out
   }
   function drawToolbar(){
@@ -489,7 +492,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
           deletePreview.replaceChildren(el('strong','削除影響 · '+impact.selection.id))
           deletePreview.hidden=false
           deletePreview.append(el('p','参照 '+impact.references.length+' · 関連義務 '+(impact.obligations.join('、')||'なし')))
-          for(const [kind,ref,target] of impact.references)deletePreview.append(el('p',kind+' '+ref+' → '+target))
+          for(const [kind,ref] of impact.references)deletePreview.append(el('p',kind+' '+ref+' → '+impact.selection.id))
           if(!impact.removable)deletePreview.append(el('p','参照を解消するまで削除できません。'))
           const confirm=el('button','削除を確定'),cancel=el('button','取消')
           confirm.disabled=!impact.removable

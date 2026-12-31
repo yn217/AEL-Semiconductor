@@ -53,9 +53,9 @@ export function exploreTraceGraph(graph,query){
   if(query.profileId!==undefined&&query.profileId!==graph.profileId)return fail('stale','profile_mismatch')
   if(!DIRECTIONS.includes(query.direction))return fail('error','direction_required')
   const maxDepth=query.maxDepth??DEFAULT_MAX_DEPTH,budget=query.nodeBudget??DEFAULT_NODE_BUDGET
-  const edgeBudget=query.edgeBudget??Infinity
-  if(!Number.isInteger(maxDepth)||maxDepth<0||!Number.isInteger(budget)||budget<1)return fail('error','invalid_limit')
-  if(edgeBudget!==Infinity&&(!Number.isInteger(edgeBudget)||edgeBudget<1))return fail('error','invalid_limit')
+  const edgeBudget=query.edgeBudget??Math.min(100000,Math.max(1000,budget*64))
+  if(!Number.isSafeInteger(maxDepth)||maxDepth<0||!Number.isSafeInteger(budget)||budget<1)return fail('error','invalid_limit')
+  if(!Number.isSafeInteger(edgeBudget)||edgeBudget<1)return fail('error','invalid_limit')
   const roots=(query.rootRefs||[]).map(nodeKey)
   if(!roots.length||roots.includes(null))return fail('error','root_required')
 

@@ -58,6 +58,15 @@ class PatternStoreTest(unittest.TestCase):
         with self.assertRaises(DraftConflict):
             process(self.model, self.request("rebase", 2))
 
+    def test_historical_evidence_prevents_checkpoint_removal(self):
+        self.model.by_kind["EvidenceRun"] = [dict(id="RUN", results=[
+            dict(patternId="VP-1", checkpointId="CP-01", status="pass"),
+            dict(patternId="OTHER", checkpointId="CP-02", status="pass")])]
+        body = self.request("preview")
+        body["pattern"]["expected"] = []
+        with self.assertRaisesRegex(ValueError, "EvidenceRun: RUN"):
+            process(self.model, body)
+
     def test_registered_fifo_pattern_can_be_saved_without_changing_source(self):
         from sael.source.model_loader import load, RESOURCE_ROOT
         model = load(RESOURCE_ROOT / "examples/sync_fifo")
