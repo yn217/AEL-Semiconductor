@@ -50,7 +50,8 @@ def pending_requeues(db, scope, library_digest):
     return set(rows)
 
 
-def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, perspective, actor, reason):
+def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, perspective, actor, reason,
+                    expected_library=None):
     import security_confidentiality
     import readonly_scope_cache
     import time
@@ -81,6 +82,8 @@ def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, p
         if not p:
             raise ValueError('unknown active perspective')
         digest, revision = model.library_digest(library), p['revision']
+        if expected_library is not None and digest != expected_library:
+            raise ValueError('perspective library changed; preview again')
         if (occurrence, perspective, revision) in pending_requeues(db, scope, digest):
             db.execute('COMMIT')
             return dict(status='ALREADY_QUEUED')

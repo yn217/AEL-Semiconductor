@@ -91,7 +91,28 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
             inspect.replaceWith(list)
           }catch(error){if(!signal.aborted)section.append(el('p',error.message))}
         })
-        section.append(inspect);detail.append(section)
+        section.append(inspect)
+        if(item.family==='COV-004'){
+          const output=el('pre')
+          const prepare=button('観点再処理キューの内容を確認',async()=>{
+            prepare.disabled=true;output.textContent='確認中…'
+            try{
+              const p=await api('queue-preview',{snapshotId:metricId,requestId:item.requestId},signal)
+              if(signal.aborted||dead)return
+              output.textContent=JSON.stringify(p.plan,null,2)
+              const enqueue=button('確認した対象をキューに登録',async()=>{
+                enqueue.disabled=true
+                try{
+                  const r=await api('queue',{snapshotId:metricId,requestId:item.requestId,previewDigest:p.previewDigest})
+                  output.textContent=JSON.stringify(r,null,2);enqueue.remove()
+                }catch(error){output.textContent=error.message+' · 一部登録済みの場合があります。再確認してください。';enqueue.replaceWith(prepare);prepare.disabled=false}
+              })
+              prepare.replaceWith(enqueue)
+            }catch(error){if(!signal.aborted){output.textContent=error.message;prepare.disabled=false}}
+          })
+          section.append(prepare,output)
+        }
+        detail.append(section)
       }
       for(const item of r.items)showRequest(item)
       if(!r.items.length)detail.append(el('p','割当はありません。'))
