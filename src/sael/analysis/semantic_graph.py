@@ -42,7 +42,8 @@ def _text(v):
 
 
 def node_key(n):
-    return (n.get("scopeId"), tuple(n.get("path") or ()), n.get("kind"), n.get("name"))
+    return (n.get("projectId"), n.get("snapshotId"), n.get("profileId"), n.get("scopeId"),
+            tuple(n.get("path") or ()), n.get("kind"), n.get("name"))
 
 
 def _check_condition(c):
@@ -81,6 +82,10 @@ def build(nodes, edges):
             errors.append(dict(id=nid, code="NODE_KIND_UNKNOWN"))
         elif not _text(n.get("name")) or not _text(n.get("scopeId")):
             errors.append(dict(id=nid, code="NODE_IDENTITY_MISSING"))
+        elif (not isinstance(n.get('path', []), (list, tuple))
+              or any(not _text(part) for part in n.get('path', []))
+              or any(n.get(k) is not None and not _text(n[k]) for k in ('projectId', 'snapshotId', 'profileId'))):
+            errors.append(dict(id=nid, code='NODE_IDENTITY_INVALID'))
         elif node_key(n) in keys:
             errors.append(dict(id=nid, code="DUPLICATE_KEY", sameAs=keys[node_key(n)]))
         elif n.get('numericContract') is not None and not isinstance(n['numericContract'], dict):
@@ -115,6 +120,12 @@ def build(nodes, edges):
             code = "CONDITION_INVALID"
         elif state == "CONFIRMED" and e["origin"] in ("INFERRED", "ASSUMED"):
             code = "INFERENCE_CANNOT_BE_CONFIRMED_AS_SPEC"
+        elif state == 'CONFIRMED' and not (e.get('evidenceRefs') and e.get('sourceOccurrenceRefs')):
+            code = 'CONFIRMATION_EVIDENCE_MISSING'
+        elif state == 'CONFIRMED' and e['kind'] == 'ALIAS_OF' and any(
+                out_n[e['fromNodeId']].get(k) != out_n[e['toNodeId']].get(k)
+                for k in ('projectId', 'snapshotId', 'profileId', 'scopeId')):
+            code = 'ALIAS_SCOPE_MISMATCH'
         if code:
             errors.append(dict(id=eid, code=code))
             continue

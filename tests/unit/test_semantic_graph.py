@@ -30,6 +30,14 @@ def run(g, policy=None):
 
 
 class BuildTest(unittest.TestCase):
+    def test_profile_identity_and_confirmed_alias_evidence(self):
+        nodes = [N('A', 'Signal', 'x', profileId='P1'), N('B', 'Signal', 'x', profileId='P2')]
+        graph = sg.build(nodes, [E('E1', 'A', 'B', 'ALIAS_OF', reviewState='CONFIRMED'),
+                                 E('E2', 'A', 'A', 'READS', reviewState='CONFIRMED', evidenceRefs=[])])
+        self.assertEqual(set(graph['nodes']), {'A', 'B'})
+        self.assertEqual({e['code'] for e in graph['errors']},
+                         {'ALIAS_SCOPE_MISMATCH', 'CONFIRMATION_EVIDENCE_MISSING'})
+
     def test_same_name_different_path_stays_separate(self):
         g = sg.build([N('A', 'Signal', 'full', ['top', 'u0']), N('B', 'Signal', 'full', ['top', 'u1'])], [])
         self.assertEqual(set(g['nodes']), {'A', 'B'})
