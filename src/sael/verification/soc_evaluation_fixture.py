@@ -15,6 +15,15 @@ ORACLE_FIELDS = ("id", "targetRefs", "initialState", "stimuli", "expectedObserva
 EXECUTION_STATUS = ("not_implemented", "not_run", "DEMO")
 ORACLE_KINDS = ("functional", "trace_span")
 
+# Logical boundaries from docs/99 and the bridge-contract draft. These are not
+# RTL wires or approved protocol conversions.
+BRIDGE_BOUNDARIES = {
+    'br_arb_noc': ('u_arb', 'u_noc'),
+    'br_noc_cdc_req': ('u_noc', 'u_cdc_req'),
+    'br_noc_l2': ('u_noc', 'u_l2'),
+    'br_l2_cdc_resp': ('u_l2', 'u_cdc_resp'),
+}
+
 
 def propose_topology(stage="M5", accepted_fixtures=()):
     """Build the docs/99 topology proposal without asserting implementation or acceptance."""
@@ -38,9 +47,10 @@ def propose_topology(stage="M5", accepted_fixtures=()):
                      instances=[dict(name=k, role=roles[k], fixtureRef=v,
                                      **({"shape": dict(SOC_SHAPES[k])} if k in SOC_SHAPES else {}))
                                 for k, v in SOC_INSTANCE_FIXTURES.items()],
-                     connections=[{"from": "u_arb", "to": "u_noc", "viaBridge": "br_arb_noc"}],
-                     bridges=[{"id": "br_arb_noc", "from": "u_arb", "to": "u_noc",
-                               "status": "unresolved"}],
+                     connections=[{"from": src, "to": dst, "viaBridge": bid}
+                                  for bid, (src, dst) in BRIDGE_BOUNDARIES.items()],
+                     bridges=[{"id": bid, "from": src, "to": dst, "status": "unresolved"}
+                              for bid, (src, dst) in BRIDGE_BOUNDARIES.items()],
                      conventions={k: {"value": "unknown"} for k in
                                   ("signalWidth", "idTranslation", "clockReset", "creditUnit", "addressRange")},
                      executionStatus="not_implemented")
@@ -562,7 +572,7 @@ def bridge_statuses(text):
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 4 and re.fullmatch(r"BR-[A-Z0-9-]+", cells[0]):
-            out[cells[0]] = cells[2]
+            out[cells[0]] = 'DUPLICATE' if cells[0] in out else cells[2]
     return out
 
 
@@ -573,6 +583,8 @@ def judge_span(span_id, statuses):
         return dict(span=span_id, status="assumed")
     if s == "OPEN":
         return dict(span=span_id, status="unknown", reason="open_item")
+    if s == 'DUPLICATE':
+        return dict(span=span_id, status="unknown", reason="duplicate_id")
     if s and s.startswith("矛盾"):
         return dict(span=span_id, status="unknown", reason="spec_contradiction")
     return dict(span=span_id, status="unknown", reason="not_in_spec")

@@ -41,6 +41,18 @@ class TopologyContract(unittest.TestCase):
         self.assertTrue(any('does not match endpoints' in e
                             for e in check_soc_evaluation_fixture(self.candidate)))
 
+    def test_required_bridge_cannot_be_omitted_with_its_connection(self):
+        bid = 'br_noc_l2'
+        self.candidate['bridges'] = [b for b in self.candidate['bridges'] if b['id'] != bid]
+        self.candidate['connections'] = [c for c in self.candidate['connections'] if c.get('viaBridge') != bid]
+        self.assertTrue(any('required bridge br_noc_l2' in e
+                            for e in check_soc_evaluation_fixture(self.candidate)))
+
+    def test_duplicate_bridge_spec_rows_do_not_resolve(self):
+        from soc_evaluation_fixture import bridge_statuses, judge_span
+        rows = '|BR-WIDTH|width|OPEN|pending|\n|BR-WIDTH|width|ASSUME|draft|'
+        self.assertEqual(judge_span('BR-WIDTH', bridge_statuses(rows))['reason'], 'duplicate_id')
+
 
 if __name__ == "__main__":
     unittest.main()

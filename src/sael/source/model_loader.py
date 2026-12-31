@@ -3723,6 +3723,11 @@ def check_soc_evaluation_fixture(obj, root=None):
     for missing in sorted(set(SOC_INSTANCE_FIXTURES) - names):
         errors.append(f"missing instance {missing}")
     bridges = {b["id"]: b for b in obj["bridges"]}
+    from sael.verification.soc_evaluation_fixture import BRIDGE_BOUNDARIES
+    for bid, ends in BRIDGE_BOUNDARIES.items():
+        bridge = bridges.get(bid)
+        if bridge is None or (bridge["from"], bridge["to"]) != ends:
+            errors.append(f"required bridge {bid} must describe {ends[0]}->{ends[1]}")
     if len(bridges) != len(obj["bridges"]):
         errors.append("duplicate bridge id")
     for b in obj["bridges"]:
