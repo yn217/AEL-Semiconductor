@@ -11,6 +11,20 @@ from pattern_reduction import (classify_stimulus, scope_mismatch, checkpoint_mat
 
 
 class ReductionTest(unittest.TestCase):
+    def test_duplicate_checkpoints_are_not_many_to_one(self):
+        from pattern_reduction import compare_pattern_signatures, INPUT_FIELDS
+        comparison = {k: 'v' for k in INPUT_FIELDS}
+        comparison.update(leftRef='L', rightRef='R')
+        checkpoint = dict(observable='x', domain='clk', edge=1, phase='post', type='bit', expected=1,
+                          condition='always', obligationId='O', quantifier='all')
+        base = dict(scope=comparison, resetAssumption='r', transactionId='t', resourceCoordinate='r',
+                    terminationCondition='end', stimulusSet=[1])
+        left = dict(base, id='L', expectedChecks=[checkpoint, checkpoint])
+        right = dict(base, id='R', expectedChecks=[checkpoint])
+        result = compare_pattern_signatures(left, right, comparison)
+        self.assertEqual(result['unmatchedLeft'], [1])
+        self.assertNotEqual(result['classification'], 'equivalence_candidate')
+
     def test_reference_vectors(self):
         data = json.loads((ROOT / "tests/contracts/pattern-reduction-vectors.json").read_text(encoding="utf-8"))
         for v in data["vectors"]:
@@ -43,6 +57,8 @@ class ReductionTest(unittest.TestCase):
         self.assertEqual(checkpoint_matches(c, dict(c, expected="x!=1")), "mismatch")
         self.assertEqual(checkpoint_matches(c, dict(c, phase="pre")), "mismatch")
         self.assertEqual(checkpoint_matches(c, {"observable": "x"}), "unknown")
+        self.assertEqual(checkpoint_matches(dict(c, expected={"value": True}),
+                                            dict(c, expected={"value": 1})), "mismatch")
 
     def test_unapproved_covers_ignored(self):
         pats = [dict(id="A", cost=1, covers=["k1"]),

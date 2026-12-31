@@ -85,12 +85,23 @@ def scope_mismatch(left_input, right_input):
             if not left_input.get(f) or left_input.get(f) != right_input.get(f)]
 
 
+def _typed_equal(a, b):
+    """Compare structured checkpoint values without bool/int coercion."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_typed_equal(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(_typed_equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def checkpoint_matches(a, b):
     """Checkpoint correspondence by identity of every field, never by predicate implication."""
     keys = ("observable", "domain", "edge", "phase", "type", "expected", "condition", "obligationId", "quantifier")
     if any(k not in a or k not in b for k in keys):
         return "unknown"
-    return "match" if all(a[k] == b[k] for k in keys) else "mismatch"
+    return "match" if all(_typed_equal(a[k], b[k]) for k in keys) else "mismatch"
 
 
 def compare_pattern_signatures(left, right, comparison, legal=None):
@@ -111,7 +122,13 @@ def compare_pattern_signatures(left, right, comparison, legal=None):
     a, b = left.get("expectedChecks"), right.get("expectedChecks")
     if not isinstance(a, list) or not isinstance(b, list) or not a or not b or not all(isinstance(c, dict) for c in a + b):
         return {"classification": "unknown", "reason": "checkpoints unresolved", "stimulus": relation}
-    pairs = [(i, j) for i, x in enumerate(a) for j, y in enumerate(b) if checkpoint_matches(x, y) == "match"]
+    pairs, used_right = [], set()
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            if j not in used_right and checkpoint_matches(x, y) == 'match':
+                pairs.append((i, j))
+                used_right.add(j)
+                break
     unmatched_a = [i for i in range(len(a)) if not any(i == x for x, _ in pairs)]
     unmatched_b = [i for i in range(len(b)) if not any(i == y for _, y in pairs)]
     checkpoint_review = [dict(left=i, right=j, result=checkpoint_matches(x, y),
