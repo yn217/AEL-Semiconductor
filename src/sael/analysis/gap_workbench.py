@@ -386,12 +386,14 @@ def view(model, gap_id):
         anchor = _source_anchor(model, key)
         if anchor is not None:
             anchors[key] = anchor
-    actions = available_actions(state)
+    basis = anchor_basis(model, gap['sourceAnchorRefs'])
+    actions = [action for action in available_actions(state)
+               if action != 'confirm' or basis['approvable']]
     drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
     return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
                 snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts,
                 questions=[question_for_manual_gap(gap)],
-                basis=anchor_basis(model, gap['sourceAnchorRefs']),
+                basis=basis,
                 downstream=downstream(model, gap))
 
 

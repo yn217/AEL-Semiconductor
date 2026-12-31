@@ -98,6 +98,8 @@ class GapWorkbenchTest(unittest.TestCase):
         self.gap['sourceAnchorRefs'] = ['R']
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertEqual((view['basis']['provenance'], view['basis']['reason']), ('implementation', 'rtl_only'))
+        self.assertNotIn('confirm', view['actions'])
+        self.assertIn('request_input', view['actions'])
         with self.assertRaisesRegex(ValueError, 'rtl_only'):
             gap_workbench.submit(self.model, self.body(view))
         self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 0)
@@ -116,6 +118,7 @@ class GapWorkbenchTest(unittest.TestCase):
         self.model.resolved.discard('A')
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertEqual(view['basis']['unfetchedEvidence'], ['A'])
+        self.assertNotIn('confirm', view['actions'])
         with self.assertRaisesRegex(ValueError, 'not_fetched'):
             gap_workbench.submit(self.model, self.body(view))
 
