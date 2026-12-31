@@ -5,6 +5,7 @@ null is "undefined", never 0 or a default. Nothing is approved here; reviewState
 """
 import itertools
 import json
+import math
 
 CLASSIFICATIONS = ("EXPLICIT", "INFERRED", "UNDEFINED")
 REVIEW_STATES = ("PENDING", "APPROVED", "REJECTED", "HELD", "STALE")
@@ -128,13 +129,28 @@ def _extension_findings(d):
                 if num.get(k) is not None and not isinstance(num.get(inc), bool):
                     out.append(dict(code="BOUNDARY_INCLUSION_MISSING", field=k))
             lo, hi = num.get("min"), num.get("max")
+            def valid_bound(v):
+                return v is None or type(v) is int or (type(v) is float and math.isfinite(v))
+            if not valid_bound(lo) or not valid_bound(hi):
+                out.append(dict(code="NUMERIC_BOUND_INVALID"))
+                lo, hi = None, None
             if lo is not None and hi is not None and lo > hi:
                 out.append(dict(code="RANGE_INVERTED"))
             if isinstance(ty, dict) and isinstance(ty.get("signed"), bool) and _is_int(ty.get("width")) and ty["width"] >= 1:
                 w = ty["width"]
-                tmin, tmax = (-(1 << (w - 1)), (1 << (w - 1)) - 1) if ty["signed"] else (0, (1 << w) - 1)
-                if (lo is not None and lo < tmin) or (hi is not None and hi > tmax):
-                    out.append(dict(code="RANGE_OUTSIDE_TYPE", typeMin=tmin, typeMax=tmax))
+                def fits(n):
+                    if ty["signed"]:
+                        return (n if n >= 0 else ~n).bit_length() < w
+                    return n >= 0 and n.bit_length() <= w
+                # Compare by bit length instead of allocating 2**width for an
+                # untrusted width. Floor/ceil preserve fractional boundaries.
+                bounds = [n for v in (lo, hi) if v is not None for n in (math.floor(v), math.ceil(v))]
+                if any(not fits(n) for n in bounds):
+                    detail = dict(width=w, signed=ty["signed"])
+                    if w <= 4096:
+                        detail.update(typeMin=-(1 << (w - 1)) if ty["signed"] else 0,
+                                      typeMax=(1 << (w - 1 if ty["signed"] else w)) - 1)
+                    out.append(dict(code="RANGE_OUTSIDE_TYPE", **detail))
     # ATOM-011: quantifier
     q = d.get("quantifier")
     if q is not None:

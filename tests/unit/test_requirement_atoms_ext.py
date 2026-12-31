@@ -153,6 +153,14 @@ class TimingTest(unittest.TestCase):
 
 
 class NumberTypeTest(unittest.TestCase):
+    def test_extreme_width_and_invalid_bounds_do_not_allocate_or_crash(self):
+        draft = self.num(True, -1, 1)
+        draft['type']['width'] = 10**12
+        self.assertEqual(ra.validate_draft(draft), [])
+        draft['numeric']['min'] = 'unknown'
+        self.assertIn('NUMERIC_BOUND_INVALID', codes(ra.validate_draft(draft)))
+        self.assertIn('RANGE_OUTSIDE_TYPE', codes(ra.validate_draft(self.num(False, 256, None))))
+
     def num(self, signed, lo, hi, **kw):
         return base_draft(type=dict(signed=signed, width=8, overflow=None), unresolvedFields=["type.overflow"],
                           numeric=dict(unit="LSB", min=lo, max=hi, minInclusive=True, maxInclusive=True, **kw))
