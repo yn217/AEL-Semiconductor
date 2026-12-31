@@ -18,13 +18,22 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     '<button data-restore-preview>復元内容を確認</button> <button data-restore disabled>隔離先へ復元</button>'+
     '<hr><label>操作理由 <input data-reason maxlength="1024"></label> '+
     '<button data-history>記録一覧</button><select data-reports aria-label="評価記録"></select> '+
-    '<button data-report disabled>記録を表示</button><p data-status role="status"></p>'+
+    '<button data-report disabled>記録を表示</button><p data-status role="status"></p><div data-backup-warnings role="status"></div>'+
     '<pre data-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto"></pre>'
   document.body.append(dialog)
   const q=name=>dialog.querySelector('[data-'+name+']')
   q('context').textContent=[snapshot.projectId,snapshot.profileId,snapshot.snapshotId].join(' · ')
   let revision=0, busy=false, prepared=null
-  const show=value=>{q('result').textContent=JSON.stringify(value,null,2)}
+  const show=value=>{
+    q('result').textContent=JSON.stringify(value,null,2)
+    const warnings=q('backup-warnings');warnings.replaceChildren()
+    for(const backup of value?.migration?.evidence?.backups||[]){
+      if(!backup.changedSources?.length)continue
+      const message=document.createElement('p')
+      message.textContent='現行DBがバックアップ後に変更されています。再バックアップと隔離先への復元確認が必要です。対象 '+backup.changedSources.join('、')
+      warnings.append(message)
+    }
+  }
   function invalidate(){
     revision++;prepared=null
     for(const name of ['save','backup','restore'])q(name).disabled=true
