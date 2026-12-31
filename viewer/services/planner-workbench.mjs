@@ -1,4 +1,5 @@
 import {renderRunLedger} from './run-ledger-view.mjs'
+import {statusBadge} from '../components/status-badge.mjs'
 import {mountChangeImpactPanel} from './change-impact-panel.mjs'
 import {renderCombinationRows} from './combination-result-table.mjs'
 
@@ -1485,7 +1486,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         button.setAttribute('aria-current',String(item.task_id===task))
         button.onclick=async()=>{task=item.task_id;await load();if(task===item.task_id)void queueRead(true,true)}
         cell.append(button);tr.append(cell)
-        for(const value of [item.state,item.priority,item.attempts]){
+        const stateCell=document.createElement('td');stateCell.append(statusBadge(document,item.state));tr.append(stateCell)
+        for(const value of [item.priority,item.attempts]){
           const td=document.createElement('td');td.textContent=String(value);tr.append(td)
         }
         const reason=document.createElement('td');reason.textContent=item.reason||'—'

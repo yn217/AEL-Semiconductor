@@ -11,6 +11,15 @@ class Element{
 }
 const doc={createElement:tag=>new Element(tag)}
 
+test('execution completion and requests do not imply pass or human approval',()=>{
+  for(const [state,label] of [['COMPLETE','処理完了'],['RESULT_STAGED','結果受信済み'],
+    ['CANCEL_REQUESTED','取消要求中'],['CANCELLED','取消確定'],['REVIEWED','レビュー記録済み']]){
+    const badge=statusBadge(doc,state)
+    assert.match(badge.textContent,new RegExp(label))
+    assert.doesNotMatch(badge.className,/status-(pass|approved)/)
+  }
+})
+
 test('critical information remains visible and history is progressive',()=>{
   const content=new Element('p')
   assert.equal(informationSection(doc,{level:'L0',label:'context',content}).tag,'section')
