@@ -317,6 +317,13 @@ class Correspond(unittest.TestCase):
 class Edge(unittest.TestCase):
     A = {"runId": "r1", "sourceDigest": "s", "tickUnit": "1ns"}
 
+    def test_separate_clock_stream_with_same_signal_name(self):
+        clock = [dict(signalId='c', tick=0, value='0'), dict(signalId='c', tick=5, value='1')]
+        data = [dict(signalId='c', tick=0, value='X'), dict(signalId='c', tick=5, value='Z')]
+        result = wa.evaluate_at_edge(data, self.A, self.A, 'c', 5, mode='post', covered_ranges=[(0, 10)],
+                                     clock_signal='c', edge='rise', clock_events=clock)
+        self.assertEqual((result['status'], result['value']), ('known', 'Z'))
+
     def edge(self, tick, edge="rise", a=None, b=None, **kw):
         kw.setdefault("covered_ranges", COV)
         return wa.evaluate_at_edge(EV, a or self.A, b or self.A, "d", tick, mode="post",

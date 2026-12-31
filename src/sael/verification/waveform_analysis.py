@@ -63,10 +63,15 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     _check_ranges(covered_ranges)
     rows = _changes(events, signal)
     same = [e for e in rows if e["tick"] == tick]
+    sequence = [e.get("sequenceWithinTick") for e in same]
+    order_known = (len(same) <= 1 or all(type(n) is int and n >= 0 for n in sequence)
+                   and len(set(sequence)) == len(sequence))
+    if order_known and len(same) > 1:
+        same.sort(key=lambda e: e["sequenceWithinTick"])
     ordered = [{"value": e["value"], "sequenceWithinTick": e.get("sequenceWithinTick"),
                 "region": e.get("region")} for e in same]
     base = {"signalId": signal, "tick": tick, "mode": mode,
-            "changesAtTick": ordered, "regionInferred": False}
+            "changesAtTick": ordered, "changeOrderEvidenced": order_known, "regionInferred": False}
     if mode == "region":
         if not region:
             return {**base, **unknown("region-not-specified")}
@@ -191,14 +196,15 @@ def verify_clock_edge(events, clock_signal, edge_tick, edge, clock_ranges):
 
 def evaluate_at_edge(events, clock_artifact, data_artifact, signal, edge_tick, *,
                      mode, covered_ranges, clock_signal, edge, clock_ranges=None,
-                     region=None, causal_links=()):
+                     region=None, causal_links=(), clock_events=None):
     """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。
     edge_tick に clock の edge(rise/fall) が実在しなければ unknown。"""
     if clock_artifact["runId"] != data_artifact["runId"] or \
             clock_artifact["sourceDigest"] != data_artifact["sourceDigest"] or \
             any(clock_artifact.get(k) != data_artifact.get(k) for k in ("profile", "snapshot")):
         return unknown("artifact-mismatch", signalId=signal)
-    checked = verify_clock_edge(events, clock_signal, edge_tick, edge,
+    # Separate streams may reuse signal names and have different tick units.
+    checked = verify_clock_edge(events if clock_events is None else clock_events, clock_signal, edge_tick, edge,
                                 covered_ranges if clock_ranges is None else clock_ranges)
     if checked["status"] != "known":
         return checked
