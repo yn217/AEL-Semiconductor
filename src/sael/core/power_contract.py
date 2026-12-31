@@ -40,6 +40,8 @@ def unknown_facts(record):
         elif name == "steps" and isinstance(value, list):
             out += [("steps[%d].action" % i, s["action"]["status"]) for i, s in enumerate(value)
                     if s.get("action", {}).get("status") != "specified"]
+            out += [("steps[%d].after" % i, s["after"]["status"]) for i, s in enumerate(value)
+                    if isinstance(s.get("after"), dict) and s["after"].get("status") in ("unknown", "not_applicable")]
     return out
 
 

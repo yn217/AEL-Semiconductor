@@ -65,6 +65,12 @@ class PowerContract(unittest.TestCase):
         rec["steps"][1]["action"] = fact(status="unknown")
         self.assertIn(("steps[1].action", "unknown"), pc.unknown_facts(rec))
 
+    def test_unknown_step_dependencies_are_not_an_empty_order(self):
+        rec = bundle()[3]
+        rec["steps"][1]["after"] = dict(status="unknown")
+        self.assertEqual(pc.validate_record(rec), [])
+        self.assertIn(("steps[1].after", "unknown"), pc.unknown_facts(rec))
+
     def test_undefined_ref_array_is_distinct_from_empty_array(self):
         rec = bundle()[0]
         rec["isolationRefs"] = dict(status="unknown")
