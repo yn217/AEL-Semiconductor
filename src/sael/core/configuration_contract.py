@@ -392,7 +392,12 @@ def _obligations(side):
 
 
 def _evidence(side):
-    return {row["id"]: row for row in side.get("runs", []) if row.get("profileId") == side.get("profileId")}
+    from collections import Counter
+    rows = [row for row in side.get("runs", []) if row.get("profileId") == side.get("profileId")]
+    counts = Counter(row["id"] for row in rows)
+    return {row["id"]: dict(row, freshness=UNKNOWN) if counts[row["id"]] != 1 else
+            dict(row, freshness="stale") if (row.get("snapshotId") is not None
+                and row["snapshotId"] != side.get("snapshotId")) else row for row in rows}
 
 
 def _executed_obligations(runs):
@@ -559,9 +564,10 @@ def diff(base, target):
         sa, sb = _state(oa.get(oid), executed_a), _state(ob.get(oid), executed_b)
         if sa != sb or sa in (UNKNOWN, "undecided"):
             obligations.append(dict(id=oid, base=sa, target=sb))
-    evidence = [dict(id=rid, profileId=row["profileId"], freshness=row.get("freshness", UNKNOWN),
+    evidence = [dict(id=rid, side=label, profileId=row["profileId"], freshness=row.get("freshness", UNKNOWN),
+                     result=row.get("result", UNKNOWN),
                      counts=row.get("freshness") == "current" and bool(row.get("obligationRefs")))
-                for rid, row in sorted(rb.items())]
+                for label, runs in (("base", ra), ("target", rb)) for rid, row in sorted(runs.items())]
     requirements, requirements_status = _requirement_diff(base, target)
     partial = bool(not _complete(base) or not _complete(target)
                    or any(k[1] is None for k in list(ta) + list(tb))

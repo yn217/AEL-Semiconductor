@@ -17,7 +17,10 @@ export function configurationRows(result){
   for(const r of result.requirements||[])rows.push({kind:'requirement',id:r.id,cells:[r.id,r.change,LABEL[r.base]||r.base,LABEL[r.target]||r.target],
     detail:[r.baseRecord?.condition,r.targetRecord?.condition].filter(Boolean).join(' / ')})
   if(result.requirementsStatus==='unknown')rows.push({kind:'status',id:'requirements-unknown',cells:['要求適用性','未判定','要求一覧を取得できません','']})
-  for(const e of result.evidence||[])rows.push({kind:'evidence',id:e.id,cells:[e.id,e.freshness,'',e.counts?'現行':'現行ではない']})
+  for(const e of result.evidence||[]){
+    const value=(e.counts?'現行の実行記録':'義務への算入なし')+' / '+(LABEL[e.freshness]||e.freshness)+' / '+(e.result||'unknown')
+    rows.push({kind:'evidence',id:e.side+'#'+e.id,cells:[e.id,'',e.side==='base'?value:'',e.side==='target'?value:'']})
+  }
   if(!rows.length)rows.push({kind:'status',id:'none',cells:['差分なし','','','']})
   return rows
 }

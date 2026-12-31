@@ -354,11 +354,22 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(got["O3"], ("unknown", "undecided"))
         self.assertEqual(got["O4"], ("runPresent", "notApplicable"))
         evidence = cc.diff(base, target)["evidence"]
-        self.assertEqual([(e["id"], e["counts"]) for e in evidence], [("R2", False)])
+        self.assertEqual([(e["side"], e["id"], e["counts"]) for e in evidence],
+                         [("base", "R1", True), ("target", "R2", False)])
 
     def test_legal_but_unverified_profile_is_not_executed(self):
         target = side("b", 3, [ob("O1", "b")], [])
         self.assertEqual(cc.diff(side("a", 3), target)["obligations"][0]["target"], "notExecuted")
+
+    def test_stale_snapshot_and_duplicate_runs_do_not_execute_obligations(self):
+        runs = [dict(id="R", profileId="a", snapshotId="old", freshness="current", obligationRefs=["O"])]
+        base = side("a", 3, [ob("O", "a")], runs)
+        base["snapshotId"] = "new"
+        result = cc.diff(base, side("b", 3))
+        self.assertEqual(result["evidence"][0]["freshness"], "stale")
+        self.assertFalse(result["evidence"][0]["counts"])
+        base["runs"] = [dict(runs[0], snapshotId="new"), dict(runs[0], snapshotId="new")]
+        self.assertEqual(cc.diff(base, side("b", 3))["evidence"][0]["freshness"], "unknown")
 
     def test_instances_added_and_unselected(self):
         a, b = side("a", 1), side("b", 3)
