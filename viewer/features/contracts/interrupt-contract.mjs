@@ -112,16 +112,18 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
       }
       const table = el(doc, 'table', {'data-trace': String(item.id)})
       const header = el(doc, 'tr')
-      for (const title of ['サイクル', 'event', 'pending', '期待pending', 'pending判定', 'IRQ', '期待IRQ', 'IRQ判定', '原文'])
+      for (const title of ['サイクル', 'event', 'mask', 'ack', 'モデルpending', '期待pending', 'pending判定', 'モデルIRQ', '期待IRQ', 'IRQ判定', '原文'])
         header.append(el(doc, 'th', {}, title))
       table.append(header)
       trace.forEach(cycle => {
         const verdicts = Object.values(cycle.comparison)
-        const state = stale ? 'stale' : verdicts.includes('mismatch') ? 'mismatch' : verdicts.includes('unknown') ? 'unknown' : 'match'
+        const state = stale ? 'stale' : verdicts.includes('mismatch') ? 'mismatch' : verdicts.includes('unknown') ? 'unknown'
+          : verdicts.includes('match') ? 'match' : 'unknown'
         const judge = key => (stale ? STATE.stale : COMPARISON[cycle.comparison[key]])
         const tr = el(doc, 'tr', {'data-cycle': String(cycle.cycle), 'data-state': state})
         const expected = key => (key in cycle.expected ? valueText(cycle.expected[key]) : COMPARISON.no_expectation)
-        for (const text of [cycle.cycle, valueText(cycle.rawEvent), valueText(cycle.observed.pending), expected('pending'), judge('pending'),
+        for (const text of [cycle.cycle, valueText(cycle.rawEvent), valueText(cycle.observed.mask), valueText(cycle.observed.ack),
+          valueText(cycle.observed.pending), expected('pending'), judge('pending'),
           valueText(cycle.observed.irq), expected('irq'), judge('irq')])
           tr.append(el(doc, 'td', {}, String(text)))
         const td = el(doc, 'td')
