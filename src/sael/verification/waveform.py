@@ -273,6 +273,10 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
         epoch_rows = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
             WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch LIMIT ?""", (lower, upper, MAX_EVENTS + 1))
         epoch_cache = []
+        # VCD declarations can alias the same identifier code. Reuse a complete
+        # scan for aliases when it fits their remaining share of the window.
+        # Budget accounting remains per displayed lane.
+        code_windows = {}
         def shared_epochs():
             i = 0
             while True:
@@ -289,17 +293,29 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
             lanes_left = len(signals) - position
             lane_events = remaining // lanes_left
             lane_bytes = budget // lanes_left
+            starting_lane_bytes = lane_bytes
             row = db.execute("SELECT code,name,width FROM signals WHERE id=?", (sid,)).fetchone()
             if row is None:
                 raise ValueError("Unknown signal")
             code, name, width = row
+            cached = code_windows.get(code)
+            if cached is not None:
+                initial, changes, size = cached
+                if len(changes) <= lane_events and size <= lane_bytes:
+                    remaining -= len(changes)
+                    budget -= size
+                    unobserved_from = max(start, record_end + 1) if (end - 1 if half_open else end) > record_end else None
+                    result.append(dict(id=sid, name=name, width=width, initial=initial,
+                                       changes=changes, validBefore=None, unobservedFrom=unobserved_from))
+                    continue
             prior = db.execute("""SELECT value FROM changes INDEXED BY change_epoch_lookup
                 WHERE code=? AND epoch=? AND t<? ORDER BY t DESC,rowid DESC LIMIT 1""",
                 (code, prior_epoch, lower)).fetchone()
             initial = prior[0] if prior and start <= record_end else None
+            initial_dropped = False
             if initial:
                 if len(initial) > lane_bytes:
-                    initial, truncated = None, True
+                    initial, truncated, initial_dropped = None, True, True
                 else:
                     budget -= len(initial)
                     lane_bytes -= len(initial)
@@ -323,6 +339,9 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
                 budget -= size
                 lane_bytes -= size
             remaining -= len(changes)
+            if valid_before is None and not initial_dropped:
+                size = starting_lane_bytes - lane_bytes
+                code_windows[code] = initial, changes, size
             unobserved_from = max(start, record_end + 1) if (end - 1 if half_open else end) > record_end else None
             result.append(dict(id=sid, name=name, width=width, initial=initial,
                                changes=changes, validBefore=valid_before, unobservedFrom=unobserved_from))

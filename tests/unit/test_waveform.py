@@ -43,6 +43,26 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_alias_windows_share_scan_but_keep_lane_budgets(self):
+        with TemporaryDirectory() as tmp:
+            path, db = Path(tmp) / 'run.vcd', Path(tmp) / 'wave.sqlite'
+            path.write_text(VCD, encoding='ascii')
+            waveform.build(open_source(path), db)
+            connect, statements = sqlite3.connect, []
+            def traced(*args, **kwargs):
+                conn = connect(*args, **kwargs)
+                conn.set_trace_callback(statements.append)
+                return conn
+            with patch.object(waveform.sqlite3, 'connect', side_effect=traced):
+                result = waveform.query(db, signals=[2, 3], start=0, end=10)
+            self.assertEqual(result['signals'][0]['changes'], result['signals'][1]['changes'])
+            scans = [s for s in statements if 'SELECT t,value,epoch,1,rowid FROM changes' in s]
+            self.assertEqual(len(scans), 1)
+            with patch.object(waveform, 'MAX_EVENTS', 2):
+                limited = waveform.query(db, signals=[2, 3], start=0, end=10)
+            self.assertTrue(limited['truncated'])
+            self.assertTrue(all(len(lane['changes']) <= 1 for lane in limited['signals']))
+
     def test_declared_ranges_preserve_distinct_signal_names_and_aliases(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
