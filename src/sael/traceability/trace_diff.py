@@ -57,12 +57,29 @@ def historical_path(model, project, commit, trace_id):
     return candidates[0] if candidates else None
 
 
+def _trace_input_path(model, trace_id):
+    # Published model inputs are immutable. Index bundle members as well as
+    # individual records, so repeated review navigation does not scan all files.
+    cached = getattr(model, "_trace_input_paths", None)
+    if cached is None or cached[0] is not model.inputs:
+        paths = {}
+        for path, (_, record) in model.inputs.items():
+            members = record.get("records", ()) if "kind" not in record else (record,)
+            for member in members:
+                if isinstance(member, dict) and member.get("kind") == "Trace":
+                    rid = member["id"]
+                    if rid in paths:
+                        raise ValueError("Ambiguous trace source")
+                    paths[rid] = path
+        cached = model._trace_input_paths = (model.inputs, paths)
+    return cached[1].get(trace_id)
+
+
 def compare(model, project, trace_id, revision, start=0, size=100, old_path=None):
     if not 0 <= start <= 10_000 or not 1 <= size <= 100:
         raise ValueError("Invalid trace diff page")
     current = model.records.get(trace_id, {})
-    path = next((path for path, (_, record) in model.inputs.items()
-                 if record.get("id") == trace_id), None)
+    path = _trace_input_path(model, trace_id) if current else None
     if current and current.get("kind") != "Trace":
         raise ValueError("Unknown trace")
     if current and path is None:
@@ -109,6 +126,14 @@ def compare(model, project, trace_id, revision, start=0, size=100, old_path=None
             raise ValueError("Trace exceeds sidecar size limit")
         try:
             old = json.loads(source_diff.git(project, "cat-file", "blob", oid), object_pairs_hook=loader.unique)
+            if isinstance(old, dict) and "kind" not in old and "records" in old:
+                members = old["records"]
+                if not isinstance(members, list) or len(members) > 10000:
+                    raise ValueError("Invalid trace bundle")
+                matches = [m for m in members if isinstance(m, dict) and m.get("id") == trace_id]
+                if len(matches) != 1:
+                    raise ValueError("Git trace identity is missing or ambiguous")
+                old = matches[0]
             loader.validate(old)
         except (ValueError, TypeError, UnicodeError) as exc:
             raise ValueError("Git trace is invalid") from exc

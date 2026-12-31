@@ -14,6 +14,30 @@ import trace_diff
 
 
 class TraceDiffTest(unittest.TestCase):
+    def test_bundled_trace_is_resolved_and_compared(self):
+        original = model_loader.load(ROOT / "examples/sync_fifo").by_kind["Trace"][0]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / ".sael/traces/bundle.json"
+            path.parent.mkdir(parents=True)
+            bundle = dict(schemaVersion=1, records=[original])
+            path.write_text(json.dumps(bundle), encoding="utf8")
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+            git("init")
+            git("add", "-f", ".sael/traces/bundle.json")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "base")
+            current = dict(original, rationale="Changed")
+            model = SimpleNamespace(root=root, records={current["id"]: current},
+                                    inputs={path: (None, dict(schemaVersion=1, records=[current]))},
+                                    snapshot_id="snapshot")
+            result = trace_diff.compare(model, root, current["id"], "HEAD")
+            self.assertEqual(result["scope"], "same_path")
+            self.assertTrue(any(c["path"] == "/rationale" for c in result["changes"]))
+            index = model._trace_input_paths
+            trace_diff._trace_input_path(model, current["id"])
+            self.assertIs(model._trace_input_paths, index)
+
     def test_git_trace_fields_addition_and_identity(self):
         original = model_loader.load(ROOT / "examples/sync_fifo").by_kind["Trace"][0]
         with TemporaryDirectory() as tmp:
