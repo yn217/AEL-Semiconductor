@@ -22,7 +22,7 @@ from spec_expression import parse_condition, OPS
 _Stop, MAX_DEPTH, MAX_NODES, MAX_WIDTH = expr_eval._Stop, expr_eval.MAX_DEPTH, expr_eval.MAX_NODES, expr_eval.MAX_WIDTH
 GRAMMAR = 'sael-expr-v1'
 SV_COMPATIBILITY = 'none'
-MAX_INTEGER_BITS = 8192  # Evaluation resource limit, independent of specification integer width.
+MAX_INTEGER_BITS = expr_eval.MAX_INTEGER_BITS  # Resource limit, independent of specification width.
 _LATER_EXTENSIONS = {'bit_and': 'bitwise', 'bit_or': 'bitwise', 'bit_xor': 'bitwise', 'bit_not': 'bitwise'}
 _LATER_TOKENS = (('[', 'slice'), ('{', 'concat'), ('<<', 'shift'), ('>>', 'shift'),
                  ('?', 'conditional'), (':', 'conditional'))

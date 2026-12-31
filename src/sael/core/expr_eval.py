@@ -15,6 +15,7 @@ from spec_expression import parse_condition
 MAX_DEPTH = 128
 MAX_NODES = 10000
 MAX_WIDTH = 4096
+MAX_INTEGER_BITS = 8192
 STATUSES = ('value', 'unknown', 'unsupported', 'error', 'limit', 'cancelled')
 _BITS = {'b': 1, 'o': 3, 'h': 4}
 
@@ -30,19 +31,31 @@ def _bool(value):
 
 
 def _to_int(digits, base=10):
+    # Bound conversion before allocating a large integer, including on Python
+    # versions without the interpreter's decimal conversion limit.
+    significant = digits.lstrip('-').lstrip('0')
+    if base == 10 and len(significant) > 2467:
+        raise _Stop('limit', 'INTEGER_LIMIT', 'integer exceeds the evaluation resource limit')
     try:
-        return int(digits, base)
+        value = int(digits, base)
     except ValueError:
         raise _Stop('limit', 'INT_LITERAL_TOO_LARGE', 'integer literal exceeds the conversion limit') from None
+    if value.bit_length() > MAX_INTEGER_BITS:
+        raise _Stop('limit', 'INTEGER_LIMIT', 'integer exceeds the evaluation resource limit')
+    return value
 
 
 def _literal(text):
     if "'" not in text:
         return dict(type='Int', value=_to_int(text))
     width_text, rest = text.split("'", 1)
+    if len(width_text.lstrip('0')) > len(str(MAX_WIDTH)) or len(width_text) > 32:
+        raise _Stop('limit', 'WIDTH_LIMIT', 'Bits width exceeds the evaluation limit')
     signed = rest[0] in 'sS'
     rest = rest[1:] if signed else rest
     base, digits = rest[0].lower(), rest[1:].lower().replace('_', '').replace('?', 'z')
+    if len(digits) > MAX_WIDTH:
+        raise _Stop('limit', 'WIDTH_LIMIT', 'Bits literal exceeds the evaluation limit')
     width = int(width_text)
     if width < 1:
         raise _Stop('error', 'BAD_WIDTH', 'Bits width must be positive')

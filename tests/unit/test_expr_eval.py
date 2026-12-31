@@ -16,6 +16,14 @@ def codes(result):
 
 
 class ExpressionEvaluatorTests(unittest.TestCase):
+    def test_literal_limits_are_reported_before_large_conversions(self):
+        for text, code in [('9' * 3000, 'INTEGER_LIMIT'),
+                           ("9" * 100 + "'b1", 'WIDTH_LIMIT'),
+                           ("1'b" + '0' * 5000, 'WIDTH_LIMIT')]:
+            result = run(text)
+            self.assertEqual(result['status'], 'limit')
+            self.assertEqual(codes(result), [code])
+
     def test_known_values_are_decided_and_match_an_independent_oracle(self):
         ops = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: a < b,
                '<=': lambda a, b: a <= b, '>': lambda a, b: a > b, '>=': lambda a, b: a >= b}
