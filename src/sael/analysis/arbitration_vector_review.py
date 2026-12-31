@@ -5,7 +5,7 @@ from sael.verification.coverage_report import map_arbitration_candidates_to_obli
 
 
 def review_vector_page(snapshot, profile, requester_count, pointers, *, table_id, start=0, size=100,
-                       reviews=None, mapping=None, obligations=()):
+                       reviews=None, mapping=None, obligations=(), instance_id=None, requester_ids=None):
     """Attach explicit per-vector reviews and register outstanding rows in 33/09.
 
     Reviews and mappings refer to IDs on this page. A reviewed exclusion needs
@@ -13,7 +13,8 @@ def review_vector_page(snapshot, profile, requester_count, pointers, *, table_id
     """
     if not isinstance(table_id, str) or not table_id.strip():
         raise ValueError("Table ID is required")
-    page = decision_vector_page(snapshot, profile, requester_count, pointers, start=start, size=size)
+    page = decision_vector_page(snapshot, profile, requester_count, pointers, start=start, size=size,
+                                instance_id=instance_id, requester_ids=requester_ids)
     reviews, mapping = reviews or {}, mapping or {}
     ids = {row["id"] for row in page["rows"]}
     if not isinstance(reviews, dict) or not isinstance(mapping, dict) or (set(reviews) | set(mapping)) - ids:
@@ -28,6 +29,8 @@ def review_vector_page(snapshot, profile, requester_count, pointers, *, table_id
                 raise ValueError("Invalid vector review")
             state, basis = review["state"], review.get("basis")
             if (review.get("snapshotId"), review.get("profileId")) != (snapshot, profile):
+                state = "stale"
+            elif instance_id is not None and review.get("scopeDigest") != page["scopeDigest"]:
                 state = "stale"
             elif state in ("explored", "not_applicable") and not (isinstance(basis, str) and basis.strip()):
                 state = "unknown"

@@ -8,6 +8,15 @@ def page(**kw):
 
 
 class ArbitrationVectorReviewTest(unittest.TestCase):
+    def test_scoped_review_requires_matching_digest(self):
+        scope = dict(instance_id="top.arb", requester_ids=["cpu", "dma"])
+        initial = page(**scope)
+        rid = initial["rows"][0]["id"]
+        review = dict(state="explored", basis="REQ-1", snapshotId="S", profileId="P")
+        self.assertEqual(page(**scope, reviews={rid: review})["rows"][0]["state"], "stale")
+        review["scopeDigest"] = initial["scopeDigest"]
+        self.assertEqual(page(**scope, reviews={rid: review})["rows"][0]["state"], "explored")
+
     def test_reviewed_exclusion_is_distinct_from_remaining_work(self):
         initial = page()
         ids = [r["id"] for r in initial["rows"]]

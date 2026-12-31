@@ -127,7 +127,8 @@ def summary(rows):
                 unmappedObligations=[r["id"] for r in rows if r["obligationStatus"] == "unmapped"])
 
 
-def decision_vector_page(snapshot_id, profile, requester_count, pointer_values, *, start=0, size=100):
+def decision_vector_page(snapshot_id, profile, requester_count, pointer_values, *, start=0, size=100,
+                         instance_id=None, requester_ids=None):
     """List request-mask × pointer × lock × ready candidates without choosing a grant.
 
     Pointer values must be supplied by the specification. Their ordering does
@@ -147,6 +148,14 @@ def decision_vector_page(snapshot_id, profile, requester_count, pointer_values, 
     if start > total:
         raise ValueError("Vector offset outside scope")
     scope = [snapshot_id, profile, requester_count, list(pointer_values)]
+    if instance_id is not None or requester_ids is not None:
+        if not isinstance(instance_id, str) or not instance_id.strip():
+            raise ValueError("Arbiter instance ID is required")
+        if (not isinstance(requester_ids, (list, tuple)) or len(requester_ids) != requester_count
+                or any(not isinstance(v, str) or not v.strip() for v in requester_ids)
+                or len(set(requester_ids)) != requester_count):
+            raise ValueError("Distinct ordered requester IDs are required")
+        scope.append([instance_id, list(requester_ids)])
     digest = hashlib.sha256(json.dumps(scope, separators=(",", ":")).encode()).hexdigest()
     rows = []
     end = min(total, start + size)
@@ -155,7 +164,8 @@ def decision_vector_page(snapshot_id, profile, requester_count, pointer_values, 
         q, lock = divmod(q, 2)
         mask, pointer = divmod(q, len(pointer_values))
         rows.append(dict(id="ARBV-" + hashlib.sha256(f"{digest}:{ordinal}".encode()).hexdigest()[:20],
-                         ordinal=str(ordinal), requestMask=mask, pointer=pointer_values[pointer],
+                         ordinal=str(ordinal), requestMask=mask if mask <= (1 << 53) - 1 else str(mask),
+                         requestMaskDecimal=str(mask), pointer=pointer_values[pointer],
                          lock=bool(lock), ready=bool(ready), state="unexplored", expectedGrant=None,
                          pointerPost=None, verified=False))
     return dict(scopeDigest=digest, total=str(total), rows=rows, nextOrdinal=str(end) if end < total else None)
