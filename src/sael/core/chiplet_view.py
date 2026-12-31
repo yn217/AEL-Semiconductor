@@ -129,7 +129,14 @@ def build_view(data, snapshot, profile):
     exploration = None
     if isinstance(plan, dict):
         contract = dict(profileId=profile, snapshotId=snapshot, links=plan.get("links", []))
-        exploration = explore(contract, plan.get("obligations", []), plan.get("registrations"), plan.get("exclusions"))
+        if "obligationRecords" in plan:
+            from sael.analysis.chiplet_exploration_preview import preview_chiplet
+            preview = preview_chiplet(contract, plan["obligationRecords"], snapshot=snapshot, profile=profile,
+                                      obligation_links=plan.get("obligationLinks"), exclusions=plan.get("exclusions"))
+            exploration = dict(preview["exploration"], registered=preview["registered"], mapping=preview["mapping"],
+                               rejected=preview["rejected"], behaviorVerified=False)
+        else:
+            exploration = explore(contract, plan.get("obligations", []), plan.get("registrations"), plan.get("exclusions"))
     return dict(snapshot=snapshot, profile=profile, dies=data.get("dies") or [], links=links,
                 logs=compare_logs(logs.get("left"), logs.get("right"), snapshot, profile), exploration=exploration)
 
