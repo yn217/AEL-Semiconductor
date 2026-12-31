@@ -48,11 +48,11 @@ def conflict_packet(ledger, target, *, relations=(), max_pairs=10000):
     for a, b in combinations(current, 2):
         relation = checked.get((a, b))
         same = candidates[a]['resultDigest'] == candidates[b]['resultDigest']
-        status = relation['status'] if relation else 'compatible' if same else 'incompatible'
+        status = relation['status'] if relation else 'compatible' if same else 'conflict_candidate'
         basis = 'checked_relation' if relation else 'identical_result' if same else 'different_result_digest'
         pairs.append(dict(left=a, right=b, classification=status, basis=basis,
                           evidenceRefs=relation['evidenceRefs'] if relation else []))
-        if status == 'incompatible':
+        if status in ('incompatible', 'conflict_candidate'):
             # Preserve every competing candidate for adjudication, including
             # the first or previously approved one. Approval remains unchanged.
             held.update((a, b))

@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 COMPATIBLE, INCOMPATIBLE, STALE = "compatible", "incompatible", "stale"
+CONFLICT_CANDIDATE = "conflict_candidate"
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ class ConflictHold:
                 not isinstance(v, str) or not v.strip()
                 for v in (cand.candidate_id, cand.target, cand.input_version, cand.result_digest, cand.agent)):
             raise ValueError("candidate identity, version, digest and agent are required")
+        if not isinstance(cand.evidence, tuple) or any(not isinstance(ref, str) or not ref.strip() for ref in cand.evidence):
+            raise ValueError("evidence must contain immutable reference strings")
         ledger = self._ledgers.get(cand.target)
         if ledger is None:
             raise ValueError("unknown target")
@@ -54,14 +57,14 @@ class ConflictHold:
         elif cand.result_digest == ledger.first.result_digest:
             kind = COMPATIBLE
         else:
-            kind = INCOMPATIBLE
+            kind = CONFLICT_CANDIDATE
         ledger.others.append((cand, kind))
         return {"candidate": cand.candidate_id, "classification": kind,
                 "hold": kind != COMPATIBLE}
 
     def approve(self, target, candidate_id, human):
         ledger = self._ledgers[target]
-        if not human:
+        if human is not True:
             raise PermissionError("approval requires a human")
         if ledger.approved is not None:
             raise ValueError("already approved; later approval would overwrite")
@@ -73,8 +76,10 @@ class ConflictHold:
 
     def report(self, target):
         ledger = self._ledgers[target]
-        held = [c.candidate_id for c, k in ledger.others if k != COMPATIBLE]
+        held = {c.candidate_id for c, k in ledger.others if k != COMPATIBLE}
         candidates = ([ledger.first] if ledger.first else []) + [c for c, _ in ledger.others]
+        if any(k == CONFLICT_CANDIDATE for _, k in ledger.others):
+            held.update(c.candidate_id for c in candidates if c.input_version == ledger.input_version)
         return {"target": target, "inputVersion": ledger.input_version,
                 "first": ledger.first.candidate_id if ledger.first else None,
                 "approved": ledger.approved,
@@ -82,4 +87,4 @@ class ConflictHold:
                 "candidates": {c.candidate_id: {"inputVersion": c.input_version,
                     "resultDigest": c.result_digest, "agent": c.agent, "evidence": list(c.evidence)}
                     for c in candidates},
-                "heldForHuman": held, "needsHuman": bool(held)}
+                "heldForHuman": sorted(held), "needsHuman": bool(held), "authoritative": False}

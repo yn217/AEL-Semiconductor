@@ -49,4 +49,4 @@ class ConflictPacketTest(unittest.TestCase):
         self.assertEqual(packet['heldForHuman'], ['A', 'B', 'C'])
         packet = conflict_packet(self.ledger, 'T')
         self.assertEqual([(p['left'], p['right'], p['classification']) for p in packet['comparisons']],
-                         [('A', 'B', 'incompatible'), ('A', 'C', 'incompatible'), ('B', 'C', 'compatible')])
+                         [('A', 'B', 'conflict_candidate'), ('A', 'C', 'conflict_candidate'), ('B', 'C', 'compatible')])
