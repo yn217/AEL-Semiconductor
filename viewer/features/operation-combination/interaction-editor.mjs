@@ -1,5 +1,12 @@
 import {createInteractionEditor as createLegacyEditor,stimulusField} from './interaction-legacy-editor.mjs'
 
+export function interactionLocation(path,componentRef,symbol){
+  const instancePath=path.split('/').map(s=>s.trim()).filter(Boolean)
+  componentRef=componentRef.trim();symbol=symbol.trim()
+  if(!instancePath.length||!componentRef||!symbol)throw Error('観測対象の instance、component、信号を入力してください。')
+  return {instancePath,componentRef,symbol}
+}
+
 // Renaming a local identifier keeps its references in this candidate coherent.
 // Operation/phase IDs and source anchors belong to other records and are untouched.
 export function renameInteractionItem(candidate,group,oldId,newId){
@@ -100,6 +107,12 @@ function createCanonicalEditor(root,raw){
       return result
     }
   }
+  function locationField(value){
+    const path=field('Instance path（/ 区切り）',value?.instancePath?.join('/')||'')
+    const component=field('Component ID',value?.componentRef||'')
+    const symbol=field('信号名',value?.symbol||'')
+    return ()=>interactionLocation(path(),component(),symbol())
+  }
   function button(label,fn){
     const b=node('button',label);b.type='button';b.onclick=fn;form.append(b);return b
   }
@@ -120,7 +133,7 @@ function createCanonicalEditor(root,raw){
         add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain')
         readers.stimuli=stimulusField(form,item.stimuli,true)
       }else if(group==='initialConditions'){
-        add('id','ID');add('observable','観測対象（JSON）','json');add('phase','Phase','select',['pre','sample','post'])
+        add('id','ID');readers.observable=locationField(item.observable);add('phase','Phase','select',['pre','sample','post'])
         add('domainRef','Clock domain');add('predicateText','条件');add('sourceAnchorRefs','原文 ID','list')
       }else if(group==='occurrences'){
         add('id','ID')
@@ -150,7 +163,7 @@ function createCanonicalEditor(root,raw){
         add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
-        add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象（JSON）','json')
+        add('phase','Phase','select',['pre','sample','post']);readers.observable=locationField(item.observable)
         readers.expectation=expectationField(item.expectation);add('obligationRefs','義務 ID','list')
       }
     }

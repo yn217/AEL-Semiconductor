@@ -8,6 +8,7 @@ execution budget, never the denominator. Nothing here says a skeleton is executa
 """
 from fractions import Fraction
 from math import comb
+from math import nextafter
 
 PAGE_MAX = 200
 KINDS = ('simultaneous_pair', 'ordered_pair', 'simultaneous_triple')
@@ -84,6 +85,7 @@ def skeleton_at(kind, operations, ordinal):
 
 def mixed_radix(ordinal, sizes):
     """Axis indexes of a Cartesian product ordinal (first axis varies slowest)."""
+    sizes = tuple(sizes)
     total = product_count(sizes)
     if type(ordinal) is not int or not 0 <= ordinal < total:
         raise ValueError('Ordinal out of range')
@@ -163,4 +165,7 @@ def progress(total, enumerated):
         raise ValueError('Enumerated exceeds the total')
     if total is None or total == 0:
         return dict(total=None if total is None else str(total), enumerated=str(enumerated), rate=None)
-    return dict(total=str(total), enumerated=str(enumerated), rate=float(Fraction(enumerated, total)))
+    rate = float(Fraction(enumerated, total))
+    if enumerated < total and rate == 1.0:
+        rate = nextafter(1.0, 0.0)
+    return dict(total=str(total), enumerated=str(enumerated), rate=rate)

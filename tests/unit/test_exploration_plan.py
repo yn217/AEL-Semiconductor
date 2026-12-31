@@ -56,6 +56,8 @@ class ProductAndCursorTests(unittest.TestCase):
         self.assertEqual(product_count(sizes), len(expected))
         self.assertEqual([mixed_radix(i, sizes) for i in range(len(expected))], expected)
         self.assertEqual(product_count((3, 0, 5)), 0)
+        self.assertEqual(mixed_radix(5, iter((2, 3))), (1, 2))
+        self.assertLess(progress(2 ** 60, 2 ** 60 - 1)['rate'], 1.0)
         with self.assertRaises(ValueError):
             mixed_radix(0, (3, 0, 5))
 
