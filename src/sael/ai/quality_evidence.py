@@ -102,9 +102,30 @@ def evaluate(gold, run, source_texts, *, known_ids=None):
     # source texts alone cannot establish whether other referenced IDs exist.
     scored = quality.score(cases, verified, known_ids=known_ids)
     scored["metrics"]["provenanceFailures"] = len(invalid)
+    by_id = {entry['caseId']: entry for entry in verified}
+    case_results = {}
+    for case in cases:
+        entry = by_id.get(case['id']) or {}
+        status = entry.get('status', 'unprocessed')
+        candidates = entry.get('candidates', []) if status in ('ok', 'partial') else []
+        unique = {(c['anchor'], c.get('role')): c for c in candidates}
+        required = case.get('required') or []
+        matches = quality._match_required(required, unique)
+        missed = sorted(r['id'] for i, r in enumerate(required) if i not in matches)
+        extra = sorted(json.dumps(key, ensure_ascii=False) for key in set(unique) - set(matches.values()))
+        case_results[case['id']] = dict(status=status, missedRequired=missed, falsePositives=extra,
+            passed=(not missed and not extra and not any(f['caseId'] == case['id'] for f in invalid))
+                   if status == 'ok' else None)
     return dict(goldDigest=gold["digest"], runDigest=digest(run), metrics=scored["metrics"],
+                snapshotId=run['snapshotId'], profileId=run['profileId'], inputDigest=run['inputDigest'],
+                goldVersion=gold.get('version'), cases=case_results,
                 gates=scored["gates"], reviewerDisagreements=disagreements, provenanceFailures=invalid,
                 evidenceClass=run["evidenceClass"], independentlyAuthenticated=False, published=False)
+
+
+def compare_reports(baseline, candidate):
+    """Compare measured case outcomes only on the same pinned input and gold."""
+    return quality.compare_runs(baseline, candidate)
 
 
 def main(argv=None):

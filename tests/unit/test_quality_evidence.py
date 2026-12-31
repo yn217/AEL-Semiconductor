@@ -34,6 +34,20 @@ def fixture():
 
 
 class QualityEvidenceTests(unittest.TestCase):
+    def test_comparison_preserves_case_misses_and_new_false_alarms(self):
+        from sael.ai.quality_evidence import compare_reports
+        gold, run, sources = fixture()
+        baseline = evaluate(gold, run, sources)
+        run['results'][1]['candidates'][0]['anchor'] = 'hold'
+        run['events'][1]['resultDigest'] = digest(run['results'][1])
+        candidate = evaluate(gold, run, sources)
+        self.assertEqual(baseline['cases']['C1']['missedRequired'], ['R2'])
+        comparison = compare_reports(baseline, candidate)
+        self.assertEqual(comparison['status'], 'compared')
+        self.assertIn('C2', comparison['newFalsePositives'])
+        candidate['inputDigest'] = 'different'
+        self.assertEqual(compare_reports(baseline, candidate)['status'], 'incomparable')
+
     def test_evidence_must_be_supplied_as_raw_input(self):
         gold, run, sources = fixture()
         run["inputPack"]["units"][0]["representation"] = "summary"
