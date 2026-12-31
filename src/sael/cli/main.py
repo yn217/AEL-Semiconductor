@@ -862,7 +862,7 @@ def execute(args):
             args.output.write_text(json.dumps(run, ensure_ascii=False, sort_keys=True), encoding="utf8")
             return dict(output=str(args.output), runId=args.run,
                         results=[(r["patternId"], r["status"]) for r in run["results"]]), 0
-        return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
+        return evidence.import_manifest_serialized(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
     return result, 0
 
 
