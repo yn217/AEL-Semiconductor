@@ -310,6 +310,43 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('plan-close-preview', 'plan-close'):
+        from sael.review.task_result_review import closure
+        if operation == 'plan-close' and (not isinstance(payload, dict) or set(payload) != {'preview'}):
+            raise ValueError('closure preview required')
+        if operation == 'plan-close-preview' and payload not in (None, {}):
+            raise ValueError('invalid closure preview')
+        ledger = open_shard(root, dg, shard)
+        if ledger is None:
+            raise ValueError('ledger not initialized')
+        try:
+            return closure(root, ledger, shard['plan']['planId'] + '-' + dg, actor=actor, reason=reason,
+                           preview=(payload or {}).get('preview'), commit=operation == 'plan-close')
+        finally:
+            ledger.close()
+    if operation in ('result-review-inspect', 'result-review-preview', 'result-review-commit'):
+        from sael.review import task_result_review as result_review
+        if not isinstance(payload, dict) or not isinstance(payload.get('key'), str):
+            raise ValueError('result key required')
+        ledger = open_shard(root, dg, shard, readonly=operation == 'result-review-inspect')
+        if ledger is None:
+            raise ValueError('ledger not initialized')
+        try:
+            if operation == 'result-review-inspect':
+                if set(payload) != {'key'}:
+                    raise ValueError('invalid review request')
+                return result_review.inspect(root, ledger, task_id, payload['key'])
+            required = {'key', 'decision', 'version', 'requestKey'}
+            if operation == 'result-review-commit':
+                required.add('preview')
+            if set(payload) != required:
+                raise ValueError('invalid review request')
+            return result_review.decide(root, ledger, task_id, payload['key'], actor=actor,
+                decision=payload['decision'], reason=reason, version=payload['version'],
+                request_key=payload['requestKey'], preview=payload.get('preview'),
+                commit=operation == 'result-review-commit')
+        finally:
+            ledger.close()
     if operation == 'plan-completion-preview':
         payload = payload or {}
         if not isinstance(payload, dict) or set(payload) - {'offset', 'limit'}:
@@ -318,8 +355,15 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         if ledger is None:
             raise ValueError('ledger not initialized')
         try:
-            return ledger.plan_completion_preview(shard['plan']['planId'] + '-' + dg,
-                                                  payload.get('offset', 0), payload.get('limit', 50))
+            from sael.review.task_result_review import approval_summary
+            pid = shard['plan']['planId'] + '-' + dg
+            result = ledger.plan_completion_preview(pid, payload.get('offset', 0), payload.get('limit', 50))
+            approval = approval_summary(root, ledger, pid)
+            if approval is not None:
+                result.update(approved=approval['approved'], excluded=approval['excluded'])
+                result['canClose'] = result['readyForReview'] and result['approved'] == result['expected']
+                result['closureBlocker'] = None if result['canClose'] else 'APPROVAL_OR_PROCESSING_PENDING'
+            return result
         finally:
             ledger.close()
     if operation == 'subscription-release':

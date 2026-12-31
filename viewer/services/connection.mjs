@@ -31,7 +31,7 @@ export function isPersistentRequest(input,method,body){
       const writes=input==='/api/v1/formal-workbench'
         ?['formal-save','formal-approve','formal-run','formal-retry','formal-diagnose','formal-assumption-audit','formal-sensitivity']
         :['initialize','claim','pause','plan-pause','plan-resume','priority-apply','cancel','confirm-cancel','resume',
-          'recover','submit','resolve-output','subscription-submit','subscription-release']
+          'recover','submit','resolve-output','subscription-submit','subscription-release','result-review-commit','plan-close']
       return writes.includes(op)
     }catch{return false}
   }

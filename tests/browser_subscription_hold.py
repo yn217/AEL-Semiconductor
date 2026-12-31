@@ -29,6 +29,14 @@ def main():
                     body = json.loads(route.request.post_data)
                     if body['operation'] == 'plan-completion-preview':
                         data = dict(missing=[dict(task_id='T', key='K', state='RETRY_WAIT')], nextOffset=None)
+                    elif body['operation'] == 'plan-close-preview':
+                        data = dict(eligible=False, previewDigest='not-ready')
+                    elif body['operation'] == 'result-review-inspect':
+                        data = dict(version=0, authorKnown=True, state='PENDING')
+                    elif body['operation'] == 'result-review-preview':
+                        data = dict(previewDigest='review-preview', state='APPROVED')
+                    elif body['operation'] == 'result-review-commit':
+                        data = dict(state='APPROVED', applied=True)
                     else:
                         released.append(body)
                         data = dict(released=True)
@@ -54,7 +62,16 @@ def main():
             assert released[0]['payload'] == dict(token='hold')
             planner.get_by_text('計画終了判定', exact=False).click()
             planner.get_by_role('button', name='未処理の次ページを表示').click()
-            expect(planner.locator('[data-run-summary] pre')).to_contain_text('RETRY_WAIT')
+            expect(planner.locator('[data-run-summary] pre').first).to_contain_text('RETRY_WAIT')
+            planner.get_by_role('button', name='終了操作を確認').click()
+            expect(planner.get_by_role('button', name='計画を終了')).to_be_disabled()
+            planner.get_by_text('AI結果の人間レビュー', exact=True).click()
+            planner.get_by_label('結果のキー').fill('K')
+            planner.get_by_role('button', name='根拠と版を取得').click()
+            planner.get_by_role('button', name='判断をプレビュー').click()
+            page.once('dialog', lambda dialog: dialog.accept())
+            planner.get_by_role('button', name='判断を記録').click()
+            expect(planner.locator('[data-run-summary] pre').last).to_contain_text('APPROVED')
             if output := os.environ.get('SAEL_UI_EVIDENCE'):
                 directory = Path(output)
                 directory.mkdir(parents=True, exist_ok=True)

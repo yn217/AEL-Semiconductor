@@ -1723,18 +1723,85 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         const load=document.createElement('button'), rows=document.createElement('pre')
         load.textContent='未処理の次ページを表示'
         let offset=0
+        const closePreview=document.createElement('button'), close=document.createElement('button')
+        closePreview.textContent='終了操作を確認';close.textContent='計画を終了';close.disabled=true
+        let closureToken=null
+        closePreview.onclick=async()=>{
+          closureToken=null;close.disabled=true
+          try{
+            const result=await runControlAction('plan-close-preview',null)
+            if(task!==selected)return
+            closureToken=result.eligible?result.previewDigest:null;close.disabled=!closureToken
+            note.textContent=result.eligible?'終了条件を満たしています':'終了条件を満たしていません'
+          }catch(error){note.textContent=error.message}
+        }
+        close.onclick=async()=>{
+          if(!closureToken||!window.confirm('承認済みの計画を終了しますか？'))return
+          close.disabled=true
+          try{await runControlAction('plan-close',{preview:closureToken});if(task===selected)await runRead()}
+          catch(error){note.textContent=error.message}
+        }
         load.onclick=async()=>{
           load.disabled=true
           try{
             const page=await runControlAction('plan-completion-preview',{offset,limit:50})
             if(task!==selected)return
+            note.textContent='期待 '+page.expected+' / 処理済み '+page.processed+
+              ' / 人間承認 '+(page.approved??'未確認')+' · '+(page.canClose?'終了可能':'終了不可')
             rows.textContent=JSON.stringify(page.missing,null,2)
             offset=page.nextOffset??0
             load.textContent=page.nextOffset==null?'先頭ページを表示':'未処理の次ページを表示'
           }catch(error){rows.textContent=error.message}
           finally{load.disabled=false}
         }
-        panel.append(heading,note,load,rows);summary.append(panel)
+        panel.append(heading,note,load,closePreview,close,rows);summary.append(panel)
+      }
+      if(d.initialized){
+        const panel=document.createElement('details'), heading=document.createElement('summary')
+        heading.textContent='AI結果の人間レビュー'
+        const key=document.createElement('input'), decision=document.createElement('select')
+        key.placeholder='結果のキー';key.setAttribute('aria-label','結果のキー')
+        for(const value of ['APPROVE','REJECT','REQUEST_REANALYSIS','REQUEST_EVIDENCE','REOPEN']){
+          const option=document.createElement('option');option.value=value;option.textContent=value;decision.append(option)
+        }
+        decision.setAttribute('aria-label','レビュー判断')
+        const inspect=document.createElement('button'), preview=document.createElement('button')
+        const commit=document.createElement('button'), output=document.createElement('pre')
+        inspect.textContent='根拠と版を取得';preview.textContent='判断をプレビュー';commit.textContent='判断を記録'
+        preview.disabled=commit.disabled=true
+        let current=null, pending=null
+        function reset(){current=pending=null;preview.disabled=commit.disabled=true}
+        key.oninput=reset
+        decision.onchange=()=>{pending=null;commit.disabled=true}
+        inspect.onclick=async()=>{
+          reset()
+          try{
+            const result=await runControlAction('result-review-inspect',{key:key.value.trim()})
+            if(task!==selected)return
+            current={key:key.value.trim(),version:result.version};output.textContent=JSON.stringify(result,null,2)
+            preview.disabled=!result.authorKnown
+          }catch(error){output.textContent=error.message}
+        }
+        preview.onclick=async()=>{
+          if(!current)return
+          pending=null;commit.disabled=true
+          try{
+            const request={...current,decision:decision.value,requestKey:crypto.randomUUID()}
+            const result=await runControlAction('result-review-preview',request)
+            if(task!==selected)return
+            pending={...request,preview:result.previewDigest};output.textContent=JSON.stringify(result,null,2)
+            commit.disabled=false
+          }catch(error){output.textContent=error.message}
+        }
+        commit.onclick=async()=>{
+          if(!pending||!window.confirm('この人間レビュー判断を記録しますか？'))return
+          commit.disabled=true
+          try{
+            const result=await runControlAction('result-review-commit',pending)
+            output.textContent=JSON.stringify(result,null,2);reset()
+          }catch(error){output.textContent=error.message}
+        }
+        panel.append(heading,key,decision,inspect,preview,commit,output);summary.append(panel)
       }
       if(d.subscriptionHistory===null){
         const warning=document.createElement('p');warning.textContent='外部 AI の実行履歴を取得できません。'
