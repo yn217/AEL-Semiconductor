@@ -22,6 +22,17 @@ def fixture():
 
 
 class StimulusEventPreviewTest(unittest.TestCase):
+    def test_terminal_events_are_mutually_exclusive_for_each_plan_kind(self):
+        for kind in ("accept", "reject", "timeout"):
+            plan, events, manifest = fixture()
+            plan[1]["kind"] = kind
+            events.append(dict(events[1], eventRef="E3", eventKind="rejected"))
+            self.assertEqual(match_events(plan, events, manifest)["status"], "conflict")
+        plan, events, manifest = fixture()
+        plan[1]["kind"] = "timeout"
+        events.append(dict(events[1], eventRef="E3", eventKind="timeout", sourceKind="operation_monitor"))
+        self.assertEqual(match_events(plan, events, manifest)["status"], "conflict")
+
     def test_present_accept_and_order(self):
         plan, events, manifest = fixture()
         before = deepcopy((plan, events, manifest))

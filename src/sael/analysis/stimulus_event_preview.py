@@ -58,7 +58,10 @@ def match_events(plan, observations, manifest):
             events = [e for e in events if e.get("transactionRef") == p["transactionRef"]]
         kind = p.get("kind", "present")
         wanted = [e for e in events if e["eventKind"] == EVENTS[kind]]
-        if len(wanted) > 1:
+        terminal_kinds = {e["eventKind"] for e in events if e["eventKind"] in ("accepted", "rejected", "timeout")}
+        if kind != "present" and len(terminal_kinds) > 1:
+            status = "conflict"
+        elif len(wanted) > 1:
             status = "ambiguous"
         elif not wanted:
             if kind == "accept" and any(e["eventKind"] == "rejected" for e in events):

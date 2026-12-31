@@ -26,7 +26,7 @@ def evaluate(case):
     """Return {status, diagnostics}. Plan kind 'present' (default) compares the sampled value;
     kind 'accept' additionally requires outcome == 'accepted'. Observed outcome 'rejected' is a
     mismatch and 'timeout' is unknown; neither is ever matched."""
-    if not case.get("current"):
+    if case.get("current") is not True:
         return {"status": "stale", "diagnostics": []}
     if not case.get("plan"):
         return {"status": "error", "diagnostics": []}
@@ -38,16 +38,20 @@ def evaluate(case):
     index = {}
     for o in observations:
         index.setdefault(_key(o), []).append(o)
-    closed = bool(case.get("windowClosed"))
+    closed = case.get("windowClosed") is True
     diagnostics = []
+    used = set()
     for p in case["plan"]:
         obs = index.get(_key(p), [])
         kind = p.get("kind", "present")
         if kind not in ("present", "accept"):
             status = "unknown"
+        elif obs and (_key(p), kind) in used:
+            status = "conflict"
         elif not obs:
             status = "unknown" if closed else "pending"
         else:
+            used.add((_key(p), kind))
             outcomes = {o.get("outcome") for o in obs}
             values = {o.get("value") for o in obs}
             if len(values) > 1 or len(outcomes) > 1:
