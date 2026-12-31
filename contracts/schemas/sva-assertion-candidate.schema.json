@@ -25,12 +25,12 @@
       "type": "object",
       "properties": {
         "id": {"$ref": "#/$defs/ref"},
-        "kind": {"$ref": "#/$defs/ref"},
+        "kind": {"enum": ["assert", "assume", "cover"]},
         "clockEvent": {"$ref": "#/$defs/ref"},
         "disableCondition": {"$ref": "#/$defs/ref"},
         "antecedentRef": {"$ref": "#/$defs/ref"},
         "consequentRef": {"$ref": "#/$defs/ref"},
-        "implicationKind": {"$ref": "#/$defs/ref"},
+        "implicationKind": {"enum": ["|->", "|=>"]},
         "delayRange": {
           "type": "object",
           "properties": {

@@ -36,6 +36,8 @@ class SvaAssertionModel(unittest.TestCase):
                 self.bad(v)
 
     def test_unknown_field_and_empty_refs(self):
+        self.bad(dict(PROP, kind="unknown"))
+        self.bad(dict(PROP, implicationKind="invented"))
         self.bad(dict(PROP, extra=1))
         self.bad(dict(INST, instanceRef=""))
         self.bad(dict(ATT, toolSemanticsRef=""))
