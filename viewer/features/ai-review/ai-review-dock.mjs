@@ -2,7 +2,7 @@ import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
 import {aiDockPlacement,aiDockLayoutState,aiDockAvailableWidth,clampAiDockSize,aiDockArrivalMode} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
-import {createAiDecisionSession,judgmentAnswerIdentity,immutableJudgment} from './ai-judgment-evidence.mjs'
+import {createAiDecisionSession,judgmentAnswerIdentity,immutableJudgment,blindReviewView} from './ai-judgment-evidence.mjs'
 import {createHumanFirstSession} from './human-first-session.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
@@ -20,6 +20,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   const decisionStorageKey=['sael:ai-decisions',snapshot.projectId,snapshot.snapshotId,snapshot.profileId].join(':')
   const saveDecisions=()=>{try{sessionStorage.setItem(decisionStorageKey,JSON.stringify(decisions.exportState()))}catch{}}
   const decisions=createAiDecisionSession(saveDecisions), humanFirst=createHumanFirstSession()
+  const blindLanes=new Map(), blindMerges=new Map()
   try{
     decisions.restoreState(JSON.parse(sessionStorage.getItem(decisionStorageKey)||'{}'),
       key=>Array.isArray(key)&&key[0]===snapshot.snapshotId&&key[1]===snapshot.profileId)
@@ -36,7 +37,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   const saveQuestions=()=>{try{sessionStorage.setItem(questionKey,JSON.stringify([...questions].slice(-50)))}catch{}}
   let activeQuestion=null, revoked=false
   window.addEventListener('sael:permission-revoked',()=>{
-    revoked=true;selection.revoke();decisions.clear();humanFirst.clear()
+    revoked=true;selection.revoke();decisions.clear();humanFirst.clear();blindLanes.clear();blindMerges.clear()
     questions.clear();activeQuestion=null
     try{sessionStorage.removeItem(humanStorageKey);sessionStorage.removeItem(questionKey);sessionStorage.removeItem(decisionStorageKey)}catch{}
     results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
@@ -111,10 +112,24 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     header.append(title,right,bottom,widthHint,maximize,followButton,sourceMode,task,refresh,close)
     pending.delete(currentKey());syncPending()
     const content=node('div','');content.className='ai-dock-content'
-    const scope=currentKey(), rows=results.get(scope)||[]
+    const scope=currentKey(), allRows=results.get(scope)||[]
+    const blind=blindReviewView(allRows,blindLanes.get(scope),blindMerges.get(scope)), rows=blind.rows
     const revision=selection.revision()
     const evidence=(finding,result)=>selection.open(revision,finding,result)
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
+    if(blind.blind){
+      content.append(node('p',blind.merged?'独立回答を比較中':'独立回答を個別表示中'))
+      if(blind.merged){
+        content.append(button('個別表示に戻す',()=>{blindMerges.delete(scope);render()}))
+      }else{
+        const lane=node('select','');lane.setAttribute('aria-label','独立回答')
+        for(const item of blind.lanes){const option=node('option',item.label);option.value=item.id;lane.append(option)}
+        lane.value=blind.lane;lane.onchange=()=>{blindLanes.set(scope,lane.value);render()}
+        content.append(lane,button('独立回答の比較を開始',()=>{
+          blindMerges.set(scope,blind.fingerprint);render()
+        }))
+      }
+    }
     if(sourceFirst&&!revealed.has(scope)&&rows.length){
       content.append(node('p','主作業領域の原文と根拠を先に確認してください。'))
       const human=humanFirst.read(scope)
@@ -268,6 +283,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     result=immutableJudgment(result)
     const scope=key(result.requirementId), rows=results.get(scope)||[]
     revealed.delete(scope)
+    blindMerges.delete(scope)
     results.delete(scope);results.set(scope,[...rows.filter(r=>judgmentAnswerIdentity(r)!==judgmentAnswerIdentity(result)),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)
     pending.add(scope)

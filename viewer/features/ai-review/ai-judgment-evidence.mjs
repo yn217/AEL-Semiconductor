@@ -99,6 +99,17 @@ export function judgmentAnswerIdentity(result){
   return key
 }
 
+// Presentation isolation complements the server's independent-input checks.
+// A new answer changes the merge fingerprint and requires another explicit merge.
+export function blindReviewView(rows, selectedLane, mergedFingerprint){
+  const blind=rows.some(r=>r.reviewRole==='independent_review')
+  const fingerprint=JSON.stringify(rows.map(judgmentAnswerIdentity))
+  const lanes=rows.map((r,i)=>({id:judgmentAnswerIdentity(r),label:(r.passId||'pass 不明')+' · '+(r.modelId||'モデル不明')+' · '+(i+1)}))
+  const merged=blind&&mergedFingerprint===fingerprint
+  const lane=lanes.some(l=>l.id===selectedLane)?selectedLane:lanes[0]?.id
+  return {blind,merged,fingerprint,lanes,lane,rows:!blind||merged?rows:rows.filter(r=>judgmentAnswerIdentity(r)===lane)}
+}
+
 export function decisionKey(result,claim){
   return JSON.stringify([result.snapshotId,result.profileId,result.instanceId??null,result.requirementId,result.targetId,result.inputDigest,
     judgmentAnswerIdentity(result),claim.id])

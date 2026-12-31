@@ -181,6 +181,12 @@ class JudgmentTests(unittest.TestCase):
         self.assertFalse(same["autoApproved"])
         self.assertEqual(same["independence"], "NOT_INDEPENDENT_SAME_SOURCE")
 
+    def test_independent_review_requires_explicit_merge(self):
+        independent = aj.validate(answer(passId='pB'), dict(EXPECTED, role='independent_review'), SOURCES)
+        with self.assertRaisesRegex(ValueError, 'explicit merge'):
+            aj.compare(check(), independent)
+        self.assertTrue(aj.compare(check(), independent, merged=True)['comparable'])
+
     def test_claim_alignment_preserves_one_to_many_without_shared_ids(self):
         raw = json.loads(answer(passId='pB'))
         claim = raw['claims'][0]

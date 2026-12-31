@@ -2,12 +2,19 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {evidenceClaims,evidenceGroups,decisionKey,createAiDecisionSession,renderAiEvidenceComparison,judgmentAnswerIdentity,immutableJudgment}
   from '../viewer/features/ai-review/ai-judgment-evidence.mjs'
+import {blindReviewView} from '../viewer/features/ai-review/ai-judgment-evidence.mjs'
 
 const span={startLine:2,startColumn:1,endLine:3,endColumn:1}
 const finding={artifactId:'rtl',span,quote:'assign x = y;',issue:'幅が異なる',category:'width',severity:'high'}
 const base={snapshotId:'s',profileId:'p',requirementId:'R',targetId:'T',inputDigest:'d',summary:'確認候補'}
 const a={...base,taskId:'a',modelId:'A',verdict:'contradicted',findings:[finding]}
 const b={...base,taskId:'b',modelId:'B',verdict:'supported',findings:[]}
+const blindRows=[a,{...b,reviewRole:'independent_review',passId:'pB'}]
+const isolated=blindReviewView(blindRows)
+assert.equal(isolated.rows.length,1)
+assert.equal(blindReviewView(blindRows,isolated.lanes[1].id).rows[0],blindRows[1])
+assert.equal(blindReviewView(blindRows,null,isolated.fingerprint).rows.length,2)
+assert.equal(blindReviewView([...blindRows,{...b,attemptId:'new'}],null,isolated.fingerprint).rows.length,1)
 const claim=evidenceClaims(a)[1]
 assert.equal(claim.references[0],finding)
 assert.deepEqual(claim.counterevidence,[])

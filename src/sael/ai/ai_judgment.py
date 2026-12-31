@@ -57,7 +57,7 @@ def validate(raw, expected, sources):
     errors, claims_out = [], []
     result = {"rawArtifactDigest": raw_digest, "validationState": "INVALID", "humanReviewState": "UNREVIEWED",
               "errors": errors, "claims": claims_out, "warnings": [], "judgment": None,
-              "displayConfidence": None}
+              "displayConfidence": None, "reviewRole": expected.get("role")}
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
@@ -231,9 +231,11 @@ def claim_alignment(a, b):
     return sorted(result, key=lambda g: (g['a'], g['b']))
 
 
-def compare(a, b):
+def compare(a, b, *, merged=False):
     """Claim-level comparison of two answers. Agreement never confirms correctness and
     there is no majority decision; independence is UNKNOWN unless the inputs prove it."""
+    if not merged and any(r.get('reviewRole') == 'independent_review' for r in (a, b)):
+        raise ValueError('Independent review answers require explicit merge before comparison')
     if any(not isinstance(r.get("judgment"), dict) or
            r.get("validationState") not in ("VALIDATED", "PARTIAL") for r in (a, b)):
         return {"comparable": False, "scopeDifferences": [], "conclusionsAgree": None,

@@ -20,10 +20,21 @@ def main():
               for(const [modelId,claims] of [['A',[{stableId:'A1',statement:'Reset条件と効果',anchors:[{anchorId:'S',quote:'reset'}]}]],
                 ['B',[{stableId:'B1',statement:'Reset条件',anchors:[{anchorId:'S',quote:'reset'}]},
                        {stableId:'B2',statement:'Reset効果',anchors:[{anchorId:'S',quote:'reset'}]}]]])
-                window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:{...base,modelId,claims}}))
+                window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:{...base,modelId,claims,
+                  passId:modelId,reviewRole:modelId==='B'?'independent_review':'generation'}}))
             }""")
             dock = page.locator('#ai-review-dock')
             dock.get_by_role('button', name='新しい回答を表示').click()
+            expect(dock.get_by_text('独立回答を個別表示中')).to_be_visible()
+            expect(dock.get_by_text('Reset効果')).to_have_count(0)
+            if output := os.environ.get('SAEL_BLIND_EVIDENCE'):
+                folder = Path(output)
+                folder.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(folder / 'dark.png'))
+                page.locator('details').filter(has=page.locator('#theme')).first.locator('summary').click()
+                page.locator('#theme').click()
+                page.screenshot(path=str(folder / 'light.png'))
+            dock.get_by_role('button', name='独立回答の比較を開始').click()
             expect(dock.get_by_text('共通根拠による対応候補', exact=False)).to_be_visible()
             if output := os.environ.get('SAEL_UI_EVIDENCE'):
                 folder = Path(output)
