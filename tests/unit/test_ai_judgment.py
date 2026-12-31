@@ -181,6 +181,16 @@ class JudgmentTests(unittest.TestCase):
         self.assertFalse(same["autoApproved"])
         self.assertEqual(same["independence"], "NOT_INDEPENDENT_SAME_SOURCE")
 
+    def test_claim_alignment_preserves_one_to_many_without_shared_ids(self):
+        raw = json.loads(answer(passId='pB'))
+        claim = raw['claims'][0]
+        raw['claims'] = [dict(claim, stableId='b1'), dict(claim, stableId='b2')]
+        result = aj.compare(check(), check(json.dumps(raw, ensure_ascii=False)))
+        group = result['claimAlignment'][0]
+        self.assertEqual((group['relation'], group['a'], group['b'], group['sharedAnchors']),
+                         ('ONE_TO_MANY', ['c1'], ['b1', 'b2'], ['A1']))
+        self.assertEqual(group['semanticSupport'], 'UNREVIEWED')
+
     def test_partial_adoption_is_draft_only(self):
         r = check()
         d = aj.partial_adoption(r, ["c1"])

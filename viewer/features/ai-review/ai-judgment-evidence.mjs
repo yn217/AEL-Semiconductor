@@ -38,11 +38,40 @@ export function evidenceGroups(results){
     const group=groups.get(key), answerIndex=group.results.length
     group.results.push(result)
     for(const claim of evidenceClaims(result)){
-      if(!group.alignments.has(claim.alignment))group.alignments.set(claim.alignment,[])
-      group.alignments.get(claim.alignment).push({answerIndex,claim})
+      if(!group.entries)group.entries=[]
+      group.entries.push({answerIndex,claim})
     }
   }
-  return [...groups.values()].map(g=>({...g,alignments:[...g.alignments.entries()]}))
+  return [...groups.values()].map(g=>{
+    const entries=g.entries||[], parents=entries.map((_,i)=>i), anchors=new Map()
+    function root(i){while(parents[i]!==i){parents[i]=parents[parents[i]];i=parents[i]}return i}
+    entries.forEach(({claim},i)=>{
+      for(const anchor of claim.evidence){
+        const id=text(anchor?.anchorId)||locationKey(anchor)
+        if(!id)continue
+        if(!anchors.has(id))anchors.set(id,[])
+        anchors.get(id).push(i)
+      }
+    })
+    const shared=[]
+    for(const [id,indices] of anchors){
+      if(new Set(indices.map(i=>entries[i].answerIndex)).size<2)continue
+      const first=root(indices[0])
+      for(const i of indices)parents[root(i)]=first
+      shared.push([id,indices[0]])
+    }
+    const sharedByRoot=new Map()
+    for(const [id,i] of shared){const r=root(i);if(!sharedByRoot.has(r))sharedByRoot.set(r,[]);sharedByRoot.get(r).push(id)}
+    const alignments=new Map()
+    entries.forEach((entry,i)=>{
+      const ids=sharedByRoot.get(root(i))
+      const key=ids?'anchor:'+JSON.stringify(ids.sort()):entry.claim.alignment
+      if(!alignments.has(key))alignments.set(key,[])
+      alignments.get(key).push(entry)
+    })
+    const {entries:unused,...group}=g
+    return {...group,alignments:[...alignments.entries()]}
+  })
 }
 
 const answerIdentities=new WeakMap()
@@ -275,7 +304,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk
       if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
       for(const [alignment,entries] of visible){
         const section=make('section')
-        section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':
+        section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('anchor:')?'共通根拠による対応候補（意味は未確認）':alignment.startsWith('source:')?'同一参照位置の主張':
           alignment.startsWith('field:')?'対象 field · '+alignment.slice(6)+'（意味の対応は未確認）':'主張'))
         const grid=make('div');grid.className='ai-evidence-grid'
         grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px'

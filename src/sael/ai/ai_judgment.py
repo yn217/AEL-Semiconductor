@@ -183,6 +183,54 @@ def coverage(expected_ids, results):
             "unexpected": sorted(returned - set(expected_ids))}
 
 
+def claim_alignment(a, b):
+    """Group possible claim correspondences by verified shared source anchors.
+
+    Shared anchors suggest a comparison, never semantic equivalence. Connected
+    components preserve one-to-many and many-to-many relationships.
+    """
+    nodes, anchors = {}, {}
+    for side, result in enumerate((a, b)):
+        for check in result['claims']:
+            if not (check['anchorExists'] and check['quoteMatches'] and check.get('citationsValid', True)):
+                continue
+            cid = check['stableId']
+            node = (side, cid)
+            nodes[node] = node
+            claim = result['judgment']['claims'][check['claimIndex']]
+            for anchor in claim['anchors']:
+                anchors.setdefault(anchor['anchorId'], [set(), set()])[side].add(node)
+
+    def find(node):
+        while nodes[node] != node:
+            nodes[node] = nodes[nodes[node]]
+            node = nodes[node]
+        return node
+
+    for left, right in anchors.values():
+        if left and right:
+            root = find(next(iter(left)))
+            for node in left | right:
+                nodes[find(node)] = root
+    groups = {}
+    for node in nodes:
+        groups.setdefault(find(node), dict(a=[], b=[], sharedAnchors=[]))[('a', 'b')[node[0]]].append(node[1])
+    for anchor, (left, right) in anchors.items():
+        if left and right:
+            groups[find(next(iter(left)))]['sharedAnchors'].append(anchor)
+    result = []
+    for group in groups.values():
+        for field in ('a', 'b', 'sharedAnchors'):
+            group[field].sort()
+        na, nb = len(group['a']), len(group['b'])
+        group['relation'] = ('A_ONLY' if not nb else 'B_ONLY' if not na else
+                             'ONE_TO_ONE' if na == nb == 1 else 'ONE_TO_MANY' if na == 1 else
+                             'MANY_TO_ONE' if nb == 1 else 'MANY_TO_MANY')
+        group['semanticSupport'] = 'UNREVIEWED'
+        result.append(group)
+    return sorted(result, key=lambda g: (g['a'], g['b']))
+
+
 def compare(a, b):
     """Claim-level comparison of two answers. Agreement never confirms correctness and
     there is no majority decision; independence is UNKNOWN unless the inputs prove it."""
@@ -215,6 +263,7 @@ def compare(a, b):
             and ja.get("adapter") is not None:
         independence = "NOT_INDEPENDENT_SAME_SOURCE"
     return {"comparable": True, "scopeDifferences": [], "claimDifferences": differences,
+            "claimAlignment": claim_alignment(a, b),
             "conclusionsAgree": ja["conclusion"] == jb["conclusion"], "onlyA": sorted(ids_a - ids_b),
             "onlyB": sorted(ids_b - ids_a), "independence": independence,
             "confirmed": False, "autoApproved": False}

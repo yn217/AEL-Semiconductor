@@ -18,6 +18,13 @@ assert.equal(evidenceGroups([{...a,sourceScopeDigest:'scope'},{...b,inputDigest:
 assert.equal(evidenceGroups([{...a,sourceScopeDigest:'scope'},{...b,sourceScopeDigest:'other'}]).length,2)
 const structured={...a,claims:[{stableId:'C',statement:'主張',anchors:[{anchorId:'A'}],counterevidence:['反例'],conditions:['reset']}]}
 assert.deepEqual(evidenceClaims(structured)[0].counterevidence,['反例'])
+const aligned=evidenceGroups([structured,{...b,claims:[
+  {stableId:'B1',field:'condition',anchors:[{anchorId:'A'}]},
+  {stableId:'B2',field:'effect',anchors:[{anchorId:'A'}]}
+]}])[0].alignments
+assert.equal(aligned.length,1)
+assert.ok(aligned[0][0].startsWith('anchor:'))
+assert.deepEqual(aligned[0][1].map(e=>e.claim.id),['C','B1','B2'])
 const fieldA={...structured,claims:[{stableId:'A1',field:'reset',statement:'条件'},
   {stableId:'A2',field:'reset',statement:'効果'}]}
 const fieldB={...structured,modelId:'B',claims:[{stableId:'B1',field:'reset',statement:'条件と効果'}]}
