@@ -111,7 +111,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
     }
     for(const g of view.stallCandidates){
       item(q('[data-pf-stalls]'),{pfStall:g.resource,pfCausality:g.causality},
-        `${g.resource} x${g.stallCount} ${stallLabel(g)}`,g.resource,'stall')
+        `${g.resource} x${g.stallCount} ${stallLabel(g)}`,g.resource,'stall',g.anchorRefs)
     }
   }
   let active=null

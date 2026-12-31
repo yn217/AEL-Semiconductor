@@ -39,6 +39,9 @@ class Fixture(unittest.TestCase):
         by = {r["budgetId"]: r for r in v["budgets"]}
         self.assertEqual((by["B-BW"]["status"], by["B-BW"]["reason"]), ("unknown", "stale_snapshot_or_profile"))
         self.assertNotIn("value", by["B-BW"])
+        self.assertEqual(v["distribution"]["status"], "unknown")
+        self.assertEqual(v["timeline"]["items"], [])
+        self.assertEqual(v["stallCandidates"], [])
 
 
 class ReadApi(unittest.TestCase):

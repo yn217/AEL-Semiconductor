@@ -134,8 +134,11 @@ def stall_candidates(stalls):
         resource = s.get("resource")
         if not resource:
             continue
-        g = groups.setdefault(resource, dict(resource=resource, stallCount=0, evidenceRefs=[]))
+        g = groups.setdefault(resource, dict(resource=resource, stallCount=0, evidenceRefs=[], anchorRefs=[]))
         g["stallCount"] += 1
+        for anchor in _anchors(s):
+            if anchor not in g["anchorRefs"]:
+                g["anchorRefs"].append(anchor)
         for ref in s.get("evidenceRefs") or []:
             if ref not in g["evidenceRefs"]:
                 g["evidenceRefs"].append(ref)
@@ -172,12 +175,17 @@ def build_view(data, snapshot, profile):
     if not snapshot or not profile:
         raise ValueError("snapshot and profile are required")
     window = data.get("evaluationWindow")
+    stale_source = (("snapshot" in data and data["snapshot"] != snapshot)
+                    or ("profile" in data and data["profile"] != profile))
     return dict(snapshot=snapshot, profile=profile,
-                evaluationResults=None if window is None else evaluation_window.report_for(
+                evaluationResults=None if window is None or stale_source else evaluation_window.report_for(
                     data.get("measurements", []), window, snapshot, profile, snapshot_field="snapshot", profile_field="profile"),
                 evaluationWindow=None if window is None else dict(
                     id=window.get("id"), key=window.get("key"), fixed=window.get("fixed"), missing=window.get("missing")),
-                budgets=budget_vs_measured(data.get("budgets", []), data.get("measurements", []), snapshot, profile, window),
-                distribution=distribution(data.get("samples")),
-                timeline=timeline(data.get("transactions", [])),
-                stallCandidates=stall_candidates(data.get("stalls", [])))
+                budgets=([dict(budgetId=b.get("id"), metricRef=b.get("metricRef"), anchorRefs=_anchors(b),
+                               **_unknown("stale_snapshot_or_profile")) for b in data.get("budgets", [])]
+                         if stale_source else budget_vs_measured(data.get("budgets", []), data.get("measurements", []),
+                                                                 snapshot, profile, window)),
+                distribution=_unknown("stale_source_snapshot_or_profile") if stale_source else distribution(data.get("samples")),
+                timeline=dict(items=[], unknown=[]) if stale_source else timeline(data.get("transactions", [])),
+                stallCandidates=[] if stale_source else stall_candidates(data.get("stalls", [])))

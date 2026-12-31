@@ -85,8 +85,9 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(t["unknown"], [dict(id="c", reason="request_time_missing")])
 
     def test_stall_causality_needs_evidence(self):
-        c = pv.stall_candidates([dict(resource="fifo"), dict(resource="fifo", evidenceRefs=["E1"]),
+        c = pv.stall_candidates([dict(resource="fifo", sourceAnchorRefs=["A1"]), dict(resource="fifo", evidenceRefs=["E1"]),
                                  dict(resource="bus"), dict(resource=None)])
+        self.assertEqual(c[0]["anchorRefs"], ["A1"])
         self.assertEqual([(g["resource"], g["causality"], g["label"]) for g in c],
                          [("fifo", "evidenced", "candidate"), ("bus", "unknown", "candidate")])
 
