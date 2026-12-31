@@ -22,7 +22,9 @@ REFERENCE_VERILATOR_VERSION = '5.052'
 # Each edit is applied to a fresh temporary copy. The expected failure must
 # come from a behavioral check, never a failed build or a simulator crash.
 MUTATIONS = (
-    ('MUT-01', 'rst_n && wr_en && !full', 'rst_n && wr_en && full', ' acceptance'),
+    # The write-accept mutation first diverges while preparing the next row;
+    # the harness detects that corrupted state at the row's pre-state check.
+    ('MUT-01', 'rst_n && wr_en && !full', 'rst_n && wr_en && full', ' pre state'),
     ('MUT-02', 'wr_ptr <= next_ptr(wr_ptr);\n    end',
      'wr_ptr <= next_ptr(wr_ptr);\n    end else if (wr_en) begin\n      wr_ptr <= next_ptr(wr_ptr);\n    end', 'pointers'),
     ('MUT-03', 'mem[wr_ptr] <= wr_data;\n      wr_ptr <= next_ptr(wr_ptr);\n    end',
@@ -181,7 +183,7 @@ def decision_observations(rows, output):
 def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ROOT / 'tests/build_verilator_fifo.py', ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
-             ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'reference_scoreboard.py',
+             ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'compat/python/reference_scoreboard.py',
              ROOT / 'src/sael/verification/reference_scoreboard.py', ROOT / 'tests/fifo_oracle_audit.py',
              ROOT / 'tests/fifo_data_order_assessment.py']
     if sva:

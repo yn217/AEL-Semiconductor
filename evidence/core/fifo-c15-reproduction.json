@@ -1,0 +1,103 @@
+{
+  "issue": 143,
+  "baseCommit": "b0ce1098706f0879c9b46d24d04b70c722159266",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "tool": "rev vUNKNOWN-built20260516-4e853d8",
+  "reference": "evidence/core/fifo-c143/sael-fifo-c143.json",
+  "decisionRows": 24,
+  "results": [
+    {
+      "mode": "baseline",
+      "passed": true,
+      "exitCode": 0,
+      "firstFailure": null
+    },
+    {
+      "mode": "data-order-mutant",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL VP-FIFO-001-01 CP-01 data order"
+    },
+    {
+      "mode": "MUT-01",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL FIFO-DT-0-middle-0-0 pre state"
+    },
+    {
+      "mode": "MUT-02",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL VP-FIFO-003-01 cycle 19: pointers"
+    },
+    {
+      "mode": "MUT-03",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL VP-FIFO-003-01 cycle 19: physical memory write"
+    },
+    {
+      "mode": "MUT-04",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL FIFO-DT-1-middle-1-1 post state"
+    },
+    {
+      "mode": "MUT-05",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL FIFO-DT-1-full-1-1 acceptance"
+    },
+    {
+      "mode": "MUT-06",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL FIFO-DT-1-empty-1-1 acceptance"
+    },
+    {
+      "mode": "MUT-07",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL VP-FIFO-003-01 cycle 17: pointers"
+    },
+    {
+      "mode": "MUT-08",
+      "passed": true,
+      "exitCode": 1,
+      "firstFailure": "FAIL VP-FIFO-002-01 cycle 8: registered response"
+    }
+  ],
+  "comparisonDifferences": [
+    "MUT-01: first failure differs"
+  ],
+  "svaAntecedent": {
+    "passed": true,
+    "counts": {
+      "a_full_reject": 6,
+      "a_empty_reject": 2,
+      "a_write_hold": 164,
+      "a_read_hold": 210,
+      "a_mem_hold": 164,
+      "a_full_simultaneous": 1,
+      "a_empty_simultaneous": 1,
+      "a_occ_update": 338,
+      "a_reset": 64,
+      "a_reset_admission": 64,
+      "a_write_wrap": 7,
+      "a_read_wrap": 2,
+      "a_read_valid": 338,
+      "a_read_data_hold": 210
+    },
+    "unreached": []
+  },
+  "commands": [
+    "python tests/run_fifo_decisions.py --verilator <bin> --cxx <zig> --cxx-arg=c++ --verilator-root <root> --mutations --log-dir <dir> --report <file>",
+    "python tests/run_fifo_decisions.py --verilator <bin> --cxx <zig> --cxx-arg=c++ --verilator-root <root> --mutation MUT-01 --report <file>",
+    "python tests/run_fifo_decisions.py --verilator <bin> --cxx <zig> --cxx-arg=c++ --verilator-root <root> --sva-coverage --log-dir <dir> --report <file>"
+  ],
+  "limitations": [
+    "MUT-01 rerun after correcting expected first failure; historical failure location differs with current harness.",
+    "Independent human oracle review pending. Simulator binary reports an unrecognized version."
+  ]
+}
