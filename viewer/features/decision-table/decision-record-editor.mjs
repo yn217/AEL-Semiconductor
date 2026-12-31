@@ -23,7 +23,7 @@ export function openDecisionRecordEditor({tableId,snapshot,request=fetch,onSaved
     return response.json()
   }
   function show(d){
-    draft=d;text.value=JSON.stringify(d.table,null,2);dirty=false
+    draft={...d,rebase:false};text.value=JSON.stringify(d.table,null,2);dirty=false
     status.textContent='候補版 '+d.revision+' · '+(d.stale?'元の版が変更されています。':'未承認')
     rebase.hidden=!d.stale;save.disabled=d.stale
     preview.disabled=!d.revision||d.stale;next.disabled=true;output.textContent='';offset=0
