@@ -118,7 +118,7 @@ def _operator(n):
             "targetType": _TARGET.get(n, "requirement"),
             "preconditions": ["target span exists in source text"],
             "expectedDiff": "single semantic change at the target span",
-            "naReasons": ["target not found", "transformer unimplemented"],
+            "naReasons": ["target not found"],
             "oracle": "adjudicator-supplied (never inferred from general knowledge)",
             "evaluationModes": list(MODES),
             "transform": "text" if n in _TRANSFORMS else "unimplemented"}
@@ -177,7 +177,8 @@ def generate(text, operator_id, seed, family_id, base_ref, params=None, mode="BL
            "detectability": "UNCERTAIN", "reviewState": "DRAFT", "expectedFindingRefs": []}
     fn = _TRANSFORMS.get(int(operator_id[4:]))
     if fn is None:
-        return dict(rec, validity="NOT_APPLICABLE", reason="transformer unimplemented", mutatedText=None)
+        return dict(rec, validity="UNRESOLVED", reason="text transformer unavailable; use typed-span artifact",
+                    mutatedText=None)
     try:
         mutated = fn(text, _seed_index(seed, operator_id, text), params)
     except NotApplicable as e:

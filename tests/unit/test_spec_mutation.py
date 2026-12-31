@@ -49,7 +49,7 @@ class MutationTests(unittest.TestCase):
         r = gen("MUT-031", condition="!Nothing")
         self.assertEqual(r["validity"], "NOT_APPLICABLE")
         self.assertIsNone(r["mutatedText"])
-        self.assertEqual(gen("MUT-009")["validity"], "NOT_APPLICABLE")
+        self.assertEqual(gen("MUT-009")["validity"], "UNRESOLVED")
 
     def test_and_or_negation_boundary_comparison_max(self):
         self.assertIn("||", gen("MUT-005")["mutatedText"])
