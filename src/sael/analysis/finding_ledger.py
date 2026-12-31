@@ -53,10 +53,23 @@ def _canon(value):
 
 def validate_candidate(c):
     """Return issue codes. Unknown cause IDs and missing evidence are rejected."""
+    if not isinstance(c, dict):
+        return ['invalid_candidate']
     issues = [f"missing:{k}" for k in REQUIRED if k not in c or c[k] in (None, "")]
-    for cause in c.get("causeCandidates") or []:
-        if cause not in CAUSES:
-            issues.append("unknown_cause:" + cause)
+    for key in ('findingId', 'scopeId', 'symptom', 'searchManifestRef'):
+        if not isinstance(c.get(key), str) or not c[key].strip():
+            issues.append('invalid:' + key)
+    causes = c.get('causeCandidates')
+    if not isinstance(causes, list) or not causes or any(not isinstance(x, str) for x in causes):
+        issues.append('invalid_cause_candidates')
+    else:
+        for cause in causes:
+            if cause not in CAUSES:
+                issues.append("unknown_cause:" + cause)
+    for key in ('originRefs', 'evidenceRefs'):
+        refs = c.get(key)
+        if not isinstance(refs, list) or any(not isinstance(x, str) or not x.strip() for x in refs):
+            issues.append('invalid:' + key)
     return issues
 
 
@@ -90,12 +103,14 @@ class FindingLedger:
 
     def ingest(self, candidate, detector):
         """Import a candidate keeping its original detection ID, Pass and version."""
+        if not isinstance(candidate, dict):
+            return ['invalid_candidate']
         c = json.loads(json.dumps(candidate))
         c.setdefault("scope", self.scope)
         issues = validate_candidate(c)
-        if not same_scope(c["scope"], self.scope):
+        if not isinstance(c['scope'], dict) or not same_scope(c["scope"], self.scope) or c.get('scopeId') != self.scope.get('scopeId'):
             issues.append("scope_mismatch")
-        if c.get("findingId") in self.findings:
+        if isinstance(c.get("findingId"), str) and c["findingId"] in self.findings:
             issues.append("duplicate_id")
         if not c.get("evidenceRefs"):
             issues.append("no_evidence")

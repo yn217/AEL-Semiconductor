@@ -44,6 +44,13 @@ class LedgerTest(unittest.TestCase):
         self.assertIn("scope_mismatch", self.led.ingest(bad, {}))
         self.assertEqual(len(self.led.rejected), 3)
 
+    def test_malformed_candidates_and_mismatched_scope_are_quarantined(self):
+        self.assertIn('invalid_cause_candidates', self.led.ingest(cand('A', causeCandidates=[]), {}))
+        self.assertIn('invalid_cause_candidates', self.led.ingest(cand('B', causeCandidates=[{}]), {}))
+        self.assertIn('scope_mismatch', self.led.ingest(cand('C', scopeId='other'), {}))
+        self.assertIn('scope_mismatch', self.led.ingest(cand('D', scope=None), {}))
+        self.assertFalse(self.led.findings)
+
     def test_symptom_and_cause_separate_and_candidate_state(self):
         self.led.ingest(cand("A"), {"detector": "d"})
         f = self.led.findings["A"]
