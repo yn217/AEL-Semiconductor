@@ -293,6 +293,8 @@ class ValidationReader:
             self.stream.close()
             self.blocks.clear()
             self.text_lines.clear()
+            self.cached_bytes = 0
+            self.text_bytes = 0
 
     def __getattr__(self, name):
         return getattr(self.source, name)
@@ -313,7 +315,8 @@ class ValidationReader:
             offsets = array("I", [0])
             for part in lines[:-1]:
                 offsets.append(offsets[-1] + len(part) + 1)
-            size = len(raw) + len(offsets) * offsets.itemsize
+            # split() retains separate byte objects, not the original raw buffer.
+            size = sys.getsizeof(lines) + sum(sys.getsizeof(part) for part in lines) + sys.getsizeof(offsets)
             self.blocks[block] = (lines, offsets, size)
             self.cached_bytes += size
             while self.cached_bytes > 8 * LIMIT and len(self.blocks) > 1:

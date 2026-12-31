@@ -11,6 +11,19 @@ from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_reader_reuse_resets_cache_budgets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(("信号\n" * 520).encode("utf8"))
+            reader = ValidationReader(Source(path, version(path.stat())))
+            for _ in range(2):
+                with reader:
+                    reader.byte_offset(1, 2)
+                    self.assertGreater(reader.cached_bytes, 0)
+                    self.assertGreater(reader.text_bytes, 0)
+                self.assertEqual((reader.cached_bytes, reader.text_bytes), (0, 0))
+                self.assertFalse(reader.blocks or reader.text_lines)
+
     def test_reverse_coordinate_reuses_exact_sparse_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "wide.sv"
