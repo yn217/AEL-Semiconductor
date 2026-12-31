@@ -38,7 +38,7 @@ class TimingBindingTests(unittest.TestCase):
 
     def test_versioned_reverse_and_ambiguous_or_wrong_width_signals(self):
         version = dict(timingId='T1', revision='r2', contentHash='c2')
-        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        sid = self.signals.by_names(['top.data'])['top.data'][0][0]
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
                          ['status'], 'ok')
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core',
@@ -52,12 +52,13 @@ class TimingBindingTests(unittest.TestCase):
 
     def test_reverse_refuses_unit_ambiguous_wave_path_and_out_of_range_tick(self):
         version = dict(timingId='T1', revision='r2', contentHash='c2')
-        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        sid = self.signals.by_names(['top.data'])['top.data'][0][0]
         self.binding['clockDomains']['core']['timeUnit'] = '1ps'
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
                          ['reason'], 'timeUnit')
         self.binding['clockDomains']['core']['timeUnit'] = '1ns'
-        duplicated = self.signals + [(99, 'top.data', 4)]
+        duplicated = [(sid, 'top.data', width) for sid, width in self.signals.by_names(['top.data'])['top.data']]
+        duplicated.append((99, 'top.data', 4))
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, duplicated, sid, 20, 'core', version)
                          ['status'], 'domainOrSignalMismatch')
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 21, 'core', version)
@@ -65,7 +66,7 @@ class TimingBindingTests(unittest.TestCase):
 
     def test_nonzero_phase_is_refused_as_unsupported(self):
         version = dict(timingId="T1", revision="r2", contentHash="c2")
-        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        sid = self.signals.by_names(['top.data'])['top.data'][0][0]
         self.binding["clockDomains"]["core"]["phase"] = 0
         self.assertEqual(self.resolve()["status"], "ok")
         self.binding["clockDomains"]["core"]["phase"] = 1
@@ -75,7 +76,7 @@ class TimingBindingTests(unittest.TestCase):
 
     def test_roundtrip_leaves_wave_index_and_chart_unchanged(self):
         version = dict(timingId="T1", revision="r2", contentHash="c2")
-        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        sid = self.signals.by_names(['top.data'])['top.data'][0][0]
         paths = [self.db.parent / "run.vcd", self.db]
         before_files, before_binding = [p.read_bytes() for p in paths], repr(self.binding)
         self.assertEqual(self.resolve()["status"], "ok")
