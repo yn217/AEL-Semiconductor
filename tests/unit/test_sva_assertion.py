@@ -30,6 +30,13 @@ def run(name):
 
 
 class SvaTimingTests(unittest.TestCase):
+    def test_truncated_clock_or_disable_cannot_determine_timing(self):
+        import copy
+        for field in ('clock', 'disable', 'antecedent'):
+            row = copy.deepcopy(rows()['a_same'])
+            row['components'][field]['truncated'] = True
+            self.assertEqual(timing.interpret(row)['status'], 'unknown')
+
     def test_overlap_vs_nonoverlap(self):
         same, nxt = run("a_same")["relation"], run("a_next")["relation"]
         self.assertEqual((same["consequentEdgeOffset"], same["consequentEdge"]), (0, "same_edge_as_base"))

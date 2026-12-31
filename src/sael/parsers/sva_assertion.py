@@ -103,6 +103,8 @@ def interpret(row):
     c = row.get("components", {})
     if not c.get("clock"):
         return _unknown_row(row, "no explicit clocking event; inferred clock is not assumed")
+    if any(isinstance(c.get(k), dict) and c[k].get("truncated") for k in ("clock", "disable")):
+        return _unknown_row(row, "clock or disable text truncated; timing not decidable")
     op = c.get("implication")
     result = dict(status="determined", kind=kind, name=row.get("name", ""), spans=_spans(row),
                   sampling=dict(region="preponed_sampled_values",
@@ -125,10 +127,10 @@ def interpret(row):
     if c["consequent"].get("truncated"):
         return _unknown_row(row, "consequent text truncated; shape not decidable")
     in_ante = [t for t in temporal if t["kind"] in SEQUENCE_KINDS and _inside(t["span"], ante["span"])]
+    if ante.get("truncated"):
+        return _unknown_row(row, "antecedent text truncated; shape not decidable")
     if in_ante:
         shape, anchor = "sequence", "antecedent_sequence_end"
-    elif ante.get("truncated"):
-        return _unknown_row(row, "antecedent text truncated; shape not decidable")
     else:
         shape, anchor = "single_cycle_syntax", "antecedent_sample_edge"
         if IDENT.fullmatch(ante["text"].strip()):
