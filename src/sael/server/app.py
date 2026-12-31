@@ -5146,18 +5146,20 @@ class Handler(BaseHTTPRequestHandler):
             index = bisect_right(locations, line, key=lambda loc: loc["firstLine"]) - 1
             location = locations[index] if index >= 0 and line <= locations[index]["lastLine"] else None
             page_text = None
-            if location and provenance["format"] == "pdf" and document[2] not in model.stale:
-                from sael.core.document_source import pdf_page_has_text, registered_original
-                from source_index import Changed
-                try:
-                    data, _ = registered_original(model, document[2])
+            source_current = False
+            from sael.core.document_source import pdf_page_has_text, registered_original
+            from source_index import Changed
+            try:
+                data, _ = registered_original(model, document[2])
+                source_current = True
+                if location and provenance["format"] == "pdf":
                     page_text = pdf_page_has_text(data, location["unit"])
-                except Changed:
-                    page_text = None
+            except (Changed, OSError, ValueError):
+                source_current = False
             return self.send(encode(dict(path=provenance["path"], format=provenance["format"],
                                          location=location, documentHash=provenance["hash"],
                                          unitCount=len(locations),
-                                         stale=document[2] in model.stale, pageTextExtracted=page_text)))
+                                         stale=not source_current, pageTextExtracted=page_text)))
         checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
         if checkpoint:
             from sael.verification.checkpoint_evidence import CheckpointEvidence

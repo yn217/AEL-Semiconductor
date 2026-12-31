@@ -281,6 +281,11 @@ class DocumentTests(unittest.TestCase):
                         urlopen(f"http://127.0.0.1:{server.server_port}/api/document-location/{'c' * 64}/ART-DOC-1?line=2",
                                 timeout=10)
                     self.assertEqual(error.exception.code, 409)
+                    path.write_bytes(path.read_bytes() + b"changed")
+                    with urlopen(f"{base}?line={provenance['locations'][0]['firstLine']}", timeout=10) as response:
+                        changed = json.load(response)
+                    self.assertTrue(changed["stale"])
+                    self.assertIsNone(changed["pageTextExtracted"])
                 finally:
                     server.shutdown()
                     thread.join(timeout=5)
