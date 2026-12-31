@@ -37,6 +37,16 @@ class InventoryPreservationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inventory.inspect_many(self.root, [], workers=0)
 
+    def test_reference_resolution_requires_matching_revision_and_source(self):
+        docs = [dict(documentId="D", relativePath="a.md", revisionId="REV-A",
+                     sha256="a" * 64, status="IMPORTED")]
+        refs = [dict(fromPath="a.md", relativePath="a.md", version="REV-A"),
+                dict(fromPath="a.md", relativePath="a.md", version="REV-B"),
+                dict(fromPath="missing.md", relativePath="a.md")]
+        listed, unresolved = inventory.resolve_references(refs, docs)
+        self.assertEqual([r["status"] for r in listed], ["RESOLVED", "UNRESOLVED", "UNRESOLVED"])
+        self.assertEqual(len(unresolved), 2)
+
     def test_changed_original_is_stale_and_pinned_revision_survives(self):
         old = b"original\n" * 600
         self.source.write_bytes(old)

@@ -411,12 +411,23 @@ def resolve_references(references, docs):
         src = by_id.get(ref.get("fromDocumentId")) or by_path.get(ref.get("fromPath"))
         rec["fromDocumentId"] = src["documentId"] if src else ref.get("fromDocumentId")
         target = by_path.get(ref.get("relativePath")) if ref.get("relativePath") else None
-        if target is not None and "sha256" in target:
+        version = rec["declaredVersion"]
+        if src is None:
+            reason = "source not in inventory"
+        elif target is None:
+            reason = "target not in inventory"
+        elif target.get("status") not in ("REGISTERED", "IMPORTED", "PARTIAL", "UNSUPPORTED") or not target.get("sha256"):
+            reason = f"target {target['status']}"
+        elif version and version not in (target.get("revisionId"), target.get("sha256")):
+            reason = "declared version does not match target revision"
+        else:
+            reason = None
+        if reason is None:
             rec.update(status="RESOLVED", targetDocumentId=target["documentId"],
                        targetRevisionId=target["revisionId"], retrievable=True)
         else:
             rec.update(status="UNRESOLVED", retrievable=False,
-                       reason="target not in inventory" if target is None else f"target {target['status']}")
+                       reason=reason)
             unresolved.append(dict(fromDocumentId=rec["fromDocumentId"], referenceText=rec["referenceText"],
                                    status="UNRESOLVED"))
         listed.append(rec)
