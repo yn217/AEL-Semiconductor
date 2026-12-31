@@ -158,6 +158,36 @@ def check_pulse(crossing):
     return {"guarantee": "spec_defined", "diagnostics": []}
 
 
+def compare_pulse_timing(crossing):
+    """Compare stated pulse constraints to observations in the same unit.
+
+    Passing a width/interval check does not establish CDC transfer safety.
+    """
+    if classify_crossing(crossing) != 'pulse':
+        return dict(status='not_applicable', checks={}, safety='not_proven')
+    timing = crossing.get('pulseTiming')
+    if not isinstance(timing, dict):
+        return dict(status=UNKNOWN, checks={}, safety='not_proven')
+    anchors = timing.get('sourceAnchors')
+    unit = timing.get('unit')
+    if (not isinstance(anchors, list) or not anchors or not all(isinstance(a, str) and a for a in anchors)
+            or not isinstance(unit, str) or not unit or timing.get('observedUnit') != unit):
+        return dict(status=UNKNOWN, checks={}, safety='not_proven')
+
+    def number(value):
+        return type(value) in (int, float) and value > 0 and (type(value) is int or math.isfinite(value))
+
+    checks = {}
+    for name, minimum, observed in (('width', 'minimumWidth', 'observedWidth'),
+                                    ('interval', 'minimumInterval', 'observedInterval')):
+        low, value = timing.get(minimum), timing.get(observed)
+        checks[name] = (UNKNOWN if not number(low) or not number(value) else
+                        'meets_constraint' if value >= low else 'violates_constraint')
+    status = ('violation' if 'violates_constraint' in checks.values() else
+              UNKNOWN if UNKNOWN in checks.values() else 'constraints_met')
+    return dict(status=status, checks=checks, unit=unit, sourceAnchors=list(anchors), safety='not_proven')
+
+
 def check_reset_deassert(reset):
     """Deassertion completion depends on the target clock's edges; never inferred."""
     stages = reset.get("syncStages")
@@ -309,7 +339,8 @@ def analyze_crossing(crossing):
     return {"id": crossing.get("id"), "category": detail["category"], "categoryBasis": detail["basis"],
             "categoryDiagnostics": detail["diagnostics"],
             "synchronizer": check_synchronizer(crossing), "coherence": check_coherence(crossing),
-            "pulse": check_pulse(crossing), "reconvergence": check_reconvergence(crossing)}
+            "pulse": check_pulse(crossing), "pulseTiming": compare_pulse_timing(crossing),
+            "reconvergence": check_reconvergence(crossing)}
 
 
 def analyze(model):
