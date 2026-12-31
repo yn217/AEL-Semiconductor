@@ -1,6 +1,8 @@
 import tempfile
 import json
 import unittest
+import sqlite3
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import run_workbench as rw
@@ -8,6 +10,17 @@ from run_ledger import LedgerError
 
 
 class RunWorkbenchTest(unittest.TestCase):
+    def test_event_pages_exclude_sensitive_details_and_other_tasks(self):
+        db = sqlite3.connect(':memory:')
+        db.row_factory = sqlite3.Row
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE events(seq INTEGER, ts REAL, task_id TEXT, kind TEXT, detail TEXT)')
+        db.executemany('INSERT INTO events VALUES(?,?,?,?,?)', [
+            (1, 1, 'T', 'start', 'secret'), (2, 2, 'T', 'finish', 'secret'), (3, 3, 'U', 'other', 'secret')])
+        page = rw.detail_rows(SimpleNamespace(db=db), 'T', 'events', limit=1)
+        self.assertEqual(page['items'], [dict(seq=2, ts=2, kind='finish')])
+        self.assertEqual((page['total'], page['nextOffset']), (2, 1))
+
     def test_lease_observation_does_not_claim_worker_liveness(self):
         self.assertEqual(rw.lease_observation('RUNNING', 10, 11), 'EXPIRED')
         self.assertEqual(rw.lease_observation('LEASED', 12, 11), 'WITHIN_DEADLINE')

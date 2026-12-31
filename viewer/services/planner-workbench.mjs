@@ -98,7 +98,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div data-run-diagnostics></div><div data-run-ledger></div><details data-run-details><summary>台帳・checkpoint 詳細</summary>'+
     '<label>義務一覧 <select data-run-section><option value="remaining">残存</option><option value="committed">確定</option>'+
     '<option value="staged">受信済み</option><option value="attempts">Attempt</option><option value="subscription">外部AI実行履歴</option>'+
-    '<option value="dependencies">依存</option><option value="conflicts">競合</option></select></label> <button data-run-prev disabled>前へ</button> '+
+    '<option value="dependencies">依存</option><option value="conflicts">競合</option><option value="events">実行イベント</option></select></label> '+
+    '<label><input type="checkbox" data-event-follow>最新イベントを追従</label> <button data-run-prev disabled>前へ</button> '+
     '<button data-run-next disabled>次へ</button><span data-run-detail-count></span><pre data-run-detail></pre>'+
     '<pre data-run-state></pre></details></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
@@ -1649,7 +1650,17 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-cancel-preview]').onclick=()=>readCancelImpact()
   $('[data-cancel-prev]').onclick=()=>readCancelImpact(Math.max(0,(cancelPage?.offset||0)-100))
   $('[data-cancel-next]').onclick=()=>{if(cancelPage?.nextOffset!=null)readCancelImpact(cancelPage.nextOffset)}
-  let detailRequest=null,detailOffset=0,detailNext=null
+  let detailRequest=null,detailOffset=0,detailNext=null,eventTimer=null
+  function eventFollow(){
+    clearInterval(eventTimer)
+    if(dialog.open&&$('[data-run-details]').open&&$('[data-run-section]').value==='events'&&$('[data-event-follow]').checked)
+      eventTimer=setInterval(()=>{
+        if(!dialog.open||!$('[data-run-details]').open||detailOffset!==0||$('[data-run-detail]').scrollTop>0){
+          $('[data-event-follow]').checked=false;clearInterval(eventTimer);return
+        }
+        if(!detailRequest)void readRunDetails()
+      },5000)
+  }
   function resetRunDetails(){
     detailRequest?.abort();detailOffset=0;detailNext=null
     $('[data-run-detail]').textContent='';$('[data-run-detail-count]').textContent=''
@@ -1673,11 +1684,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       $('[data-run-detail-count]').textContent=' '+d.total+' 件 · '+(d.total?d.offset+1:0)+'–'+(d.offset+d.items.length)
       $('[data-run-prev]').disabled=detailOffset===0;$('[data-run-next]').disabled=detailNext==null
     }catch(e){if(!controller.signal.aborted)$('[data-run-detail]').textContent=e.message}
+    finally{if(detailRequest===controller)detailRequest=null}
   }
-  $('[data-run-section]').onchange=()=>readRunDetails()
-  $('[data-run-details]').ontoggle=()=>{if($('[data-run-details]').open&&runView?.initialized)readRunDetails()}
-  $('[data-run-prev]').onclick=()=>readRunDetails(Math.max(0,detailOffset-100))
-  $('[data-run-next]').onclick=()=>{if(detailNext!=null)readRunDetails(detailNext)}
+  $('[data-run-section]').onchange=()=>{$('[data-event-follow]').checked=false;eventFollow();readRunDetails()}
+  $('[data-event-follow]').onchange=()=>{
+    if($('[data-run-section]').value!=='events'){$('[data-event-follow]').checked=false;return}
+    if($('[data-event-follow]').checked){$('[data-run-detail]').scrollTop=0;readRunDetails()}
+    eventFollow()
+  }
+  $('[data-run-details]').ontoggle=()=>{eventFollow();if($('[data-run-details]').open&&runView?.initialized)readRunDetails()}
+  function stopEventFollow(){
+    $('[data-event-follow]').checked=false;clearInterval(eventTimer)
+  }
+  $('[data-run-detail]').style.cssText='max-height:20rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere'
+  $('[data-run-detail]').onscroll=()=>{if($('[data-run-detail]').scrollTop>0)stopEventFollow()}
+  $('[data-run-prev]').onclick=()=>{stopEventFollow();readRunDetails(Math.max(0,detailOffset-100))}
+  $('[data-run-next]').onclick=()=>{stopEventFollow();if(detailNext!=null)readRunDetails(detailNext)}
   async function runRead(pkg=false){
     if(!task)return
     resetRunDetails()
@@ -2115,6 +2137,6 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){summary.textContent=e.message;$('[data-budget-diff]').textContent=''}
   }
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{invalidateGraphReads();active?.abort();queueRequest?.abort();detailRequest?.abort();clearInterval(queueTimer)}
+  dialog.onclose=()=>{invalidateGraphReads();active?.abort();queueRequest?.abort();detailRequest?.abort();clearInterval(queueTimer);clearInterval(eventTimer)}
   button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();queueFollow();load()}
 }

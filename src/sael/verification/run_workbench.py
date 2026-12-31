@@ -127,6 +127,8 @@ def detail_rows(ledger, task_id, section, offset=0, limit=100):
         'attempts': ('SELECT * FROM attempts WHERE task_id=?', 'generation DESC,attempt_id'),
         'dependencies': ('SELECT depends_on FROM task_deps WHERE task_id=?', 'depends_on'),
         'conflicts': ('SELECT * FROM conflicts WHERE task_id=?', 'id DESC'),
+        # Event details can contain provider output or sensitive diagnostics.
+        'events': ('SELECT seq,ts,kind FROM events WHERE task_id=?', 'seq DESC'),
     }
     if section not in queries or type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
         raise ValueError('invalid task detail page')
