@@ -123,6 +123,18 @@ def assert_link_versions(test, report, recs):
 
 
 class ReconcileTest(unittest.TestCase):
+    def test_duplicate_anchor_does_not_validate_trace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = project_copy(tmp)
+            path = root / '.sael/traces/TR-CP-003-01-CP-01.json'
+            trace = json.loads(path.read_text(encoding='utf8'))
+            trace['anchors'].append(dict(trace['anchors'][0], order=999))
+            path.write_text(json.dumps(trace), encoding='utf8')
+            model = model_loader.load(root)
+            self.assertNotIn(trace['id'], model.valid_traces)
+            self.assertTrue(any(d['entityId'] == trace['id'] and d['message'] == 'Duplicate trace anchor'
+                                for d in model.diagnostics))
+
     def test_reverse_requirements_are_unique_across_multiple_link_paths(self):
         model = model_loader.load(FIFO)
         edges, problems, unlinked = link_reconciliation._edges(model)

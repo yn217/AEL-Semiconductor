@@ -18,6 +18,21 @@ import sael
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_cli_evidence_import_respects_publication_lock(self):
+        from sael.project.project_write_lock import publication_lock, WriteBusy
+        with publication_lock(self.m.root):
+            with self.assertRaises(WriteBusy):
+                evidence.import_manifest_serialized(self.m, self.path, False)
+
+    def test_project_blockers_are_scanned_once_per_evaluation(self):
+        self.m.by_kind['EvidenceRun'] = [self.run, dict(self.run, id='RUN-OTHER', runId='OTHER')]
+        with patch.object(evidence, 'project_inputs_blocked', wraps=evidence.project_inputs_blocked) as scan, \
+             patch.object(evidence, 'validate_run', return_value=('blocked', [])) as validate:
+            evidence.evaluate(self.m)
+        self.assertEqual(scan.call_count, 1)
+        self.assertEqual(validate.call_count, 2)
+        self.assertTrue(all('project_blocked' in call.kwargs for call in validate.call_args_list))
+
     def test_changed_evidence_source_blocks_run(self):
         run = dict(self.run, results=[dict(self.result,
             span=dict(startLine=1, startColumn=1, endLine=1, endColumn=2))])

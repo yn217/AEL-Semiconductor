@@ -41,7 +41,13 @@ def input_digests(model):
             "profileDigest": loader.digest(model.profiles[model.profile])}
 
 
-def validate_run(m, run, current, command_checks=None):
+def project_inputs_blocked(m):
+    return m.fatal or any(d["blocking"] and d["ruleId"] in {
+        "SCH-001", "ID-001", "REF-001", "VP-001", "VP-002", "SEC-001", "ANC-001"
+    } for d in m.diagnostics)
+
+
+def validate_run(m, run, current, command_checks=None, *, project_blocked=None):
     """Return independent validity and freshness. Invalid results are never counted."""
     errors = []
     if run.get("lifecycle") == "deprecated":
@@ -147,8 +153,9 @@ def validate_run(m, run, current, command_checks=None):
         return "demo", []
     if any(run["inputs"][k] != v for k, v in current.items()):
         return "stale", []
-    if m.fatal or any(d["blocking"] and d["ruleId"] in {"SCH-001", "ID-001", "REF-001", "VP-001", "VP-002",
-                                                         "SEC-001", "ANC-001"} for d in m.diagnostics):
+    if project_blocked is None:
+        project_blocked = project_inputs_blocked(m)
+    if project_blocked:
         return "blocked", [("EV-002", "Invalid project inputs")]
     return "current", []
 
@@ -165,13 +172,16 @@ def evaluate(m):
     if not runs:
         return
     current = input_digests(m)
+    # Evaluation only adds EV diagnostics, so project-input blockers are stable
+    # across runs. Avoid rescanning the project diagnostics for every run.
+    project_blocked = project_inputs_blocked(m)
     duplicates = Counter(r["runId"] for r in runs)
     observations = defaultdict(dict)
     audits = defaultdict(dict)
     stale = set()
     for r in runs:
         rid = r["id"]
-        state, errors = validate_run(m, r, current, m.command_checks)
+        state, errors = validate_run(m, r, current, m.command_checks, project_blocked=project_blocked)
         if duplicates[r["runId"]] > 1:
             errors.append(("EV-003", "Duplicate run ID"))
         if errors:
@@ -272,6 +282,18 @@ def verify_command_artifact(m, run, artifact_id):
 def import_manifest(m, path, dry_run, *, command_artifact=None):
     run = loader.read_object(Path(path))
     return import_record(m, run, dry_run, command_artifact=command_artifact)
+
+
+def import_manifest_serialized(m, path, dry_run, *, command_artifact=None):
+    """CLI publication shares the project lock with Workbench writers."""
+    if dry_run:
+        return import_manifest(m, path, True, command_artifact=command_artifact)
+    from sael.project.project_write_lock import publication_lock
+    with publication_lock(m.root):
+        current = loader.load(m.root, m.profile, verify=True)
+        if current.snapshot_id != m.snapshot_id or current.fatal:
+            raise ValueError("Project changed before evidence import")
+        return import_manifest(current, path, False, command_artifact=command_artifact)
 
 
 def import_record(m, run, dry_run, *, command_artifact=None):

@@ -2364,6 +2364,8 @@ class Model:
         refs = r["anchors"]
         if len({a["order"] for a in refs}) != len(refs):
             self.report("ANC-003", rid, "Duplicate anchor order")
+        if len({(a["anchorId"], a["role"]) for a in refs}) != len(refs):
+            self.report("ANC-003", rid, "Duplicate trace anchor")
         if not refs and right in {"rtl", "sva", "checker", "test", "coverage", "uvm"}:
             self.report("ANC-001", rid, "No source range", partial=True)
         for ref in refs:
