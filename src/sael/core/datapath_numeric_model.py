@@ -44,6 +44,13 @@ def _check_field(name, value, errors):
         errors.append(f'{name}: non-negative integer or "unknown" required')
     elif name == 'signed' and not isinstance(value, bool):
         errors.append('signed: boolean or "unknown" required')
+    elif name in ('encoding', 'laneOrder') and not (isinstance(value, str) and value.strip()):
+        errors.append(f'{name}: non-empty string or "unknown" required')
+    elif name == 'scale' and not (_is_int(value) and value > 0 or
+                                  isinstance(value, float) and math.isfinite(value) and value > 0):
+        errors.append('scale: positive finite number or "unknown" required')
+    elif name == 'zeroPoint' and not _is_int(value):
+        errors.append('zeroPoint: integer or "unknown" required')
     elif name in REF_LISTS:
         if not isinstance(value, list) or not value or not all(isinstance(x, str) and x for x in value):
             errors.append(f'{name}: non-empty list of strings or "unknown" required')

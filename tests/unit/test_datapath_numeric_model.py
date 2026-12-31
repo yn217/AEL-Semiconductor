@@ -55,6 +55,13 @@ def refvec(**kw):
 
 
 class DatapathNumericTest(unittest.TestCase):
+    def test_format_rejects_invalid_scalar_shapes(self):
+        for changes in ({'scale': -1}, {'scale': float('inf')}, {'laneOrder': 3},
+                        {'encoding': 4}, {'zeroPoint': 'zero'}):
+            with self.subTest(changes=changes):
+                self.assertTrue(m.validate_record(fmt(**changes)))
+        self.assertEqual(m.validate_record(fmt(scale=0.5, zeroPoint=-2)), [])
+
     def test_references_cannot_cross_snapshot_or_profile(self):
         self.assertTrue(m.check_references([fmt(profileId='other'), op()]))
         self.assertTrue(m.check_references([fmt(snapshotId='snap2'), op()]))
