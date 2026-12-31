@@ -18,6 +18,10 @@ def _diag(code, message, **extra):
     return d
 
 
+def _frequency_known(value):
+    return type(value) in (int, float) and value > 0 and (type(value) is int or math.isfinite(value))
+
+
 def check_domain_relations(clocks, relations):
     """Per-mode relation of every clock pair. Equal frequency is never evidence of sync."""
     refs = {}
@@ -39,7 +43,7 @@ def check_domain_relations(clocks, relations):
                 if rel not in ("sync", "async"):
                     rel = UNKNOWN
                 fa, fb = by_ref[a].get("frequencyHz"), by_ref[b].get("frequencyHz")
-                known_frequency = type(fa) in (int, float) and fa > 0 and (type(fa) is int or math.isfinite(fa))
+                known_frequency = _frequency_known(fa) and _frequency_known(fb)
                 item = {"mode": mode, "a": a, "b": b, "relation": rel,
                         "sameFrequency": known_frequency and fa == fb, "diagnostics": []}
                 if len(values) > 1:

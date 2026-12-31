@@ -27,6 +27,11 @@ class RelationTests(unittest.TestCase):
         self.assertEqual(r["relation"], "unknown")
         self.assertIn("same_frequency_not_sync", codes(r))
 
+    def test_invalid_frequency_cannot_match_a_numeric_frequency(self):
+        for invalid in (True, float('inf'), float('nan'), 0):
+            clocks = [dict(clockRef='A', frequencyHz=1), dict(clockRef='B', frequencyHz=invalid)]
+            self.assertFalse(crd.check_domain_relations(clocks, [])[0]['sameFrequency'])
+
     def test_declared_async_kept_and_per_mode(self):
         clocks = [{"clockRef": "A", "frequencyHz": 100, "modes": ["m1", "m2"]},
                   {"clockRef": "B", "frequencyHz": 100, "modes": ["m1", "m2"]}]
