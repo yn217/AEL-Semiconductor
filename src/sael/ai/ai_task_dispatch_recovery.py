@@ -18,6 +18,18 @@ def _digest(value):
     return sha256(_json(value).encode("ascii")).hexdigest()
 
 
+def result_disposition(result):
+    """A committed receipt is not necessarily a completed candidate search."""
+    if not isinstance(result, dict):
+        return "needs_review"
+    if (result.get("status") != "proposed" or not result.get("proposals")
+            or not isinstance(result.get("proposals"), list)
+            or any(not isinstance(result.get(key), list) for key in ("unresolved", "unprocessedRanges", "diagnostics"))
+            or result["unresolved"] or result["unprocessedRanges"] or result["diagnostics"]):
+        return "needs_review"
+    return "proposed"
+
+
 def route_identity(task, plan, provider_versions):
     if (task.kind != "propose_rtl_links" or plan.task_id != task.task_id or plan.snapshot_id != task.snapshot_id
             or plan.task_digest != task.digest or not plan.assignments):
@@ -68,9 +80,11 @@ class RtlRecoveryJournal:
         with closing(sqlite3.connect(self.path)) as db:
             rows = db.execute("SELECT idx,state,result FROM recovery_routes WHERE task_id=? ORDER BY idx",
                               (self.task_id,)).fetchall()
+        committed = {i: json.loads(result) for i, s, result in rows if s == "committed"}
         return dict(pending=[i for i, s, _ in rows if s == "pending"],
                     uncertain=[i for i, s, _ in rows if s == "dispatched"],
-                    committed={i: json.loads(result) for i, s, result in rows if s == "committed"},
+                    committed=committed,
+                    needsReview=[i for i, result in committed.items() if result_disposition(result) != "proposed"],
                     unplannedRanges=list(self.identity["unplannedRanges"]))
 
     def claim(self, index):

@@ -10,7 +10,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from sael.ai.task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
-from sael.ai.ai_policy_gate import policy_digest
+from sael.ai.ai_policy_gate import policy_digest, PolicyApprovalAuthority
 from sael.ai.ai_task_dispatch_recovery import RtlRecoveryJournal
 
 
@@ -41,8 +41,12 @@ class RtlRecoveryCandidateTest(unittest.TestCase):
         self.versions = {"FAKE": "v1"}
         self.model = SimpleNamespace(snapshot_id="snap", profile="default")
         self.provider = FakeProvider()
-        self.policy = dict(approved=True, approvedBy="reviewer", requiredObligationIds=[], obligations=[], noRequiredChecks=True)
+        self.policy = dict(approved=True, approvedBy="reviewer", projectRef="IP-FIFO", revision=1,
+                           requiredObligationIds=[], obligations=[], noRequiredChecks=True)
         self.policy["policyDigest"] = policy_digest(self.policy)
+        self.provider.policy_approval_authority = PolicyApprovalAuthority([dict(
+            approved=True, authorityRef="fixture-host", approvalRef="fixture-approval", reviewer="reviewer",
+            projectRef="IP-FIFO", revision=1, policyDigest=self.policy["policyDigest"])])
 
     def journal(self, versions=None):
         return RtlRecoveryJournal(self.path, self.task, self.plan, versions or self.versions)
@@ -95,6 +99,20 @@ class RtlRecoveryCandidateTest(unittest.TestCase):
             self.run_job(journal)
         self.assertEqual(self.provider.calls, 0)
         self.assertEqual(journal.progress()["uncertain"], [])
+
+    def test_partial_receipt_is_not_reported_as_completed_search(self):
+        journal = self.journal()
+        token = journal.claim(0)
+        journal.commit(0, token, dict(status="proposed", proposals=[{"id": "candidate"}],
+                                     unresolved=[{"reason": "missing evidence"}],
+                                     unprocessedRanges=[], diagnostics=[]))
+        token = journal.claim(1)
+        journal.commit(1, token, dict(status="proposed", proposals=[{"id": "candidate-2"}],
+                                     unresolved=[], unprocessedRanges=[], diagnostics=[]))
+        progress = self.journal().progress()
+        self.assertEqual(progress["needsReview"], [0])
+        self.assertEqual(progress["pending"], [2])
+        self.assertEqual(set(progress["committed"]), {0, 1})
 
 
 if __name__ == "__main__":
