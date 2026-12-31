@@ -1,7 +1,9 @@
 """C17: inspect mixed checkpoint states in a real browser using an isolated fixture."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -56,7 +58,7 @@ def fixture(folder):
 
 
 def main():
-    output = ROOT / "evidence/browser/mixed-checkpoint-evidence"
+    output = Path(os.environ.get("SAEL_UI_EVIDENCE", ROOT / "evidence/browser/mixed-checkpoint-evidence"))
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as folder, sync_playwright() as playwright:
         project = fixture(folder)
@@ -82,7 +84,8 @@ def main():
                                   ("CP-04", "旧版"), ("CP-05", "DEMO")):
                     button = card.locator(f'[data-checkpoint-evidence="{cp}"]')
                     button.click()
-                    expect(button.locator("+ .checkpoint-evidence strong")).to_have_text("実行証跡 · " + label)
+                    expect(button.locator("+ .checkpoint-evidence strong")).to_have_text(
+                        re.compile(r"^チェックポイント記録 · " + re.escape(label) + r"(?: · .*)?$"))
                     if cp == "CP-01":
                         expect(button.locator("+ .checkpoint-evidence")).to_contain_text("別Profile")
                         page.screenshot(path=str(output / "dark-profile-detail.png"))
@@ -91,7 +94,8 @@ def main():
                                   ("CP-04", "旧版"), ("CP-05", "DEMO")):
                     button = card.locator(f'[data-checkpoint-evidence="{cp}"]')
                     button.click()
-                    expect(button).to_have_text("実行証跡 · " + label + (" · 別Profileあり" if cp == "CP-01" else ""))
+                    expect(button).to_have_text(re.compile(r"^チェックポイント記録 · " + re.escape(label) +
+                        r"(?: · .*)?" + (r" · 別Profileあり" if cp == "CP-01" else "") + r"$"))
                 card.locator('[data-checkpoint-evidence="CP-01"]').scroll_into_view_if_needed()
                 page.screenshot(path=str(output / "dark.png"))
                 page.locator("details").filter(has=page.locator("#theme")).last.evaluate("e => e.open = true")

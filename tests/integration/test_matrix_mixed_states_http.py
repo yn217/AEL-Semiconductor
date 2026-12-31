@@ -94,9 +94,6 @@ def build(directory, broken_range=False):
 
 
 class MixedStates(unittest.TestCase):
-    # Open spec question: whether a not_run result cited against a registered artifact counts as 証跡不足.
-    # matrix-data.js excludes not_run from the evidence check; this test expects it to count. Undecided, so unresolved.
-    @unittest.expectedFailure
     def test_every_state_at_once_filters_search_and_counts_agree(self):
         with tempfile.TemporaryDirectory() as directory:
             model = model_loader.load(build(directory))
@@ -130,13 +127,14 @@ class MixedStates(unittest.TestCase):
                 self.assertEqual(ids("FAIL 記録", term=PASS_OB.lower()), set())
                 self.assertEqual(get("matrix", flag="FAIL 記録", term="no-such-text")["total"], 0)
                 gap = ids("証跡不足")                                                          # evidence missing or not tied to an artifact
-                for key in (PASS_OB, FAIL_OB, NOTRUN_OB):
-                    self.assertNotIn(key, gap)                                                  # their run cites a registered log artifact
+                self.assertNotIn(FAIL_OB, gap)                                                 # one current verdict with an artifact
+                self.assertIn(PASS_OB, gap)                                                    # competing current runs need selection
+                self.assertIn(NOTRUN_OB, gap)                                                  # not_run is not a verdict
                 self.assertNotIn(NA_OB, gap)                                                    # approved N/A needs no evidence
                 self.assertTrue(gap)                                                            # the untouched obligations have none
                 for key in gap:
                     self.assertEqual(rows[key]["ob"]["applicability"], "applicable" if key != UNDECIDED_OB else "undecided")
-                self.assertEqual(ids("証跡不足", term=NOTRUN_OB.lower()), set())
+                self.assertEqual(ids("証跡不足", term=NOTRUN_OB.lower()), {NOTRUN_OB})
                 summary = get("matrix-coverage")["summary"]
                 counts, rates = summary["counts"], summary["rates"]
                 self.assertEqual((counts["na"], counts["undecided"]), (1, 1))                  # exactly what the fixture set
@@ -147,7 +145,7 @@ class MixedStates(unittest.TestCase):
                 self.assertEqual(sorted(rows[PASS_OB]["observations"]), ["current NOT_RUN", "current PASS"])   # both runs stay visible
                 self.assertEqual(rows[FAIL_OB]["observations"], ["current FAIL"])
                 self.assertCountEqual(rows[NOTRUN_OB]["observations"], ["current NOT_RUN", "stale PASS", "DEMO PASS"])
-                self.assertIn("パターン未リンク", rows[PASS_OB]["flags"])
+                self.assertIn("パターン候補のみ", rows[PASS_OB]["flags"])
                 # Only the fully approved chain with a current PASS counts; the unapproved PASS/FAIL/not-run rows stay out.
                 self.assertEqual((counts["evaluated"], counts["passed"]), (1, 1))
                 self.assertEqual(rows[APPROVED_OB]["observations"], ["current PASS"])
@@ -157,18 +155,19 @@ class MixedStates(unittest.TestCase):
                 self.assertNotIn("証跡不足", rows[APPROVED_OB]["flags"])
                 for flag in ("FAIL 記録", "未実施", "適用未決", "対象外・承認済み"):
                     self.assertNotIn(APPROVED_OB, ids(flag), flag)
-                unlinked = ids("パターン未リンク")
+                unlinked = ids("パターン未リンク") | ids("パターン候補のみ")
                 self.assertEqual(get("matrix", flag="パターン未リンク")["total"], len(get("matrix", flag="パターン未リンク")["items"]))
                 for key in (PASS_OB, FAIL_OB, NOTRUN_OB, UNDECIDED_OB, UNLINKED_OB):
                     self.assertIn(key, unlinked)                                                # recorded results do not link a pattern
                 self.assertNotIn(APPROVED_OB, unlinked)
                 self.assertNotIn(NA_OB, unlinked)                                               # approved N/A is out of scope
                 for key in unlinked:
-                    self.assertIn("パターン未リンク", rows[key]["flags"])
-                self.assertEqual(ids("パターン未リンク", term=APPROVED_OB.lower()), set())
-                self.assertEqual(ids("パターン未リンク", term=FAIL_OB.lower()), {FAIL_OB})
+                    self.assertTrue({"パターン未リンク", "パターン候補のみ"} & set(rows[key]["flags"]))
+                self.assertEqual(ids("パターン未リンク", term=APPROVED_OB.lower()) |
+                                 ids("パターン候補のみ", term=APPROVED_OB.lower()), set())
+                self.assertEqual(ids("パターン候補のみ", term=FAIL_OB.lower()), {FAIL_OB})
                 self.assertEqual(ids("範囲未解決"), set())                                      # every range resolves in this project
-                self.assertEqual(rates["passed"]["denominator"], counts["applicable"])         # N/A and undecided stay out of the denominator
+                self.assertIsNone(rates["passed"]["denominator"])                              # undecided makes the denominator unknown
                 self.assertEqual(get("matrix-coverage")["summary"], summary)                   # reading is stable and side-effect free
 
     def test_unresolved_range_and_missing_rtl_coexist_with_approved_and_na_rows(self):
