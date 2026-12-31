@@ -802,12 +802,11 @@ diagnosticsButton.before(clockResetButton)
 bindLazyButton(clockResetButton,async()=>{
   const {setupClockResetDomain}=await import('../features/contracts/clock-reset-domain.mjs')
   setupClockResetDomain(clockResetButton,{request:fetch,snapshot,jump:(kind,ref)=>{
-    const candidate=kind==='source'?db.get(ref):null
-    const anchor=candidate?.kind==='Anchor'&&candidate.valid?candidate:null
-    const file=kind==='source'?null:files.find(f=>f.id===ref||f.path===ref)
-    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
+    if(kind==='source'){openAnalysisAnchor(ref);return}
+    const file=kind==='declaration'?files.find(f=>f.id===ref||f.path===ref):null
+    if(!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
     window.dispatchEvent(new CustomEvent('sael:source-jump',{
-      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+      detail:{artifact:file.id,search:true}}))
   }})
 },error=>{$('notice').textContent=error.message})
 const coherencyButton=document.createElement('button')

@@ -48,7 +48,8 @@ class ReadView(unittest.TestCase):
         self.assertEqual(v["cells"][0]["crossingIds"], ["CI-1"])
         c = v["crossings"][0]
         self.assertEqual(c["relation"], "async")
-        self.assertEqual(c["links"], dict(circuit="top", declaration="SDC-1", source="ANC-1", evidence=None))
+        self.assertEqual(c["instancePath"], ["top"])
+        self.assertEqual(c["links"], dict(circuit=None, declaration="SDC-1", source="ANC-1", evidence=None))
 
     def test_relation_not_stated_is_unknown(self):
         v = view([rec("ClockDomain"), crossing()])

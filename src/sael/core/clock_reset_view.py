@@ -100,8 +100,9 @@ def read_view(snapshot_id, profile_id, records):
         item = dict(id=r["id"], sourceClock=src, destClock=dst,
                     transferKind=_text(r["transferKind"]) or UNKNOWN, syncMethod=_text(r["syncMethod"]) or UNKNOWN,
                     stages=r["stages"] if isinstance(r["stages"], int) and not isinstance(r["stages"], bool) else UNKNOWN,
-                    relation=UNKNOWN, anchors=anchors,
-                    links=dict(circuit="/".join(r["instancePath"]),
+                    relation=UNKNOWN, anchors=anchors, instancePath=list(r["instancePath"]),
+                    # An instance path is not an artifact identifier or a resolved circuit view.
+                    links=dict(circuit=None,
                                declaration=_text(domains[src]["sourceRef"]) if src in domains else None,
                                source=anchors[0] if anchors else None, evidence=None))
         if not src or not dst:
