@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from sael.core import resolver
-from sael.core.range_search_batch import search_single_line
+from sael.core.range_search_batch import search_single_line, search_multiline_text
 from sael.source.source_index import open_source, IndexCancelled
 
 
@@ -18,6 +18,30 @@ def anchor(id, text, line=1, start=1, end=None):
 
 
 class RangeSearchBatchTest(unittest.TestCase):
+    def test_multiline_sv_macro_continuation_is_not_a_code_anchor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'source.sv'
+            path.write_text('`define COPY \\\nassign x =\ny;\n', encoding='utf8')
+            source = open_source(path)
+            text = 'assign x =\ny;'
+            item = anchor('A', text)
+            item['snapshot']['span'] = dict(startLine=1, startColumn=1, endLine=2, endColumn=3)
+            with patch.object(resolver, '_known', {item['locator']['textHash']: text}):
+                result = search_multiline_text(source, [item])['A']
+                self.assertNotEqual(result['status'], 'resolved')
+                self.assertEqual(result, resolver.resolve(source, item))
+
+    def test_known_sv_text_in_macro_body_is_not_a_code_anchor(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'source.sv'
+            path.write_text('`define COPY \\\nassign x = y;\n`define ONE assign x = y;\n', encoding='utf8')
+            source = open_source(path)
+            item = anchor('A', 'assign x = y;')
+            with patch.object(resolver, '_known', {item['locator']['textHash']: 'assign x = y;'}):
+                result = search_single_line(source, [item])['A']
+                self.assertNotEqual(result['status'], 'resolved')
+                self.assertEqual(result, resolver.resolve(source, item))
+
     def test_project_reindexes_moved_spec_without_per_anchor_search(self):
         from sael.source.model_loader import load
         with tempfile.TemporaryDirectory() as temp:

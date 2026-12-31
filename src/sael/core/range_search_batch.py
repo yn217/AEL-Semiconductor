@@ -208,7 +208,7 @@ def search_single_line(source, anchors, cancel_event=None):
     label_pattern = (re.compile("(?=(" + "|".join(re.escape(label) for label in
                      sorted(labels, key=len, reverse=True)) + "))") if labels else None)
     outputs = label_work = 0
-    in_comment = False
+    in_comment = continuation = False
     with source.path.open('rb') as stream:
         source.check(stream)
         for line in range(1, source.lines + 1):
@@ -219,6 +219,10 @@ def search_single_line(source, anchors, cancel_event=None):
                 raise ValueError('Anchor window exceeds 1 MiB')
             original = raw.removesuffix(b'\n').removesuffix(b'\r').decode('utf8')
             code, in_comment = resolver._code(original, in_comment) if sv else (original, False)
+            directive = resolver._directive.match(code) if sv else None
+            previous_continuation = continuation
+            directive_line = bool(directive) or previous_continuation
+            continuation = directive_line and original.rstrip().endswith('\\')
             if line in wanted_lines and code.strip():
                 nonempty_lines.add(line)
             if label_tokens:
@@ -276,8 +280,11 @@ def search_single_line(source, anchors, cancel_event=None):
                     needle = terminal[output]
                     start = pos - len(needle)
                     token = len(needle) - len(needle.lstrip())
-                    if not sv or (token < len(needle) and code[start + token:start + token + 1] == needle[token:token + 1]
-                                  and resolver._identifier_boundary(code, start + token, start + len(needle.rstrip()))):
+                    needle_directive = resolver._directive.match(needle) if sv else None
+                    allowed_directive = (not directive_line or bool(directive and not previous_continuation
+                                         and needle_directive and directive[1] == needle_directive[1]))
+                    if allowed_directive and (not sv or (token < len(needle) and code[start + token:start + token + 1] == needle[token:token + 1]
+                                  and resolver._identifier_boundary(code, start + token, start + len(needle.rstrip())))):
                         hits = matches[known[needle][0]]
                         if len(hits) < 2:
                             hits.append(resolver._span(line, start + 1, line, pos + 1))
@@ -421,11 +428,15 @@ def search_multiline_text(source, anchors, cancel_event=None):
         changed = set()
         wanted = {a["snapshot"]["span"]["startLine"] for old, members in patterns.items()
                   if not labels[old] for a in members}
-        in_comment = False
+        in_comment = continuation = False
         for line, rows in resolver._windows(source, count):
             if line % 256 == 1 and cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("Anchor relocation canceled")
             code, in_comment = resolver._code(rows[0], in_comment) if sv else (rows[0], False)
+            directive = resolver._directive.match(code) if sv else None
+            previous_continuation = continuation
+            directive_line = bool(directive) or previous_continuation
+            continuation = directive_line and rows[0].rstrip().endswith('\\')
             if line in wanted and code.strip():
                 changed.add(line)
             if label_tokens:
@@ -452,6 +463,10 @@ def search_multiline_text(source, anchors, cancel_event=None):
                 if work > 2_000_000:
                     return {}
                 if len(hits[old]) >= 2:
+                    continue
+                old_directive = resolver._directive.match(old) if sv else None
+                if directive_line and not (directive and not previous_continuation and old_directive
+                                           and directive[1] == old_directive[1]):
                     continue
                 lines = parts[old]
                 if not rows[-1].startswith(lines[-1]) or list(rows)[1:-1] != lines[1:-1]:
