@@ -1,6 +1,7 @@
 """Snapshot-local server index for paginated traceability matrix results."""
 from array import array
 from collections import defaultdict, OrderedDict
+from heapq import merge
 from concurrent.futures import Future, wait
 from threading import BoundedSemaphore, Event, Lock
 from time import monotonic
@@ -193,9 +194,13 @@ class MatrixIndex:
                     row["measuredCoverage"] = dict(count=len(values), items=values[:5])
                     self.rows.append(row)
 
+        # Sorted compact postings allow state filters to skip unrelated rows.
+        self._flag_rows = defaultdict(lambda: array("I"))
         self.summary = dict(requirements=len(requirements), n=0, a=0, na=0, undecided=0, missing=0, linked=0, rtl=0)
         for i, row in enumerate(self.rows):
             check_cancel(cancel, i)
+            for flag in row["flags"]:
+                self._flag_rows[flag].append(i)
             self.summary["n"] += row["ob"] is not None
             self.summary["a"] += row["applicable"]
             self.summary["na"] += bool(row["ob"] and row["ob"].get("naApproved"))
@@ -359,7 +364,21 @@ class MatrixIndex:
                 # A longer substring can only match rows from a shorter query.
                 candidates = [ids for (previous, previous_flag), ids in self._filters.items()
                               if previous_flag == flag and previous in term]
+                mode, selected = flag if isinstance(flag, tuple) else ("all", (flag,) if flag else ())
                 source = min(candidates, key=len) if candidates else range(len(self.rows))
+                postings = [self._flag_rows.get(f, ()) for f in selected]
+                if postings and mode == "all":
+                    smallest = min(postings, key=len)
+                    if len(smallest) < len(source):
+                        source = smallest
+                elif postings and sum(map(len, postings)) < len(source):
+                    def unique_postings():
+                        previous = -1
+                        for index in merge(*postings):
+                            if index != previous:
+                                yield index
+                                previous = index
+                    source = unique_postings()
             else:
                 owner = False
         if not owner:
