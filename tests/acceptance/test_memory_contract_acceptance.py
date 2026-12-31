@@ -52,6 +52,27 @@ class OracleSelfCheck(unittest.TestCase):
 
 
 class AT01Boundaries(unittest.TestCase):
+    def test_core_cycle_address_and_mask_boundaries_against_word_oracle(self):
+        core = product('memory_contract')
+        memory = dict(depth=8, width=8, bankCount=1, ports=[
+            dict(id='R', kind='r', domainRef='A'),
+            dict(id='W', kind='w', domainRef='A', writeMaskGranularity=4)], collisionRules=[
+                dict(portPair=['R', 'W'], operationPair=['read', 'write'], addressRelation='same_address',
+                     maskRelation='not_applicable', timingRelation='same_cycle', readResult='new',
+                     writeResult='written', sourceAnchors=['A-MEM'])])
+        for address in (0, 7):
+            for mask, expected in ((0, 0x12), (1, 0x14), (2, 0x32), (3, 0x34)):
+                with self.subTest(address=address, mask=mask):
+                    cycle = core.expected_cycle(memory, {address: 0x12}, [
+                        dict(port='W', op='write', address=address, data=0x34, mask=mask),
+                        dict(port='R', op='read', address=address)])
+                    self.assertEqual(cycle['post'][address], ('value', expected))
+                    self.assertEqual(cycle['reads']['R'], ('value', expected))
+        with self.assertRaises(ValueError):
+            core.expected_cycle(memory, {}, [dict(port='R', op='read', address=8)])
+        with self.assertRaises(ValueError):
+            core.expected_cycle(memory, {}, [dict(port='W', op='write', address=0, data=0, mask=4)])
+
     def test_normal_and_boundary_obligations_match_the_oracle(self):
         items = memory_obligations(dict(MEM, outOfRangePolicy='error'))
         self.assertEqual(sorted(r['scope']['address'] for r in of_kind(items, 'mem_boundary')), [0, 7, 8])
