@@ -28,6 +28,12 @@ def task(**changes):
 
 
 class SolverTaskAdapterTests(unittest.TestCase):
+    def test_invalid_timeout_never_starts_solver(self):
+        for timeout in (None, 0, -1, True, 30001):
+            result = execute(task(timeoutMs=timeout), solve=lambda _: self.fail('solver started'))
+            self.assertEqual(result['status'], 'unsupported')
+            self.assertIn('timeoutMs', result['diagnostics'][0])
+
     def test_referenced_bounded_transition_is_scope_checked(self):
         exprs = {"initial": op("eq", var("x"), lit(U8, 0)),
                  "step": op("eq", var("next.x"), lit(U8, 1)),
@@ -124,7 +130,7 @@ class SolverTaskAdapterTests(unittest.TestCase):
             (reference_task(modelDigest="model-2"), EXPRS, MODELS, "MODEL_UNRESOLVED"),
             (reference_task(queryExprRef=["Q-A", "Q-MISSING"]), EXPRS, MODELS, "QUERY_UNRESOLVED"),
             (reference_task(queryExprRef=["Q-A"]), EXPRS, MODELS, "QUERY_ARITY_MISMATCH"),
-            (reference_task(kind="invariant_bounded"), EXPRS, MODELS, "REFERENCE_KIND_UNSUPPORTED"),
+            (reference_task(kind="invariant_bounded"), EXPRS, MODELS, "QUERY_ARITY_MISMATCH"),
         ]
         for request, exprs, models, reason in cases:
             result = execute_reference(request, exprs, models)

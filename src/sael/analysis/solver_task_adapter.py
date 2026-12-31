@@ -61,6 +61,9 @@ def execute(task, solve=backend.solve):
         if len({a["id"] for a in assumptions}) != len(assumptions):
             raise ValueError("duplicate assumption ID")
         kind = task["kind"]
+        timeout = task['timeoutMs']
+        if type(timeout) is not int or not 1 <= timeout <= 30000:
+            raise ValueError('timeoutMs must be 1..30000')
         common = dict(types=task["types"], assumptions=[task["domain"]] + [a["expression"] for a in assumptions],
                       timeoutMs=task["timeoutMs"], resourceLimit=task["resourceLimit"])
         if kind in ("reachability", "invariant_bounded"):
