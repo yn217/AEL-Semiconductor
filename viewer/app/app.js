@@ -24,7 +24,7 @@ import {sourcePaintSpans,sourceWindowSpans,singlePaintRange,hasVisibleSourcePain
 import {samePackedHighlightWindow} from '../features/spec-rtl/source-window.mjs'
 import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
-import {setWritable,statusMode} from '../services/connection.mjs'
+import {setWritable,statusMode,changeNoticeKey,validChangeNotice} from '../services/connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from '../services/field-pages.mjs'
 import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from '../rendering/span-index.js'
@@ -8859,6 +8859,15 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   const lifetime=new AbortController()
+  const externalChange=document.createElement('p')
+  externalChange.setAttribute('role','status');externalChange.hidden=true
+  modal.insertBefore(externalChange,host)
+  window.addEventListener('storage',e=>{
+    if(e.key!==changeNoticeKey||!validChangeNotice(e.newValue))return
+    // Another tab confirmed a write. Keep the local draft and selection intact.
+    externalChange.hidden=false
+    externalChange.textContent='別タブで変更が記録されました。編集中の内容はそのままです。最新版を確認する前に Draft を保存してください。'
+  },{signal:lifetime.signal})
   let revealSpecAnchor
   if(detail.edit)editor.startEdit()
   specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,sourceBaseOffset:detail.window?.byteOffset??0,views:detail.views,check:detail.check?Object.assign(draft=>detail.check(draft,{signal:lifetime.signal}),{profileId:detail.check.profileId}):undefined,prepareRebase:detail.check?.prepareRebase?saved=>detail.check.prepareRebase(saved,lifetime.signal):undefined,onRevealAnchor:detail.loadWindow?id=>revealSpecAnchor?.(id):undefined,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
