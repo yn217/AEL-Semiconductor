@@ -16,6 +16,12 @@ def codes(findings):
 
 
 class CsrModel(unittest.TestCase):
+    def test_disabled_byte_lanes_hold_even_when_access_is_unknown(self):
+        field = dict(lsb=0, msb=7, access="unknown")
+        row = csr.sw_write(16, [field], 0x1234, 0xffff, byte_enable=2)[0]
+        self.assertEqual((row["status"], row["next"]), ("held", 0x34))
+        self.assertEqual(csr.sw_write(16, [field], 0x1234, 0xffff, byte_enable=1)[0]["status"], "unknown")
+
     def test_masked_reset_never_fills_unknown_bits(self):
         field = dict(name='F', lsb=0, msb=3, access='RW', resetValue=0b1011, resetKnownMask=0b0101)
         self.assertIn('RESET_PARTIAL', [f['code'] for f in csr.check_register(8, [field])])

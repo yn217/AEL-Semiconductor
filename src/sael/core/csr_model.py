@@ -138,7 +138,9 @@ def sw_write(width, fields, old, data, byte_enable=None):
         effective = mask & lanes
         before = old & mask
         access = field.get("access")
-        if access not in ACCESS:
+        if not effective:
+            after, status = before, "held"
+        elif access not in ACCESS:
             after, status = None, "unknown"
         elif access in ("RO", "RC") or not effective:
             after, status = before, "held"
@@ -250,7 +252,7 @@ def rc_read(old, clear_at):
         raise ValueError("old must be a non-negative integer")
     if clear_at is None or isinstance(clear_at, str) and clear_at.strip().lower() in UNSTATED_CLEAR_LABELS:
         return dict(status="unknown", returned=old, next=None, reason="clear timing not specified")
-    if not isinstance(clear_at, str) or not clear_at:
+    if not isinstance(clear_at, str) or not clear_at.strip():
         raise ValueError("clear_at must be a non-empty label or None")
     return dict(status="resolved", returned=old, next=0, clearAt=clear_at)
 
