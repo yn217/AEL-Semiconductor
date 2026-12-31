@@ -126,6 +126,10 @@ def quality_problems(result):
         display.setdefault(path, []).append(key)
         if item.get("artifactId") is None:
             problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
+        evidence = item.get("connectionEvidence")
+        if evidence and evidence.get("state") != "complete":
+            problems.append(dict(item=number, path=path, problem="connections_incomplete",
+                                 reason=evidence.get("reason")))
         line = item.get("line")
         if isinstance(line, bool) or not isinstance(line, int) or line < 1:
             problems.append(dict(item=number, path=path, problem="span_missing"))
@@ -438,6 +442,10 @@ def from_result(result, top=None):
         if segments and None not in segments:
             iid = instance_id(segments, top)
             out["connectionIR"][iid] = [_connection_for_row(c) for c in row.get("connections") or []]
+            evidence = row.get("connectionEvidence") or {}
+            if evidence.get("state") == "unknown":
+                out["diagnostics"].append(_diag("connections-unknown", display_path(segments),
+                                                evidence.get("reason") or "connection extraction unavailable"))
             if row.get("connectionsTruncated"):
                 out["diagnostics"].append(_diag("connections-truncated", display_path(segments),
                                                 "only the first %d port connections are listed" % elaboration.CONNECTION_LIMIT))

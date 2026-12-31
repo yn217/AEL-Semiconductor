@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -26,6 +28,21 @@ class IncludeEvidenceTests(unittest.TestCase):
     def test_stage_one_is_done_with_include_graph(self):
         result = dict(status="elaborated", items=[], includeEdges={})
         self.assertEqual(states(result)[1], "done")
+
+
+class ConnectionEvidenceTests(unittest.TestCase):
+    def test_failed_and_limited_extraction_are_distinct_from_empty(self):
+        instance = SimpleNamespace(portConnections=[1, 2])
+        with patch.object(elaboration, "_connections", return_value=[{}]):
+            _, evidence = elaboration._connection_evidence(None, instance, None)
+        self.assertEqual((evidence["state"], evidence["total"]), ("partial", 2))
+        with patch.object(elaboration, "_connections", side_effect=ValueError):
+            _, evidence = elaboration._connection_evidence(None, instance, None)
+        self.assertEqual(evidence["state"], "unknown")
+        instance.portConnections = []
+        with patch.object(elaboration, "_connections", return_value=[]):
+            _, evidence = elaboration._connection_evidence(None, instance, None)
+        self.assertEqual((evidence["state"], evidence["total"]), ("complete", 0))
 
 
 class BindAndInterfaceTests(unittest.TestCase):

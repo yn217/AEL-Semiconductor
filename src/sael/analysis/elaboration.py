@@ -262,6 +262,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             port_count += min(len(ports), 100)
             if port_count > 100000:
                 return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True, **carried)
+            connections, connection_evidence = _connection_evidence(slang, symbol, manager)
             filename = str(manager.getFileName(loc))
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, parentSegments=parent_segments, module=definition.name,
@@ -271,8 +272,8 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction),
                             width=dict(resolved=_width(p), expression=_declared_text(p)))
                        for p in ports[:100]], portCount=len(ports),
-                connections=_connections(slang, symbol, manager),
-                connectionsTruncated=len(symbol.portConnections) > CONNECTION_LIMIT,
+                connections=connections, connectionEvidence=connection_evidence,
+                connectionsTruncated=connection_evidence.get("reason") == "connection_limit",
                 pathSegments=list(own),
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
                 parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
@@ -466,13 +467,21 @@ def _named_signals(slang, expr):
     return found
 
 
+def _connection_evidence(slang, instance, manager):
+    """Keep extraction failure and truncation distinct from an empty port list."""
+    try:
+        count = len(instance.portConnections)
+        rows = _connections(slang, instance, manager)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return [], dict(state="unknown", total=None, reason="connection_extraction_failed")
+    return rows, dict(state="partial" if len(rows) < count else "complete", total=count,
+                      reason="connection_limit" if len(rows) < count else None)
+
+
 def _connections(slang, instance, manager):
     """Per-port connection rows; widths and conversion come from the frontend's typed expressions."""
-    try:
-        ordered, named, wildcard = _connection_styles(instance.syntax)
-        conns = list(instance.portConnections)
-    except Exception:
-        return []
+    ordered, named, wildcard = _connection_styles(instance.syntax)
+    conns = list(instance.portConnections)
     rows = []
     for index, conn in enumerate(conns[:CONNECTION_LIMIT]):
         port = conn.port
