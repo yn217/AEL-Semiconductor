@@ -5570,6 +5570,7 @@ specFilesButton.textContent='関連仕様ファイル'
 specFilesButton.hidden=true
 $('spec-tabs').before(specFilesButton)
 setupSpecFiles({button:specFilesButton,endpoint:browse+'source-files/',locationsEndpoint:browse+'source-locations/',
+  unresolvedEndpoint:browse+'trace-dock-sources/',
   getOwner:()=>current?.id,request:fetch,
   choose:(owner,file,anchor)=>{
     if(current?.id!==owner)return

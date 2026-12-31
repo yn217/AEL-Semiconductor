@@ -8,6 +8,14 @@ from browse import BrowseIndex
 
 
 class RequirementSourceRangesTest(unittest.TestCase):
+    def test_missing_and_invalid_sources_remain_visible_outside_file_counts(self):
+        anchor = dict(id='A', kind='Anchor', valid=False, artifact='F',
+                      snapshot=dict(span=dict(startLine=1, startColumn=1, endLine=1, endColumn=2)))
+        index = BrowseIndex([dict(id='R', kind='Requirement', title='R', sourceAnchors=['A', 'MISSING', 'A']), anchor])
+        self.assertEqual(index.source_files('R')['unresolvedCount'], 2)
+        self.assertEqual(index.source_files('R')['totalRanges'], 0)
+        self.assertEqual([r['state'] for r in index.unresolved_sources('R')['items']], ['invalid', 'missing'])
+
     def test_file_navigation_reuses_requirement_anchor_grouping(self):
         class CountingAnchors(dict):
             reads = 0

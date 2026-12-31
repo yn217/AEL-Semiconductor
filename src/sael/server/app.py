@@ -5768,11 +5768,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid source files query")
             if action == "trace-dock-sources" and key:
                 try:
-                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
                     params = dict(pairs)
                     start = params.get("start", "0")
-                    if set(params) - {"start"} or not re.fullmatch(r"0|[1-9][0-9]{0,9}", start):
+                    if (len(params) != len(pairs) or set(params) - {"start", "unresolved"}
+                            or params.get("unresolved", "1") != "1"
+                            or not re.fullmatch(r"0|[1-9][0-9]{0,9}", start)):
                         raise ValueError("Invalid source page")
+                    if "unresolved" in params:
+                        return self.send(encode(index.unresolved_sources(key, int(start))))
                     return self.send(encode(index.trace_dock_sources(key, int(start))))
                 except KeyError:
                     return self.error(404, "Unknown requirement")

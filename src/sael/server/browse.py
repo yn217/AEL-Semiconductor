@@ -1342,9 +1342,12 @@ class BrowseIndex:
         def build():
             groups = {}
             files = {}
+            unresolved = []
             for aid in dict.fromkeys(self.records[rid].get("sourceAnchors", ())):
                 anchor = self.anchors.get(aid)
                 if not anchor or not anchor["valid"]:
+                    unresolved.append(dict(id=aid, state="invalid" if anchor else "missing",
+                                           artifact=anchor.get("artifact") if anchor else None))
                     continue
                 artifact = anchor["artifact"]
                 record = self.records.get(artifact, {})
@@ -1355,8 +1358,18 @@ class BrowseIndex:
                                            kind=record.get("artifactKind"), firstLine=line, count=0)
                 files[artifact]["count"] += 1
                 files[artifact]["firstLine"] = min(files[artifact]["firstLine"], line)
-            return dict(groups=groups, files=sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"])))
+            return dict(groups=groups, unresolved=unresolved,
+                        files=sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"])))
         return self._cached_impact(("source-files", rid), build)
+
+    def unresolved_sources(self, rid, start=0):
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9:
+            raise ValueError("Invalid source page")
+        rows = self._source_range_index(rid)["unresolved"]
+        return dict(items=rows[start:start+50], total=len(rows), offset=start)
 
     def source_files(self, rid, start=0, query=""):
         """List source artifacts for a requirement without returning all anchors."""
@@ -1366,11 +1379,12 @@ class BrowseIndex:
         if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(query, str) or len(query) > 128:
             raise ValueError("Invalid source files query")
 
-        files = self._source_range_index(rid)["files"]
+        index = self._source_range_index(rid)
+        files = index["files"]
         needle = query.casefold()
         matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
         return dict(items=matching[start:start+50], total=len(matching), offset=start,
-                    totalRanges=sum(f["count"] for f in matching))
+                    totalRanges=sum(f["count"] for f in matching), unresolvedCount=len(index["unresolved"]))
 
     def source_locations(self, rid, artifact, start=0):
         """Page exact source anchors in file order for one requirement."""

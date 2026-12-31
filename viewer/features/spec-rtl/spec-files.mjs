@@ -30,16 +30,16 @@ export async function specRangeNeighbor(cursor,direction,{files,locations}){
   return {...cursor,file,fileIndex,rangeIndex,rangeTotal,anchor}
 }
 
-export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choose,request=fetch}){
+export function setupSpecFiles({button,endpoint,locationsEndpoint,unresolvedEndpoint,getOwner,choose,request=fetch}){
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label','関連仕様ファイル')
   dialog.innerHTML=`<header><strong>関連仕様ファイル</strong><button data-close>閉じる</button></header>
     <form><label>パス・ID <input type="search" maxlength="128"></label><button>検索</button></form>
-    <p role="status"></p><button data-back hidden>ファイル一覧へ</button><div data-results></div>
+    <p role="status"></p><button data-unresolved hidden>未解決の参照</button><button data-back hidden>ファイル一覧へ</button><div data-results></div>
     <nav><button data-prev>前へ</button><button data-next>次へ</button></nav>`
   document.body.append(dialog)
   const part=selector=>dialog.querySelector(selector)
-  let controller=null,owner=null,start=0,query='',selectedFile=null,fileOffset=0
+  let controller=null,owner=null,start=0,query='',selectedFile=null,fileOffset=0,unresolvedView=false
   let cursor=null,neighborRequest=null
   const navigation=document.createElement('nav'),previous=document.createElement('button'),next=document.createElement('button')
   navigation.className='spec-range-navigation'
@@ -87,10 +87,12 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   window.addEventListener('sael:requirement-change',clearCursor)
   const stop=()=>{controller?.abort();controller=null}
   async function load(offset=0){
+    unresolvedView=false
     stop();controller=new AbortController()
     const signal=controller.signal
     start=offset;fileOffset=offset;selectedFile=null
     part('[data-back]').hidden=true
+    part('[data-unresolved]').hidden=true
     part('[data-results]').replaceChildren()
     part('[data-prev]').disabled=part('[data-next]').disabled=true
     part('[role=status]').textContent='取得中…'
@@ -101,6 +103,9 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
       if(signal.aborted||!dialog.open)return
       part('[role=status]').textContent=owner+' · '+page.total+' ファイル'+
         (Number.isSafeInteger(page.totalRanges)?' · '+page.totalRanges+' 範囲':'')
+      const unresolved=part('[data-unresolved]')
+      unresolved.hidden=!unresolvedEndpoint||!page.unresolvedCount
+      unresolved.textContent='未解決・無効な参照 '+(page.unresolvedCount||0)+' 件（全体）'
       for(const [index,file] of page.items.entries()){
         const row=document.createElement('p'), link=document.createElement('button')
         link.textContent=file.path+' · '+file.id+' · '+file.count+' 範囲'
@@ -115,6 +120,27 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
     }catch(error){if(!signal.aborted)part('[role=status]').textContent=error.message}
   }
   let filePosition=null
+  async function loadUnresolved(offset=0){
+    stop();controller=new AbortController()
+    const signal=controller.signal
+    unresolvedView=true;selectedFile=null;start=offset
+    part('[data-back]').hidden=false;part('[data-unresolved]').hidden=true
+    part('[data-results]').replaceChildren()
+    part('[data-prev]').disabled=part('[data-next]').disabled=true
+    try{
+      const response=await request(unresolvedEndpoint+owner+'?'+new URLSearchParams({start:String(offset),unresolved:'1'}),{signal})
+      if(!response.ok)throw Error('未解決の参照を取得できません。')
+      const page=await response.json()
+      if(signal.aborted||!dialog.open)return
+      part('[role=status]').textContent='未解決・無効な参照 '+(page.total?offset+1:0)+'–'+(offset+page.items.length)+' / '+page.total
+      for(const item of page.items){
+        const row=document.createElement('p')
+        row.textContent=[item.id,item.state==='missing'?'参照先なし':'無効なアンカー',item.artifact].filter(Boolean).join(' · ')
+        part('[data-results]').append(row)
+      }
+      part('[data-prev]').disabled=offset===0;part('[data-next]').disabled=offset+50>=page.total
+    }catch(error){if(!signal.aborted)part('[role=status]').textContent=error.message}
+  }
   async function loadLocations(file,offset=0,position=filePosition){
     stop();controller=new AbortController()
     const signal=controller.signal
@@ -158,7 +184,8 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   dialog.addEventListener('close',stop)
   part('form').onsubmit=event=>{event.preventDefault();query=part('input').value.trim();load()}
   part('[data-back]').onclick=()=>load(fileOffset)
-  part('[data-prev]').onclick=()=>selectedFile?loadLocations(selectedFile,Math.max(0,start-50)):load(Math.max(0,start-50))
-  part('[data-next]').onclick=()=>selectedFile?loadLocations(selectedFile,start+50):load(start+50)
+  part('[data-unresolved]').onclick=()=>loadUnresolved()
+  part('[data-prev]').onclick=()=>unresolvedView?loadUnresolved(Math.max(0,start-50)):selectedFile?loadLocations(selectedFile,Math.max(0,start-50)):load(Math.max(0,start-50))
+  part('[data-next]').onclick=()=>unresolvedView?loadUnresolved(start+50):selectedFile?loadLocations(selectedFile,start+50):load(start+50)
   return dialog
 }
