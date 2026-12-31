@@ -10,6 +10,14 @@ from source_identity_import import registered_manifest_digest, structure_element
 
 
 class SourceIdentityIntegrityTests(unittest.TestCase):
+    def test_proposed_parent_cannot_confirm_keyed_child(self):
+        old = [element("p", "SECTION", "old section", {}, key="S"),
+               element("a", "PARAGRAPH", "same", {}, parent="p", key="A")]
+        new = [element("q", "SECTION", "changed section", {}, key="S"),
+               element("b", "PARAGRAPH", "same", {}, parent="q", key="A")]
+        matches = match_revisions(old, new)
+        self.assertEqual([m["decision"] for m in matches], ["PROPOSED", "PROPOSED"])
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

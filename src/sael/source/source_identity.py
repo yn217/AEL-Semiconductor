@@ -189,8 +189,11 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
         review = (not same_norm) or o["context_hash"] != n["context_hash"]
         if o["context_hash"] != n["context_hash"]:
             ev.append("context_changed")
-        fwd[o["local_id"]] = n["local_id"]
-        back[n["local_id"]] = o["local_id"]
+        # Proposed correspondences cannot serve as identity anchors for their
+        # descendants or neighbors until a reviewer confirms them.
+        if decision == "AUTO_CONFIRMED":
+            fwd[o["local_id"]] = n["local_id"]
+            back[n["local_id"]] = o["local_id"]
         emit(rel, decision, [o["local_id"]], [n["local_id"]], ev, rawChanged=not same_raw, meaningReview=review)
 
     def ambiguous(os_, ns_, evidence, relation="AMBIGUOUS"):
@@ -210,6 +213,8 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
     def parent_context_ok(o, n):
         a, b = o["parent"], n["parent"]
         while a is not None and b is not None:
+            if fwd.get(a) != b:
+                return False
             x, y = old_by[a], new_by[b]
             if x["kind"] != y["kind"] or not (x["norm_hash"] == y["norm_hash"]
                     or x["key"] is not None and x["key"] == y["key"]):
@@ -225,7 +230,10 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
     for e in new:
         if e["key"] is not None:
             keyed_new.setdefault(e["key"], []).append(e)
-    for key in sorted(set(keyed_old) & set(keyed_new)):
+    def key_depth(key):
+        return (min(old_depth[e["local_id"]] for e in keyed_old[key]), key)
+
+    for key in sorted(set(keyed_old) & set(keyed_new), key=key_depth):
         os_, ns_ = keyed_old[key], keyed_new[key]
         if len(os_) == 1 and len(ns_) == 1 and os_[0]["kind"] == ns_[0]["kind"]:
             o, n = os_[0], ns_[0]
