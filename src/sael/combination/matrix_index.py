@@ -193,15 +193,17 @@ class MatrixIndex:
                     row["measuredCoverage"] = dict(count=len(values), items=values[:5])
                     self.rows.append(row)
 
-        self.summary = dict(requirements=len(requirements), n=0, a=0, missing=0, linked=0, rtl=0)
+        self.summary = dict(requirements=len(requirements), n=0, a=0, na=0, undecided=0, missing=0, linked=0, rtl=0)
         for i, row in enumerate(self.rows):
             check_cancel(cancel, i)
             self.summary["n"] += row["ob"] is not None
             self.summary["a"] += row["applicable"]
+            self.summary["na"] += bool(row["ob"] and row["ob"].get("naApproved"))
             self.summary["missing"] += row["ob"] is None
             self.summary["linked"] += bool(row["applicable"] and row["cps"]
                                            and not {"パターン未リンク", "パターン候補のみ"} & set(row["flags"]))
             self.summary["rtl"] += bool(row["applicable"] and row["counts"].get("rtl"))
+        self.summary["undecided"] = self.summary["n"] - self.summary["a"] - self.summary["na"]
         check_cancel(cancel)
         self._filters = OrderedDict()
         self._ordered = OrderedDict()
