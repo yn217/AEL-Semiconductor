@@ -276,7 +276,9 @@ def find_candidates(lefts, rights, comparable, limit=10000):
         raise ValueError('positive candidate limit required')
     comparable = set(comparable)
     def key(item):
-        return (item.get('sourceRange'), tuple(sorted(item.get('action', {}))))
+        # Different or missing action targets are themselves differences to review.
+        # Keep them in the source-range candidate set instead of losing them here.
+        return item.get('sourceRange')
     def obligations(item):
         return set(item.get('obligations', [])) & comparable
     index = {}

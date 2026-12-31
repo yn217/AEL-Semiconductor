@@ -108,6 +108,12 @@ class ExtractionCompareTest(unittest.TestCase):
         b = item('B', 'x', sourceRange='s', obligations=['O2'])
         self.assertEqual(find_candidates([a], [b], ['O1', 'O2'])['pairs'], [])
 
+    def test_changed_action_target_remains_comparison_candidate(self):
+        a = dict(id='A', sourceRange='S', obligations=['O1'], action={'write_ptr': 1})
+        b = dict(id='B', sourceRange='S', obligations=['O1'], action={'read_ptr': 1})
+        result = find_candidates([a], [b], ['O1'])
+        self.assertEqual(result['pairs'], [('A', 'B')])
+
     def test_scope_excludes_unreturned_partial_unassigned_and_stale(self):
         meta = dict(snapshot='S1', sourceRevision='r1', viewRevision='v1', contract='c1')
         ps = dict(O1='RETURNED', O2='RETURNED', O3='PARTIAL', O4='OUT_OF_ASSIGNMENT')
