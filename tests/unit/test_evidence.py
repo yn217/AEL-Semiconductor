@@ -18,6 +18,12 @@ import sael
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_blank_tool_identity_blocks_current_evidence(self):
+        run = dict(self.run, provenance='imported', tool=dict(name='simulator', version='  '))
+        state, errors = evidence.validate_run(self.m, run, evidence.input_digests(self.m))
+        self.assertEqual(state, 'blocked')
+        self.assertIn(('EV-003', 'Missing tool name or version'), errors)
+
     def test_recorded_pass_does_not_certify_checkpoint_evidence(self):
         self.run['provenance'] = 'tool'
         self.result['status'] = 'pass'

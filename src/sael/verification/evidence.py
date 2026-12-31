@@ -46,6 +46,10 @@ def validate_run(m, run, current, command_checks=None):
     errors = []
     if run.get("lifecycle") == "deprecated":
         return "deprecated", errors
+    tool = run.get("tool", {})
+    if (not isinstance(tool, dict) or any(not isinstance(tool.get(key), str) or not tool[key].strip()
+                                         for key in ("name", "version"))):
+        errors.append(("EV-003", "Missing tool name or version"))
     if loader.timestamp(run["endedAt"]) < loader.timestamp(run["startedAt"]):
         errors.append(("EV-003", "Run ends before start"))
     if run["profileId"] not in m.profiles:
