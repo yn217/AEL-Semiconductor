@@ -31,6 +31,15 @@ class CheckerAssessmentTest(unittest.TestCase):
         return dict(dict(caseRef="C", kind=kind, rows=rows, initial=initial, oracleApproved=True,
                          **CONTRACT), **extra)
 
+    def test_reset_clears_occupancy_and_wrong_checkpoint_is_not_detection(self):
+        reset = [dict(row(0, 0, 0, 0, 0, 0), rst_n=0)]
+        self.assertEqual(ca.assess(self.case("normal", reset), ca.checker_full)["status"], "correct_accept")
+        bad = [row(0, 1, 1, 1, 1, 7)]
+        case = self.case("negative", bad, expected=dict(cycle=0, checkpoint="CP-OCC"))
+        def wrong_checkpoint(rows, initial):
+            return [dict(cycle=0, checkpoint="CP-OCC")]
+        self.assertEqual(ca.assess(case, wrong_checkpoint)["status"], "false_negative")
+
     def test_earlier_unrelated_report_does_not_count_as_detection(self):
         case = self.case('negative', [row(0, 0, 0, 0, 0, 8), row(1, 1, 1, 1, 1, 7)],
                          expected=dict(cycle=1, checkpoint='CP-ACCEPT'))
@@ -124,7 +133,7 @@ class CheckerAssessmentTest(unittest.TestCase):
         rst = [dict(row(0, 0, 0, 0, 0, 0), rst_n=0)]
         init4 = self.case("normal", rst, initial=4)
         self.assertEqual(ca.assess(init4, reset_aware)["status"], "correct_accept")
-        self.assertEqual(ca.assess(init4, ca.checker_full)["status"], "false_positive")
+        self.assertEqual(ca.assess(init4, ca.checker_full)["status"], "correct_accept")
         bad = [dict(row(0, 0, 0, 0, 0, 3), rst_n=0)]
         self.assertEqual(ca.assess(self.case("negative", bad, initial=4,
                                              expected=dict(cycle=0, checkpoint="CP-RST")), reset_aware)["status"],

@@ -25,14 +25,15 @@ def fixture(checker, bad=False):
                               phase="post" if name == "occupancy" else "sample",
                               clock="clk", instance="top.fifo") for name in SIGNALS}
     spec = dict(context, observations=observations, sourceAnchorRefs=["fifo.md#REQ-FIFO-004"],
-                oracleRef="R", oracleDigest=ca.ORACLE_DIGEST)
+                oracleRef="R", oracleDigest=ca.ORACLE_DIGEST, oracleApprovalRef="OA-1")
     binding = dict(context, observations={k: dict(v) for k, v in observations.items()},
                    checkerRef="K", checkerDigest=ca._digest(checker))
     row = dict(cycle=1, rst_n=1, wr_en=1, rd_en=1, wr_accept=0, rd_accept=1,
                occupancy=6 if bad else 7)
     case = dict(context, caseRef="C", kind="negative" if bad else "normal", rows=[row], initial=8,
                 obligationRef="O", checkpointRef="CP-OCC", checkerRef="K", oracleRef="R",
-                oracleApproved=True, expected=dict(cycle=1, checkpoint="CP-OCC"))
+                oracleApproved=True, oracleApprovalRef="OA-1", terminated=True,
+                recordedCheckerDigest=ca._digest(checker), expected=dict(cycle=1, checkpoint="CP-OCC"))
     return case, spec, binding
 
 
@@ -66,6 +67,10 @@ class CheckerObservationPreviewTest(unittest.TestCase):
         case, spec, binding = fixture(ca.checker_full)
         del case["rows"][0]["rst_n"]
         self.assertEqual(assess_observations(case, ca.checker_full, spec, binding)["status"], "inconclusive")
+        for field in ("terminated", "recordedCheckerDigest", "oracleApprovalRef"):
+            case, spec, binding = fixture(ca.checker_full)
+            del case[field]
+            self.assertEqual(assess_observations(case, ca.checker_full, spec, binding)["status"], "inconclusive")
 
 
 if __name__ == "__main__":

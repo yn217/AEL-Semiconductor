@@ -70,7 +70,8 @@ def _oracle_verdict(rows, initial, approved):
 def checker_occupancy_only(rows, initial=0):
     prev, out = initial, []
     for row in rows:
-        if row["occupancy"] != prev + row["wr_accept"] - row["rd_accept"] or not 0 <= row["occupancy"] <= DEPTH:
+        expected = 0 if row.get("rst_n", 1) == 0 else prev + row["wr_accept"] - row["rd_accept"]
+        if row["occupancy"] != expected or not 0 <= row["occupancy"] <= DEPTH:
             out.append(dict(cycle=row["cycle"], checkpoint="CP-OCC"))
         prev = row["occupancy"]
     return out
@@ -155,8 +156,12 @@ def assess(case, checker, ran=True):
         result["firstMismatchRef"] = f"{mismatch['signal']}@{mismatch['cycle']}"
         if verdict != "fail":
             status = "false_negative"
-        elif expected and reports and reports[0]['cycle'] == expected['cycle'] and any(
-                r['cycle'] == expected['cycle'] and r['checkpoint'] == expected['checkpoint'] for r in reports):
+        elif (expected and expected.get("cycle") == mismatch["cycle"] and
+              expected.get("checkpoint") in ({"CP-OCC", "CP-RST"} if mismatch["signal"] == "occupancy" and
+                  any(r["cycle"] == mismatch["cycle"] and r.get("rst_n", 1) == 0 for r in rows)
+                  else {"CP-OCC"} if mismatch["signal"] == "occupancy" else {"CP-ACCEPT"})
+              and reports and reports[0]['cycle'] == expected['cycle'] and any(
+                r['cycle'] == expected['cycle'] and r['checkpoint'] == expected['checkpoint'] for r in reports)):
             status = "correct_reject"
         else:
             status = "false_negative"

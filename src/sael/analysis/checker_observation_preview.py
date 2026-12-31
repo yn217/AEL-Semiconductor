@@ -30,8 +30,15 @@ def assess_observations(case, checker, specification, binding):
     if (case.get("oracleRef") != specification.get("oracleRef") or
             specification.get("oracleDigest") != assessment.ORACLE_DIGEST):
         problems.append("oracle reference or digest differs")
+    if (not specification.get("oracleApprovalRef") or
+            case.get("oracleApprovalRef") != specification.get("oracleApprovalRef") or
+            case.get("oracleApproved") is not True):
+        problems.append("oracle approval reference missing or differs")
+    if case.get("terminated") is not True:
+        problems.append("execution termination unconfirmed")
     if (not binding.get("checkerRef") or binding.get("checkerRef") != case.get("checkerRef") or
-            binding.get("checkerDigest") != assessment._digest(checker)):
+            binding.get("checkerDigest") != assessment._digest(checker) or
+            case.get("recordedCheckerDigest") != binding.get("checkerDigest")):
         problems.append("checker reference or digest differs")
     expected_map, actual_map = specification.get("observations"), binding.get("observations")
     if not isinstance(expected_map, dict) or not isinstance(actual_map, dict):
