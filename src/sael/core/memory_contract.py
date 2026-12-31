@@ -51,6 +51,8 @@ def check_address(memory, address):
 def check_mask(memory, port, mask):
     """Mask must fit width/granularity lanes. Granularity absent -> unknown (no whole-word assumption)."""
     width, gran = memory.get("width"), port.get("writeMaskGranularity")
+    if mask == 'full' and _pos(width):
+        return dict(status='ok', selection='full_word')
     if not _pos(width) or not _pos(gran) or not _is_int(mask):
         return dict(status=UNKNOWN)
     if width % gran:
@@ -62,8 +64,8 @@ def check_mask(memory, port, mask):
 
 
 def mask_bits(memory, port, mask):
-    """Bits a write mask selects: each mask bit is one writeMaskGranularity lane. None when the granularity is not stated."""
-    if mask is None:
+    """Return selected bits. Only an explicit 'full' selects the entire word."""
+    if mask == 'full' and _pos(memory.get('width')):
         return (1 << memory["width"]) - 1
     checked = check_mask(memory, port, mask)
     if checked["status"] == UNKNOWN:
@@ -105,7 +107,7 @@ def classify_pair(memory, a, b, port_a=None, port_b=None):
     ma, mb = a.get("mask"), b.get("mask")
     if rel != "same_address":
         mask = "not_applicable"
-    elif not _is_int(ma) or not _is_int(mb):
+    elif not (_is_int(ma) or ma == 'full') or not (_is_int(mb) or mb == 'full'):
         mask = UNKNOWN
     else:
         bits_a, bits_b = mask_bits(memory, port_a or {}, ma), mask_bits(memory, port_b or {}, mb)
@@ -316,13 +318,17 @@ def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None, 
 def check_common_edge(port_a, port_b, common_edge=False):
     """Different clock domains must not be given a common edge; their collision timing is undefined."""
     da, db = port_a.get("domainRef"), port_b.get("domainRef")
-    if not da or not db:
+    if not _domain_ref(da) or not _domain_ref(db):
         return dict(status=UNKNOWN)
     if da == db:
         return dict(status="same_domain")
     if common_edge:
         return dict(status="violation", code="CROSS_DOMAIN_COMMON_EDGE")
     return dict(status="timing_undefined", code="CROSS_DOMAIN_COLLISION_UNDEFINED")
+
+
+def _domain_ref(value):
+    return isinstance(value, str) and bool(value.strip()) and value != UNKNOWN
 
 
 SAME, SAME_BANK, OTHER_BANK = 'same_address', 'different_address_same_bank', 'different_bank'
@@ -428,8 +434,8 @@ def _apply_mask(old, new, bits, width):
 
 def _collision_domain(group, ports):
     """'same', 'different', or None when an access has no stated clock domain (its port or the access must state one)."""
-    domains = [a.get('domain') or ports[a['port']].get('domainRef') for a in group]
-    if any(d is None for d in domains):
+    domains = [a['domain'] if 'domain' in a else ports[a['port']].get('domainRef') for a in group]
+    if not all(_domain_ref(d) for d in domains):
         return None
     return 'different' if len(set(domains)) > 1 else 'same'
 
@@ -509,11 +515,12 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
         kind = port['kind']
         _need(kind == 'rw' or kind == ('r' if a['op'] == 'read' else 'w'), 'Operation not supported by port')
         declared_domain = port.get('domainRef')
-        _need(not declared_domain or not a.get('domain') or declared_domain == a['domain'], 'Access domain differs from port')
+        _need(not _domain_ref(declared_domain) or not _domain_ref(a.get('domain')) or declared_domain == a['domain'],
+              'Access domain differs from port')
         _need(_is_int(a.get('address')) and 0 <= a['address'] < depth, 'Address out of range')
         if a['op'] == 'write':
             _need(_is_int(a.get('data')) and 0 <= a['data'] < (1 << width), 'Write data does not fit the width')
-            _need(a.get('mask') is None or _is_int(a['mask']), 'Mask must be an integer')
+            _need(a.get('mask') in (None, 'full') or _is_int(a['mask']), 'Mask must be an integer or full')
             writes.append(dict(a, bits=mask_bits(memory, port, a.get('mask'))))
         else:
             reads_in.append(a)

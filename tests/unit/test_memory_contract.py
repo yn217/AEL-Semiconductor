@@ -105,6 +105,11 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(mc.check_common_edge(a, b)["status"], "timing_undefined")
         self.assertEqual(mc.check_common_edge(a, a, True)["status"], "same_domain")
         self.assertEqual(mc.check_common_edge(a, {})["status"], "unknown")
+        self.assertEqual(mc.check_common_edge(dict(domainRef='unknown'), dict(domainRef='unknown'), True)['status'], 'unknown')
+        unknown_ports = [dict(id='R', kind='r', domainRef='unknown'),
+                         dict(id='W', kind='w', domainRef='unknown', writeMaskGranularity=1)]
+        self.assertEqual(expected_cycle(mem(ports=unknown_ports, collisionRules=[rule('new')]), {3: 0x12}, CYCLE)
+                         ['reads']['R'][0], 'unknown')
 
 
 A = ['A-1']
@@ -124,10 +129,15 @@ def rule(result, **kw):
     return dict(base, **kw)
 
 
-CYCLE = [dict(port='W', op='write', address=3, data=0x34), dict(port='R', op='read', address=3)]
+CYCLE = [dict(port='W', op='write', address=3, data=0x34, mask='full'), dict(port='R', op='read', address=3)]
 
 
 class ExpectedTests(unittest.TestCase):
+    def test_missing_mask_is_unknown_and_full_word_must_be_explicit(self):
+        write = dict(port='W', op='write', address=3, data=0x34)
+        self.assertEqual(expected_cycle(mem(), {3: 0x12}, [write])['post'][3][0], 'unknown')
+        self.assertEqual(expected_cycle(mem(), {3: 0x12}, [dict(write, mask='full')])['post'][3], ('value', 0x34))
+
     def test_read_response_and_memory_write_policy_are_independent(self):
         m = mem(collisionRules=[rule('old', writeResult='not_written')])
         cycle = expected_cycle(m, {3: 0x12}, CYCLE)
@@ -214,7 +224,8 @@ class ExpectedTests(unittest.TestCase):
         ports = [dict(id='W1', kind='w', domainRef='clk', writeMaskGranularity=1),
                  dict(id='W2', kind='w', domainRef='clk', writeMaskGranularity=1)]
         m = mem(ports=ports)
-        acc = [dict(port='W1', op='write', address=2, data=0x11), dict(port='W2', op='write', address=2, data=0x22)]
+        acc = [dict(port='W1', op='write', address=2, data=0x11, mask='full'),
+               dict(port='W2', op='write', address=2, data=0x22, mask='full')]
         out = expected_cycle(m, {2: 0}, acc)
         self.assertEqual(out['post'][2][0], 'unknown')
         self.assertEqual(out['notes'][0]['kind'], 'write_priority_missing')
@@ -316,7 +327,7 @@ class CompareTests(unittest.TestCase):
     def test_sequence_does_not_promote_observations_to_expected_state(self):
         cycles = [dict(cycle=0, accesses=CYCLE, observations={"rtl": dict(snapshot="S", profile="P", post={3: 99})}),
                   dict(cycle=1, accesses=[dict(port="R", op="read", address=3)]),
-                  dict(cycle=2, accesses=[dict(port="W", op="write", address=3, data=7)]),
+                  dict(cycle=2, accesses=[dict(port="W", op="write", address=3, data=7, mask='full')]),
                   dict(cycle=3, accesses=[dict(port="R", op="read", address=3)])]
         result = list(mc.evaluate_memory_sequence(mem(), {3: 0x12}, cycles, snapshot="S", profile="P"))
         self.assertEqual(result[0]["prediction"]["post"][3][0], "unknown")
@@ -326,7 +337,7 @@ class CompareTests(unittest.TestCase):
             list(mc.evaluate_memory_sequence(mem(), {}, [dict(cycle=1, accesses=[])], snapshot="S", profile="P"))
 
     def test_touched_sequence_preserves_unvisited_words(self):
-        cycles = [dict(cycle=0, accesses=[dict(port='W', op='write', address=3, data=7)]),
+        cycles = [dict(cycle=0, accesses=[dict(port='W', op='write', address=3, data=7, mask='full')]),
                   dict(cycle=1, accesses=[dict(port='R', op='read', address=4)],
                        observations={'rtl': dict(snapshot='S', profile='P', post={'3': 7})}),
                   dict(cycle=2, accesses=[dict(port='R', op='read', address=3)])]
