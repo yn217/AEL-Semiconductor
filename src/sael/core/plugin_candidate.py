@@ -160,6 +160,30 @@ def admit(ledger, candidate):
     return candidate
 
 
+def pin_reference_index(snapshot_id, profile_id, entities):
+    """Pin a trusted snapshot's typed IDs; the caller supplies the authoritative snapshot."""
+    if not _s(snapshot_id) or not _s(profile_id) or not isinstance(entities, dict):
+        raise Rejected('INVALID_REFERENCE_INDEX')
+    normalized = {}
+    for kind, ids in entities.items():
+        if kind not in REF_TYPES or not isinstance(ids, (list, tuple, set, frozenset)) or not all(_s(i) for i in ids):
+            raise Rejected('INVALID_REFERENCE_INDEX')
+        normalized[kind] = sorted(set(ids))
+    body = dict(snapshotId=snapshot_id, profileId=profile_id, entities=normalized)
+    encoded = json.dumps(body, sort_keys=True, separators=(',', ':')).encode()
+    return dict(body, digest='sha256-' + hashlib.sha256(encoded).hexdigest())
+
+
+def _bound_index(index, target):
+    if not isinstance(index, dict) or not isinstance(target, dict):
+        raise Rejected('INVALID_REFERENCE_INDEX')
+    pinned = pin_reference_index(index.get('snapshotId'), index.get('profileId'), index.get('entities'))
+    if (index.get('digest') != pinned['digest'] or target.get('indexDigest') != pinned['digest'] or
+            target.get('snapshotId') != pinned['snapshotId'] or target.get('profileId') != pinned['profileId']):
+        raise Rejected('REFERENCE_INDEX_MISMATCH')
+    return pinned['entities']
+
+
 def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, *, entity_index, ledger):
     """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response
     against the target snapshot index. Without an index nothing runs.
@@ -186,6 +210,12 @@ def run_fixture_and_record(manifest, trusted_root, capability, target, params=No
         rec["rejection"] = {"code": "REFERENCE_INDEX_MISSING", "pointer": "",
                             "detail": "target snapshot index is required"}
         return rec
+    try:
+        references = _bound_index(entity_index, target)
+    except Rejected as e:
+        rec['outcome'] = 'rejected'
+        rec['rejection'] = dict(code=e.code, pointer=e.pointer, detail='')
+        return rec
     host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
     rec["hostStatus"] = host["status"]
     rec["executionState"] = "Completed" if host["status"] == "ok" else "TimedOut" if host["status"] == "timeout" else "Failed"
@@ -198,7 +228,7 @@ def run_fixture_and_record(manifest, trusted_root, capability, target, params=No
     registration = {"pluginId": manifest["id"], "version": manifest["version"],
                     "capabilities": manifest["capabilities"]}
     try:
-        candidate = validate(host["raw"], registration, target, capability, entity_index)
+        candidate = validate(host["raw"], registration, target, capability, references)
         admit(ledger, candidate)
         rec["candidate"] = candidate
         rec["outcome"] = "candidate"

@@ -15,8 +15,8 @@ FIX = ROOT / "tests/fixtures/fake_plugin"
 ENTRY = FIX / "fake_candidate_plugin.py"
 CAP = "fake.analyze"
 M = h.fixture_manifest(ENTRY, (CAP,))
-TARGET = {"snapshotId": "SNAPSHOT-FIXTURE-1"}
-INDEX = {"rtl": {"SIG-1"}}
+INDEX = pc.pin_reference_index('SNAPSHOT-FIXTURE-1', 'default', {"rtl": {"SIG-1"}})
+TARGET = {"snapshotId": "SNAPSHOT-FIXTURE-1", "profileId": "default", "indexDigest": INDEX['digest']}
 
 
 def go(mode="ok", manifest=M, target=TARGET, root=FIX):
@@ -25,6 +25,13 @@ def go(mode="ok", manifest=M, target=TARGET, root=FIX):
 
 
 class T(unittest.TestCase):
+    def test_other_snapshot_index_with_same_ids_cannot_run(self):
+        other = pc.pin_reference_index('OTHER', 'default', {'rtl': {'SIG-1'}})
+        with mock.patch.object(h, 'run_plugin') as run:
+            result = pc.run_fixture_and_record(M, FIX, CAP, TARGET, entity_index=other, ledger=set())
+        self.assertEqual(result['rejection']['code'], 'REFERENCE_INDEX_MISMATCH')
+        run.assert_not_called()
+
     def test_normal_records_fixture_version_command_result(self):
         r = go()
         self.assertEqual(r["outcome"], "candidate")
