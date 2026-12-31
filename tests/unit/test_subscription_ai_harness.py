@@ -61,6 +61,10 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "manifest"):
             self.run_worker(worker)
         self.manifest.pop()
+        self.manifest.append(dict(artifactId='S', classification='public'))
+        with self.assertRaisesRegex(ValueError, 'manifest'):
+            self.run_worker(worker)
+        self.manifest.pop()
         current = iter([True, False])
         with self.assertRaisesRegex(ValueError, "stale"):
             self.run_worker(worker, lease_current=lambda _: next(current))
@@ -68,6 +72,15 @@ class HarnessTests(unittest.TestCase):
     def test_timeout_cancel_and_output_limit(self):
         worker = Launcher("import time; time.sleep(10)")
         self.assertEqual(self.run_worker(worker, timeout=0.08)["failureReason"], "TIMEOUT")
+
+    def test_failure_classification_does_not_confuse_quota_and_rate(self):
+        for message, expected in ((b'rate limit: usage limit reached', 'QUOTA_EXHAUSTED'),
+                                  (b'authentication: session expired', 'SESSION_EXPIRED'),
+                                  (b'too many requests', 'RATE_LIMIT'),
+                                  (b'output truncated', 'OUTPUT_TRUNCATED'),
+                                  (b'unrecognized failure', 'PROCESS_ERROR')):
+            self.assertEqual(harness.failure_reason(message, 1), expected)
+        self.assertIsNone(harness.failure_reason(b'rate limit warning', 0))
 
     def test_revoked_lease_stops_running_worker(self):
         checks = iter([True, True, False])

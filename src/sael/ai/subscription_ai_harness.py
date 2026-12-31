@@ -42,14 +42,18 @@ def failure_reason(stderr, returncode):
     if returncode == 0:
         return None
     text = stderr.decode("utf-8", errors="replace").lower()
-    if "rate limit" in text or "too many requests" in text:
-        return "RATE_LIMIT"
     if "quota" in text or "usage limit" in text:
         return "QUOTA_EXHAUSTED"
+    if "session expired" in text or "session has expired" in text:
+        return "SESSION_EXPIRED"
+    if "rate limit" in text or "too many requests" in text:
+        return "RATE_LIMIT"
     if "unauthorized" in text or "authentication" in text or "not logged in" in text:
         return "AUTH_REQUIRED"
     if "context window" in text:
         return "CONTEXT_LIMIT"
+    if "output truncated" in text or "max output tokens" in text:
+        return "OUTPUT_TRUNCATED"
     if "connection" in text or "network" in text:
         return "NETWORK_ERROR"
     return "PROCESS_ERROR" if returncode else None
@@ -94,8 +98,11 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
         raise ValueError("verified provider profile required")
     source_ids = {entry["occurrenceId"] for section in ("primary", "supplementary")
                   for entry in body.get(section, [])}
-    if not isinstance(manifest, (list, tuple)) or {item.get("artifactId") for item in manifest
-            if isinstance(item, dict)} != source_ids:
+    if (not isinstance(manifest, (list, tuple))
+            or any(not isinstance(item, dict) or not isinstance(item.get("artifactId"), str)
+                   for item in manifest)
+            or len(manifest) != len(source_ids)
+            or {item["artifactId"] for item in manifest} != source_ids):
         raise ValueError("send manifest does not match package sources")
     decision = check_send(policy, profile, manifest)
     if decision["status"] != "allow":
