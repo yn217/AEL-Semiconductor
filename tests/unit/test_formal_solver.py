@@ -21,6 +21,18 @@ def lit(t, v):
 
 
 class FormalSolverTests(unittest.TestCase):
+    def test_batch_limit_and_workbench_partition(self):
+        self.assertEqual(solve(dict(kind="batch", queries=[{}] * 129))["result"], "BLOCKED")
+        sizes = []
+        def fake_solve(request):
+            sizes.append(len(request["queries"]))
+            return dict(result="BATCH", items=[{}] * sizes[-1]) if len(sizes) == 1 else dict(result="BLOCKED")
+        spec = dict(types=dict(a=BOOL), assumptions=[], approximation="EXACT")
+        obligations = [dict(kind="SAT", terms=dict(condition=var("a")))] * 128
+        with patch("sael.verification.formal_workbench.solve", side_effect=fake_solve):
+            result = execute_static_batch(spec, obligations)
+        self.assertEqual(sizes, [128, 1])
+        self.assertTrue(all(r["result"] == "BLOCKED" for r in result))
     def test_ignored_expression_fields_are_rejected_in_solver_and_replay(self):
         malformed = dict(op='var', name='x', args=[lit(BOOL, False)])
         compiler = formal_solver.Compiler({'x': BOOL})

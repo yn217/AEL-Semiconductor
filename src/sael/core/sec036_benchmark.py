@@ -172,10 +172,13 @@ def measure(pages, seed=17, batch=5000, samples=1):
     times = sorted(r["wallMs"] for r in results if r["state"] == "MEASURED")
     def percentile(p):
         return times[max(0, math.ceil(p * len(times)) - 1)] if times else None
-    return dict(samples=results, sampleCount=samples, failedCount=samples - len(times),
-                successfulWallMs=dict(p50=percentile(.5), p95=percentile(.95), p99=percentile(.99),
+    complete = len(times) == samples
+    observed = dict(p50=percentile(.5), p95=percentile(.95), p99=percentile(.99),
                                       max=max(times) if times else None,
-                                      mean=round(statistics.mean(times), 2) if times else None),
+                                      mean=round(statistics.mean(times), 2) if times else None)
+    return dict(samples=results, sampleCount=samples, failedCount=samples - len(times),
+                state='MEASURED' if complete else 'INCOMPLETE',
+                wallMs=observed if complete else dict.fromkeys(observed), successfulWallMs=observed,
                 percentileMethod="nearest-rank; successful runs only",
                 environment=dict(platform=platform.platform(), machine=platform.machine(),
                                  processor=platform.processor(), python=platform.python_version(),

@@ -619,7 +619,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement, open
         if(accessLost)throw error
         let receipt=null
         try{receipt=await post({operation:'receipt',decision})}catch{}
-        if(receipt?.state!=='committed')throw Error(error.message+' · 保存結果は未確認です。同じ要求IDと Draft を保持しています。')
+        if(receipt?.state!=='committed')throw Object.assign(
+          Error(error.message+' · 同じ要求IDと Draft を保持しています。'),{status:error.status})
         recorded=receipt.decision
       }
       if(measurement.complete(ob.id)){

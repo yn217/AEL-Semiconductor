@@ -49,7 +49,14 @@ def validate_task(task):
 def score_attempt(task, att):
     """Verdict for one attempt. Non-completed attempts are never correct."""
     status = att.get("status", "NOT_RUN")
-    elapsed = att.get("time", {}).get("total")
+    if status == COMPLETED and validate_task(task):
+        return {"status": "UNKNOWN", "correct": False, "critical": None}
+    timing = att.get("time", {})
+    if not isinstance(timing, dict):
+        return {"status": "UNKNOWN", "correct": False, "critical": None}
+    elapsed = timing.get("total")
+    if elapsed is not None and (type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+        return {"status": "UNKNOWN", "correct": False, "critical": None}
     if status == COMPLETED and isinstance(elapsed, (int, float)) and elapsed > task["time_limit_s"]:
         status = "TIMEOUT"
     if status != COMPLETED:

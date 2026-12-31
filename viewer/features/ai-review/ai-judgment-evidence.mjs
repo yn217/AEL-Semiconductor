@@ -115,9 +115,16 @@ export function decisionKey(result,claim){
     judgmentAnswerIdentity(result),claim.id])
 }
 
+export function annotationBlockReason(result){
+  if(!result||judgmentScopeKey(result,0).startsWith('invalid:'))return '対象と入力版が確認できません。'
+  if(result.freshness?.state==='stale'||result.validationState==='STALE')return '旧版の回答は判断を記録できません。'
+  if(result.validationState==='INVALID'||result.status==='rejected'||result.state==='rejected')
+    return '無効または却下された回答は判断を記録できません。'
+  return ''
+}
+
 export function canAnnotateJudgment(result){
-  return !!result&&!judgmentScopeKey(result,0).startsWith('invalid:')&&result.freshness?.state!=='stale'&&
-    !['STALE','INVALID'].includes(result.validationState)&&result.status!=='rejected'&&result.state!=='rejected'
+  return !annotationBlockReason(result)
 }
 
 // Session-only decisions never invoke providers, alter source, or approve a trace.
@@ -342,6 +349,7 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence,onAsk
             if(recorded)card.append(make('p','記録済み · '+recorded.decision+' · '+recorded.reason))
             const choose=make('button','この主張を判断');choose.type='button'
             choose.disabled=!canAnnotateJudgment(result)
+            if(choose.disabled)card.append(make('p',annotationBlockReason(result)))
             choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
             card.append(choose)
           }

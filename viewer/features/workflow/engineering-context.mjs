@@ -1,5 +1,6 @@
 // Context dock for work in progress. All evidence and actions come from the
 // current project selection. Navigation never changes review or execution state.
+import {axisCells,AXIS_NAMES} from '../judgment/judgment-workbench.mjs'
 export const WORK_AREAS=Object.freeze([
   ['review','仕様レビュー'],['extract','要求抽出'],['gap','仕様漏れ探索'],
   ['sequence','動作探索'],['rtl','RTL確認'],['verification','検証計画']
@@ -7,6 +8,28 @@ export const WORK_AREAS=Object.freeze([
 
 export function contextKey(context){
   return context ? JSON.stringify([context.snapshotId,context.profileId,context.requirementId]) : null
+}
+
+// Search only the loaded selection metadata. The scope is explicit so an empty
+// result cannot be mistaken for a complete project or source-text search.
+export function searchContextMetadata(context,query,offset=0,limit=50){
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>50)
+    throw Error('Invalid search page')
+  const term=String(query||'').normalize('NFKC').toLocaleLowerCase().trim()
+  if(!context||!term)return {items:[],total:0,next:null}
+  const entries=[{kind:'requirement',id:context.requirementId,label:context.title||context.requirementId,
+    search:[context.requirementId,context.title,context.statement]}]
+  for(const a of context.anchors||[])entries.push({kind:'anchor',id:a.id,label:a.path||a.id,ref:a,search:[a.id,a.path,a.artifact]})
+  for(const l of context.links||[])entries.push({kind:'link',id:l.id,label:l.label||l.id,ref:l,search:[l.id,l.label,l.area]})
+  const matches=entries.filter(e=>e.id&&e.search.some(v=>typeof v==='string'&&v.normalize('NFKC').toLocaleLowerCase().includes(term)))
+  return {items:matches.slice(offset,offset+limit).map(({search,...entry})=>entry),total:matches.length,
+    next:offset+limit<matches.length?offset+limit:null}
+}
+
+export function contextJudgmentAxes(context){
+  // Registration of a pattern says nothing about its checker or execution.
+  const axes=context?.patterns?.length?{verificationPattern:'present'}:{}
+  return axisCells(axes).map(cell=>({...cell,label:AXIS_NAMES[cell.axis]}))
 }
 
 export function sourcePage(anchor,first=anchor?.span?.startLine){
@@ -33,7 +56,12 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
   dock.innerHTML=`<header><strong>作業対象と根拠</strong><button type="button" data-pin>固定</button></header>
     <p data-owner role="status">対象未選択</p>
     <nav data-areas aria-label="作業を開く"></nav>
-    <section><strong>要求</strong><p data-statement></p></section>
+    <section><strong>判断軸</strong><div data-axes></div><small>登録情報に基づく表示です。関連付けから意味一致や実行結果は判定しません。</small></section>
+    <section><strong>選択対象を検索</strong><label>読み込み済みの要求・原文範囲・関連情報
+      <input data-context-search type="search" maxlength="128"></label>
+      <div data-search-results></div><nav><button type="button" data-search-prev>前へ</button>
+      <span data-search-page></span><button type="button" data-search-next>次へ</button></nav></section>
+    <section><strong>要求</strong><p data-statement tabindex="-1"></p></section>
     <section><strong>原文範囲</strong>
       <label>範囲を絞り込む <input data-filter type="search" placeholder="ID・ファイル"></label>
       <div data-anchors></div><nav><button type="button" data-prev>前の範囲</button>
@@ -45,6 +73,7 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
   const $=name=>dock.querySelector('[data-'+name+']')
   const make=(tag,text)=>{const e=doc.createElement(tag);e.textContent=text;return e}
   let active=null,pinned=null,anchorIndex=0,filtered=[],first=null,controller=null,serial=0,disposed=false,filterTimer=0,linkPage=0
+  let searchOffset=0
   const searchKeys=new WeakMap()
   function context(){return pinned||active}
   function stop(){controller?.abort();controller=null;serial++}
@@ -57,6 +86,8 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
     $('pin').disabled=!c
     $('pin').textContent=pinned?'固定を解除':'固定'
     $('statement').textContent=c?.statement||'要求本文は未取得です。'
+    $('axes').replaceChildren(...contextJudgmentAxes(c).map(a=>make('p',a.label+' · '+a.text)))
+    renderSearch()
     $('areas').replaceChildren()
     for(const [id,label] of WORK_AREAS){
       const b=make('button',label);b.type='button';b.disabled=!c
@@ -66,6 +97,25 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
     renderLinks(c)
     filterAnchors(preferredAnchor)
   }
+  function renderSearch(){
+    const c=context(), query=$('context-search').value.trim(), page=searchContextMetadata(c,query,searchOffset)
+    $('search-results').replaceChildren()
+    $('search-page').textContent=query?`${page.total} 件 · ${page.total?searchOffset+1:0} から`:'検索語を入力してください。'
+    $('search-prev').disabled=!query||searchOffset===0;$('search-next').disabled=page.next===null
+    $('search-prev').onclick=()=>{searchOffset=Math.max(0,searchOffset-50);renderSearch()}
+    $('search-next').onclick=()=>{if(page.next!==null){searchOffset=page.next;renderSearch()}}
+    for(const hit of page.items){
+      const b=make('button',hit.kind+' · '+hit.id+' · '+hit.label);b.type='button'
+      b.onclick=()=>{
+        if(context()!==c)return
+        if(hit.kind==='anchor')jumpSource(hit.ref,c)
+        else if(hit.kind==='link')openArea(hit.ref.area||'review',c,hit.ref)
+        else $('statement').focus()
+      }
+      $('search-results').append(b)
+    }
+  }
+  $('context-search').oninput=()=>{searchOffset=0;renderSearch()}
   function renderLinks(c){
     $('links').replaceChildren()
     const links=c?.links||[]
@@ -154,7 +204,7 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
       }
       const same=contextKey(active)===contextKey(next)
       const selected=same?filtered[anchorIndex]?.id:null
-      if(!same){$('filter').value='';linkPage=0}
+      if(!same){$('filter').value='';$('context-search').value='';searchOffset=0;linkPage=0}
       active=next||null
       if(!pinned)render(selected)
     },

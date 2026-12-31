@@ -6,6 +6,57 @@ import statistics
 EVALUATOR_REVISION = 'EVAL-1'
 METRIC_FIELDS = {'EVAL-004': 'condition', 'EVAL-006': 'action', 'EVAL-008': 'exception', 'EVAL-012': 'boundary'}
 
+# SEC-029: explicit denominators and predicates. These are separate evaluation
+# units; absence of a supplied adjudication is never a measured zero.
+_DEFINITIONS = (
+    ('Requirement Recall', 'gold requirements', 'fully matched requirements'),
+    ('Requirement Precision', 'extracted requirements', 'correct extracted requirements'),
+    ('F1', 'recall and precision', 'harmonic mean'),
+    ('Condition Recall', 'gold conditions', 'detected conditions'),
+    ('Condition Accuracy', 'condition evaluation units', 'correct conditions'),
+    ('Action Recall', 'gold actions', 'detected actions'),
+    ('Action Accuracy', 'action evaluation units', 'correct actions'),
+    ('Exception Recall', 'gold exceptions', 'detected exceptions'),
+    ('Priority Accuracy', 'priority evaluation units', 'correct priorities'),
+    ('Negation Accuracy', 'negation evaluation units', 'correct negations'),
+    ('Timing Accuracy', 'timing evaluation units', 'correct timing'),
+    ('Boundary Recall', 'gold boundaries', 'detected boundaries'),
+    ('Numeric Accuracy', 'numeric evaluation units', 'correct values and units'),
+    ('Type Accuracy', 'type evaluation units', 'correct width sign and type'),
+    ('State Recall', 'gold states', 'detected states'),
+    ('Transition Recall', 'gold transitions', 'detected transitions'),
+    ('Interaction Recall', 'gold interactions', 'detected interactions'),
+    ('Reference Recall', 'gold references', 'detected references'),
+    ('Reference Accuracy', 'reference evaluation units', 'correct references'),
+    ('Evidence Accuracy', 'extracted claims', 'correct source evidence'),
+    ('Table Accuracy', 'table evaluation units', 'correct table interpretation'),
+    ('Diagram Accuracy', 'diagram evaluation units', 'correct diagram interpretation'),
+    ('Unsupported Inference Rate', 'extracted claims', 'unsupported claims'),
+    ('False Negative Decision Rate', 'negative decisions', 'incorrect negative decisions'),
+    ('Duplicate Rate', 'extracted records', 'redundant records'),
+    ('Atomicity Accuracy', 'gold decomposition obligations', 'meaning-preserving independent decompositions'),
+    ('Gap Detection Recall', 'gold gaps', 'detected gaps'),
+    ('Conflict Detection Recall', 'gold conflicts', 'detected conflicts'),
+    ('Mutation Detection Rate', 'valid mutations', 'detected mutations'),
+    ('Structural Completion Rate', 'expected obligations', 'valid processed obligations'),
+)
+METRIC_DEFINITIONS = {f'EVAL-{i:03d}': dict(revision=EVALUATOR_REVISION, name=name,
+    denominator=denominator, predicate=predicate) for i, (name, denominator, predicate) in enumerate(_DEFINITIONS, 1)}
+
+
+def adjudicated_metric(observation):
+    """Score explicitly enumerated units, retaining unresolved units in the denominator."""
+    if not isinstance(observation, dict):
+        raise EvalError('metric observation must be an object')
+    groups = [observation.get(k, []) for k in ('units', 'positive', 'unresolved')]
+    if any(not isinstance(g, list) or any(not isinstance(v, str) or not v for v in g)
+           or len(set(g)) != len(g) for g in groups):
+        raise EvalError('metric units must be unique nonempty IDs')
+    units, positive, unresolved = map(set, groups)
+    if not positive <= units or not unresolved <= units or positive & unresolved:
+        raise EvalError('metric results must be disjoint subsets of units')
+    return metric(len(positive), len(units), len(unresolved))
+
 
 class EvalError(ValueError):
     pass
@@ -39,7 +90,7 @@ def f1(recall, precision):
     return result
 
 
-def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD'):
+def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD', *, metric_observations=None):
     """gold: [{id, fields:[..], severity}]; extracted: [{id, evidenceOk?, unsupported?}];
     matches: [{extracted, gold:[ids], state:MATCHED|AMBIGUOUS, fields:{goldId:{field:bool}}}]."""
     gold_by = {g['id']: g for g in gold}
@@ -104,8 +155,15 @@ def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD'):
     for mid, f in METRIC_FIELDS.items():
         targets = [g for g in gold_by if f in gold_by[g].get('fields', [])]
         metrics[mid] = metric(sum(1 for g in targets if field_seen.get((g, f))), len(targets))
+    for mid, observation in (metric_observations or {}).items():
+        if mid not in METRIC_DEFINITIONS or mid in metrics:
+            raise EvalError('unknown or already calculated metric: ' + str(mid))
+        metrics[mid] = adjudicated_metric(observation)
+    for mid in METRIC_DEFINITIONS:
+        if mid not in metrics:
+            metrics[mid] = dict(value=None, state='UNKNOWN', reason='evaluation units not supplied')
     return {'evaluationRunId': run_id, 'datasetRevision': dataset, 'evaluatorRevision': EVALUATOR_REVISION,
-            'metrics': metrics, 'answeredOnlyRecall': metric(tp, len(answered)),
+            'metrics': metrics, 'metricDefinitions': METRIC_DEFINITIONS, 'answeredOnlyRecall': metric(tp, len(answered)),
             'counts': {'tp': tp, 'fn': gold_n - tp - unres_gold,
                        'fp': len(ext_ids) - len(ok_ext) - len(ambiguous_ext), 'unresolved': unres_gold},
             'unanswered': sorted(g for g in gold_by if g not in answered),

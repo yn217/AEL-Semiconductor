@@ -16,6 +16,16 @@ def M(e, gs, ok=True, state='MATCHED'):
 
 
 class T(unittest.TestCase):
+    def test_adjudicated_metrics_keep_unresolved_and_missing_units(self):
+        result = X.evaluate([], [], [], metric_observations={
+            'EVAL-009': dict(units=['u1', 'u2'], positive=['u1'], unresolved=['u2'])})
+        self.assertEqual(len(result['metricDefinitions']), 30)
+        self.assertEqual(result['metrics']['EVAL-009']['state'], 'UNRESOLVED')
+        self.assertEqual(result['metrics']['EVAL-009']['upper'], 1)
+        self.assertEqual(result['metrics']['EVAL-010']['state'], 'UNKNOWN')
+        with self.assertRaises(X.EvalError):
+            X.adjudicated_metric(dict(units=['u1'], positive=['u2']))
+
     def test_unassessed_evidence_is_not_removed_from_denominator(self):
         r = X.evaluate(G(2), [dict(id='E0', evidenceOk=True), dict(id='E1')],
                        [M('E0', ['G0']), M('E1', ['G1'])])

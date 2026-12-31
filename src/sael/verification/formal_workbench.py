@@ -7,7 +7,7 @@ import ai_task_planner as planner
 from combination_workbench import bound_evidence
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
-from formal_solver import solve, type_key, digest
+from formal_solver import solve, type_key, digest, MAX_BATCH_QUERIES
 from sael.analysis.formal_control import check_formal_cancel
 from formal_obligations import KINDS, query, conjunction, replay, replay_trace, precondition
 
@@ -261,10 +261,13 @@ def execute_static_batch(spec, obligations):
             queries.append(pre)
         positions.append((p, len(queries)))
         queries.append(query(o["kind"], o["terms"]))
-    batch = solve(dict(base, queries=queries))
-    if batch.get("result") != "BATCH":
-        return [dict(result="BLOCKED", reason="solver batch unavailable", diagnostic=batch) for _ in obligations]
-    results = batch["items"]
+    results = []
+    for offset in range(0, len(queries), MAX_BATCH_QUERIES):
+        part = queries[offset:offset + MAX_BATCH_QUERIES]
+        batch = solve(dict(base, queries=part))
+        if batch.get("result") != "BATCH" or len(batch.get("items", [])) != len(part):
+            return [dict(result="BLOCKED", reason="solver batch unavailable", diagnostic=batch) for _ in obligations]
+        results.extend(batch["items"])
     from formal_translation_audit import audit, result_applicability
     translation = audit(spec)
     out = []

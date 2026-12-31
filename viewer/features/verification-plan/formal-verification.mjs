@@ -376,7 +376,8 @@ export function setupLocalFormal({request,snapshot}){
     busy=true;const id=generation
     try{await fn();if(id===generation&&$('status').textContent==='処理中…')$('status').textContent='取得しました。'}
     catch(e){if(id===generation&&e.name!=='AbortError')$('status').textContent=e.message}
-    finally{busy=false}
+    // An aborted older request must not unlock a newer scope's operation.
+    finally{if(id===generation)busy=false}
   }}
   function clearDetail(){
     clearResultReview();$('result-preview').disabled=true;$('result-review-status').textContent=''

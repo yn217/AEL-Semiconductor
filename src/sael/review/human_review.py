@@ -237,6 +237,8 @@ def bulk_commit(preview, items, d, *, actor_roles, idempotency_key, confirmed):
     """Re-check the digest, then record per-member evidence. All or nothing."""
     if not confirmed:
         raise ReviewError('Explicit confirmation is required')
+    if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+        raise ReviewError('An idempotency key is required')
     current = bulk_preview(items)
     if current.digest != preview.digest or current.ids != preview.ids:
         raise ReviewError('Group changed since preview; re-preview required')

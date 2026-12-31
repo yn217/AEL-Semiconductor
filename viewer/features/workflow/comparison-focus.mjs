@@ -1,5 +1,6 @@
 import {sourcePage,contextKey} from './engineering-context.mjs'
 import {axisCells,renderJudgmentWorkbench} from '../judgment/judgment-workbench.mjs'
+import {mountComparisonLayout} from './comparison-layout.mjs'
 
 const AXIS_NAMES={specDefinition:'仕様定義',rtlCorrespondence:'RTL対応',semanticMatch:'意味一致',
   verificationPattern:'検証パタン',checker:'Checker',executionState:'実行',result:'結果',
@@ -90,6 +91,21 @@ export function mountComparisonFocus(host,{request,sessionId='',jumpPair=()=>{},
   host.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
   const make=(tag,text)=>{const n=doc.createElement(tag);n.textContent=text;return n}
+  const sources=panel.querySelector('.comparison-focus-sources')
+  const layout=mountComparisonLayout(doc,sources,[...sources.children],{layoutKey:'comparison-focus'})
+  const layoutHint=make('small','')
+  layout.controls.append(layoutHint)
+  // Suggest an alternate layout on narrow screens without moving the user's
+  // comparison or discarding its scroll positions.
+  const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+    layoutHint.textContent=sources.getBoundingClientRect().width<568&&layout.split==='horizontal'
+      ?'幅が狭いため上下分割を推奨します。':''
+  }):null
+  sizeObserver?.observe(sources)
+  layout.controls.addEventListener('click',()=>{
+    layoutHint.textContent=sources.getBoundingClientRect().width<568&&layout.split==='horizontal'
+      ?'幅が狭いため上下分割を推奨します。':''
+  })
   let context=null,model=comparisonModel(null),index=0,controller=null,serial=0,disposed=false,warningPage=0
   const pagers={}
   for(const side of ['spec','rtl']){
@@ -243,6 +259,6 @@ export function mountComparisonFocus(host,{request,sessionId='',jumpPair=()=>{},
         $('prev').disabled=index===0;$('next').disabled=index+1>=model.pairs.length
       }else drawPair()
     },
-    destroy(){disposed=true;stop();panel.removeEventListener('keydown',keydown);panel.remove();css.remove()}
+    destroy(){disposed=true;stop();sizeObserver?.disconnect();panel.removeEventListener('keydown',keydown);panel.remove();css.remove()}
   }
 }

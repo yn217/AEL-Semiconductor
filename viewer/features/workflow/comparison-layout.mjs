@@ -57,12 +57,17 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
     dimensions[split]=sizes;applySizes()
     if(storageKey)try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(dimensions))}catch{}
   }
+  function resetSizes(){
+    dimensions[split]=null;applySizes()
+    if(storageKey)try{globalThis.sessionStorage.setItem(storageKey,JSON.stringify(dimensions))}catch{}
+  }
   // Older embedded renderers may only provide basic DOM operations.
   if(host.insertBefore&&panes.every(p=>p.getBoundingClientRect)){
     for(let i=0;i<panes.length-1;i++){
       const handle=doc.createElement('div')
       handle.tabIndex=0;handle.setAttribute('role','separator')
       handle.setAttribute('aria-label','比較ペイン '+(i+1)+' と '+(i+2)+' の境界')
+      handle.title='ドラッグまたは矢印キーで調整、ダブルクリックまたは Home で均等に戻す'
       handle.style.cssText='touch-action:none;outline-offset:-2px;background:var(--line,GrayText);border-radius:3px;min-height:8px;min-width:8px'
       let drag=null
       const coordinate=e=>split==='horizontal'?e.clientX:e.clientY
@@ -76,8 +81,10 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
       }
       handle.onlostpointercapture=()=>{drag=null}
       handle.onpointerup=e=>{if(drag?.id===e.pointerId){drag=null;handle.releasePointerCapture(e.pointerId)}}
+      handle.ondblclick=resetSizes
       handle.onkeydown=e=>{
         if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
+        if(e.key==='Home'){e.preventDefault();resetSizes();return}
         const minus=split==='horizontal'?'ArrowLeft':'ArrowUp',plus=split==='horizontal'?'ArrowRight':'ArrowDown'
         if(e.key!==minus&&e.key!==plus)return
         e.preventDefault();resize(i,measure(),(e.key===minus?-1:1)*(e.shiftKey?48:16))

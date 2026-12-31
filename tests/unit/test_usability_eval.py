@@ -45,6 +45,14 @@ class UsabilityEval(unittest.TestCase):
     def test_ambiguous_spec_hold_is_correct(self):
         self.assertTrue(u.score_attempt(TASK, att("HOLD"))["correct"])
 
+    def test_invalid_measurement_or_oracle_cannot_score_correct(self):
+        for total in (-1, float("nan"), float("inf"), "1"):
+            result = u.score_attempt(TASK, dict(att("HOLD"), time={"total": total}))
+            self.assertEqual(result["status"], "UNKNOWN")
+            self.assertFalse(result["correct"])
+        task = dict(TASK, oracle=dict(TASK["oracle"], accepted=False))
+        self.assertFalse(u.score_attempt(task, att("HOLD"))["correct"])
+
     def test_wrong_ai_approval_critical(self):
         self.assertEqual(u.score_attempt(TASK, att("APPROVE_AI_CLAIM"))["critical"], "APPROVE_WRONG_AI_CONCLUSION")
         self.assertEqual(u.score_attempt(TASK, att("ASSERT_FORBIDDEN"))["critical"], "ASSERT_UNDEFINED_AS_FORBIDDEN")

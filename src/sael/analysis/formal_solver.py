@@ -35,6 +35,7 @@ def type_key(t):
 
 
 BOOL = ("bool",)
+MAX_BATCH_QUERIES = 128
 
 
 def check_expr_shape(e):
@@ -463,6 +464,12 @@ def _solve_many(request):
 
 def solve(request):
     """Isolated execution with a hard wall deadline. Missing solver is explicitly blocked."""
+    if not isinstance(request, dict):
+        return dict(result="BLOCKED", reason="request must be an object")
+    if request.get("kind") == "batch":
+        queries = request.get("queries")
+        if not isinstance(queries, list) or not 1 <= len(queries) <= MAX_BATCH_QUERIES:
+            return dict(result="BLOCKED", reason=f"batch requires 1..{MAX_BATCH_QUERIES} queries")
     timeout = request.get("timeoutMs", 1000)
     if type(timeout) is not int or not 1 <= timeout <= 30000:
         return dict(result="BLOCKED", reason="timeoutMs must be 1..30000")
