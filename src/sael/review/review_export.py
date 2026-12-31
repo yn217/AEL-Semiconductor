@@ -1,5 +1,7 @@
 """Scoped, deterministic review packs. Source file contents are excluded."""
 import csv
+from collections import Counter
+from copy import deepcopy
 import html
 import io
 import json
@@ -50,8 +52,11 @@ def pack(model, requirement_ids, run_id=None):
         item["reviewReason"] = review.get("reason")
         requirements.append(item)
     unresolved = sorted([("requirement", r["id"]) for r in requirements if r["review"] != "approved"] +
-                        [("trace", l["id"]) for l in links if not l["resolved"] or l["review"] != "approved"])
-    return dict(schemaVersion=1, snapshotId=model.snapshot_id, profileId=model.profile,
+                        [("trace", l["id"]) for l in links if not l["resolved"] or l["review"] != "approved"] +
+                        [("verification", "/".join(str(row[k]) for k in ("requirementId", "acceptanceId", "obligationId")))
+                         for row in rows if row["applicability"] == "applicable" and
+                         (not row["evaluated"] or not row["passed"])])
+    return deepcopy(dict(schemaVersion=1, snapshotId=model.snapshot_id, profileId=model.profile,
                 runId=run_id,
                 scope=dict(selectionMode="explicit_selection", requirementIds=ids,
                            requirementRevisions={r["id"]: r["revision"] for r in requirements}),
@@ -59,7 +64,7 @@ def pack(model, requirement_ids, run_id=None):
                 exportStatus="generated", approvalStatus="not_approved_by_export",
                 requirements=requirements, links=sorted(links, key=lambda x: x["id"]),
                 verification=rows, functionalCoverage=list(coverage_report.measurements(model, selected, run_id)),
-                sourceContentsIncluded=False)
+                sourceContentsIncluded=False))
 
 
 def render(data, kind):
@@ -112,7 +117,16 @@ def render(data, kind):
         return "\n".join(lines) + "\n"
     if kind == "csv":
         out = io.StringIO(newline="")
-        writer = csv.writer(out)
+        raw_writer = csv.writer(out)
+        class StatusWriter:
+            def __init__(self):
+                self.header = True
+            def writerow(self, values):
+                extra = (["exportStatus", "approvalStatus"] if self.header else
+                         [data["exportStatus"], data["approvalStatus"]])
+                self.header = False
+                raw_writer.writerow([*values, *extra])
+        writer = StatusWriter()
         writer.writerow(["snapshotId", "profileId", "recordType", "requirementId", "acceptanceId", "obligationId",
                          "applicability", "plan", "implementation", "evaluated", "passed", "reasons",
                          "traceId", "sourceId", "targetId", "relation", "review", "rationale",
@@ -122,7 +136,7 @@ def render(data, kind):
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for req in data["requirements"]:
             writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "requirement", req["id"]] +
-                                [""] * 13 + [req["review"]] + [""] * 5 + [req["revision"]]))
+                                [""] * 12 + [req["review"]] + [""] * 6 + [req["revision"]]))
         for row in data["verification"]:
             writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "verification", row["requirementId"],
                 row["acceptanceId"], row["obligationId"], row["applicability"], row["plan"],
@@ -188,6 +202,18 @@ def reconcile(json_text, csv_text):
         diff["revision"] = dict(requirementIds=sorted(set(wrong_revisions)))
     if unknown_types:
         diff["recordType"] = dict(unsupported=sorted(unknown_types))
+    # Compare complete rows as a multiset as well as IDs. This preserves
+    # duplicate counts and catches changes to review, run, status and reasons.
+    expected_csv = list(csv.reader(io.StringIO(render(data, "csv"), newline="")))
+    actual_csv = list(csv.reader(io.StringIO(csv_text, newline="")))
+    if not actual_csv or actual_csv[0] != expected_csv[0]:
+        diff["columns"] = dict(mismatch=True)
+    else:
+        expected_rows = Counter(map(tuple, expected_csv[1:]))
+        actual_rows = Counter(map(tuple, actual_csv[1:]))
+        if expected_rows != actual_rows:
+            diff["rows"] = dict(missing=sum((expected_rows - actual_rows).values()),
+                                extra=sum((actual_rows - expected_rows).values()))
     return dict(match=not diff, differences=diff, exportStatus=data.get("exportStatus"),
                 approvalStatus=data.get("approvalStatus"))
 

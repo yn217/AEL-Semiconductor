@@ -81,6 +81,22 @@ class ReviewExportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             review_export.pack(self.model, ["REQ-MISSING"])
 
+    def test_csv_review_status_and_duplicate_rows_are_reconciled(self):
+        data = review_export.pack(self.model, ["REQ-FIFO-003-A"])
+        rows = list(csv.reader(io.StringIO(review_export.render(data, "csv"))))
+        header = rows[0]
+        req = next(row for row in rows[1:] if row[header.index("recordType")] == "requirement")
+        self.assertEqual(req[header.index("review")], data["requirements"][0]["review"])
+        self.assertEqual(req[header.index("approvalStatus")], "not_approved_by_export")
+        self.assertTrue(any(item["kind"] == "verification" for item in data["unresolved"]))
+        req[header.index("review")] = "approved-by-export"
+        rows.append(req[:])
+        out = io.StringIO(newline="")
+        csv.writer(out).writerows(rows)
+        result = review_export.reconcile(review_export.render(data, "json"), out.getvalue())
+        self.assertFalse(result["match"])
+        self.assertIn("rows", result["differences"])
+
 
 if __name__ == "__main__":
     unittest.main()
