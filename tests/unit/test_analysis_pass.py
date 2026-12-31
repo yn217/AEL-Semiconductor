@@ -96,6 +96,12 @@ class T(unittest.TestCase):
         self.assertEqual(ap.resume(replace(a, state="INTERRUPTED"), pk).state, "RUNNING")
         with self.assertRaises(ap.IsolationError):
             ap.resume(a, ap.build_package(BASE + [{"kind": "term", "id": "T2"}]))
+        for state in ("QUARANTINED", "STALE", "COMPLETED"):
+            with self.assertRaises(ap.IsolationError):
+                ap.resume(replace(a, state=state), pk)
+        contaminated = ap.reclassify_if_contaminated(a, ["prior output"])
+        with self.assertRaises(ap.IsolationError):
+            ap.resume(replace(contaminated, state="INTERRUPTED"), pk)
 
     def test_stale_on_spec_change(self):
         out = ap.mark_stale(plan()["passes"], "V2")

@@ -200,6 +200,8 @@ def reclassify_if_contaminated(p, reasons):
 
 def resume(p, package):
     """Resuming must keep the original isolation: the package digest must be unchanged."""
+    if p.state != "INTERRUPTED" or p.independence.get("isolationStatus") == "VIOLATED":
+        raise IsolationError("only an interrupted, non-contaminated pass can resume")
     verify_package(package)
     if not p.packageDigest or package["digest"] != p.packageDigest:
         raise IsolationError("package digest changed across resume")
