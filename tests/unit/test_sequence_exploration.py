@@ -41,6 +41,8 @@ class SequenceExplorationTest(unittest.TestCase):
         self.assertEqual([r["role"] for r in rows], ["outside", "outside", "inside", "inside", "inside", "outside"])
         self.assertEqual([r["needsConfirmation"] for r in rows if r["edge"]], [True, True])
         self.assertFalse(any(r["needsConfirmation"] for r in interval_boundaries(2, 4, inclusive=True)))
+        exclusive = interval_boundaries(2, 4, inclusive=False)
+        self.assertEqual([r["offset"] for r in exclusive if r["role"] == "inside"], [3])
         self.assertTrue(all(r["representativeOnly"] for r in rows))
         with self.assertRaises(ValueError):
             interval_boundaries(4, 2)

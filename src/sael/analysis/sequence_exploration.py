@@ -79,8 +79,9 @@ def interval_boundaries(low, high, inclusive=None):
     offsets = range(0, high + 2) if high <= 4096 else boundary_offsets(low, high)
     for d in offsets:
         edge = d in (low, high)
+        inside = low <= d <= high and not (edge and inclusive is False)
         rows.append(dict(id="INTERVAL_BOUNDARY:%d..%d@%d" % (low, high, d), offset=d,
-                         role="inside" if low <= d <= high else "outside", edge=edge,
+                         role="inside" if inside else "outside", edge=edge,
                          needsConfirmation=inclusive is None and edge, representativeOnly=True))
     return rows
 
@@ -149,10 +150,15 @@ def compare_cycles(a, b, sync_relations=()):
 
 def coverage(obligations, evaluated_ids, denominator_known=True):
     """Evaluated vs total; an unknown denominator yields null, never 100%."""
+    obligations = list(obligations)
+    ids = {o["id"] for o in obligations}
+    if len(ids) != len(obligations):
+        raise ValueError("Duplicate obligation id")
+    evaluated_ids = set(evaluated_ids)
     total = len(obligations) if denominator_known else None
-    if not set(evaluated_ids) <= {o["id"] for o in obligations}:
+    if not evaluated_ids <= ids:
         raise ValueError("Unknown evaluated id")
-    done = len(set(evaluated_ids))
+    done = len(evaluated_ids)
     return dict(total=total, evaluated=done, unevaluated=None if total is None else total - done,
                 ratio=None if not total else done / total,
                 specDefined=sum(1 for o in obligations if o.get("definitionState") == "DEFINED"))

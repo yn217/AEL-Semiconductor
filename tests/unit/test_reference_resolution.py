@@ -23,6 +23,13 @@ def fifo_docs():
 
 
 class ReferenceResolutionTest(unittest.TestCase):
+    def test_unavailable_approved_reference_is_not_traversed(self):
+        edge = dict(referenceId='R', sourceOccurrenceId='A', resolutionState='RESOLVED',
+                    reviewState='APPROVED', availabilityState='MISSING',
+                    targetCandidates=[dict(occurrenceId='B')])
+        result = rr.trace_reviewed([edge], 'A')
+        self.assertEqual(result['paths'], [])
+
     def test_markdown_anchors_and_approved_aliases_are_document_scoped(self):
         target = el('T', 'section', '2', 'Reset rules')
         target.update(anchor='reset-rules', aliases=[{'label': 'Reset', 'approved': True},

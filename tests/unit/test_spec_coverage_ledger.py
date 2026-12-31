@@ -35,6 +35,11 @@ def result(led, sid, p, **kw):
 
 
 class Tests(unittest.TestCase):
+    def test_hash_prefix_without_heading_space_is_preserved(self):
+        result = L.decompose("#define DEPTH 4\nnext line\n# Heading", "spec", "r1")
+        self.assertEqual([e["kind"] for e in result["elements"]], ["paragraph", "heading"])
+        self.assertEqual(result["elements"][0]["text"], "#define DEPTH 4\nnext line")
+
     def test_decomposition_is_total_stable_and_id_unique(self):
         doc = L.decompose(SPEC, 'spec', 'r1')
         kinds = [e['kind'] for e in doc['elements']]

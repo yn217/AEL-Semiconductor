@@ -51,6 +51,7 @@ def decompose(text, doc_id, revision):
             while i < len(lines) and lines[i].lstrip().startswith('|'):
                 i += 1
         else:
+            i += 1
             while i < len(lines) and lines[i].strip() and not lines[i].startswith(('```', '#')) \
                     and not lines[i].lstrip().startswith('|'):
                 i += 1

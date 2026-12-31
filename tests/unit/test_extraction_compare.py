@@ -12,6 +12,13 @@ def item(i, guard, action=None, **kw):
 
 
 class ExtractionCompareTest(unittest.TestCase):
+    def test_group_does_not_equate_different_unformalized_constraints(self):
+        left = item('A', 'wr', unformalized='unless reset')
+        right = item('B', 'wr', unformalized='unless timeout')
+        result = compare_one_to_many(left, [right])
+        self.assertEqual(result['status'], 'DIFFERENT')
+        self.assertIn('DIF-015', result['differences'])
+
     def test_and_order_is_structural_and_reordering_is_not_hidden_difference(self):
         r = compare_pair(item('A', 'a && b'), item('B', 'b && a'))
         self.assertEqual(r['differences'], ['DIF-001'])

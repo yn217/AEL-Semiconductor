@@ -152,6 +152,8 @@ def validate_edge(edge):
         _fail(f"{edge['referenceId']}: applicability FALSE needs evidence and approval")
     if edge["resolutionState"] == "RESOLVED" and len(edge["targetCandidates"]) != 1:
         _fail(f"{edge['referenceId']}: RESOLVED requires exactly one target")
+    if edge["resolutionState"] == "RESOLVED" and edge["availabilityState"] != "AVAILABLE":
+        _fail(f"{edge['referenceId']}: RESOLVED requires an available target")
 
 
 def update_edge(edge, actor, **changes):
@@ -191,8 +193,12 @@ def trace_reviewed(edges, start, max_depth=4, max_edges=10000):
                 queue.clear()
                 break
             count += 1
-            if edge['resolutionState'] != 'RESOLVED' or edge['reviewState'] != 'APPROVED':
+            if (edge['resolutionState'] != 'RESOLVED' or edge['reviewState'] != 'APPROVED'
+                    or edge.get('availabilityState') != 'AVAILABLE'):
                 frontier.append(dict(referenceId=edge['referenceId'], reason='UNREVIEWED_OR_UNRESOLVED'))
+                continue
+            if edge.get('applicabilityState') == 'FALSE':
+                frontier.append(dict(referenceId=edge['referenceId'], reason='NOT_APPLICABLE'))
                 continue
             target = edge['targetCandidates'][0]['occurrenceId']
             paths.append(dict(referenceId=edge['referenceId'], path=path + [target],

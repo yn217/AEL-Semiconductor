@@ -235,7 +235,9 @@ def compare_one_to_many(left, rights, assumptions=()):
                             ('negated', 'negation')):
             if not _same(left.get(field), r.get(field)):
                 facet_diffs.add(DIF[code])
-    semantic_facets = {DIF[k] for k in ('timing', 'exception', 'numeric', 'negation')}
+        if not _same(left.get('unformalized'), r.get('unformalized')):
+            facet_diffs.add(DIF['incomparable'])
+    semantic_facets = {DIF[k] for k in ('timing', 'exception', 'numeric', 'negation', 'incomparable')}
     ok = outside is None and covered_gap is None and not mismatched and not facet_diffs & semantic_facets
     return dict(status='DECOMPOSITION_CANDIDATE' if ok else 'DIFFERENT', relation='ONE_TO_N',
                 differences=sorted({DIF['granularity'], *facet_diffs,
