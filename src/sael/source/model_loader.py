@@ -1124,7 +1124,8 @@ def load_address_space_candidates(records, snapshot, profile):
             finding("schema", rid, str(errors[0].message if hasattr(errors[0], "message") else errors[0]))
             continue
         if rid in seen:
-            finding("duplicate-id", rid, "id appears more than once; later record ignored")
+            accepted.pop(rid, None)
+            finding("duplicate-id", rid, "id appears more than once; neither record can resolve references")
             continue
         seen.add(rid)
         if record["baseSnapshotId"] != snapshot:

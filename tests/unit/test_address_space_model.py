@@ -117,11 +117,11 @@ class AddressSpaceModel(unittest.TestCase):
         stale = region("REG-1", "0", "16", baseSnapshotId="SNAP-0")
         self.assertEqual(codes(load([space(["REG-1"]), stale])), ["stale-snapshot", "unresolved-ref"])
 
-    def test_duplicate_id_keeps_first(self):
+    def test_duplicate_id_cannot_resolve_references(self):
         first, second = region("REG-1", "0", "16"), region("REG-1", "32", "16")
-        out = load([first, second])
-        self.assertEqual(codes(out), ["duplicate-id"])
-        self.assertEqual(out["records"]["REG-1"]["base"], "0")
+        out = load([space(["REG-1"]), first, second])
+        self.assertEqual(codes(out), ["duplicate-id", "unresolved-ref"])
+        self.assertNotIn("REG-1", out["records"])
 
     def test_access_crossing_boundary_is_representable(self):
         out = load([access(address="4351", lengthBytes="2")])
