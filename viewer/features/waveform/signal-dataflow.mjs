@@ -10,6 +10,12 @@ export function endpointKey(ep){
   return ep?.instanceRef&&signal ? ep.instanceRef+'.'+signal : null
 }
 
+function endpointIdentity(ep){
+  const key=endpointKey(ep)
+  if(!key||ep?.dynamic)return null
+  return JSON.stringify([key,ep?.range??null,ep?.reversed===true])
+}
+
 // Reuse the recorded endpoint selection without converting an unpacked index
 // to a packed slice. Dynamic selections cannot be reconstructed.
 export function endpointTraceSelection(ep){
@@ -36,9 +42,13 @@ export function overlayPath(diagram,path){
     const certainty=CERTAINTY.has(dep.certainty)?dep.certainty:'unknown'
     const from=endpointKey(dep.fromEndpoint), to=endpointKey(dep.toEndpoint)
     const missing=[from,to].filter(ep=>!ep||!nodes.has(ep))
-    const candidates=edgeIndex.get(JSON.stringify([from,to]))||[]
-    const identified=candidates.filter(e=>e.dependencyRef===dep.dependencyRef)
-    const edgeId=identified.length===1?identified[0].id:candidates.length===1?candidates[0].id:undefined
+    const candidates=(edgeIndex.get(JSON.stringify([from,to]))||[]).filter(e=>
+      endpointIdentity(e.from)!==null&&endpointIdentity(e.from)===endpointIdentity(dep.fromEndpoint)&&
+      endpointIdentity(e.to)!==null&&endpointIdentity(e.to)===endpointIdentity(dep.toEndpoint))
+    const identified=dep.dependencyRef==null?[]:candidates.filter(e=>e.dependencyRef===dep.dependencyRef)
+    const fallback=candidates.length===1&&(candidates[0].dependencyRef==null||
+      candidates[0].dependencyRef===dep.dependencyRef)?candidates[0].id:undefined
+    const edgeId=identified.length===1?identified[0].id:fallback
     if(missing.length||edgeId===undefined){
       unsupported.push({dependencyRef:dep.dependencyRef,fromEndpoint:dep.fromEndpoint,toEndpoint:dep.toEndpoint,
         kind,certainty,reason:missing.length?'endpoint-not-in-diagram':candidates.length>1?'ambiguous-diagram-edge':'no-diagram-edge',missing})

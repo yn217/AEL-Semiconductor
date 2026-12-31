@@ -25,6 +25,15 @@ const ambiguous=overlayPath(parallel,{edges:[{dependencyRef:'D1',fromEndpoint:'a
   {dependencyRef:'D2',fromEndpoint:'a.x',toEndpoint:'b.y'}]})
 assert.equal(ambiguous.unsupported[0].reason,'ambiguous-diagram-edge')
 assert.equal(ambiguous.highlightEdges[0].edgeId,'E2')
+const sliced={nodes:diagram.nodes,edges:[{id:'slice',from:{instanceRef:'a',signalRef:'x',range:[0,3]},
+  to:'b.y',dependencyRef:'D'}]}
+const wrongBit=overlayPath(sliced,{edges:[{dependencyRef:'D',
+  fromEndpoint:{instanceRef:'a',signalRef:'x',range:[4,7]},toEndpoint:'b.y'}]})
+assert.equal(wrongBit.highlightEdges.length,0)
+assert.equal(overlayPath(sliced,{edges:[{dependencyRef:'OTHER',
+  fromEndpoint:{instanceRef:'a',signalRef:'x',range:[0,3]},toEndpoint:'b.y'}]}).highlightEdges.length,0)
+assert.equal(overlayPath(sliced,{edges:[{dependencyRef:'D',
+  fromEndpoint:{instanceRef:'a',signalRef:'x',range:[0,3]},toEndpoint:'b.y'}]}).highlightEdges[0].edgeId,'slice')
 
 let s={parentPath:[],current:'top',selection:'sel1'}
 s=enterHierarchy(s,'top.u1');s=enterHierarchy(s,'top.u1.u2')
