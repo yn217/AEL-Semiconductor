@@ -5,6 +5,7 @@ name a clock (an object with a string "clockRef") is listed unassigned and never
 is null unless the record declares it. No clock relation, priority or shared cycle is inferred.
 """
 import clock_reset_model
+from collections import defaultdict
 
 KINDS = ("ClockDomain", "ClockRelation", "ResetDomain", "CrossingIntent")
 UNKNOWN = "unknown"
@@ -35,7 +36,18 @@ def read_view(snapshot_id, profile_id, records):
             findings.append(dict(code="review-rejected", id=record["id"], detail="rejected record excluded from domain view"))
         else:
             accepted.append(record)
-    domains = {_text(r["clockRef"]): r for r in accepted if r["kind"] == "ClockDomain" and _text(r["clockRef"])}
+    clock_paths = defaultdict(set)
+    for r in accepted:
+        if r['kind'] == 'ClockDomain' and _text(r['clockRef']):
+            clock_paths[r['clockRef']].add(tuple(r['instancePath']))
+
+    def clock_key(ref, record):
+        # Identical local names in different instances are distinct clocks.
+        if ref and len(clock_paths[ref]) > 1:
+            return '/'.join(record['instancePath']) + '::' + ref
+        return ref
+
+    domains = {clock_key(r['clockRef'], r): r for r in accepted if r['kind'] == 'ClockDomain' and _text(r['clockRef'])}
     if not accepted:
         return _unknown(snapshot_id, profile_id, "no record accepted for this snapshot/profile", findings)
 
@@ -44,7 +56,7 @@ def read_view(snapshot_id, profile_id, records):
     for r in accepted:
         if r["kind"] != "ResetDomain":
             continue
-        targets = list(r["targetClockRefs"])
+        targets = [clock_key(ref, r) for ref in r['targetClockRefs']]
         resets.append(dict(id=r["id"], signalRef=_text(r["signalRef"]) or UNKNOWN,
                            polarity=r["polarity"], assertion=r["assertion"], deassertion=r["deassertion"],
                            targetClockRefs=targets, unresolvedClockRefs=[c for c in targets if c not in domains],
@@ -55,7 +67,7 @@ def read_view(snapshot_id, profile_id, records):
     for r in accepted:
         if r["kind"] != "ClockRelation":
             continue
-        a, b = _text(r["a"]), _text(r["b"])
+        a, b = (clock_key(_text(r[k]), r) for k in ('a', 'b'))
         if not a or not b:
             findings.append(dict(code="relation-endpoint-unknown", id=r["id"], detail="a/b clock is not stated"))
             continue
@@ -95,7 +107,7 @@ def read_view(snapshot_id, profile_id, records):
     for r in accepted:
         if r["kind"] != "CrossingIntent":
             continue
-        src, dst = _endpoint_clock(r["sourceEndpoint"]), _endpoint_clock(r["destinationEndpoint"])
+        src, dst = (clock_key(_endpoint_clock(r[k]), r) for k in ('sourceEndpoint', 'destinationEndpoint'))
         anchors = [x["anchorId"] for x in r.get("anchors", [])]
         item = dict(id=r["id"], sourceClock=src, destClock=dst,
                     transferKind=_text(r["transferKind"]) or UNKNOWN, syncMethod=_text(r["syncMethod"]) or UNKNOWN,

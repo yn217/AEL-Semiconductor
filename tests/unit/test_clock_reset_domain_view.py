@@ -33,6 +33,17 @@ def view(records, s=S, p=P):
 
 
 class ReadView(unittest.TestCase):
+    def test_same_clock_names_in_different_instances_do_not_share_relations(self):
+        other = ['top', 'other']
+        v = view([rec('ClockDomain'), rec('ClockDomain', id='CD-2', instancePath=other),
+                  rec('ClockRelation', relation='async'), crossing(),
+                  crossing('CI-2', instancePath=other)])
+        by_id = {c['id']: c for c in v['crossings']}
+        self.assertEqual(by_id['CI-1']['sourceClock'], 'top::clk_a')
+        self.assertEqual(by_id['CI-2']['sourceClock'], 'top/other::clk_a')
+        self.assertEqual(by_id['CI-1']['relation'], 'async')
+        self.assertEqual(by_id['CI-2']['relation'], 'unknown')
+
     def test_mode_dependent_relations_do_not_become_one_global_relation(self):
         v = view([rec('ClockDomain'), rec('ClockRelation', id='CR-1', mode='func', relation='sync'),
                   rec('ClockRelation', id='CR-2', mode='test', relation='async'), crossing()])
