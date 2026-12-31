@@ -139,7 +139,23 @@ def detail_rows(ledger, task_id, section, offset=0, limit=100):
     return dict(items=items, total=total, offset=offset, nextOffset=offset+limit if offset+limit < total else None)
 
 
-def detail_page(root, snapshot, profile, task_id, section, offset=0, limit=100):
+def event_cursor_page(ledger, task_id, before=None, limit=100):
+    """Read newest-first events using the indexed sequence, without a count or offset scan."""
+    if type(limit) is not int or not 1 <= limit <= 200 or (before is not None and
+            (type(before) is not int or before < 1 or before > 9223372036854775807)):
+        raise ValueError('invalid event cursor')
+    if before is None:
+        rows = ledger.db.execute('SELECT seq,ts,kind FROM events WHERE task_id=? ORDER BY seq DESC LIMIT ?',
+                                 (task_id, limit + 1)).fetchall()
+    else:
+        rows = ledger.db.execute('SELECT seq,ts,kind FROM events WHERE task_id=? AND seq<? ORDER BY seq DESC LIMIT ?',
+                                 (task_id, before, limit + 1)).fetchall()
+    return dict(items=[dict(r) for r in rows[:limit]], nextBefore=rows[limit - 1]['seq'] if len(rows) > limit else None)
+
+
+def detail_page(root, snapshot, profile, task_id, section, offset=0, limit=100, *, cursor=False, before=None):
+    if (cursor and (section != 'events' or offset != 0)) or (before is not None and not cursor):
+        raise ValueError('invalid cursor request')
     dg, shard = load(root, snapshot, profile, task_id)
     if section == 'subscription':
         from sael.ai.subscription_execution_journal import SubscriptionJournal
@@ -155,6 +171,12 @@ def detail_page(root, snapshot, profile, task_id, section, offset=0, limit=100):
     if ledger is None:
         raise ValueError('ledger not initialized')
     try:
+        if cursor:
+            if section != 'events' or offset != 0:
+                raise ValueError('invalid cursor request')
+            return event_cursor_page(ledger, task_id, before, limit)
+        if before is not None:
+            raise ValueError('cursor required')
         return detail_rows(ledger, task_id, section, offset, limit)
     finally:
         ledger.close()

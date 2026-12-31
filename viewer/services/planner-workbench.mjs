@@ -1651,6 +1651,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-cancel-prev]').onclick=()=>readCancelImpact(Math.max(0,(cancelPage?.offset||0)-100))
   $('[data-cancel-next]').onclick=()=>{if(cancelPage?.nextOffset!=null)readCancelImpact(cancelPage.nextOffset)}
   let detailRequest=null,detailOffset=0,detailNext=null,eventTimer=null
+  const eventCursors=new Map()
   function eventFollow(){
     clearInterval(eventTimer)
     if(dialog.open&&$('[data-run-details]').open&&$('[data-run-section]').value==='events'&&$('[data-event-follow]').checked)
@@ -1673,15 +1674,26 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const controller=detailRequest=new AbortController()
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,section,
       offset:String(offset),limit:'100'})
+    if(section==='events'){
+      if(offset===0)eventCursors.clear()
+      if(offset!==0&&!eventCursors.has(offset)){detailRequest=null;return}
+      query.set('cursor','1');query.set('offset','0')
+      if(offset!==0)query.set('before',String(eventCursors.get(offset)))
+    }
     try{
       const res=await request('/api/v1/run-workbench?'+query,{signal:controller.signal,
         headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await res.json()
       if(controller.signal.aborted||task!==selected)return
       if(!res.ok)throw Error(body.message||'一覧を取得できません')
-      const d=body.data;detailOffset=d.offset;detailNext=d.nextOffset
+      const d=body.data
+      if(section==='events'){
+        detailOffset=offset;detailNext=d.nextBefore==null?null:offset+100
+        if(detailNext!=null)eventCursors.set(detailNext,d.nextBefore)
+      }else{detailOffset=d.offset;detailNext=d.nextOffset}
       $('[data-run-detail]').textContent=JSON.stringify(d.items,null,2)
-      $('[data-run-detail-count]').textContent=' '+d.total+' 件 · '+(d.total?d.offset+1:0)+'–'+(d.offset+d.items.length)
+      $('[data-run-detail-count]').textContent=section==='events'?' '+(Math.floor(offset/100)+1)+' ページ · '+d.items.length+' 件':
+        ' '+d.total+' 件 · '+(d.total?d.offset+1:0)+'–'+(d.offset+d.items.length)
       $('[data-run-prev]').disabled=detailOffset===0;$('[data-run-next]').disabled=detailNext==null
     }catch(e){if(!controller.signal.aborted)$('[data-run-detail]').textContent=e.message}
     finally{if(detailRequest===controller)detailRequest=null}

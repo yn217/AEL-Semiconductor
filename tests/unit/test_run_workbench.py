@@ -20,6 +20,13 @@ class RunWorkbenchTest(unittest.TestCase):
         page = rw.detail_rows(SimpleNamespace(db=db), 'T', 'events', limit=1)
         self.assertEqual(page['items'], [dict(seq=2, ts=2, kind='finish')])
         self.assertEqual((page['total'], page['nextOffset']), (2, 1))
+        first = rw.event_cursor_page(SimpleNamespace(db=db), 'T', limit=1)
+        second = rw.event_cursor_page(SimpleNamespace(db=db), 'T', first['nextBefore'], limit=1)
+        self.assertEqual(first['items'], page['items'])
+        self.assertEqual(second['items'], [dict(seq=1, ts=1, kind='start')])
+        self.assertIsNone(second['nextBefore'])
+        with self.assertRaises(ValueError):
+            rw.event_cursor_page(SimpleNamespace(db=db), 'T', before=-1)
 
     def test_lease_observation_does_not_claim_worker_liveness(self):
         self.assertEqual(rw.lease_observation('RUNNING', 10, 11), 'EXPIRED')

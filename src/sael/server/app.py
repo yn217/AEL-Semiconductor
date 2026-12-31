@@ -3636,20 +3636,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/run-workbench":
-            pairs = parse_qsl(urlsplit(self.path).query, max_num_fields=6)
+            pairs = parse_qsl(urlsplit(self.path).query, max_num_fields=8)
             params = dict(pairs)
-            if (len(params) != len(pairs) or set(params) - {"snapshot", "task", "package", "section", "offset", "limit"} or not self.state.versions or
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "task", "package", "section", "offset", "limit", "cursor", "before"} or not self.state.versions or
                     params.get("snapshot") != self.state.versions[0].snapshot_id or not params.get("task")):
                 return self.error(409, "Reload the snapshot")
             import sael.verification.run_workbench as run_workbench
             try:
                 args = (self.state.project, params["snapshot"], self.state.versions[0].profile, params["task"])
+                if params.get("cursor", "0") not in ("0", "1") or ("before" in params and params.get("cursor") != "1"):
+                    raise ValueError("Invalid cursor")
                 if "section" in params:
                     if "package" in params:
                         raise ValueError("Conflicting detail request")
                     data = run_workbench.detail_page(*args, params["section"], int(params.get("offset", "0")),
-                                                     int(params.get("limit", "100")))
+                                                     int(params.get("limit", "100")), cursor=params.get("cursor") == "1",
+                                                     before=int(params["before"]) if "before" in params else None)
                 else:
+                    if "cursor" in params or "before" in params:
+                        raise ValueError("Cursor requires event section")
                     fn = run_workbench.package if params.get("package") == "1" else run_workbench.page
                     data = fn(*args)
             except (KeyError, ValueError, OSError) as exc:
