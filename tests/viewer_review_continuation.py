@@ -36,6 +36,8 @@ def main():
                                     nextOffset=None if second else 50, fresh=True, policy="v1")
                     elif op == "preview":
                         data = dict(previewDigest="digest", state="APPROVED")
+                    elif op == "receipt":
+                        data = dict(found=False)
                     elif op == "commit":
                         commits.append(payload["key"])
                         if len(commits) == 1:
@@ -70,6 +72,7 @@ def main():
                 expect(advance).to_be_enabled()
                 advance.click()
                 expect(dialog.locator('[data-list] button[aria-current="true"]')).to_contain_text("T2")
+                expect(dialog.locator('[data-list] button[aria-current="true"]')).to_be_focused()
                 dialog.locator('[data-receipt] summary').click()
                 expect(dialog.locator('[data-receipt-state]')).to_contain_text('T1 · 版 1 · APPROVED')
                 assert len(commits) == 2 and commits[0] == commits[1]

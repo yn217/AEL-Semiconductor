@@ -561,14 +561,14 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       restoreDraft(null);history.seed(chosenKey,draftValue());historyControls()
       $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
       if(destination&&!needsRefresh){
-        focusNext=true
         if(destination.page!==page){offset=next;await load('first',destination.page)}
         else{
           const b=[...$('[data-list]').querySelectorAll('button')][destination.index]
-          b?.click();if(b?.getAttribute('aria-current')==='true')b.focus()
+          b?.click()
         }
+        focusNext=chosen?.target===destination.page.items[destination.index]?.target
       }
-      status.textContent='記録しました · '+target+(needsRefresh?' · 一覧を再取得してください':destination?' · 次の対象を表示':'')
+      status.textContent='記録しました · '+target+(needsRefresh?' · 一覧を再取得してください':focusNext?' · 次の対象を表示':destination?' · 次の対象を再取得してください':'')
     }catch(e){
       if(!committed&&!needsRefresh&&page===queuePage){
         token=p;$('[data-commit]').disabled=false
@@ -578,8 +578,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     }
     finally{
       d.inert=false
-      if(focusNext)$('[data-list] button[aria-current="true"]')?.focus()
-      else restoreDecisionFocus(origin,status)
+      const destination=focusNext?$('[data-list] button[aria-current="true"]'):null
+      restoreDecisionFocus(origin,status,document,destination)
     }
   }
   $('[data-commit]').onclick=()=>commitReview(false)
