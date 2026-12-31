@@ -7,8 +7,8 @@ import soc_consistency as sc
 
 def contract():
     return {"topRef": "top", "profileRef": "P1", "transactionRefs": [], "powerRefs": [],
-        "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1"},
-                       {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1"}],
+        "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1", "contractRefs": ["IF1"]},
+                       {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1", "contractRefs": ["IF1"]}],
         "connectionRefs": [{"id": "c1",
                             "from": {"instanceRef": "u_a", "width": 32, "direction": "out", "resetDomain": "rd"},
                             "to": {"instanceRef": "u_b", "width": 32, "direction": "in", "resetDomain": "rd"}}],
@@ -22,7 +22,9 @@ def contract():
 
 
 CTX = {"snapshotId": "S1", "evidence": [{"ref": "e1", "snapshotId": "S1", "profileRef": "P1",
-                                         "result": "PASS", "dependsOn": ["u_a"]}]}
+                                         "result": "PASS", "dependsOn": ["u_a"]}],
+       "elaboration": {"connections": {"c1": {"from": {"instanceRef": "u_a", "width": 32, "direction": "out"},
+                                               "to": {"instanceRef": "u_b", "width": 32, "direction": "in"}}}}}
 
 
 def rules(r):
@@ -67,7 +69,9 @@ class Soc(unittest.TestCase):
         self.assertEqual(r["verdict"], "FAIL")
         for v in (None, "inout"):
             c = contract(); c["connectionRefs"][0]["from"]["direction"] = v
-            r = sc.analyze(c, CTX)
+            ctx = copy.deepcopy(CTX)
+            ctx["elaboration"]["connections"]["c1"]["from"]["direction"] = v
+            r = sc.analyze(c, ctx)
             self.assertEqual(rules(r)["conn.direction_unknown"]["classification"], "unknown")
             self.assertEqual(r["verdict"], "UNKNOWN")
 
@@ -174,6 +178,7 @@ class Soc(unittest.TestCase):
         r = sc.analyze(c, CTX)
         self.assertEqual((r["verdict"], "conn.contract_mismatch" in rules(r)), ("FAIL", True))
         c["connectionRefs"][0]["to"].pop("contractRefs")
+        c["ipBindings"][1].pop("contractRefs")
         r = sc.analyze(c, CTX)
         self.assertEqual((r["verdict"], rules(r)["conn.contract_unknown"]["classification"]), ("UNKNOWN", "unknown"))
         c["ipBindings"][1]["contractRefs"] = ["axi"]  # binding-level contract used for the end
@@ -209,7 +214,7 @@ class Soc(unittest.TestCase):
 
     def test_empty_segment_is_defined_zero(self):
         c = contract(); c["connectionRefs"] = []
-        self.assertEqual(sc.analyze(c, CTX)["verdict"], "PASS")
+        self.assertEqual(sc.analyze(c, dict(CTX, elaboration={"connections": {}}))["verdict"], "PASS")
 
     def test_absent_segment_unknown(self):
         for key in ("connectionRefs", "addressSpaceRefs", "domainRefs", "interruptRoutes", "performanceBudgets"):

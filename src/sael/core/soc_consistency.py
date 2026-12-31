@@ -110,6 +110,12 @@ def _connection(c, out, ctx):
             elif not (cr[0] & cr[1]):
                 out.append(_finding("conn.contract_mismatch", "connection", refs, "fail",
                                     "endpoints share no contractRef", anchors))
+        else:
+            out.append(_finding("conn.contract_unknown", "connection", refs, "unknown",
+                                "endpoint contractRefs not stated", anchors))
+        if elab is None:
+            out.append(_finding("conn.elab_unknown", "connection", refs, "unknown",
+                                "elaboration evidence not supplied", anchors))
         if elab is not None:
             ek = (elab.get("connections") or {}).get(k["id"])
             if not isinstance(ek, dict):
