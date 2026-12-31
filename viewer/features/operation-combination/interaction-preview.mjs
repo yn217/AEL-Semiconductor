@@ -1026,6 +1026,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       for(const e of gap.expectations||[]){
         const row=node('p',e.id+' · '+e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value))
         panel.append(row)
+        if(e.typedExpectation?.reason)panel.append(node('p','期待値の理由 · '+e.typedExpectation.reason))
       }
       for(const key of gap.sourceAnchorRefs){
         const anchor=data.anchors[key]

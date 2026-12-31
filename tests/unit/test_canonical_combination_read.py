@@ -22,7 +22,7 @@ class CanonicalCombinationReadTest(unittest.TestCase):
         def expectation(key, kind, anchor):
             spec = dict(kind=kind, sourceAnchorRefs=[anchor], reason='pending')
             return dict(id=key, stepRef='S0', phase='sample', observable='q', value=None,
-                        sourceAnchorRefs=[anchor], typedExpectation=spec)
+                        sourceAnchorRefs=[anchor], typedExpectation=spec, observableRef=dict(symbol='q'))
         case = dict(id='IC-1', kind='InteractionCase', steps=[dict(id='S0', domainRef='CLK', edge=0)],
                     expectations=[expectation('E1', 'unknown', 'A-SPEC'),
                                   expectation('E2', 'undefined', 'A-RTL')])
