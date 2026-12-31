@@ -25,7 +25,7 @@ class RasExploration(unittest.TestCase):
     def test_d01_one_bit_corrected_d02_two_bit_detected(self):
         self.assertEqual(ras.expectation(SECDED, "1")["expected"], "corrected")
         self.assertEqual(ras.expectation(SECDED, "2")["expected"], "detected")
-        self.assertEqual(ras.expectation(SECDED, "0")["expected"], "no_error")
+        self.assertEqual(ras.expectation(SECDED, "0")["expected"], "no_injection")
 
     def test_d03_three_or_more_is_unknown_not_guaranteed(self):
         out = ras.expectation(SECDED, "3+")
@@ -46,7 +46,7 @@ class RasExploration(unittest.TestCase):
         self.assertIsNone(cands["RAS-weight-1-data-write"]["expected"])
         self.assertEqual(cands["RAS-weight-1-data-write"]["definition"], "unknown")
         self.assertEqual(cands["RAS-weight-1-data-write"]["reason"], "write-side expectation not specified")
-        self.assertEqual(cands["RAS-weight-0-data-write"]["expected"], "no_error")
+        self.assertEqual(cands["RAS-weight-0-data-write"]["expected"], "no_injection")
 
     def test_candidates_cover_all_axes(self):
         cands = by_id(ras.enumerate_candidates(SECDED))

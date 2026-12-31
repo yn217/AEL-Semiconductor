@@ -40,12 +40,12 @@ def expectation(protection, weight):
     if weight not in WEIGHTS:
         raise ValueError("weight must be one of " + ", ".join(WEIGHTS))
     _check_protection(protection)
-    if weight == "0":
-        return dict(status="defined", expected="no_error")
     width = protection["dataBits"] + protection["checkBits"]
+    if weight == "0":
+        return dict(status="defined", expected="no_injection", reason="control input; observed error state is unknown")
     corr, det = protection["guaranteedCorrection"], protection["guaranteedDetection"]
     if weight == "3+" and width < 3:
-        return dict(status="unknown", expected=None, reason="weight exceeds codeword width")
+        return dict(status="not_applicable", expected=None, reason="weight exceeds codeword width")
     if not _is_int(corr) or not _is_int(det):
         return dict(status="unknown", expected=None, reason="guarantee is undefined")
     if weight == "3+":
@@ -57,7 +57,7 @@ def expectation(protection, weight):
         return dict(status="unknown", expected=None, reason="3+ is not generally guaranteed")
     low = int(weight)
     if low > width:
-        return dict(status="unknown", expected=None, reason="weight exceeds codeword width")
+        return dict(status="not_applicable", expected=None, reason="weight exceeds codeword width")
     if low <= corr:
         return dict(status="defined", expected="corrected")
     if low <= det:
@@ -84,7 +84,7 @@ def enumerate_candidates(protection, *, scrub_write_priority=None, reset_rule=No
         if weight == "0" and site == "check":
             continue                      # weight 0 injects no bit; the data variant stands for it
         exp = expectation(protection, weight)
-        if op == "write" and exp["expected"] not in (None, "no_error"):
+        if op == "write" and exp["expected"] not in (None, "no_injection"):
             exp = dict(status="unknown", expected=None, reason="write-side expectation not specified")
         add("weight", f"{weight}-{site}-{op}", exp["status"], weight=weight, site=site, op=op, expected=exp["expected"],
             **({"reason": exp["reason"]} if "reason" in exp else {}))
@@ -123,6 +123,8 @@ def map_to_obligations(candidates, obligations, exclusions=()):
         ref = cand["id"]
         if ref in excluded:
             state, extra = "not_applicable", dict(reason=excluded[ref]["reason"], anchorRef=excluded[ref]["anchorRef"])
+        elif cand["definition"] == "not_applicable":
+            state, extra = "not_applicable", dict(reason=cand.get("reason"))
         elif cand["definition"] == "unknown":
             state, extra = "unknown", dict(reason=cand.get("reason"))
             if ref in covered:
@@ -131,7 +133,7 @@ def map_to_obligations(candidates, obligations, exclusions=()):
             state, extra = "explored", dict(obligationRefs=covered[ref])
         else:
             state, extra = "not_explored", {}
-        axes = dict(applicability="not_applicable" if ref in excluded else "unknown",
+        axes = dict(applicability="not_applicable" if state == "not_applicable" else "unknown",
                     expectation=cand["definition"], obligation="covered" if ref in covered else "uncovered",
                     reachability="unknown", execution="not_recorded")
         result.append(dict(candidateRef=ref, state=state, axes=axes, **extra))
