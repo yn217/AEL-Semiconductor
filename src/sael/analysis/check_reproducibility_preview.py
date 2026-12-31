@@ -30,7 +30,7 @@ IGNORED = shutil.ignore_patterns(".sael-cache", ".git", "__pycache__", "*.pyc")
 
 def _inventory(root):
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(root.rglob("*")) if p.is_file() and
+            for p in sorted(root.rglob("*")) if p.is_file() and p.suffix != ".pyc" and
             not any(part in (".sael-cache", ".git", "__pycache__") for part in p.relative_to(root).parts)}
 
 
@@ -38,25 +38,30 @@ def check_reproducibility(project, launcher, strict=False, timeout=90):
     """Return a reproducibility report. CLI exit semantics remain unchanged."""
     with tempfile.TemporaryDirectory(prefix="sael-check-preview-") as temp:
         root = Path(temp)
-        copy = root / "project"
-        shutil.copytree(project, copy, ignore=IGNORED)
         guard = root / "guard"
         guard.mkdir()
         (guard / "sitecustomize.py").write_text(GUARD, encoding="utf-8")
         network_log = root / "network.log"
-        before = _inventory(copy)
+        before = _inventory(Path(project))
         digest = hashlib.sha256(json.dumps(before, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         runs = []
+        copies_unchanged = True
         for seed in ("1", "2"):
+            run_root = root / ("run-" + seed)
+            run_root.mkdir()
+            copy = run_root / "project"
+            shutil.copytree(project, copy, ignore=IGNORED)
+            if _inventory(copy) != before:
+                return dict(status="input_changed", inputDigest=digest, runs=runs, approvable=False)
             env = dict(os.environ, PYTHONPATH=str(guard), PYTHONHASHSEED=seed,
                        PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", OPENAI_API_KEY="",
                        ANTHROPIC_API_KEY="", SAEL_CHECK_NETWORK_LOG=str(network_log),
-                       LOCALAPPDATA=str(root / "local"), XDG_CACHE_HOME=str(root / "cache"))
+                       LOCALAPPDATA=str(run_root / "local"), XDG_CACHE_HOME=str(run_root / "cache"))
             cmd = [sys.executable, str(Path(launcher).resolve()), "--project", str(copy),
                    "--format", "json", "check"] + (["--strict"] if strict else [])
             try:
                 done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                                      timeout=timeout, env=env, cwd=root)
+                                      timeout=timeout, env=env, cwd=run_root)
             except subprocess.TimeoutExpired:
                 return dict(status="timeout", inputDigest=digest, runs=runs, approvable=False)
             try:
@@ -71,10 +76,12 @@ def check_reproducibility(project, launcher, strict=False, timeout=90):
                              diagnostics=diagnostics,
                              stdoutDigest=hashlib.sha256(done.stdout.encode()).hexdigest(),
                              stderrDigest=hashlib.sha256(done.stderr.encode()).hexdigest()))
+            copies_unchanged &= _inventory(copy) == before
         network = network_log.exists() and bool(network_log.read_text(encoding="utf-8").strip())
-        unchanged = before == _inventory(copy)
+        unchanged = copies_unchanged and before == _inventory(Path(project))
         stable = all(r["valid"] for r in runs) and all(
             runs[0][k] == runs[1][k] for k in ("exitCode", "stdoutDigest", "stderrDigest", "diagnostics", "engine"))
         return dict(status="reproduced" if stable and not network and unchanged else "not_reproduced",
-                    inputDigest=digest, runs=runs, networkAttempted=network, inputsUnchanged=unchanged,
+                    inputDigest=digest, runs=runs, runIsolation="independent_project_and_cache",
+                    networkAttempted=network, inputsUnchanged=unchanged,
                     approvable=False)

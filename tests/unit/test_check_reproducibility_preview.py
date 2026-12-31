@@ -19,6 +19,7 @@ class CheckReproducibilityTest(unittest.TestCase):
                             ignore=shutil.ignore_patterns(".sael-cache", "__pycache__"))
             clean = check_reproducibility(project, ROOT / "sael.py", strict=True)
             self.assertEqual(clean["status"], "reproduced")
+            self.assertEqual(clean["runIsolation"], "independent_project_and_cache")
             self.assertFalse(clean["networkAttempted"])
             self.assertTrue(clean["inputsUnchanged"])
             spec = project / "specs" / "fifo.md"
