@@ -27,7 +27,7 @@ export function routeAnchors(row) {
 }
 
 function valueText(value) {
-  return value === 'unknown' ? STATE.unknown : String(value)
+  return value == null || value === 'unknown' ? STATE.unknown : String(value)
 }
 
 function el(doc, tag, attrs = {}, text) {

@@ -17,14 +17,14 @@ assert.equal(evidenceText(undefined), '根拠なし')
 assert.equal(evidenceText(['A1', 'A2']), 'A1, A2')
 
 class Node {
-  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.dataset = {}; this.textContent = '' }
+  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.dataset = {}; this.style = {}; this.textContent = '' }
   setAttribute(k, v) { this.attrs[k] = v }
   append(...n) { this.children.push(...n) }
   replaceChildren() { this.children = [] }
   get ownerDocument() { return doc }
   all(out = []) { out.push(this); this.children.forEach(c => c.all(out)); return out }
 }
-const doc = {createElement: tag => new Node(tag)}
+const doc = {createElement: tag => new Node(tag), createElementNS: (_ns, tag) => new Node(tag)}
 
 let root = new Node('div')
 renderInterruptContract(root, {status: 'unknown', items: [], reason: 'no reviewed interrupt contract data'}, ctx, () => {})
@@ -90,6 +90,11 @@ root.all().find(n => n.tag === 'button' && n.attrs['data-cycle'] === '1').onclic
 assert.equal(traced[0].cycle, 1)
 assert.deepEqual(traced[0].anchors, ['A1'])
 assert.equal(traced[0].snapshot, 'S1')
+
+root = new Node('div')
+renderInterruptContract(root, {status: 'available', items: [{...item, trace: [
+  {cycle: 0, observed: {}, expected: {}, comparison: {pending: 'no_expectation', irq: 'no_expectation'}}]}]}, ctx, () => {})
+assert.equal(root.all().find(n => n.tag === 'tr' && n.attrs['data-cycle'] === '0').attrs['data-state'], 'unknown')
 
 root = new Node('div')
 renderInterruptContract(root, {status: 'available', items: [routed]}, {snapshot: 'S1', profile: 'P2'}, () => {})
