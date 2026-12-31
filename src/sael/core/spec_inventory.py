@@ -4,7 +4,8 @@ Text-extraction progress only; never evidence of semantic requirement coverage.
 Source files are opened read-only. No AI or network access is used.
 """
 import argparse
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -227,6 +228,31 @@ def inspect(root, rel, cancel_event=None):
     return doc
 
 
+def inspect_many(root, paths, cancel_event=None, *, workers=4):
+    """Inspect independent originals with a bounded queue, preserving path order."""
+    if type(workers) is not int or not 1 <= workers <= 8:
+        raise ValueError("workers must be between 1 and 8")
+    if workers == 1:
+        return [inspect(root, path, cancel_event) for path in paths]
+    paths = iter(paths)
+    results, pending = [], deque()
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="spec-inspect") as pool:
+        def enqueue():
+            try:
+                path = next(paths)
+            except StopIteration:
+                return False
+            pending.append(pool.submit(inspect, root, path, cancel_event))
+            return True
+        for _ in range(workers * 2):
+            if not enqueue():
+                break
+        while pending:
+            results.append(pending.popleft().result())
+            enqueue()
+    return results
+
+
 def _unit(status, **extra):
     return dict(status=status, **extra)
 
@@ -420,7 +446,7 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
     acquired = now or _now()
     project_id = project_id or root.name
     rels, discovery = discover(root, spec_roots, files)
-    docs = [inspect(root, r, cancel_event) for r in rels]
+    docs = inspect_many(root, rels, cancel_event)
     for d in docs:
         d["acquiredAt"] = acquired
     owners = {}

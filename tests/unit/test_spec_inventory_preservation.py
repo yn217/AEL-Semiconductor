@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 import sys
+from threading import Barrier
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -24,6 +25,17 @@ class InventoryPreservationTests(unittest.TestCase):
 
     def run_inventory(self, **kwargs):
         return inventory.run(self.root, ledger_dir=self.ledger, **kwargs)
+
+    def test_parallel_inspection_preserves_order_and_bounds_workers(self):
+        barrier = Barrier(2, timeout=5)
+        def inspect(root, path, cancel_event):
+            barrier.wait()
+            return {"path": path}
+        with patch.object(inventory, "inspect", inspect):
+            result = inventory.inspect_many(self.root, ["b", "a", "d", "c"], workers=2)
+        self.assertEqual([r["path"] for r in result], ["b", "a", "d", "c"])
+        with self.assertRaises(ValueError):
+            inventory.inspect_many(self.root, [], workers=0)
 
     def test_changed_original_is_stale_and_pinned_revision_survives(self):
         old = b"original\n" * 600
