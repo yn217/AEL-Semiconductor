@@ -93,7 +93,8 @@ class BackupTest(unittest.TestCase):
         self.entries[0]["dirty"] = True
         with self.assertRaises(br.BackupError):
             self.make()
-        self.assertEqual(self.make(include_dirty=False)["files"], [])
+        with self.assertRaisesRegex(br.BackupError, "no files"):
+            self.make(include_dirty=False)
         self.assertEqual(len(self.make(include_dirty=True)["files"]), 1)
 
     def test_bad_inputs_rejected(self):
@@ -123,17 +124,26 @@ FILES = {"rtl/fifo.sv": ("source", b"module fifo; endmodule\n"),
 
 
 def make_backup(root, schemas=None, fmt=1, extra=None):
-    backup = root / "backup"
-    files = []
-    for rel, (kind, data) in {**FILES, **(extra or {})}.items():
-        path = backup / rel
+    source = root / "backup-source"
+    destination = root / "backups"
+    destination.mkdir(exist_ok=True)
+    for rel, (_, data) in FILES.items():
+        path = source / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-        files.append({"relativePath": rel, "kind": kind, "byteLength": len(data),
-                      "sha256": hashlib.sha256(data).hexdigest(), "required": True})
-    manifest = {"backupId": "B1", "formatVersion": fmt, "projectId": "P",
-                "createdAt": "2026-12-01T00:00:00Z", "schemaVersions": schemas or {"model": 1},
-                "files": files}
+    manifest = br.create_backup(source, [dict(path=p, kind=k) for p, (k, _) in FILES.items()],
+                                destination, destination_approved=True, project_id="P",
+                                schema_versions={k: str(v) for k, v in (schemas or {"model": 1}).items()})
+    backup = destination / manifest["backupId"]
+    manifest["formatVersion"] = fmt
+    for rel, (kind, data) in (extra or {}).items():
+        path = backup / "files" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        manifest["files"].append(dict(relativePath=rel, kind=kind, byteLength=len(data),
+                                      sha256=hashlib.sha256(data).hexdigest(), required=True))
+    scope = [(f["relativePath"], f["kind"], f["sha256"]) for f in manifest["files"]]
+    manifest["scopeDigest"] = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
     (backup / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return backup
 
@@ -154,7 +164,7 @@ class RestoreTest(unittest.TestCase):
 
     def run_restore(self, backup, target=None, **kw):
         kw.setdefault("supported_formats", (1,))
-        kw.setdefault("supported_schemas", {"model": 1})
+        kw.setdefault("supported_schemas", {"model": "1"})
         kw.setdefault("reindex", ok)
         kw.setdefault("compare", ok)
         kw.setdefault("inspect", ok)
@@ -173,7 +183,7 @@ class RestoreTest(unittest.TestCase):
 
     def test_hash_corruption_refuses_activation(self):
         backup = make_backup(self.root)
-        (backup / "rtl/fifo.sv").write_bytes(b"tampered")
+        (backup / "files/rtl/fifo.sv").write_bytes(b"tampered")
         report = self.run_restore(backup)
         self.assertEqual(report["activationState"], "not-activated")
         self.assertEqual(report["invalidFiles"][0]["relativePath"], "rtl/fifo.sv")
@@ -181,7 +191,7 @@ class RestoreTest(unittest.TestCase):
 
     def test_missing_required_file_reported(self):
         backup = make_backup(self.root)
-        (backup / "specs/fifo.md").unlink()
+        (backup / "files/specs/fifo.md").unlink()
         report = self.run_restore(backup)
         self.assertEqual(report["missingFiles"][0]["relativePath"], "specs/fifo.md")
         self.assertEqual(report["preflightStatus"], "failed")
@@ -190,6 +200,8 @@ class RestoreTest(unittest.TestCase):
         backup = make_backup(self.root)
         manifest = json.loads((backup / "manifest.json").read_text())
         manifest["files"][0]["relativePath"] = "../evil.txt"
+        scope = [(f["relativePath"], f["kind"], f["sha256"]) for f in manifest["files"]]
+        manifest["scopeDigest"] = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
         (backup / "manifest.json").write_text(json.dumps(manifest))
         report = self.run_restore(backup)
         self.assertEqual(report["invalidFiles"][0]["reason"], "unsafe-path")
@@ -280,7 +292,7 @@ class RestoreTest(unittest.TestCase):
 
     def test_derived_index_damage_is_rebuilt_not_blocking(self):
         backup = make_backup(self.root, extra={"idx/a.db": ("index", b"index")})
-        (backup / "idx/a.db").write_bytes(b"corrupt")
+        (backup / "files/idx/a.db").write_bytes(b"corrupt")
         report = self.run_restore(backup)
         self.assertEqual(report["activationState"], "activated")
         self.assertTrue(any("rebuild" in d for d in report["diagnostics"]))
@@ -290,8 +302,9 @@ class RestoreTest(unittest.TestCase):
         target = self.root / "proj"
         target.mkdir()
         (target / "old.txt").write_text("old")
+        backup = make_backup(self.root)
         with patch("backup_recovery.shutil.copyfile", side_effect=PermissionError("denied")):
-            report = self.run_restore(make_backup(self.root), target, approve_overwrite=True,
+            report = self.run_restore(backup, target, approve_overwrite=True,
                                       pre_backup=lambda t: "p")
         self.assertEqual(report["activationState"], "not-activated")
         self.assertTrue((target / "old.txt").exists())
