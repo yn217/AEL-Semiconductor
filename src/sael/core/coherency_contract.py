@@ -106,9 +106,11 @@ def check_invariants(model, line_states):
 
 def _missing_agents(model, rows):
     declared = model.get("agentRefs")
-    if not isinstance(declared, list):
-        return False
-    return not set(declared) <= {r.get("agentRef") for r in rows}
+    if (not isinstance(declared, list) or not declared
+            or any(not isinstance(a, str) or not _known(a) for a in declared)
+            or len(set(declared)) != len(declared)):
+        return True
+    return set(declared) != {r.get("agentRef") for r in rows}
 
 
 def _check_line(model, inv, line, rows):
