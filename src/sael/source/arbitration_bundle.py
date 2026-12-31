@@ -26,6 +26,11 @@ def build_arbitration_bundle(records, arbiter_id, grant_ids, *, snapshot_id, pro
     if len(set(ids)) != len(ids):
         return dict(status='blocked', reason='duplicate_grant')
     grants = []
+    owners = {}
+    for candidate in by_id.values():
+        if candidate['kind'] == 'Arbiter':
+            for requester in candidate['requesterRefs']:
+                owners.setdefault((tuple(candidate['instancePath']), requester), []).append(candidate['id'])
     for rid in ids:
         grant = by_id.get(rid)
         if not grant or grant['kind'] != 'GrantRecord':
@@ -34,8 +39,7 @@ def build_arbitration_bundle(records, arbiter_id, grant_ids, *, snapshot_id, pro
             return dict(status='blocked', reason='grant_instance_mismatch', id=rid)
         if grant['requesterRef'] not in arbiter['requesterRefs']:
             return dict(status='blocked', reason='grant_requester_outside_arbiter', id=rid)
-        possible = [a['id'] for a in by_id.values() if a['kind'] == 'Arbiter'
-                    and a['instancePath'] == grant['instancePath'] and grant['requesterRef'] in a['requesterRefs']]
+        possible = owners.get((tuple(grant['instancePath']), grant['requesterRef']), [])
         binding = (grant_bindings or {}).get(rid)
         if binding is not None:
             refs = binding.get('sourceAnchors') if isinstance(binding, dict) else None
