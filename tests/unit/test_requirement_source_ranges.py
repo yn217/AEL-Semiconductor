@@ -20,7 +20,9 @@ class RequirementSourceRangesTest(unittest.TestCase):
         first = index.source_files("REQ-ONE")
         self.assertEqual(first["total"], 55)
         self.assertEqual(len(first["items"]), 50)
-        self.assertEqual(first["items"][0]["count"], 2)
+        self.assertEqual(first["items"][0]["count"], 1)
+        self.assertEqual(first["totalRanges"], 55)
+        self.assertEqual(index.source_files("REQ-ONE", query="SPEC/54")["totalRanges"], 1)
         self.assertEqual(len(index.source_files("REQ-ONE", 50)["items"]), 5)
         self.assertEqual(index.source_files("REQ-ONE", query="SPEC/54")["items"][0]["id"], "ART-54")
         selected = index.impact_ranges("REQ-ONE", "ART-54", 56, 56, source_only=True)
@@ -29,8 +31,8 @@ class RequirementSourceRangesTest(unittest.TestCase):
         self.assertEqual(selected[0]["snapshot"]["span"]["startLine"], 56)
         self.assertEqual(index.impact_ranges("REQ-ONE", "ART-00", 56, 56, source_only=True), [])
         locations = index.source_locations("REQ-ONE", "ART-00")
-        self.assertEqual(locations["total"], 2)
-        self.assertEqual([a["id"] for a in locations["items"]], ["ANC-0", "ANC-0"])
+        self.assertEqual(locations["total"], 1)
+        self.assertEqual([a["id"] for a in locations["items"]], ["ANC-0"])
         with self.assertRaises(ValueError):
             index.source_files("REQ-ONE", -1)
 

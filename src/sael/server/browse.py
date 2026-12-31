@@ -1327,7 +1327,7 @@ class BrowseIndex:
 
         def build():
             files = {}
-            for aid in req.get("sourceAnchors", ()):
+            for aid in dict.fromkeys(req.get("sourceAnchors", ())):
                 anchor = self.anchors.get(aid)
                 if not anchor or not anchor["valid"]:
                     continue
@@ -1344,7 +1344,8 @@ class BrowseIndex:
         files = self._cached_impact(("source-files", rid), build)["files"]
         needle = query.casefold()
         matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
-        return dict(items=matching[start:start+50], total=len(matching), offset=start)
+        return dict(items=matching[start:start+50], total=len(matching), offset=start,
+                    totalRanges=sum(f["count"] for f in matching))
 
     def source_locations(self, rid, artifact, start=0):
         """Page exact source anchors in file order for one requirement."""
@@ -1356,7 +1357,7 @@ class BrowseIndex:
 
         def build():
             rows = []
-            for aid in req.get("sourceAnchors", ()):
+            for aid in dict.fromkeys(req.get("sourceAnchors", ())):
                 anchor = self.anchors.get(aid)
                 if anchor and anchor["valid"] and anchor["artifact"] == artifact:
                     rows.append(anchor)

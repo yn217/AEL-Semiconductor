@@ -99,7 +99,8 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
       if(!response.ok)throw Error('関連仕様ファイルを取得できません。')
       const page=await response.json()
       if(signal.aborted||!dialog.open)return
-      part('[role=status]').textContent=owner+' · '+page.total+' ファイル'
+      part('[role=status]').textContent=owner+' · '+page.total+' ファイル'+
+        (Number.isSafeInteger(page.totalRanges)?' · '+page.totalRanges+' 範囲':'')
       for(const [index,file] of page.items.entries()){
         const row=document.createElement('p'), link=document.createElement('button')
         link.textContent=file.path+' · '+file.id+' · '+file.count+' 範囲'
