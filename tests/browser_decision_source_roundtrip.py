@@ -85,6 +85,19 @@ def main():
             page.locator('#decision-preview-open').click()
             expect(dialog.locator(f'tr[data-case-id="{chosen}"] td[aria-selected="true"] '
                                   f'button[data-output-id="{output}"]')).to_be_attached(timeout=30000)
+            dialog.get_by_role('button', name='この出力の規則・根拠を比較').click()
+            comparison = page.get_by_role('dialog', name='適用規則の比較')
+            rule_source = comparison.get_by_role('button', name='原文へ').first
+            expect(rule_source).to_be_enabled(timeout=30000)
+            rule_source.click()
+            expect(comparison).to_be_hidden()
+            expect(dialog).to_be_hidden()
+            expect(page.locator('#selection-context')).to_contain_text(chosen)
+            if not page.locator('#decision-preview-open').is_visible():
+                menu.click()
+            page.locator('#decision-preview-open').click()
+            expect(dialog.locator(f'tr[data-case-id="{chosen}"] td[aria-selected="true"] '
+                                  f'button[data-output-id="{output}"]')).to_be_attached(timeout=30000)
             if destination := os.environ.get('SAEL_DECISION_NAV_EVIDENCE'):
                 root = Path(__file__).resolve().parents[1]
                 commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True,
@@ -93,7 +106,8 @@ def main():
                     python=platform.python_version(), browser='msedge ' + browser.version,
                     fixture='examples/sync_fifo', caseId=chosen, outputId=output,
                     checks=['snapshot and profile mismatch rejected', 'spec source and return',
-                            'explicit RTL source and selected cell restored'],
+                            'explicit RTL source and selected cell restored',
+                            'rule comparison source and selected cell restored'],
                     patternCheck='python tests/browser_decision_pattern_link.py', result='pass',
                     independentReview='pending')
                 Path(destination).write_text(json.dumps(record, indent=2, ensure_ascii=False) + '\n', encoding='utf8')

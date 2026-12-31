@@ -665,15 +665,15 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     '<p data-status role="status"></p><div data-cards></div>'
   document.body.append(compareDialog)
   let compareTicket=0
+  let evidenceRow=null
   compareDialog.addEventListener('close',()=>compareTicket++)
   compareDialog.querySelector('[data-close]').onclick=()=>compareDialog.close()
   function jumpFromRule(anchor){
-    if(!anchor?.artifact||!anchor?.span||evidenceJumpBlock(lastData,snapshot))return
+    const detail=decisionEvidenceTarget(lastData,snapshot,anchor&&{
+      artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true},evidenceRow)
+    if(!detail)return
     compareDialog.close();ruleDialog.close();leaveForSource()
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-      artifact:anchor.artifact,hash:anchor.hash,span:anchor.span,search:true,
-      sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}
-    }}))
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))
   }
   async function compareRules(ids,outputId=null,conflict=false){
     const ticket=++compareTicket, cards=compareDialog.querySelector('[data-cards]')
@@ -922,6 +922,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     }
   }
   function rowEvidence(row,data){
+    evidenceRow=row
     detail.replaceChildren()
     const title=document.createElement('strong')
     const states=[...new Set(row.cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))]
@@ -956,6 +957,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     }
   }
   function inspect(cell,anchors,relatedLinks,row,relatedPatterns){
+    evidenceRow=row
     detail.replaceChildren()
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
