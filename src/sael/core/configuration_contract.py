@@ -411,6 +411,31 @@ def _definition(item):
     return item.get("module"), item.get("definitionRef")
 
 
+def _unambiguous_sides(base, target):
+    """Exclude ambiguous identities on both sides before aligning elaborated objects."""
+    from collections import Counter
+    paths, ports, diagnostics = set(), set(), []
+    for label, side in (("base", base), ("target", target)):
+        items = side["elaboration"]["items"]
+        for path, count in Counter(i["path"] for i in items).items():
+            if count > 1:
+                paths.add(path)
+                diagnostics.append(dict(side=label, path=path, reason="duplicate_instance_path"))
+        for item in items:
+            for name, count in Counter(p["name"] for p in item.get("ports", [])).items():
+                if count > 1:
+                    ports.add((item["path"], name))
+                    diagnostics.append(dict(side=label, path=item["path"], port=name, reason="duplicate_port"))
+    if not diagnostics:
+        return base, target, diagnostics
+    def filtered(side):
+        elab = side["elaboration"]
+        items = [dict(item, ports=[p for p in item.get("ports", []) if (item["path"], p["name"]) not in ports])
+                 for item in elab["items"] if item["path"] not in paths]
+        return dict(side, elaboration=dict(elab, items=items, status="partial"))
+    return filtered(base), filtered(target), diagnostics
+
+
 def _requirement_states(side):
     """Read declared profile scope. Free-text conditions are displayed, never evaluated as expressions."""
     if not isinstance(side.get("requirements"), (list, tuple)):
@@ -460,6 +485,7 @@ def diff(base, target):
         return dict(result, status=UNKNOWN, reason="elaboration unavailable: " + ", ".join(missing),
                     parameters=[], widths=[], instances=dict(added=[], removed=[], changed=[], unselected=[]),
                     obligations=[], evidence=[], requirements=requirements, requirementsStatus=requirements_status)
+    base, target, identity_diagnostics = _unambiguous_sides(base, target)
     pa, pb = _parameters(base), _parameters(target)
     parameters = []
     for key in sorted(set(pa) | set(pb)):
@@ -477,7 +503,8 @@ def diff(base, target):
     widths = []
     for key in sorted(k for k in set(ta) | set(tb) if k[1] is not None):
         a, b = ta.get(key), tb.get(key)
-        if a is not None and b is not None and a["type"] == b["type"]:
+        if (a is not None and b is not None and a["type"] == b["type"]
+                and port_width(a["type"]) is not None):
             continue
         wa, wb = a and port_width(a["type"]), b and port_width(b["type"])
         if ((a is None and not _complete(base)) or (b is None and not _complete(target)) or
@@ -513,9 +540,10 @@ def diff(base, target):
     requirements, requirements_status = _requirement_diff(base, target)
     partial = bool(not _complete(base) or not _complete(target)
                    or any(k[1] is None for k in list(ta) + list(tb))
+                   or any(w["change"] == UNKNOWN for w in widths)
                    or any(r["change"] == UNKNOWN for r in requirements)
                    or (requirements_status == "unknown" and ("requirements" in base or "requirements" in target)))
-    return dict(result, status="compared", partial=partial, parameters=parameters, widths=widths,
+    return dict(result, status="compared", partial=partial, identityDiagnostics=identity_diagnostics, parameters=parameters, widths=widths,
                 instances=instances, unresolvedInstances=sorted(unresolved), obligations=obligations, evidence=evidence,
                 requirements=requirements, requirementsStatus=requirements_status)
 

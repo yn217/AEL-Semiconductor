@@ -324,6 +324,25 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(widths[0]["change"], "unknown")
         self.assertIsNone(widths[0]["targetWidth"])
 
+    def test_diff_quarantines_duplicate_paths_and_ports(self):
+        a, b = side("a", 1), side("b", 3)
+        items = b["elaboration"]["items"]
+        items.append(dict(items[0]))
+        items[1]["ports"].append(dict(items[1]["ports"][0]))
+        result = cc.diff(a, b)
+        self.assertTrue(result["partial"])
+        self.assertEqual({d["reason"] for d in result["identityDiagnostics"]},
+                         {"duplicate_instance_path", "duplicate_port"})
+        self.assertFalse(any(p["path"] == items[0]["path"] for p in result["parameters"]))
+
+    def test_identical_unresolved_port_types_remain_unknown(self):
+        a, b = side("a", 3), side("b", 3)
+        for s in (a, b):
+            s["elaboration"]["items"][0]["ports"][0]["type"] = "pkg::t"
+        result = cc.diff(a, b)
+        self.assertTrue(result["partial"])
+        self.assertIn("unknown", [w["change"] for w in result["widths"]])
+
     def test_obligation_and_evidence_never_cross_profiles(self):
         runs = [dict(id="R1", profileId="a", freshness="current", obligationRefs=["O1", "O2", "O4"]),
                 dict(id="R2", profileId="b", freshness="stale", obligationRefs=["O1"])]
