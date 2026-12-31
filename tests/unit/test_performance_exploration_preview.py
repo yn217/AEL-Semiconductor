@@ -12,7 +12,7 @@ from sael.analysis.performance_exploration_preview import preview_performance
 class PerformancePreviewTests(unittest.TestCase):
     def setUp(self):
         self.scope = dict(snapshotId='S1', profileId='P1', specVersion='V1', instanceScope='U0')
-        self.model = SimpleNamespace(profile='P1', by_kind={'VerificationObligation': [
+        self.model = SimpleNamespace(profile='P1', snapshot_id='S1', by_kind={'VerificationObligation': [
             dict(self.scope, id='OB1'), dict(self.scope, id='OLD', snapshotId='S0')]})
         self.cases = [dict(self.scope, id='C1'), dict(self.scope, id='C2'), dict(self.scope, id='COLD', profileId='P0')]
         self.entries = [dict(axis='burst', status='registered', caseRef='C1', anchorRef='ANC-1', obligationRefs=['OB1']),
@@ -50,6 +50,18 @@ class PerformancePreviewTests(unittest.TestCase):
         self.assertNotEqual(first['queue'][0]['ordinal'], second['queue'][0]['ordinal'])
         with self.assertRaises(ValueError):
             self.preview(cursor=dict(first['cursor'], revision='old'))
+
+    def test_snapshot_instance_and_unregistered_changes_are_scoped(self):
+        first = self.preview(page_size=1)
+        self.entries.append(dict(axis='stall', status='unknown', reason='not specified'))
+        with self.assertRaises(ValueError):
+            self.preview(cursor=first['cursor'])
+        self.model.snapshot_id = 'S0'
+        self.assertEqual(self.preview()['reason'], 'snapshot_mismatch')
+        self.model.snapshot_id = 'S1'
+        self.model.by_kind['VerificationObligation'][0]['instanceScope'] = 'other'
+        with self.assertRaises(ValueError):
+            self.preview()
 
 
 if __name__ == '__main__':
