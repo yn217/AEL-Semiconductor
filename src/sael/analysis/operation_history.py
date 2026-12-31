@@ -5,6 +5,7 @@ the hash-chain check detects inconsistency only and cannot detect truncation or 
 """
 import hashlib
 import json
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 
@@ -85,7 +86,7 @@ def normalize(record):
         'reason': record.get('reason'),
         'legacy': legacy,
         'notes': notes,
-        'raw': record,
+        'raw': deepcopy(record),
     }
 
 
@@ -95,22 +96,43 @@ def load(path):
     if path.stat().st_size > MAX_BYTES:
         raise ValueError('History file exceeds size limit')
     events, diagnostics = [], []
-    with path.open(encoding='utf-8') as stream:
-        for number, line in enumerate(stream, 1):
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                diagnostics.append({'line': number, 'code': 'invalid_json', 'text': line.rstrip('\n')[:200]})
-                continue
-            if not isinstance(record, dict):
-                diagnostics.append({'line': number, 'code': 'not_an_object', 'text': line.rstrip('\n')[:200]})
-                continue
-            view = normalize(record)
-            view['line'] = number
-            events.append(view)
-    return {'events': events, 'diagnostics': diagnostics}
+    complete = True
+    try:
+        with path.open('rb') as stream:
+            number = total = 0
+            while True:
+                line = stream.readline(MAX_BYTES - total + 1)
+                if not line:
+                    break
+                number += 1
+                total += len(line)
+                if total > MAX_BYTES:
+                    diagnostics.append({'line': number, 'code': 'size_limit'})
+                    complete = False
+                    break
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line.decode('utf-8'))
+                except UnicodeDecodeError:
+                    diagnostics.append({'line': number, 'code': 'invalid_utf8'})
+                    complete = False
+                    continue
+                except ValueError:
+                    diagnostics.append({'line': number, 'code': 'invalid_json'})
+                    complete = False
+                    continue
+                if not isinstance(record, dict):
+                    diagnostics.append({'line': number, 'code': 'not_an_object'})
+                    complete = False
+                    continue
+                view = normalize(record)
+                view['line'] = number
+                events.append(view)
+    except OSError:
+        diagnostics.append({'code': 'read_error'})
+        complete = False
+    return {'events': events, 'diagnostics': diagnostics, 'complete': complete}
 
 
 def verify_chain(events):
@@ -142,12 +164,18 @@ def verify_chain(events):
 
 
 def render(events):
-    """Plain-text rows; labels (not colour) distinguish actor kinds."""
+    """Read-only detail rows, including version and time distinctions and assurance limits."""
     rows = []
     for view in events:
         actor = view['actor']
         rows.append(' | '.join(str(x) for x in (
             view['dates']['occurredAtUtc'] or '?', view['category'], view['action'], view['outcome'],
             f"{actor['kind']}/{actor['label']}", ','.join(map(str, view['targets'])),
-            'legacy' if view['legacy'] else '')))
+            'legacy' if view['legacy'] else '',
+            'recordedAtUtc=' + str(view['dates']['recordedAtUtc'] or '?'),
+            'occurredOffset=' + str(view['dates']['occurredOffset'] or '?'),
+            'eventId=' + str(view['eventId']), 'streamId=' + str(view['streamId']),
+            'sequence=' + str(view['sequence']),
+            json.dumps(view['version'], ensure_ascii=False, sort_keys=True))))
+    rows.append('Local claims only. Hash-chain consistency does not authenticate actors or detect tail truncation or full regeneration.')
     return '\n'.join(rows)

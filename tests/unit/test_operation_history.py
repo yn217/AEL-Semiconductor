@@ -19,6 +19,31 @@ def event(seq, prev, **extra):
 
 
 class OperationHistoryTest(unittest.TestCase):
+    def test_render_distinguishes_versions_and_dates_without_authentication(self):
+        first = event(1, None)
+        second = dict(first, resultSnapshotId='s2', recordedAt='2026-12-02T00:00:00Z')
+        rows = oh.render([oh.normalize(first), oh.normalize(second)]).splitlines()
+        self.assertNotEqual(rows[0], rows[1])
+        self.assertIn('s2', rows[1])
+        self.assertIn('recordedAtUtc=2026-12-02', rows[1])
+        self.assertIn('occurredOffset=+09:00', rows[1])
+        self.assertIn('does not authenticate', rows[2])
+
+    def test_invalid_encoding_preserves_other_records_and_raw_is_detached(self):
+        record = event(1, None)
+        path = self.write([json.dumps(record)])
+        with path.open('ab') as stream:
+            stream.write(b'\xff\n' + json.dumps(record).encode() + b'\n')
+        original = path.read_bytes()
+        result = oh.load(path)
+        self.assertFalse(result['complete'])
+        self.assertEqual(len(result['events']), 2)
+        self.assertEqual(result['diagnostics'], [{'line': 2, 'code': 'invalid_utf8'}])
+        self.assertEqual(path.read_bytes(), original)
+        view = oh.normalize(record)
+        record['targetRefs'].append('REQ-2')
+        self.assertEqual(view['raw']['targetRefs'], ['REQ-1'])
+
     def test_invalid_stream_and_nonfinite_payload_do_not_break_chain_check(self):
         invalid = oh.normalize(dict(eventId="bad", streamId=[], sequence=1, eventHash="x"))
         nonfinite = oh.normalize(dict(eventId="nan", streamId="s", sequence=1,
