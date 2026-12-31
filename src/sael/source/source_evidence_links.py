@@ -20,6 +20,11 @@ DISPOSITIONS = ('NO_REQUIREMENT_CANDIDATE', 'OUT_OF_SCOPE_CANDIDATE', 'UNDETERMI
 _WS = re.compile(r'\s+')
 
 
+def _locator(link):
+    value = link.get('locator')
+    return value if isinstance(value, dict) else {}
+
+
 def normalize(text):
     """Whitespace-only normalization; never touches negation, digits, units or operators."""
     return _WS.sub(' ', text).strip()
@@ -170,6 +175,9 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
         diags.append('L1_ROLE_UNKNOWN')
     doc = manifest.get('documents', {}).get(link.get('documentRevisionId'))
     locator = link.get('locator') or {}
+    if not isinstance(locator, dict):
+        diags.append('L3_LOCATOR_MALFORMED')
+        locator = {}
     if doc is None:
         diags.append('L2_REVISION_UNKNOWN')
         loc = 'UNRESOLVED' if link.get('external') else 'INVALID'
@@ -221,12 +229,17 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
             loc = 'INVALID'
         else:
             loc = 'VERIFIED'
-            quote = _quote_status(text[s:e], link.get('quote', ''))
+            supplied_quote = link.get('quote')
+            if not isinstance(supplied_quote, str) or not supplied_quote.strip():
+                quote = 'MISMATCH'
+                diags.append('L4_QUOTE_MISSING_OR_MALFORMED')
+            else:
+                quote = _quote_status(text[s:e], supplied_quote)
             if quote == 'MISMATCH':
                 diags.append('L4_QUOTE_MISMATCH')
                 # Repetitive generated RTL can contain millions of matches.
                 # Return a bounded preview and explicitly report truncation.
-                ambiguous = find_occurrences(text, link.get('quote', ''), limit=65)
+                ambiguous = find_occurrences(text, supplied_quote, limit=65) if isinstance(supplied_quote, str) else []
                 candidates_truncated = len(ambiguous) > 64
                 ambiguous = ambiguous[:64]
             elif (quote_ambiguity[link['quote']] if quote_ambiguity is not None and link.get('quote') in quote_ambiguity
@@ -264,8 +277,9 @@ def _is_valid_support(link, res):
 
 
 def _dedupe_key(link):
-    loc = link.get('locator') or {}
-    location = (('TEXT_SPAN', loc.get('textView') or 'ORIGINAL', loc.get('offsetUnit'), loc.get('start'), loc.get('end'))
+    loc = _locator(link)
+    location = (('TEXT_SPAN', json.dumps([loc.get('textView') or 'ORIGINAL', loc.get('offsetUnit'),
+                                          loc.get('start'), loc.get('end')], sort_keys=True))
                 if loc.get('kind') == 'TEXT_SPAN' else json.dumps(loc, sort_keys=True, separators=(',', ':')))
     return (link.get('requirementDraftId'), link.get('requirementRevision'), link.get('fieldPath'),
             link.get('documentRevisionId'), link.get('occurrenceId'), location, link.get('role'))
@@ -314,7 +328,7 @@ def _quote_indexes(links, manifest):
     """Batch exact quote ambiguity checks for large shared text views."""
     groups = defaultdict(set)
     for link in links:
-        loc = link.get('locator') or {}
+        loc = _locator(link)
         q = link.get('quote')
         if loc.get('kind') == 'TEXT_SPAN' and isinstance(q, str) and len(q) >= 8:
             key = (link.get('documentRevisionId'), link.get('occurrenceId') if loc.get('textView') == 'OCCURRENCE' else None)
@@ -356,7 +370,7 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
     quote_indexes = _quote_indexes(links, manifest)
     by_field, by_section = defaultdict(list), defaultdict(list)
     for link in links:
-        loc = link.get('locator') or {}
+        loc = _locator(link)
         qkey = (link.get('documentRevisionId'), link.get('occurrenceId') if loc.get('textView') == 'OCCURRENCE' else None)
         res = inspect_link(link, manifest, requirements, current_revisions, role_field_map, quote_indexes.get(qkey))
         key = _dedupe_key(link)

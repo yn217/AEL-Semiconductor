@@ -28,6 +28,15 @@ def run(bits, exp=None, obs=None, **inj):
 
 
 class RasContract(unittest.TestCase):
+    def test_invalid_syndrome_evidence_cannot_pass(self):
+        exp = {name: "x" for name in ras.ASPECTS}
+        table = [dict(syndromeClass=[], classification="corrected", weight=1)]
+        result = ras.evaluate_case(SECDED, inj([1]), error_classes=table, expectations=exp, observed=exp)
+        self.assertIn("SYNDROME_MISSING", codes(result["findings"]))
+        self.assertEqual(result["verdict"], "unknown")
+        rows = (dict(syndromeClass="S", classification="corrected", weight=2) for _ in range(1))
+        self.assertIn("SYNDROME_CLASS_MISMATCH", codes(ras.check_error_classes(SECDED, rows, 2)))
+
     def test_invalid_guarantee_and_duplicate_bits_cannot_pass(self):
         exp = {name: 'x' for name in ras.ASPECTS}
         invalid = dict(SECDED, guaranteedCorrection=3, guaranteedDetection=2)

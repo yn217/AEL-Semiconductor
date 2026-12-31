@@ -37,6 +37,18 @@ REQS = {'R1': req(**{'/condition': 'EXPLICIT', '/effect': 'EXPLICIT'}),
 
 
 class LinkTest(unittest.TestCase):
+    def test_malformed_quote_and_locator_are_reported_without_navigation(self):
+        candidate = link('BAD', 'R1', '/effect', *A)
+        for quote in (None, 42, [], ''):
+            result = inspect_link(dict(candidate, quote=quote), MANIFEST, REQS)
+            self.assertEqual(result['quoteStatus'], 'MISMATCH')
+            self.assertIn('L4_QUOTE_MISSING_OR_MALFORMED', result['diagnostics'])
+        result = inspect_link(dict(candidate, locator=['invalid']), MANIFEST, REQS)
+        self.assertEqual(result['locationStatus'], 'UNRESOLVED')
+        self.assertIn('L3_LOCATOR_MALFORMED', result['diagnostics'])
+        ledger = build_ledger([dict(candidate, locator=['invalid'])], MANIFEST, REQS, [])
+        self.assertIn('L3_LOCATOR_MALFORMED', ledger['linkResults']['BAD']['diagnostics'])
+
     def test_approval_dropped_when_quote_or_field_is_invalid(self):
         for candidate in (link('E1', 'R1', '/effect', *A, quote='別の引用',
                                reviewStatus='APPROVED', approvedBy='reviewer'),

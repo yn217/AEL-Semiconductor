@@ -13,6 +13,15 @@ LEVEL = dict(FULL, triggerKind="level")
 
 
 class InterruptContract(unittest.TestCase):
+    def test_invalid_rules_do_not_produce_predictions(self):
+        for changes in (dict(polarity="invalid"), dict(triggerKind="invalid"),
+                        dict(maskStage="invalid")):
+            result = ic.step(dict(FULL, **changes), 0, 1, 0, mask=1)
+            self.assertEqual(result["pending"], U)
+        self.assertEqual(ic.step(dict(LEVEL, levelRenotify="invalid"), 0, 1, 0, 0, clear=1)["pending"], U)
+        self.assertEqual(ic.step(dict(FULL, resetPending=False), 0, 0, 0, 0, reset=1)["pending"], U)
+        self.assertIn("RESET_PENDING_UNKNOWN", [f["code"] for f in ic.check_source(dict(FULL, resetPending=False))])
+
     def test_d01_masked_event_pends_but_does_not_notify(self):
         o = ic.step(FULL, 0, 1, 0, mask=1)
         self.assertEqual((o["rawEvent"], o["pending"], o["mask"], o["irq"], o["ack"]), (1, 1, 1, 0, 0))

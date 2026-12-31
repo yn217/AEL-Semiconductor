@@ -42,7 +42,7 @@ def check_source(spec, csr_field=None, destination_domain=None, csr_register=Non
             f.append(dict(code=code))
     if spec.get("triggerKind") == "level" and spec.get("levelRenotify") not in LEVEL_RENOTIFY:
         f.append(dict(code="LEVEL_RENOTIFY_UNKNOWN"))
-    if spec.get("resetPending") not in (0, 1):
+    if type(spec.get("resetPending")) is not int or spec["resetPending"] not in (0, 1):
         f.append(dict(code="RESET_PENDING_UNKNOWN"))
     for item in f:
         item["status"] = UNKNOWN
@@ -132,7 +132,7 @@ def source_payload(source_id, spec, snapshot, profile, verification=None, **cros
 
 def _active(spec, event):
     polarity = spec.get("polarity")
-    if polarity is None:
+    if polarity not in POLARITIES:
         return UNKNOWN
     return int(event == (1 if polarity == "high" else 0))
 
@@ -143,7 +143,8 @@ def step(spec, pending, event, prev_event, mask, clear=0, reset=0):
                     ("clear", clear), ("reset", reset)):
         _bit(v, name)
     if reset:
-        nxt = spec["resetPending"] if spec.get("resetPending") in (0, 1) else UNKNOWN
+        reset_pending = spec.get("resetPending")
+        nxt = reset_pending if type(reset_pending) is int and reset_pending in (0, 1) else UNKNOWN
     else:
         nxt = _next_pending(spec, pending, event, prev_event, mask, clear)
     return dict(rawEvent=event, pending=nxt, mask=mask, irq=_irq(spec, nxt, mask), ack=clear)
@@ -152,7 +153,7 @@ def step(spec, pending, event, prev_event, mask, clear=0, reset=0):
 def _next_pending(spec, pending, event, prev_event, mask, clear):
     active = _active(spec, event)
     trigger = spec.get("triggerKind")
-    if trigger is None or active == UNKNOWN:
+    if trigger not in TRIGGERS or active == UNKNOWN:
         return UNKNOWN
     if trigger == "edge":
         raised = int(active == 1 and _active(spec, prev_event) == 0)
@@ -160,13 +161,13 @@ def _next_pending(spec, pending, event, prev_event, mask, clear):
         raised = active
     if raised and mask:
         stage = spec.get("maskStage")
-        if stage is None:
+        if stage not in MASK_STAGES:
             return UNKNOWN
         if stage == "pending_gate":
             raised = 0
     if trigger == "level" and clear and raised:
         renotify = spec.get("levelRenotify")
-        if renotify is None:
+        if renotify not in LEVEL_RENOTIFY:
             return UNKNOWN
         if renotify == "stay_clear":
             raised = 0

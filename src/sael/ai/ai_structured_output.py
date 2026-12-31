@@ -196,7 +196,7 @@ def _check_ast_shape(node, ptr, policy):
     if not isinstance(node, dict) or "op" not in node:
         raise Reject("L6", "AST_NOT_NODE", ptr)
     op = node["op"]
-    if op not in AST_OPS:
+    if not isinstance(op, str) or op not in AST_OPS:
         raise Reject("L6", "AST_UNKNOWN_OP", ptr, str(op))
     if op == "symbol":
         if set(node) != {"op", "name"}:
@@ -207,7 +207,9 @@ def _check_ast_shape(node, ptr, policy):
         if set(node) != {"op", "value"}:
             raise Reject("L6", "AST_BAD_SHAPE", ptr)
         v = node["value"]
-        sized = isinstance(v, dict) and set(v) == {"value", "width", "signed"}
+        sized = (isinstance(v, dict) and set(v) == {"value", "width", "signed"}
+                 and type(v["value"]) is int and type(v["width"]) is int and v["width"] > 0
+                 and type(v["signed"]) is bool)
         if not (isinstance(v, (bool, int, str)) or sized):
             raise Reject("L6", "AST_BAD_LITERAL", ptr + "/value")
         return

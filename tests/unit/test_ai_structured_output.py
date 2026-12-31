@@ -150,6 +150,9 @@ class SchemaTests(unittest.TestCase):
             r["requirements"][0]["effect"] = node
             return r
         check_code(self, with_effect({"op": "xor", "args": []}), "AST_UNKNOWN_OP")
+        check_code(self, with_effect({"op": [], "args": []}), "AST_UNKNOWN_OP")
+        check_code(self, with_effect({"op": "literal", "value": {"value": 1, "width": 0, "signed": False}}),
+                   "AST_BAD_LITERAL")
         check_code(self, with_effect({"op": "eq", "args": [{"op": "literal", "value": 1}]}), "AST_ARITY")
         check_code(self, with_effect({"op": "not", "args": [{"op": "literal", "value": 1.5}]}), "AST_BAD_LITERAL")
         check_code(self, with_effect({"op": "and", "args": [{"op": "symbol", "name": "a"}]}), "AST_ARITY")

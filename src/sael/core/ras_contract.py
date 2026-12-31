@@ -104,11 +104,12 @@ def guarantee_for_weight(protection, weight):
 def check_error_classes(protection, error_classes, weight=None):
     """Syndrome-to-classification table: valid vocabulary, no conflicting duplicates, and (when a weight is given)
     agreement with the stated guarantee. Outside the guarantee any class is unspecified, so no mismatch is reported."""
+    error_classes = list(error_classes)
     findings, seen = [], {}
     for entry in error_classes:
         label = _label(entry)
         syndrome, cls = entry.get("syndromeClass"), entry.get("classification")
-        if syndrome is None:
+        if not isinstance(syndrome, str) or not syndrome:
             findings.append(dict(code="SYNDROME_MISSING", **label))
             continue
         if cls not in CLASSIFICATIONS:
@@ -120,7 +121,7 @@ def check_error_classes(protection, error_classes, weight=None):
         expected = guarantee_for_weight(protection, weight)
         if expected in ("corrected", "detected_uncorrectable", "no_error"):
             for entry in error_classes:
-                if entry.get("weight") == weight and entry.get("classification") in CLASSIFICATIONS \
+                if _int(entry.get("weight")) and entry["weight"] == weight and entry.get("classification") in CLASSIFICATIONS \
                         and entry["classification"] != expected:
                     findings.append(dict(code="SYNDROME_CLASS_MISMATCH", syndromeClass=entry.get("syndromeClass"),
                                          expected=expected, actual=entry["classification"], **_label(entry)))
@@ -157,7 +158,7 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
     invalid_input = any(f["code"] in ("BAD_WIDTH", "BAD_GUARANTEE", "GUARANTEE_EXCEEDS_WIDTH",
                          "CORRECTION_EXCEEDS_DETECTION", "BAD_BIT_POSITIONS", "DUPLICATE_BIT_POSITION",
                          "BIT_OUT_OF_RANGE", "TARGET_NOT_PROTECTED", "INJECTION_POINT_UNKNOWN",
-                         "LAYOUT_WIDTH_MISMATCH") for f in findings)
+                         "LAYOUT_WIDTH_MISMATCH", "SYNDROME_MISSING", "CLASSIFICATION_UNKNOWN") for f in findings)
     aspects = {}
     for name in ASPECTS:
         if stale:
