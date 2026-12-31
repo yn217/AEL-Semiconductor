@@ -13,7 +13,7 @@ class AddressSpacePreviewTests(unittest.TestCase):
         self.space = dict(snapshotId='S', profileId='P', specVersion='V', addressBits=8,
                           accessWidths=[2], regions=[dict(id='R', base=4, size=4, targetRef='T',
                           sourceAnchors=['A'], permissions=dict(read=True, write=False))])
-        self.model = SimpleNamespace(profile='P', by_kind={'VerificationObligation': [
+        self.model = SimpleNamespace(snapshot_id='S', profile='P', by_kind={'VerificationObligation': [
             dict(id='O', kind='VerificationObligation', snapshotId='S', profileId='P', specVersion='V')]})
         self.args = dict(table_id='T', snapshot='S', profile='P', spec_version='V')
 
@@ -29,6 +29,9 @@ class AddressSpacePreviewTests(unittest.TestCase):
         self.assertTrue(all(not r['verified'] for r in result['decisionRows']))
 
     def test_scope_and_cursor_are_bound(self):
+        self.model.snapshot_id = 'old'
+        self.assertEqual(preview_address_space(self.space, self.model, **self.args)['status'], 'stale')
+        self.model.snapshot_id = 'S'
         first = preview_address_space(self.space, self.model, **self.args, page_size=1)
         self.assertFalse(first['cursor']['exhausted'])
         self.assertEqual(preview_address_space(self.space, self.model, **dict(self.args, snapshot='old'))['status'], 'stale')

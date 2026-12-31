@@ -21,7 +21,8 @@ def preview_address_space(space, model, *, table_id, snapshot, profile, spec_ver
         return dict(status='unknown', reason='scope_undefined')
     if (not isinstance(space, dict) or
         (space.get('snapshotId'), space.get('profileId'), space.get('specVersion')) !=
-            (snapshot, profile, spec_version) or getattr(model, 'profile', None) != profile):
+            (snapshot, profile, spec_version) or
+        (getattr(model, 'snapshot_id', None), getattr(model, 'profile', None)) != (snapshot, profile)):
         return dict(status='stale', reason='scope_mismatch')
     obligations = [o for o in model.by_kind.get('VerificationObligation', [])
                    if o.get('kind') == 'VerificationObligation'
