@@ -203,18 +203,34 @@ class BulkPreview:
 
 def bulk_preview(items):
     """Fix member IDs and digest. Excluded members carry reasons; members must show their differences."""
-    ids, excluded, diffs = [], {}, {}
+    ids, excluded, diffs, signatures, seen = [], {}, {}, {}, set()
     for item in items:
         o, attrs = item['obligation'], item['attrs']
+        if o.id in seen:
+            raise ReviewError('Duplicate bulk obligation')
+        seen.add(o.id)
         reasons = bulk_ineligible(o, attrs)
+        if any(k not in attrs for k in GROUP_KEY):
+            reasons.append('incomplete classification')
+        elif (attrs['reviewKind'], attrs['scope'], attrs['targetRevision'], attrs['policyRevision']) != (
+                o.review_kind, o.scope, o.target_revision, o.policy_revision):
+            reasons.append('classification revision mismatch')
         if reasons:
             excluded[o.id] = reasons
             continue
         ids.append(o.id)
         diffs[o.id] = attrs.get('override')
+        signatures[o.id] = [o.version, o.target_revision, o.policy_revision, o.required_roles,
+                            o.required_evidence, o.evidence_present, o.expected_decisions, o.author,
+                            o.severity, attrs]
     ids = tuple(sorted(ids))
-    versions = {item['obligation'].id: (item['obligation'].version, item['obligation'].target_revision) for item in items}
-    return BulkPreview(ids, _digest([ids, [versions[i] for i in ids]]), excluded, diffs)
+    by_id = {item['obligation'].id: item for item in items}
+    def group_signature(item):
+        o, attrs = item['obligation'], item['attrs']
+        return [*[attrs[k] for k in GROUP_KEY], o.required_roles, o.required_evidence, o.expected_decisions]
+    if ids and any(group_signature(by_id[i]) != group_signature(by_id[ids[0]]) for i in ids[1:]):
+        raise ReviewError('Bulk obligations are not equivalent; split the group')
+    return BulkPreview(ids, _digest([ids, [signatures[i] for i in ids], excluded]), excluded, diffs)
 
 
 def bulk_commit(preview, items, d, *, actor_roles, idempotency_key, confirmed):

@@ -124,7 +124,10 @@ class HumanReviewTest(unittest.TestCase):
             hr.close_with_commit_only(o)
 
     def items(self, n=3, **attrs):
-        return [dict(obligation=ob('O%d' % i), attrs=dict(reviewKind='REV-H011', condition='reset', **attrs)) for i in range(n)]
+        classification = dict.fromkeys(hr.GROUP_KEY)
+        classification.update(reviewKind='REV-H011', condition='reset', scope='ip', targetRevision='R1', policyRevision='RP-1')
+        classification.update(attrs)
+        return [dict(obligation=ob('O%d' % i), attrs=dict(classification)) for i in range(n)]
 
     def test_bulk_flow(self):
         items = self.items()
@@ -147,12 +150,24 @@ class HumanReviewTest(unittest.TestCase):
                  dict(obligation=ob('C'), attrs={'conflict': True}), dict(obligation=ob('D', evidence_present=()), attrs={}),
                  dict(obligation=ob('E'), attrs={})]
         p = hr.bulk_preview(items)
-        self.assertEqual(p.ids, ('E',))
-        self.assertEqual(set(p.excluded), {'A', 'B', 'C', 'D'})
-        items[4] = dict(obligation=ob('E', author='bob'), attrs={})
+        self.assertEqual(p.ids, ())
+        self.assertEqual(set(p.excluded), {'A', 'B', 'C', 'D', 'E'})
+        items[4] = dict(obligation=ob('E', author='bob'), attrs=self.items(1)[0]['attrs'])
         p2 = hr.bulk_preview(items)
         with self.assertRaises(hr.ReviewError):
             hr.bulk_commit(p2, items, dict(decision='APPROVE', actor='bob'), actor_roles=('DOMAIN_OWNER',),
+                           idempotency_key='b', confirmed=True)
+
+    def test_bulk_rejects_different_conditions_and_changed_evidence(self):
+        items = self.items()
+        preview = hr.bulk_preview(items)
+        items[1]['attrs']['clockDomain'] = 'other'
+        with self.assertRaises(hr.ReviewError):
+            hr.bulk_preview(items)
+        items[1]['attrs']['clockDomain'] = None
+        items[1]['attrs']['override'] = 'new evidence'
+        with self.assertRaises(hr.ReviewError):
+            hr.bulk_commit(preview, items, dict(decision='APPROVE', actor='bob'), actor_roles=('DOMAIN_OWNER',),
                            idempotency_key='b', confirmed=True)
 
     def test_summary_separates_sources(self):
