@@ -6521,11 +6521,20 @@ class Handler(BaseHTTPRequestHandler):
                     context = drafts.load(model)
                     if "case" not in params:
                         context.pop("records")
+                        context.pop("sourceBases", None)
                         return self.send(encode(context))
                     _, cases, _ = drafts.source(model)
                     original = cases[params["case"]]
                     context["case"] = context["records"].get(original["id"], dict(original, lifecycle="draft",
                                                                                  baseSnapshotId=model.snapshot_id))
+                    bases = context.pop("sourceBases", {})
+                    if context["stale"]:
+                        context["currentSource"] = dict(original, lifecycle="draft", baseSnapshotId=model.snapshot_id)
+                        context["rebaseItems"] = [
+                            dict(id=key, base=bases.get(key), candidate=value,
+                                 current=dict(cases[key], lifecycle="draft", baseSnapshotId=model.snapshot_id)
+                                 if key in cases else None)
+                            for key, value in context["records"].items()]
                     del context["records"]
                     return self.send(encode(context))
                 except KeyError:
@@ -8088,7 +8097,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(result))
             if self.path == "/api/v1/interaction-record-draft":
                 from sael.combination import interaction_record_drafts as drafts
-                if set(body) != {"snapshotId", "baseDigest", "revision", "case", "reason", "rebase"}:
+                required = {"snapshotId", "baseDigest", "revision", "case", "reason", "rebase"}
+                if set(body) not in (required, required | {"reviewed"}):
                     return self.error(400, "Invalid interaction record request")
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
@@ -8099,7 +8109,8 @@ class Handler(BaseHTTPRequestHandler):
                         model = self.state.publish(model)
                     try:
                         result = drafts.save(model, snapshot=body["snapshotId"], base_digest=body["baseDigest"],
-                            revision=body["revision"], case=body["case"], reason=body["reason"], rebase=body["rebase"])
+                            revision=body["revision"], case=body["case"], reason=body["reason"],
+                            rebase=body["rebase"], reviewed=body.get("reviewed"))
                     except drafts.DecisionDraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))

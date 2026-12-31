@@ -70,7 +70,7 @@ def validate(model, case, originals, operations):
             raise ValueError("Unresolved resource")
 
 
-def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False):
+def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False, reviewed=None):
     operations, originals, digest = source(model)
     if snapshot != model.snapshot_id or base_digest != digest:
         raise DecisionDraftConflict("Source or snapshot changed")
@@ -95,6 +95,11 @@ def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False):
             raise DecisionDraftConflict("Explicit rebase required")
         overrides = dict(previous["records"]) if previous else {}
         if rebase:
+            # Every retained override is rebased together. Require explicit
+            # acknowledgement of each one, including older drafts without a base.
+            if (not isinstance(reviewed, list) or not all(isinstance(k, str) for k in reviewed)
+                    or set(reviewed) != set(overrides) | {case["id"]}):
+                raise DecisionDraftConflict("Review all retained interaction candidates before rebasing")
             overrides = {key: dict(value, baseSnapshotId=snapshot) for key, value in overrides.items()}
         overrides[case["id"]] = case
         if len(_json(overrides).encode()) > 16 * 1024 * 1024:
@@ -102,7 +107,9 @@ def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False):
         if rebase:
             for item in overrides.values():
                 validate(model, item, originals, operations)
+        bases = {key: dict(originals[key], lifecycle="draft", baseSnapshotId=snapshot) for key in overrides}
         payload = dict(revision=current + 1, baseDigest=digest, snapshotId=snapshot, records=overrides,
+                       sourceBases=bases,
                        reason=reason.strip(), status="draft", createdAt=datetime.now(timezone.utc).isoformat())
         db.execute("INSERT INTO interaction_record_revision VALUES (?,?,?)", (model.profile, current + 1, _json(payload)))
         return payload
