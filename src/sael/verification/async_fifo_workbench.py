@@ -39,15 +39,39 @@ def _span(lines, span):
 
 def _sync_structure(text):
     """Conservative structural check of the two first-stage fanouts."""
-    lines = [line.split("//", 1)[0].strip() for line in text.splitlines()]
+    clean = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    clean = "\n".join(line.split("//", 1)[0] for line in clean.splitlines())
+    lines = [line.strip() for line in clean.splitlines()]
     allowed = {
         "wq1_rgray": ("logic [PTR_W-1:0] wq1_rgray, wq2_rgray;", "wq1_rgray <= '0;",
                        "wq1_rgray <= rgray;", "wq2_rgray <= wq1_rgray;"),
         "rq1_wgray": ("logic [PTR_W-1:0] rq1_wgray, rq2_wgray;", "rq1_wgray <= '0;",
                        "rq1_wgray <= wgray;", "rq2_wgray <= rq1_wgray;"),
     }
-    return all(all(line in allowed[name] for line in lines if re.search(r"\b" + name + r"\b", line))
-               and all(lines.count(line) == 1 for line in allowed[name]) for name in allowed)
+    def clocked_block(first, second, clock, reset):
+        pattern = r"\balways_ff\s*@\s*\(([^)]*)\)\s*begin\b"
+        matches = []
+        for match in re.finditer(pattern, clean):
+            depth, end = 1, None
+            for token in re.finditer(r"\b(begin|end)\b", clean[match.end():]):
+                depth += 1 if token.group(1) == "begin" else -1
+                if depth == 0:
+                    end = match.end() + token.start()
+                    break
+            if end is None:
+                continue
+            body = clean[match.end():end]
+            if re.search(r"\b" + first + r"\s*<=", body):
+                sensitivity = re.sub(r"\s+", " ", match.group(1).strip())
+                matches.append(sensitivity == f"posedge {clock} or negedge {reset}"
+                               and f"if (!{reset})" in body
+                               and bool(re.search(r"\b" + second + r"\s*<=\s*" + first + r"\s*;", body)))
+        return matches == [True]
+
+    return (all(all(line in allowed[name] for line in lines if re.search(r"\b" + name + r"\b", line))
+                and all(lines.count(line) == 1 for line in allowed[name]) for name in allowed)
+            and clocked_block("wq1_rgray", "wq2_rgray", "wclk", "w_ready")
+            and clocked_block("rq1_wgray", "rq2_wgray", "rclk", "r_ready"))
 
 
 def inspect_fifo(model):

@@ -14,6 +14,19 @@ from sael.verification.async_fifo_workbench import inspect_fifo, receipt_bytes, 
 
 
 class AsyncFifoInspectionEvidenceTests(unittest.TestCase):
+    def test_sync_stages_require_their_destination_clock_and_reset(self):
+        from sael.verification.async_fifo_workbench import _sync_structure
+        rtl = (ROOT / "examples/async_fifo/rtl/async_fifo.sv").read_text(encoding="utf8")
+        self.assertTrue(_sync_structure(rtl))
+        for label, clock, reset in (("p_sync_r2w", "wclk", "w_ready"),
+                                    ("p_sync_w2r", "rclk", "r_ready")):
+            original = f"always_ff @(posedge {clock} or negedge {reset}) begin : {label}"
+            self.assertIn(original, rtl)
+            self.assertFalse(_sync_structure(rtl.replace(original,
+                f"always_ff @(posedge wrong_clk or negedge {reset}) begin : {label}")))
+            self.assertFalse(_sync_structure(rtl.replace(original,
+                f"always_ff @(posedge {clock} or negedge wrong_reset) begin : {label}")))
+
     def test_receipt_import_and_stale_rejection(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
