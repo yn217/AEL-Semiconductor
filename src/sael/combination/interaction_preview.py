@@ -233,13 +233,8 @@ def interaction_observation(model, case_id, expectation_id):
     return matches[0], digest
 
 
-def case_gaps(model, case):
-    """Spec-side gap codes for one case; empty means every expectation is stated and anchored.
-
-    A case without any expectation is its own gap: absence is never read as PASS.
-    """
-    if not case['expectations']:
-        return ['no_expectation']
+def _spec_anchors(model, case):
+    """Resolve the same specification basis for list filters and gap records."""
     anchors = {}
     for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
         record = model.records.get(key)
@@ -247,7 +242,17 @@ def case_gaps(model, case):
                 and (case.get('kind') != 'InteractionCase' or
                      model.records.get(record['artifact'], {}).get('artifactKind') == 'spec')):
             anchors[key] = True
-    findings = interaction_diagnostics(case['expectations'], anchors)
+    return anchors
+
+
+def case_gaps(model, case):
+    """Spec-side gap codes for one case; empty means every expectation is stated and anchored.
+
+    A case without any expectation is its own gap: absence is never read as PASS.
+    """
+    if not case['expectations']:
+        return ['no_expectation']
+    findings = interaction_diagnostics(case['expectations'], _spec_anchors(model, case))
     findings.extend(sequence_diagnostics(case['steps'], case['expectations']))
     return sorted({f['code'] for f in findings})
 
@@ -281,12 +286,7 @@ def gap_candidates(model, group=None, *, case_id=None):
         if not expectations:
             findings = [dict(code='no_expectation', expectationIds=[])]
         else:
-            anchors = {}
-            for key in {a for e in expectations for a in e['sourceAnchorRefs']}:
-                record = model.records.get(key)
-                if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
-                    anchors[key] = True
-            findings = interaction_diagnostics(expectations, anchors)
+            findings = interaction_diagnostics(expectations, _spec_anchors(model, case))
             findings.extend(sequence_diagnostics(case['steps'], expectations))
         for finding in findings:
             kind = GAP_GROUPS[finding['code']]
