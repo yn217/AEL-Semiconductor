@@ -57,7 +57,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_cycle(self):
         a = fifo("1.0", dependencies=[{"templateId": "b", "version": "1"}])
-        b = {"templateId": "b", "version": "1", "kind": "x",
+        b = {"templateId": "b", "version": "1", "kind": "x", "status": "approved",
              "dependencies": [{"templateId": "sync_fifo", "version": "1.0"}]}
         c = T.Catalog([a, b])
         d = [x for x in T.check_dependencies(c, a) if x["code"] == "CAT-003"]
@@ -97,6 +97,23 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result["status"], T.UNKNOWN)
         self.assertEqual(result["diagnostics"][0]["code"], "CAT-002")
         self.assertEqual(T.evaluate(c, c.get("sync_fifo", "1.0"), inst())["status"], T.INCOMPATIBLE)
+
+    def test_invalid_release_and_unapproved_dependencies(self):
+        for release in (fifo(""), fifo("1", status=None), fifo("1", kind=None)):
+            with self.assertRaises(ValueError):
+                T.Catalog([release])
+        dep = fifo("1", templateId="dep", status="revoked")
+        root = fifo("1", dependencies=[dict(templateId="dep", version="1")])
+        c = T.Catalog([root, dep])
+        result = T.evaluate(c, root, inst())
+        self.assertEqual(result["status"], T.INCOMPATIBLE)
+        self.assertIn("CAT-012", [d["code"] for d in result["diagnostics"]])
+
+    def test_invalid_domain_and_width_remain_unknown(self):
+        release = fifo("1", parameters=[dict(id="DEPTH", type="integer", domain=[9, 1])],
+                       ports=[dict(name="push", direction="in", width=-1)])
+        result = T.evaluate(T.Catalog([release]), release, inst())
+        self.assertEqual(result["status"], T.UNKNOWN)
 
 
 if __name__ == "__main__":

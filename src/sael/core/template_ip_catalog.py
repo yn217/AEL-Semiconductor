@@ -27,6 +27,10 @@ class Catalog:
             self.add(r)
 
     def add(self, release):
+        if (not isinstance(release, dict) or any(not isinstance(release.get(k), str) or not release[k].strip()
+                for k in ("templateId", "version", "kind")) or
+                release.get("status") not in ("draft", "reviewed", "approved", "deprecated", "revoked")):
+            raise ValueError("valid template identity, kind and status required")
         key = _ref(release)
         if key in self._r:
             raise ValueError("release already registered: %s@%s" % key)
@@ -60,6 +64,10 @@ def check_dependencies(catalog, release):
                                    target="%s@%s" % (dep.get("templateId"), dep.get("version")),
                                    requiredBy="%s@%s" % key, retry=False))
             else:
+                if found.get("status") == "revoked":
+                    diags.append(_diag("CAT-012", "dependency revoked", target="%s@%s" % _ref(found)))
+                elif found.get("status") != "approved":
+                    diags.append(_diag("dependency_unconfirmed", "dependency not approved", target="%s@%s" % _ref(found)))
                 walk(found, path + [key])
 
     walk(release, [])
@@ -84,7 +92,12 @@ def check_parameters(release, values):
         t, dom = p.get("type"), p.get("domain")
         if t in ("integer", "bitvector"):
             ok = isinstance(v, int) and not isinstance(v, bool)
-            if ok and isinstance(dom, (list, tuple)) and len(dom) == 2:
+            valid_domain = (isinstance(dom, (list, tuple)) and len(dom) == 2 and
+                            all(type(x) is int for x in dom) and dom[0] <= dom[1])
+            if not valid_domain:
+                missing.append(pid + ":domain")
+                continue
+            if ok:
                 ok = dom[0] <= v <= dom[1]
         elif t == "boolean":
             ok = isinstance(v, bool)
@@ -108,7 +121,7 @@ def check_ports(release, instance_ports):
         if have.get("direction") != want.get("direction"):
             diags.append(_diag("CAT-005", "direction mismatch", target=want["name"]))
         w = have.get("width")
-        if w is None:
+        if type(want.get("width")) is not int or want["width"] <= 0 or type(w) is not int or w <= 0:
             unknown.append(want["name"])
         elif w != want.get("width"):
             diags.append(_diag("CAT-005", "width mismatch", target=want["name"],
@@ -136,6 +149,9 @@ def evaluate(catalog, release, instance):
     elif release.get("status") == "deprecated":
         diags.append(_diag("note", "deprecated release"))
         state = CONDITIONAL
+    elif release.get("status") != "approved":
+        diags.append(_diag("release_unconfirmed", "release is not approved"))
+        state = UNKNOWN
     if instance.get("kind") != release.get("kind"):
         diags.append(_diag("not_applicable", "kind differs", expected=release.get("kind"),
                            actual=instance.get("kind")))
@@ -145,9 +161,9 @@ def evaluate(catalog, release, instance):
         dd = check_dependencies(catalog, release)
         ptd, unk = check_ports(release, instance.get("ports") or {})
         diags += pd + dd + ptd
-        if pd or ptd or any(d["code"] == "CAT-003" for d in dd):
+        if pd or ptd or any(d["code"] in ("CAT-003", "CAT-012") for d in dd):
             state = INCOMPATIBLE
-        if any(d["code"] == "CAT-001" for d in dd) and state != INCOMPATIBLE:
+        if any(d["code"] in ("CAT-001", "dependency_unconfirmed") for d in dd) and state != INCOMPATIBLE:
             state = UNKNOWN
         facts = instance.get("facts") or {}
         for a in release.get("assumptions") or []:
