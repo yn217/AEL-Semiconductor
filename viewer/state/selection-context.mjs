@@ -427,6 +427,11 @@ export function createSelectionContext(project,{cacheMaxBytes=4*1024*1024,cacheE
   }
 }
 
+// Cursor position and sampling phase are local to an event visit.
+export function temporalVisitIdentity(time){
+  return time?JSON.stringify([time.snapshotId,time.profileId,time.instanceId,time.domainId,time.runId??null,time.eventId]):null
+}
+
 // Explicit history entries let callers group a multi-pane navigation as one visit.
 export function createSelectionHistory(context,limit=64){
   let entries=[],index=-1
@@ -434,7 +439,9 @@ export function createSelectionHistory(context,limit=64){
   function visit(){
     const next=context.checkpoint()
     // Scroll, focus and pane preferences update the current visit in place.
-    const visitIdentity=({paneViews,...selection})=>JSON.stringify(selection)
+    const visitIdentity=({identity,primary,mode,condition,temporal,comparison})=>JSON.stringify([
+      identity,primary?[primary.kind,primary.id,primary.scope??null,primary.revisionId??null]:null,
+      mode,condition,temporalVisitIdentity(temporal),comparison])
     if(index>=0&&visitIdentity(entries[index])===visitIdentity(next)){
       entries[index]=next
       return false

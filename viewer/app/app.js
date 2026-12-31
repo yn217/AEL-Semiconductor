@@ -11,7 +11,7 @@ import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
 import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
-import {createSelectionContext,createSelectionChangePublisher,describeSelection} from '../state/selection-context.mjs'
+import {createSelectionContext,createSelectionChangePublisher,describeSelection,temporalVisitIdentity} from '../state/selection-context.mjs'
 import {readWorkspaceDeepLink} from '../state/workspace-deep-link.mjs'
 import {createNavigationIntents} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
@@ -2613,14 +2613,14 @@ function recordView(jump){
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.selectionSync!==selectionSync||prev.candidatePreview!==candidatePreview||
-       prev.pinned!==pinned||JSON.stringify(prev.selectionCheckpoint?.temporal??null)!==JSON.stringify(selectionContext.value().temporal)||JSON.stringify(prev.selectionCheckpoint?.condition??null)!==JSON.stringify(selectionContext.value().condition)||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
+       prev.pinned!==pinned||temporalVisitIdentity(prev.selectionCheckpoint?.temporal)!==temporalVisitIdentity(selectionContext.value().temporal)||JSON.stringify(prev.selectionCheckpoint?.condition??null)!==JSON.stringify(selectionContext.value().condition)||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
       // Layout changes update the current visit. Target and work changes create a visit.
       const layoutOnly=!!prev&&prev.current===current&&prev.raw===raw&&prev.follow===follow&&
         prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&
-        JSON.stringify(prev.selectionCheckpoint?.temporal??null)===JSON.stringify(selectionContext.value().temporal)&&JSON.stringify(prev.selectionCheckpoint?.condition??null)===JSON.stringify(selectionContext.value().condition)&&prev.assertions===assertions&&
+        temporalVisitIdentity(prev.selectionCheckpoint?.temporal)===temporalVisitIdentity(selectionContext.value().temporal)&&JSON.stringify(prev.selectionCheckpoint?.condition??null)===JSON.stringify(selectionContext.value().condition)&&prev.assertions===assertions&&
         prev.rightKind===rightKind&&prev.selectedPattern===selectedPattern&&prev.selectedCheckpoint===selectedCheckpoint&&
         prev.leftPattern===leftPattern&&prev.leftRtlFollow===leftRtlFollow&&prev.leftRtlPreviewOwner===leftRtlPreviewOwner&&
         prev.matrixGap===matrixGap&&prev.jump===jump&&prev.tabId===(artifactTabs.current?.id||null)&&
@@ -2636,6 +2636,9 @@ function recordView(jump){
       else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
       bookmark(!layoutOnly&&pos>0,key)
+    }else if(prev){
+      // Keep local cursor and pane state current without adding a visit.
+      prev.selectionCheckpoint=selectionContext.checkpoint()
     }
   }
   $('back').disabled=pos<=0
