@@ -35,6 +35,19 @@ class OrdinalBoundaryProbe:
             result[key] = values[digit]
         return result
 
+    def position(self, selection):
+        """Invert mixed-radix selection without enumerating the space."""
+        if not isinstance(selection, dict) or set(selection) != {key for key, _ in self.axes}:
+            raise ValueError("Invalid row selection")
+        position = 0
+        for key, values in self.axes:
+            try:
+                digit = values.index(selection[key])
+            except ValueError:
+                raise ValueError("Invalid row selection") from None
+            position = position * len(values) + digit
+        return position
+
     def inspect(self, page, requested_start, size, filtered=False):
         start = ordinal(requested_start)
         if type(size) is not int or not 1 <= size <= 100 or start > self.total:
@@ -53,6 +66,12 @@ class OrdinalBoundaryProbe:
             end = start + scanned
             if len(rows) > scanned:
                 raise ValueError("More results than scanned")
+            previous = start - 1
+            for row in rows:
+                position = self.position(row.get("selections"))
+                if not start <= position < end or position <= previous:
+                    raise ValueError("Filtered row outside scan or out of order")
+                previous = position
         else:
             end = min(self.total, start + size)
             if len(rows) != end-start:

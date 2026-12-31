@@ -36,6 +36,16 @@ class BoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe.inspect(page, "0", 2)
 
+    def test_filtered_rows_must_be_unique_ordered_and_inside_scan(self):
+        probe = OrdinalBoundaryProbe([("A", ("0", "1")), ("B", ("0", "1"))])
+        page = dict(total="4", start="1", next="3", scanned=2, constraintsEvaluated=False,
+                    rows=[dict(selections=probe.selection(i)) for i in (1, 2)])
+        self.assertEqual(probe.inspect(page, "1", 2, True)["remaining"], "1")
+        for positions in ((0, 1), (1, 1), (2, 1), (1, 3)):
+            page["rows"] = [dict(selections=probe.selection(i)) for i in positions]
+            with self.assertRaises(ValueError):
+                probe.inspect(page, "1", 2, True)
+
 
 if __name__ == "__main__":
     unittest.main()

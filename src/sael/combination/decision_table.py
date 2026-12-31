@@ -548,6 +548,8 @@ class DecisionTablePreview:
             raise ValueError("Invalid decision filter")
         ordered = [(axis, [filters[axis]] if axis in filters else values) for axis, values in self.ordered]
         total = prod(len(values) for _, values in ordered)
+        if start > total:
+            raise ValueError("Decision page start exceeds filtered total")
         rows = []
         bounded = bool(search or gaps_only)
         cursor = start

@@ -20,6 +20,9 @@ class LivePreviewBoundaryTests(unittest.TestCase):
         self.assertEqual(probe.inspect(last, str(probe.total-2), 5)["remaining"], "0")
         empty = preview.page(start, 3, search="not-present")
         self.assertEqual(probe.inspect(empty, str(start), 3, True)["next"], str(start+1000))
+        self.assertEqual(preview.page(probe.total, 1)["rows"], [])
+        with self.assertRaises(ValueError):
+            preview.page(probe.total + 1, 1)
 
     def test_reject_cursor_past_end(self):
         probe = OrdinalBoundaryProbe([("A", ("0", "1"))])
