@@ -47,6 +47,10 @@ def approve_registered(model, action_id, expected_digest, expected_snapshot, act
     action = model.records.get(action_id)
     if not action or action.get("kind") != "GapAction":
         raise ValueError("A registered GapAction is required")
+    from sael.combination.gap_record import invalid_action_chains
+    invalid = invalid_action_chains([r for r in model.records.values() if r.get("kind") == "GapAction"])
+    if action_id in invalid:
+        raise GapConflict("Gap action history is invalid or branched")
     gap = model.records.get(action["gapRef"])
     if not gap or gap.get("kind") != "GapRecord" or gap["profileId"] != model.profile:
         raise ValueError("A canonical gap in the selected profile is required")

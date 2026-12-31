@@ -68,6 +68,10 @@ class GapApprovalTest(unittest.TestCase):
         m.root, m.fatal, m.snapshot_id = root, False, 'CURRENT'
         m.records.update({GAP['id']: GAP, ACTION['id']: ACTION})
         install_gap_policy(root)
+        m.records['GACT-BRANCH'] = dict(ACTION, id='GACT-BRANCH')
+        with self.assertRaisesRegex(GapConflict, 'branched'):
+            approve_registered(m, ACTION['id'], DIGEST, 'CURRENT', 'reviewer', True)
+        del m.records['GACT-BRANCH']
         with patch('sael.review.gap_approval.anchor_basis', return_value=dict(approvable=True)):
             with self.assertRaises(GapConflict):
                 approve_registered(m, ACTION['id'], DIGEST, 'OLD', 'reviewer', True)
