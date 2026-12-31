@@ -16,6 +16,25 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationIndexBuildTest(unittest.TestCase):
+    def test_invalid_phase_is_not_indexed_as_an_operation_pair(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        records = [c["record"] for c in cases if c["valid"] and c["record"]["kind"] in
+                   ("OperationDefinition", "InteractionCase")]
+        case = next(r for r in records if r["kind"] == "InteractionCase")
+        case["occurrences"][0]["phaseId"] = "MISSING-PHASE"
+        rows = [dict(entity_id=r["id"], kind=r["kind"], title=r["title"], revision=r["revision"],
+                     content_digest=digest(r), source_path="fixture.json", json=json.dumps(r)) for r in records]
+        snap = dict(snapshot_id="S", project_id="P", revision="r", dirty=0, profile_id="default",
+                    profile_digest="d", parser_version="1", schema_version=1, created_at="now")
+        with TemporaryDirectory() as folder:
+            live = Path(folder) / "live.db"
+            index.build_index(live, snap, {"record": rows})
+            with closing(sqlite3.connect(live)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_occurrence WHERE case_id=? AND occurrence_id=?",
+                                            (case["id"], case["occurrences"][0]["id"])).fetchone()[0], 0)
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_pair WHERE case_id=?",
+                                            (case["id"],)).fetchone()[0], 0)
+
     def test_same_snapshot_rejects_changed_typed_projection(self):
         cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
         record = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "OperationDefinition")

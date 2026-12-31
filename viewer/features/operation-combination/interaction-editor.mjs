@@ -1,4 +1,4 @@
-import {createInteractionEditor as createLegacyEditor} from './interaction-legacy-editor.mjs'
+import {createInteractionEditor as createLegacyEditor,stimulusField} from './interaction-legacy-editor.mjs'
 
 // Renaming a local identifier keeps its references in this candidate coherent.
 // Operation/phase IDs and source anchors belong to other records and are untouched.
@@ -117,7 +117,8 @@ function createCanonicalEditor(root,raw){
     const add=(key,label,kind='text',options=[])=>readers[key]=field(label,item[key],kind,options)
     if(item){
       if(group==='steps'){
-        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON 配列）','json')
+        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain')
+        readers.stimuli=stimulusField(form,item.stimuli,true)
       }else if(group==='initialConditions'){
         add('id','ID');add('observable','観測対象（JSON）','json');add('phase','Phase','select',['pre','sample','post'])
         add('domainRef','Clock domain');add('predicateText','条件');add('sourceAnchorRefs','原文 ID','list')

@@ -34,19 +34,27 @@ def populate(db, snapshot, cancel=None):
                            if (value := lookup('OperationDefinition', key)) is not None]
         case_resources = [value for key in sorted({b['resourceRef'] for b in case['resourceBindings']})
                           if (value := lookup('ResourceDefinition', key)) is not None]
-        operations = {item['id'] for item in case_operations}
         semantic = identity_key(interaction_canonical(case, case_operations, case_resources), interaction=True)
         db.execute("INSERT INTO comb_interaction(snapshot_id,case_id,semantic_key) VALUES(?,?,?)",
                    (snapshot, key, semantic))
         occurrences = {o["id"]: o for o in case["occurrences"]}
-        resolved = {oid: o for oid, o in occurrences.items() if o["operationId"] in operations}
+        operation_by_id = {op['id']: op for op in case_operations if op['profileId'] == case['profileId']}
+        steps = {step['id']: step for step in case['steps']}
+        def valid_occurrence(occurrence):
+            operation = operation_by_id.get(occurrence['operationId'])
+            step = steps.get(occurrence['stepRef'])
+            if not operation or not step or step['domainRef'] != case['domainRef']:
+                return False
+            phases = [phase for phase in operation['phases'] if phase['id'] == occurrence['phaseId']]
+            return len(phases) == 1 and phases[0]['domainRef'] == step['domainRef']
+        resolved = {oid: o for oid, o in occurrences.items() if valid_occurrence(o)}
         db.executemany("""INSERT INTO comb_occurrence(snapshot_id,case_id,occurrence_id,operation_id,phase_id)
             VALUES(?,?,?,?,?)""", ((snapshot, key, o["id"], o["operationId"], o["phaseId"])
                                    for o in resolved.values()))
         pairs = set()
         for relation in case["relations"]:
             ends = [occurrences[relation[k]] for k in ("from", "to")]
-            if any(e["operationId"] not in operations for e in ends):
+            if any(e['id'] not in resolved for e in ends):
                 continue
             a, b = (e["operationId"] for e in ends)
             if relation["kind"] == "same_edge":

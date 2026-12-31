@@ -39,7 +39,8 @@ export function createInteractionEditor(root,raw){
     const add=(key,label,kind='text',options=[])=>readers[key]=field(label,item[key],kind,options)
     if(item){
       if(group==='steps'){
-        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON）','json')
+        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain')
+        readers.stimuli=stimulusField(form,item.stimuli)
       }else if(group==='occurrences'){
         add('id','ID')
         const operation=add('operationId','動作','select',Object.keys(operations)).input
@@ -124,5 +125,55 @@ export function createInteractionEditor(root,raw){
     load(value,ops){candidate=structuredClone(value);operations=ops;group='steps';index=0;rawMode=false
       raw.parentElement.hidden=true;form.hidden=false;toggle.textContent='JSON を直接編集';draw()},
     read(){if(rawMode)return JSON.parse(raw.value);flush();return structuredClone(candidate)}
+  }
+}
+// Edit the recorded input stimuli without inventing missing signal values.
+export function parseStimulusLiteral(type,text){
+  if(type==='bool'&&['true','false'].includes(text))return {type,value:text==='true'}
+  if(type==='integer'&&/^(0|-?[1-9][0-9]*)$/.test(text))return {type,value:text}
+  if(type==='bits'&&/^[01xz]+$/.test(text))return {type,value:text}
+  if(type==='text')return {type,value:text}
+  throw Error('刺激値の型と値を確認してください。')
+}
+
+export function stimulusField(form,value,canonical=false){
+  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el}
+  const box=node('fieldset');box.append(node('legend','入力刺激'));form.append(box)
+  const rows=[]
+  const input=(row,label,value,options=null)=>{
+    const wrap=node('label',label+' '),el=node(options?'select':'input')
+    if(options)for(const option of options){const o=node('option',option||'未指定');o.value=option;el.append(o)}
+    el.value=value??'';wrap.append(el);row.append(wrap);return el
+  }
+  function add(item={}){
+    const row=node('div');box.append(row)
+    const fields=canonical?{
+      id:input(row,'刺激 ID',item.id),path:input(row,'Instance path（/ 区切り）',item.observable?.instancePath?.join('/')),
+      component:input(row,'Component',item.observable?.componentRef),symbol:input(row,'信号',item.observable?.symbol),
+      phase:input(row,'Phase',item.phase,['','pre','sample']),
+      type:input(row,'型',item.value?.type,['','bool','integer','bits','text']),
+      value:input(row,'値',item.value?.value===undefined?'':String(item.value.value))
+    }:{symbol:input(row,'信号',item.symbol),value:input(row,'値',item.value)}
+    const remove=node('button','削除');remove.type='button';row.append(remove)
+    const entry={row,fields,removed:false};rows.push(entry)
+    remove.onclick=()=>{entry.removed=true;row.hidden=true}
+  }
+  if(canonical){for(const item of value||[])add(item)}
+  else for(const [symbol,v] of Object.entries(value||{}))add({symbol,value:v})
+  const append=node('button','刺激を追加');append.type='button';box.append(append);append.onclick=()=>add()
+  return ()=>{
+    const active=rows.filter(r=>!r.removed), seen=new Set()
+    const unique=(key)=>{if(!key||seen.has(key))throw Error('刺激の ID または信号名が空欄か重複しています。');seen.add(key)}
+    if(!canonical)return Object.fromEntries(active.map(({fields:f})=>{
+      const symbol=f.symbol.value.trim();unique(symbol);return [symbol,f.value.value]
+    }))
+    return active.map(({fields:f})=>{
+      const id=f.id.value.trim(),instancePath=f.path.value.split('/').map(s=>s.trim()).filter(Boolean)
+      const componentRef=f.component.value.trim(),symbol=f.symbol.value.trim(),phase=f.phase.value
+      unique(id)
+      if(!instancePath.length||!componentRef||!symbol||!['pre','sample'].includes(phase))throw Error('刺激の観測対象と Phase を入力してください。')
+      const text=f.type.value==='text'?f.value.value:f.value.value.trim()
+      return {id,observable:{instancePath,componentRef,symbol},phase,value:parseStimulusLiteral(f.type.value,text)}
+    })
   }
 }
