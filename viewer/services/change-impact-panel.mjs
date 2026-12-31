@@ -1,7 +1,7 @@
 import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
 
 // Guided SEC-028 inspection. All decisions remain explicit, server-validated actions.
-export function mountChangeImpactPanel(container,request){
+export function mountChangeImpactPanel(container,request,{openRetry=()=>{}}={}){
   const panel=document.createElement('details')
   panel.innerHTML=`<summary>変更影響の確認</summary>
     <p>実行台帳の対象タスク・担当・理由を使用します。独立審査と適用は試算後に記録します。</p>
@@ -16,6 +16,7 @@ export function mountChangeImpactPanel(container,request){
     <button data-step disabled>依存探索を進める</button> <button data-finalize disabled>影響を集計</button>
     <button data-mode-changes>原文差分</button> <button data-mode-impact>影響一覧</button>
     <button data-mode-requeue disabled>再投入 manifest</button>
+    <button data-open-retry disabled>現行 Pass との対応を Retry Workbench で確認</button>
     <fieldset data-filters hidden><legend>影響フィルタ</legend>
       <label>分類 <select data-classification><option value="">すべて</option><option>DIRECT_CHANGED</option>
         <option>INDIRECT_IMPACT</option><option>POTENTIAL_IMPACT</option><option>UNCHANGED_PROVEN</option><option>UNRESOLVED</option></select></label>
@@ -69,6 +70,7 @@ export function mountChangeImpactPanel(container,request){
     el('review').disabled=busy||state!=='REVIEW_PENDING'
     el('apply').disabled=busy||state!=='APPROVED'
     el('mode-requeue').disabled=busy||state!=='APPLIED'
+    el('open-retry').disabled=busy||state!=='APPLIED'
     el('prev').disabled=busy||offset===0
     el('next').disabled=busy||nextOffset==null
     el('confirm').disabled=busy||!preview
@@ -220,6 +222,11 @@ export function mountChangeImpactPanel(container,request){
   for(const [key,value] of [['mode-changes','changes'],['mode-impact','impact'],['mode-requeue','requeue']])el(key).onclick=()=>run(async()=>{
     if(!plan)throw Error('計画を開いてください。')
     mode=value;offset=0;el('before').textContent=el('after').textContent=el('detail').textContent='';await show()
+  })
+  el('open-retry').onclick=()=>run(async()=>{
+    if(!plan||state!=='APPLIED')throw Error('適用済みの変更計画を選択してください。')
+    await openRetry(plan)
+    message('Retry Workbench に変更計画を引き継ぎました。対応は試算結果で確認してください。')
   })
   for(const key of ['classification','impact-state'])el(key).onchange=()=>run(async()=>{offset=0;invalidate();await show()})
   for(const op of ['step','finalize'])el(op).onclick=()=>run(async()=>{

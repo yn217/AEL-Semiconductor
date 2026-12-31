@@ -393,7 +393,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     return body.data
     }finally{if(controller&&graphReads.get(operation)===controller)graphReads.delete(operation)}
   }
-  mountChangeImpactPanel(dialog.querySelector('[data-ch-op]').closest('details'),graphRequest)
+  mountChangeImpactPanel(dialog.querySelector('[data-ch-op]').closest('details'),graphRequest,{openRetry:async plan=>{
+    const input=dialog.querySelector('[data-rt-change-id]')
+    input.closest('details').open=true
+    input.value=plan;input.dispatchEvent(new Event('input'))
+    input.focus()
+    await rtBind()
+  }})
   const cgVal=k=>$('[data-cg-'+k+']').value.trim()
   const cgShow=r=>{
     if(r.policyId)$('[data-cg-pid]').value=r.policyId

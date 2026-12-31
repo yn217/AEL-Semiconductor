@@ -23,8 +23,8 @@ def main():
               const label=document.createElement('p');label.textContent='Synthetic dependency graph'
               const marker=document.createElement('div');host.append(label,marker);document.body.append(host)
               const request=async (op,p)=>{
-                if(op==='change-history')return {plans:[{id:'plan',state:'REVIEW_PENDING'}]}
-                if(op==='change-summary')return {state:'REVIEW_PENDING',frontier:0,graphChangedPoints:2,changes:{},
+                if(op==='change-history')return {plans:[{id:'plan',state:'APPLIED'}]}
+                if(op==='change-summary')return {state:'APPLIED',frontier:0,graphChangedPoints:2,changes:{},
                   changeCoverage:{expected:2,analyzed:2,approved:0,analysisRate:1,approvalRate:0,analysisComplete:true}}
                 if(op==='change-coverage-page')return {items:[{sourceId:'source',state:'MODIFIED'}],nextOffset:null}
                 if(op==='change-detail')return {change:{before:[],after:[],kinds:[]}}
@@ -38,7 +38,7 @@ def main():
                   members:['end','a'],nextOffset:null}
                 throw Error(op)
               }
-              mountChangeImpactPanel(marker,request)
+              mountChangeImpactPanel(marker,request,{openRetry:async plan=>{window.retryPlan=plan}})
             }""")
             panel = page.locator("#synthetic-impact")
             panel.locator("summary").click()
@@ -59,8 +59,10 @@ def main():
             expect(panel.locator("[data-path-status]")).to_contain_text("深さ 2")
             panel.locator("[data-component]").click()
             expect(panel.locator("[data-component-status]")).to_contain_text("循環あり")
+            panel.locator('[data-open-retry]').click()
+            assert page.evaluate('window.retryPlan') == 'plan'
             if os.environ.get("SAEL_UI_EVIDENCE"):
-                out = Path("evidence/browser/change-graph-delta")
+                out = Path("evidence/browser/change-retry-handoff")
                 out.mkdir(parents=True, exist_ok=True)
                 for theme in ("light", "dark"):
                     page.evaluate("(v)=>document.body.classList.toggle('light',v)", theme == "light")
