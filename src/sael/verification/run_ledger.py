@@ -141,6 +141,9 @@ class RunLedger:
                 self.db.execute(f"ALTER TABLE checkpoints ADD COLUMN {col} {ddl}")
         if "retry_not_before" not in cols("tasks"):
             self.db.execute("ALTER TABLE tasks ADD COLUMN retry_not_before REAL")
+        for col in ("created_at", "started_at", "heartbeat_at", "ended_at"):
+            if col not in cols("attempts"):
+                self.db.execute(f"ALTER TABLE attempts ADD COLUMN {col} REAL")
 
     def close(self):
         self.db.close()
@@ -176,11 +179,17 @@ class RunLedger:
                         (new, reason, *cols.values(), task_id))
         self._event(task_id, "TASK_STATE", {"from": row["state"], "to": new, "reason": reason}, now)
 
-    def _set_attempt(self, attempt_id, new):
+    def _set_attempt(self, attempt_id, new, now=None):
         row = self.db.execute("SELECT state FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
         if new not in ATTEMPT_TRANSITIONS[row["state"]]:
             raise LedgerError(f"illegal attempt transition {row['state']} -> {new}")
         self.db.execute("UPDATE attempts SET state=? WHERE attempt_id=?", (new, attempt_id))
+        if now is not None:
+            _check_time(now)
+            if new == "RUNNING":
+                self.db.execute("UPDATE attempts SET started_at=? WHERE attempt_id=?", (now, attempt_id))
+            elif new in ("COMMITTED", "INTERRUPTED", "EXPIRED", "REJECTED"):
+                self.db.execute("UPDATE attempts SET ended_at=? WHERE attempt_id=?", (now, attempt_id))
 
     # ---- plan ----
     def create_plan(self, plan_id, plan_digest, tasks, context=None):
@@ -304,17 +313,18 @@ class RunLedger:
                 return None
             gen = row["lease_gen"] + 1
             attempt = f"{row['task_id']}-ATT-{gen}"
-            self.db.execute("INSERT INTO attempts VALUES(?,?,?,?,'CREATED')", (attempt, row["task_id"], worker, gen))
+            self.db.execute("INSERT INTO attempts(attempt_id,task_id,worker,generation,state,created_at) "
+                            "VALUES(?,?,?,?,'CREATED',?)", (attempt, row["task_id"], worker, gen, now))
             self._set_task(row["task_id"], "LEASED", "LEASE", now, lease_gen=gen, attempt_id=attempt,
                            worker=worker, expires=deadline)
             self._hit("lease_before_commit")
         self._hit("lease_after_commit")
         return row["task_id"], attempt, gen
 
-    def start(self, attempt_id, generation):
+    def start(self, attempt_id, generation, now=None):
         with self._tx():
             self._require_current(attempt_id, generation)
-            self._set_attempt(attempt_id, "RUNNING")
+            self._set_attempt(attempt_id, "RUNNING", now)
             tid = self._attempt_task(attempt_id)
             self._set_task(tid, "RUNNING", "START")
 
@@ -323,6 +333,8 @@ class RunLedger:
         with self._tx():
             self._require_current(attempt_id, generation, now)
             self.db.execute("UPDATE tasks SET expires=max(expires, ?) WHERE attempt_id=?", (deadline, attempt_id))
+            self.db.execute("UPDATE attempts SET heartbeat_at=CASE WHEN heartbeat_at IS NULL THEN ? "
+                            "ELSE max(heartbeat_at, ?) END WHERE attempt_id=?", (now, now, attempt_id))
 
     def _attempt_task(self, attempt_id):
         return self.db.execute("SELECT task_id FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
@@ -350,7 +362,7 @@ class RunLedger:
         with self._tx():
             for r in self.db.execute("SELECT task_id, attempt_id FROM tasks WHERE state IN (?,?,?) AND (?=1 OR expires<=?)" + scope,
                                      (*LIVE_TASK, 1 if force else 0, now, *(task_ids or ()))).fetchall():
-                self._set_attempt(r["attempt_id"], "EXPIRED")
+                self._set_attempt(r["attempt_id"], "EXPIRED", now)
                 self._set_task(r["task_id"], "READY", "LEASE_EXPIRED", now, expires=None, worker=None)
                 self._checkpoint(r["task_id"], r["attempt_id"], "READY", "LEASE_EXPIRED")
                 out.append(r["task_id"])
@@ -517,7 +529,7 @@ class RunLedger:
                 self._hit("after_results")
                 self.db.execute("DELETE FROM staging WHERE attempt_id=? AND key IN (SELECT key FROM results WHERE task_id=?)",
                                 (attempt_id, tid))
-                self._set_attempt(attempt_id, "COMMITTED")
+                self._set_attempt(attempt_id, "COMMITTED", now)
                 has_remaining = self._has_remaining(tid)
                 pause = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0] == "PAUSE_REQUESTED"
                 new = "COMPLETE" if not has_remaining else ("PAUSED" if pause else "PARTIAL")
@@ -682,7 +694,7 @@ class RunLedger:
             if (not row or row["state"] != "CANCEL_REQUESTED" or row["attempt_id"] != attempt_id
                     or row["lease_gen"] != generation):
                 raise LedgerError("cancel request or attempt changed")
-            self._set_attempt(attempt_id, "INTERRUPTED")
+            self._set_attempt(attempt_id, "INTERRUPTED", now)
             self._set_task(task_id, "CANCELLED", "USER_CANCEL_CONFIRMED", now, expires=None, worker=None)
             self._checkpoint(task_id, attempt_id, "CANCELLED", "USER_CANCEL_CONFIRMED")
             self._event(task_id, "CANCEL_CONFIRMED", dict(attempt=attempt_id, actor=actor, reason=reason), now)
@@ -737,7 +749,7 @@ class RunLedger:
             tid = self._attempt_task(attempt_id)
             state = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0]
             target = "PAUSED" if state == "PAUSE_REQUESTED" else "RETRY_WAIT"
-            self._set_attempt(attempt_id, "INTERRUPTED")
+            self._set_attempt(attempt_id, "INTERRUPTED", now)
             self._set_task(tid, target, reason, now, worker=None, expires=None, retry_not_before=None)
             self.record_error(tid, attempt_id, reason, {"releaseTime": None}, now)
             self._checkpoint(tid, attempt_id, target, reason)
@@ -756,7 +768,7 @@ class RunLedger:
             n = self.db.execute("SELECT retries FROM tasks WHERE task_id=?", (tid,)).fetchone()[0] + 1
             ok = n <= max_retries
             nb = now + pol["wait_seconds"] if ok and pol.get("wait_seconds") is not None else None
-            self._set_attempt(attempt_id, "INTERRUPTED")
+            self._set_attempt(attempt_id, "INTERRUPTED", now)
             self._set_task(tid, "RETRY_WAIT" if ok else "FAILED", reason, now, retries=n, worker=None, expires=None,
                            retry_not_before=nb)
             self.record_error(tid, attempt_id, reason, {"retries": n, "max": max_retries}, now)

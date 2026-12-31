@@ -281,8 +281,12 @@ class LeaseTests(LedgerCase):
         self.plan(2)
         tid, att, gen = self.run_attempt(ttl=5)
         self.led.heartbeat(att, gen, 4, 5)
+        observed = self.led.db.execute('SELECT created_at,heartbeat_at,ended_at FROM attempts WHERE attempt_id=?',
+                                       (att,)).fetchone()
+        self.assertEqual(tuple(observed), (0, 4, None))
         self.assertEqual(self.led.expire_leases(6), [])
         self.assertEqual(self.led.expire_leases(10), ["T0"])
+        self.assertEqual(self.led.db.execute('SELECT ended_at FROM attempts WHERE attempt_id=?', (att,)).fetchone()[0], 10)
 
 
 class IdempotencyTests(LedgerCase):

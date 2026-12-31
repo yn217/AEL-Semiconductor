@@ -20,7 +20,7 @@ export function ledgerPage(items,offset=0,size=25) {
 export function ledgerDetail(item) {
   if(typeof item==='string')return item
   const fields=['key','digest','attempt_id','checkpoint_id','task_id','worker','generation','lease_gen',
-    'state','sequence','committed_count','remaining_count','scope_digest','input_digest',
+    'state','created_at','started_at','heartbeat_at','ended_at','sequence','committed_count','remaining_count','scope_digest','input_digest',
     'depends_on','diagnostic_id','kind','existing_digest','attempt','certainty','resolution_state']
   return Object.fromEntries(fields.filter(key=>item?.[key]!=null).map(key=>[key,item[key]]))
 }

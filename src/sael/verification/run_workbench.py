@@ -548,7 +548,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             if not lease:
                 raise ValueError('task not ready or dependencies incomplete')
             _, att, gen = lease
-            ledger.start(att, gen)
+            ledger.start(att, gen, now)
         elif operation == 'pause':
             ledger.request_pause(task_id, now)
         elif operation in ('plan-pause', 'plan-resume'):
