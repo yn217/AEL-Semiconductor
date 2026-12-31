@@ -1,6 +1,12 @@
 import {sourceColumnLength} from './source-window.mjs'
 import {sourceColumnForTextNode} from '../../rendering/trace-edges.mjs'
 
+// Keep the source the user selected in place when navigating to a linked
+// requirement, but never preserve a pane that has since switched artifacts.
+export function selectionPaneToPreserve(range,view){
+  return range&&['spec','rtl','verification'].includes(range.pane)&&view?.art===range.art?range.pane:null
+}
+
 // Resolve a DOM selection endpoint to the original Unicode source position.
 export function sourceSelectionPoint(node,offset,bias='start'){
   // DOM offsets use UTF-16. A boundary inside a surrogate pair cannot name

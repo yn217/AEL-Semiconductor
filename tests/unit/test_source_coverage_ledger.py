@@ -48,6 +48,13 @@ class RatioTests(unittest.TestCase):
 
 
 class AggregateTests(unittest.TestCase):
+    def test_context_child_does_not_remove_primary_obligation(self):
+        entries = [entry('P', state='PENDING'), entry('C', parentId='P', processingRole='CONTEXT')]
+        view = current_view(scope([unit('P1')], entries))
+        self.assertEqual([r['entryId'] for r in view['rows']], ['P'])
+        self.assertEqual(view['contextOnly'], ['C'])
+        self.assertEqual(view['containers'], [])
+
     def test_conflicting_completed_results_do_not_count_as_approved(self):
         entries = [entry('E1', elementId='X', review='APPROVED'),
                    entry('E2', elementId='X', disp='NO_REQUIREMENT', reason='heading',

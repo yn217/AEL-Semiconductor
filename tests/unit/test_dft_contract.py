@@ -8,6 +8,13 @@ import dft_contract as d
 
 
 class DftAnalysis(unittest.TestCase):
+    def test_empty_clock_rules_and_missing_memory_refs_are_unknown(self):
+        self.assertEqual(d.check_clock_reset_switch(dict(clockRefs=[], resetRules=[]),
+                                                      dict(clockRefs=[], resetRules=[]))["status"], "unknown")
+        result = d.check_memory_assignment(["mem", None], [dict(memoryRef=None)])
+        self.assertEqual(result["status"], "unknown")
+        self.assertFalse(result["findings"])
+
     def test_unknown_clock_markers_and_simultaneous_scan_capture(self):
         result = d.check_clock_reset_switch(dict(clockRefs={"status": "unknown"}, resetRules=[]),
                                             dict(clockRefs=["clk"], resetRules=[]))

@@ -55,7 +55,7 @@ def check_clock_reset_switch(test_mode, functional_mode):
     findings, unknowns, switches = [], [], []
     for key, code in (("clockRefs", "CLOCK"), ("resetRules", "RESET")):
         test, func = test_mode.get(key), functional_mode.get(key)
-        valid = lambda v: (isinstance(v, str) and bool(v)) or (isinstance(v, list) and all(isinstance(x, str) and x for x in v))
+        valid = lambda v: (isinstance(v, str) and bool(v)) or (isinstance(v, list) and bool(v) and all(isinstance(x, str) and x for x in v))
         if not valid(test) or not valid(func):
             unknowns.append(dict(code=f"{code}_UNDEFINED", key=key))   # undefined is not "same" and not empty
         else:
@@ -98,7 +98,7 @@ def check_memory_assignment(target_memories, assignments):
     findings, unknowns, assigned = [], [], {}
     for item in assignments:
         ref = item.get("memoryRef")
-        if _marker(ref):
+        if _marker(ref) or not isinstance(ref, str) or not ref:
             unknowns.append(dict(code="ASSIGNMENT_REF_UNKNOWN"))
             continue
         if ref in assigned:
@@ -106,7 +106,7 @@ def check_memory_assignment(target_memories, assignments):
         assigned[ref] = item
     targets = []
     for ref in target_memories:
-        if _marker(ref):
+        if _marker(ref) or not isinstance(ref, str) or not ref:
             unknowns.append(dict(code="TARGET_MEMORY_UNKNOWN"))
             continue
         targets.append(ref)

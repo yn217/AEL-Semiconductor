@@ -22,7 +22,7 @@ import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
 import {setupSourceLocations} from '../features/spec-rtl/source-location.mjs'
 import {sourcePaintSpans,sourceWindowSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
 import {samePackedHighlightWindow} from '../features/spec-rtl/source-window.mjs'
-import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
+import {pointerSourceRange,sourceSelectionPoint,selectionPaneToPreserve} from '../features/spec-rtl/pointer-source-range.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
 import {setWritable,statusMode,changeNoticeKey,validChangeNotice} from '../services/connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
@@ -8778,13 +8778,13 @@ if(snapshot.session){
     return node
   }
   function chooseSelectionTarget(target,range){
-    const keepSource=range.pane==='rtl'&&mounted.get('rtl')?.art===range.art
-    const keepVerification=range.pane==='verification'&&mounted.get('verification')?.art===range.art
+    const keep=selectionPaneToPreserve(range,mounted.get(range.pane))
     selectionDialog.close()
-    if(keepSource)preserveRTLScroll=true
-    if(keepVerification)preserveRightScroll=true
+    if(keep==='spec')preserveSpecScroll=true
+    if(keep==='rtl')preserveRTLScroll=true
+    if(keep==='verification')preserveRightScroll=true
     choose(target)
-    if(keepSource||keepVerification)setMobilePane('right')
+    if(keep)setMobilePane(keep==='spec'?'spec':'right')
   }
   async function showSelectionPage(range,start=0){
     selectionRequest?.abort()

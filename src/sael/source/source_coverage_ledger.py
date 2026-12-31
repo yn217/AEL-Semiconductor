@@ -139,7 +139,9 @@ def current_view(scope):
     """One effective row per PRIMARY leaf element. Attempts and CONTEXT rows never add to the processed count."""
     validate_scope(scope)
     entries = scope.get('entries', [])
-    parents = {e['parentId'] for e in entries if e.get('parentId')}
+    # A context-only reference does not replace its parent's processing
+    # obligation. Only primary children make a primary parent a container.
+    parents = {e['parentId'] for e in entries if e['processingRole'] == 'PRIMARY' and e.get('parentId')}
     rows, context, containers = {}, [], []
     completed_signatures, conflicts = {}, set()
     for entry in entries:

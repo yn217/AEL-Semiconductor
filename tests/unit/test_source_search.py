@@ -11,6 +11,33 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_concurrent_block_reads_share_one_read(self):
+        from io import BytesIO
+        from sael.source.search_blocks import SearchBlocks
+        entered, waiting = threading.Event(), threading.Event()
+        class SharedFuture(Future):
+            def result(self, timeout=None):
+                waiting.set()
+                return super().result(timeout)
+        class SlowStream(BytesIO):
+            def read(self, size=-1):
+                entered.set()
+                if not waiting.wait(5):
+                    raise TimeoutError()
+                return super().read(size)
+        class NoReadStream(BytesIO):
+            def read(self, size=-1):
+                raise AssertionError('duplicate read')
+        cache = SearchBlocks(block_size=4)
+        first, second = SlowStream(b'abcd'), NoReadStream(b'abcd')
+        with patch('sael.source.search_blocks.Future', SharedFuture), ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(cache.read, first, 'version', 3)
+            self.assertTrue(entered.wait(5))
+            b = pool.submit(cache.read, second, 'version', 2)
+            self.assertEqual(a.result(5), b'abc')
+            self.assertEqual(b.result(5), b'ab')
+        self.assertEqual((first.tell(), second.tell(), cache.bytes), (3, 2, 4))
+
     def test_search_blocks_reuse_versioned_reads_and_bound_memory(self):
         from io import BytesIO
         from sael.source.search_blocks import SearchBlocks
