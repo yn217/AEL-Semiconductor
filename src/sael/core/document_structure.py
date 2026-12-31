@@ -1131,6 +1131,8 @@ def link_table_continuations(manifest):
 
 def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_hash=None, expected_units=None,
               tracked_view="FINAL", out_dir=None, cancel_event=None):
+    if expected_units is not None and (type(expected_units) is not int or not 0 <= expected_units <= MAX_UNITS):
+        raise ValueError("expected_units must be an integer within the document unit limit")
     path = Path(path)
     _check_cancel(cancel_event)
     fmt = path.suffix.lower().lstrip(".")

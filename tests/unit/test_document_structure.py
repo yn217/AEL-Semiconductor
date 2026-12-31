@@ -467,6 +467,11 @@ class DocxExtendedTests(unittest.TestCase):
 
 
 class MarkdownExtendedTests(unittest.TestCase):
+    def test_expected_unit_limit_is_checked_before_opening_source(self):
+        for invalid in (-1, True, ds.MAX_UNITS + 1, 1.5):
+            with self.assertRaises(ValueError):
+                ds.decompose("nonexistent.pdf", expected_units=invalid)
+
     def test_pipe_cells_preserve_inline_code_and_escaped_separators(self):
         line = r" | `a|b` | c\|d | ``x`|y`` | tail | "
         cells = ds._split_cells(line, 10)
