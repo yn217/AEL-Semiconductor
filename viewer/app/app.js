@@ -730,6 +730,16 @@ function initializeFsm(){
   return fsmInitialization
 }
 bindLazyButton(fsmContractButton,initializeFsm,error=>{$('notice').textContent=error.message})
+let fsmReturnContext=null
+const fsmReturnButton=document.createElement('button')
+fsmReturnButton.textContent='FSM 選択へ戻る';fsmReturnButton.hidden=true
+fsmContractButton.after(fsmReturnButton)
+fsmReturnButton.onclick=()=>{
+  if(!fsmReturnContext||fsmReturnContext.snapshotId!==snapshot.snapshotId||fsmReturnContext.profileId!==snapshot.profileId){
+    fsmReturnContext=null;fsmReturnButton.hidden=true;return
+  }
+  window.dispatchEvent(new CustomEvent('sael:fsm-reveal',{detail:fsmReturnContext}))
+}
 window.addEventListener('sael:fsm-reveal',async event=>{
   if(fsmReady)return
   try{
@@ -749,16 +759,40 @@ window.addEventListener('sael:anchor-jump',event=>{
   openAnalysisAnchor(event.detail.id)
 })
 window.addEventListener('sael:fsm-select',async event=>{
-  const {anchors=[],targetKind}=event.detail||{}
+  const {anchors=[],targetKind,snapshotId,profileId,fsmId,kind,id:selectionId}=event.detail||{}
+  const current=()=>snapshotId===snapshot.snapshotId&&profileId===snapshot.profileId
+  if(!current())return
   const kinds=targetKind==='rtl'?['rtl']:targetKind==='verification'?['test','uvm','sva','checker']:['spec']
-  for(const id of anchors){
+  const matches=[]
+  for(const id of new Set(anchors)){
     if(snapshot.windowed&&!db.get(id)&&known.has(id)){
       try{await fetchWindow(id,new AbortController().signal)}catch{continue}
     }
+    if(!current())return
     const anchor=db.get(id)||known.get(id),artifact=anchor&&(db.get(anchor.artifact)||known.get(anchor.artifact))
     if(anchor?.kind==='Anchor'&&anchor.valid&&kinds.includes(artifact?.artifactKind)){
-      window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}));return
+      matches.push({id,artifact})
     }
+  }
+  const open=id=>{
+    if(!current())return
+    if(fsmId&&selectionId&&kind){
+      fsmReturnContext={snapshotId,profileId,fsmId,kind,id:selectionId,anchorId:id}
+      fsmReturnButton.hidden=false
+    }
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))
+  }
+  if(matches.length===1){open(matches[0].id);return}
+  if(matches.length>1){
+    const dialog=document.createElement('dialog'),title=document.createElement('h3')
+    title.textContent='開く原文の根拠を選択';dialog.append(title)
+    for(const {id,artifact} of matches){
+      const button=document.createElement('button')
+      button.textContent=id+' · '+(artifact.path||artifact.id)
+      button.onclick=()=>{dialog.close();open(id)};dialog.append(button)
+    }
+    const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+    dialog.append(close);document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();return
   }
   $('notice').textContent='選択したFSMに対応する原文の根拠が見つかりません。'
 })
