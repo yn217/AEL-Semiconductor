@@ -105,7 +105,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <label><input type="checkbox" id="review-group-confirm"> <span id="review-group-confirm-label">表示された全対象と理由を確認しました。</span></label>
       <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
-      <button id="review-approve">承認する</button><button id="review-reject">却下する</button>
+      <button id="review-approve">承認する</button><button id="review-approve-next" hidden>承認して次へ</button><button id="review-reject">却下する</button>
       <button id="review-save" hidden>草案を保存</button>
       <button id="review-queue" hidden>保存待ちに追加</button>
       <button id="review-reload" hidden>最新版を読み込む</button>
@@ -148,6 +148,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  function nextReviewTarget(){
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const index=rows.findIndex(b=>b.dataset.traceId===pending?.id)
+    const next=index>=0?rows[index+1]:null
+    return next?{id:next.dataset.traceId,sourceId:next.dataset.sourceId}:null
+  }
   function moveQueueTarget(delta){
     if(writing||frozen)return
     const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
@@ -438,6 +444,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         const button=old.get(row.id)||document.createElement('button')
         old.delete(row.id)
         button.dataset.traceId=row.id
+        button.dataset.sourceId=row.from.id
         const caption=[row.id,states[row.reviewState]||row.reviewState,row.from.id+' → '+row.to.id,row.relation,
           row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
         if(button.textContent!==caption)button.textContent=caption
@@ -548,7 +555,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
-    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||groupRequest().reviews.some(m=>!m.reason.trim())
+    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||!confirmedGroupIds(groupRequest().reviews.map(r=>({id:r.targetId})),confirmedTargets)||groupRequest().reviews.some(m=>!m.reason.trim())
+    el('approve-next').hidden=el('approve').hidden||!nextReviewTarget()
+    disable(el('approve-next'),!ready||!pending?.canApprove||!nextReviewTarget())
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)
@@ -1213,7 +1222,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     update()
   }
 
-  async function send(decision) {
+  async function send(decision,advance=null) {
     if (writing || frozen || revisionSourceStale || !pending || !confirm.checked || !reason.value.trim()) return
     const draft = proposal(), body = {expectedSnapshotId:snapshotId, profileId}
     if (draft) body.record = {...pending, rationale:(revisionOf?'範囲修正案 '+revisionOf+' · ':'')+reason.value.trim()}
@@ -1227,6 +1236,20 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       })
       const result = await res.json()
       if (res.ok) {
+        if(advance&&result.snapshotId){
+          try{
+            sessionStorage.setItem('sael:review-next:v1',JSON.stringify({
+              projectId:snapshot.projectId,profileId,snapshotId:result.snapshotId,
+              id:advance.id,sourceId:advance.sourceId
+            }))
+            const url=new URL(location.href), state=new URLSearchParams(url.hash.slice(1))
+            state.set('rev',result.snapshotId)
+            if(advance.sourceId.startsWith('REQ-'))state.set('req',advance.sourceId);else state.delete('req')
+            url.hash=state.toString();window.history.replaceState(window.history.state,'',url)
+            location.reload()
+            return
+          }catch{}
+        }
         status.textContent = '保存しました。' + result.data.recordId + '　最新版に切り替えて確認してください。'
         if ((draft && pending.origin === 'ai') || (!draft && pending.kind==='VerificationPattern'&&pending.extensions?.aiProposal)) window.dispatchEvent(new CustomEvent('sael:draft-saved',
           {detail:{recordId:result.data.recordId, snapshotId:result.snapshotId}}))
@@ -1280,6 +1303,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   reason.oninput = () => { confirm.checked = false; update() }
   confirm.onchange = update
   el('approve').onclick = () => send('approved')
+  el('approve-next').onclick = () => {const next=nextReviewTarget();if(next&&pending?.canApprove)send('approved',next)}
   el('reject').onclick = () => send('rejected')
   el('save').onclick = () => send()
   el('queue').onclick = () => {

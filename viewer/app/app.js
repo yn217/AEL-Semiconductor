@@ -8471,6 +8471,40 @@ if(snapshot.session){
     }
     return reviewController
   }
+  // A confirmed save-and-next action resumes only on the exact published snapshot.
+  try{
+    const raw=sessionStorage.getItem('sael:review-next:v1')
+    if(raw){
+      sessionStorage.removeItem('sael:review-next:v1')
+      const handoff=JSON.parse(raw)
+      if(handoff.projectId===snapshot.projectId&&handoff.profileId===snapshot.profileId&&
+          handoff.snapshotId===snapshot.snapshotId&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(handoff.id||'')&&
+          /^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(handoff.sourceId||'')){
+        const intent=navigation
+        ;(async()=>{
+          try{
+            let source=known.get(handoff.sourceId)||db.get(handoff.sourceId)
+            if(!source&&snapshot.windowed){
+              const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern/'+encodeURIComponent(handoff.sourceId))
+              if(response.ok)source=await response.json()
+              else await fetchWindow(handoff.sourceId)
+              source=source||known.get(handoff.sourceId)||db.get(handoff.sourceId)
+            }
+            const requirementId=source?.kind==='Requirement'?source.id:source?.requirements?.[0]
+            if(requirementId&&snapshot.windowed&&!known.has(requirementId))await fetchWindow(requirementId)
+            const item=known.get(requirementId)||db.get(requirementId)
+            if(navigation!==intent||accessRevoked||item?.kind!=='Requirement'){
+              $('notice').textContent='保存済みです。次の対象の要求を一覧から選択してください。'
+              return
+            }
+            const controller=await ensureReview()
+            if(navigation!==intent||accessRevoked)return
+            choose(item);controller.showTrace(handoff.id)
+          }catch{$('notice').textContent='保存済みです。次のレビュー対象を一覧から選択してください。'}
+        })()
+      }
+    }
+  }catch{}
   document.addEventListener('sael:review-trace',async event=>{
     try{(await ensureReview()).showTrace(event.detail)}
     catch(error){$('notice').textContent=error.message}
