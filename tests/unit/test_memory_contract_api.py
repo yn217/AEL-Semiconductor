@@ -4,6 +4,7 @@ Unspecified rules stay unknown; no winner or read result is guessed."""
 import json
 import sys
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -102,6 +103,12 @@ class ApiTest(unittest.TestCase):
 
     def setUp(self):
         self.model.__dict__.pop('memory_contract_cases', None)
+        # These HTTP tests isolate Core rendering; project review loading is
+        # tested separately through the real adapter.
+        loader = patch('sael.source.memory_comparison_cases.project_memory_cases',
+                       side_effect=lambda model: getattr(model, 'memory_contract_cases', []))
+        loader.start()
+        self.addCleanup(loader.stop)
 
     def test_without_reviewed_data_status_is_unknown_with_no_items(self):
         status, body = self.get(snapshot=self.model.snapshot_id)

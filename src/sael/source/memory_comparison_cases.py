@@ -37,7 +37,11 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
         raise ValueError("Snapshot and profile are required")
     if not isinstance(reviews, dict) or anchor_ids is None:
         raise ValueError("Current reviews and resolved anchors are required")
-    bundle = read_object(safe_path(root, relative_path))
+    bundle = read_object(safe_path(root, relative_path), root=root)
+    return _validate_cases(bundle, snapshot=snapshot, profile=profile, reviews=reviews, anchor_ids=anchor_ids)
+
+
+def _validate_cases(bundle, *, snapshot, profile, reviews, anchor_ids):
     if (not isinstance(bundle, dict) or set(bundle) != {"snapshot", "profile", "cases"}
             or (bundle["snapshot"], bundle["profile"]) != (snapshot, profile)
             or not isinstance(bundle["cases"], list)):
@@ -84,3 +88,30 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
                            bank_policy=bank_policy, lifecycle=lifecycle)
         cases.append(dict(case, pre=pre, accesses=accesses, observations=observations, profile=profile))
     return cases
+
+
+def project_memory_cases(model):
+    """Read candidate cases from reviewed project records in the active model.
+
+    The extension is provisional. The normal project review binds the entire
+    target record, including the case, to its current source/profile digest.
+    """
+    from sael.source.contract_scope import project_anchor_catalog
+    snapshot, profile = model.snapshot_id, model.profile
+    catalog = project_anchor_catalog(model, snapshot, profile)
+    if catalog is None:
+        return []
+    cases, reviews = [], {}
+    for target, review in model.reviews.items():
+        record = model.records.get(target, {})
+        case = record.get('extensions', {}).get('memoryComparisonCase')
+        if case is None:
+            continue
+        if (not isinstance(review, dict) or review.get('decision') != 'approved'
+                or review.get('targetDigest') != model.target_digest(target)
+                or not isinstance(case, dict) or case.get('id') != target):
+            raise ValueError('Invalid or stale memory case review: ' + target)
+        cases.append(case)
+        reviews[target] = dict(decision='approved', snapshot=snapshot, profile=profile, digest=case_digest(case))
+    return _validate_cases(dict(snapshot=snapshot, profile=profile, cases=cases), snapshot=snapshot,
+                           profile=profile, reviews=reviews, anchor_ids=catalog)

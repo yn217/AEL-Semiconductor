@@ -6963,11 +6963,12 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot changed")
-                cases = getattr(model, "memory_contract_cases", None)
-                if not cases:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
-                        status="unknown", items=[], total=0, reason="no reviewed memory contract data"))))
                 try:
+                    from sael.source.memory_comparison_cases import project_memory_cases
+                    cases = project_memory_cases(model)
+                    if not cases:
+                        return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                            status="unknown", items=[], total=0, reason="no reviewed memory contract data"))))
                     items = [memory_contract.comparison_payload(
                         c["memory"], c.get("pre", {}), c.get("accesses", []), c.get("observations", {}),
                         model.snapshot_id, c.get("profile"), c.get("previousOutput"),

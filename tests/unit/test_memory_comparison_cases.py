@@ -2,9 +2,10 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
-from sael.source.memory_comparison_cases import case_digest, load_reviewed_memory_cases
+from sael.source.memory_comparison_cases import case_digest, load_reviewed_memory_cases, project_memory_cases
 from sael.core.memory_contract import comparison_payload
 
 
@@ -16,6 +17,22 @@ def case():
 
 
 class MemoryComparisonCasesTest(unittest.TestCase):
+    def test_project_records_require_current_approved_review_and_resolved_source(self):
+        value = case()
+        target = dict(kind='Requirement', extensions=dict(memoryComparisonCase=value))
+        model = SimpleNamespace(snapshot_id='S1', profile='P1', resolved={'ANC-1'}, stale=set(),
+            anchor_spans={'ANC-1': {'startLine': 1}}, records={
+                'CASE-1': target, 'ANC-1': dict(kind='Anchor', artifact='ART-1'), 'ART-1': dict(kind='Artifact')},
+            reviews={'CASE-1': dict(decision='approved', targetDigest='current')}, target_digest=lambda _: 'current')
+        self.assertEqual(project_memory_cases(model)[0]['pre'], {3: 42})
+        model.reviews['CASE-1']['targetDigest'] = 'old'
+        with self.assertRaisesRegex(ValueError, 'stale memory case review'):
+            project_memory_cases(model)
+        model.reviews['CASE-1']['targetDigest'] = 'current'
+        model.stale.add('ART-1')
+        with self.assertRaisesRegex(ValueError, 'Unresolved memory source anchor'):
+            project_memory_cases(model)
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

@@ -2535,6 +2535,19 @@ class Model:
             key = pending.pop()
             obj = self.records.get(key, {})
             deps = list(obj.get("sourceAnchors", [])) + list(obj.get("sourceAnchorRefs", []))
+            memory_case = obj.get("extensions", {}).get("memoryComparisonCase")
+            if isinstance(memory_case, dict):
+                def memory_anchors(value):
+                    if isinstance(value, dict):
+                        for name, item in value.items():
+                            if name == "sourceAnchors" and isinstance(item, list):
+                                yield from (ref for ref in item if isinstance(ref, str))
+                            else:
+                                yield from memory_anchors(item)
+                    elif isinstance(value, list):
+                        for item in value:
+                            yield from memory_anchors(item)
+                deps.extend(memory_anchors(memory_case))
             if obj.get("kind") in ("DecisionTable", "OperationDefinition", "InteractionCase",
                                    "DomainDefinition", "ResourceDefinition", "GapRecord", "GapAction"):
                 def nested_anchors(value):
