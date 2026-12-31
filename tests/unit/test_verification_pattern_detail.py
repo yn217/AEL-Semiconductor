@@ -26,6 +26,12 @@ def codes(r):
 
 
 class T(unittest.TestCase):
+    def test_draft_tbd_is_not_checked_even_with_evidence(self):
+        p = pat(); p['expected'][0]['expected'] = 'TBD'
+        result = inspect_pattern(p, OB, evidence={'CP1': 'pass'})
+        self.assertEqual(result['status'], 'manual-review')
+        self.assertIn('tbd-expected', codes(result))
+
     def test_ok_unknown_without_evidence(self):
         self.assertEqual(inspect_pattern(pat(), OB)["status"], "unknown")
         self.assertEqual(inspect_pattern(pat(), OB, evidence={"CP1": "pass"})["status"], "checked")

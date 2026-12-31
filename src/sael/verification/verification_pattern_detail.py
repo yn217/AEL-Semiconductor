@@ -91,7 +91,11 @@ def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
     evidence: None (not supplied -> unknown) or {checkpointId: result}."""
     obligations = obligations or {}
     out = []
+    pre_ids = set()
     for p in pattern.get("preconditions", []):
+        if p.get("id") in pre_ids:
+            out.append(_d("precondition", "duplicate-precondition", p.get("id"), "duplicate precondition id"))
+        pre_ids.add(p.get("id"))
         if not str(p.get("text", "")).strip():
             out.append(_d("precondition", "empty-precondition", p.get("id"), "empty text"))
     steps = pattern.get("stimulus", [])
@@ -113,6 +117,8 @@ def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
     seen, obl_union = set(), set()
     for c in cps:
         cid = c.get("id")
+        if not str(c.get("expected") or "").strip():
+            out.append(_d("expectedRef", "missing-value", cid, "no expected value: insufficient"))
         if cid in seen:
             out.append(_d("expectedRef", "duplicate-checkpoint", cid, "duplicate checkpoint id"))
         seen.add(cid)
@@ -133,8 +139,12 @@ def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
         out.append(_d("obligation", "requirement-mismatch", pattern.get("id"),
                       f"requirements {sorted(reqs)} != obligation requirements {sorted(obl_reqs, key=str)}"))
     for c in cps:
-        if is_tbd(c.get("expected")) and pattern.get("lifecycle") in ("reviewed", "approved"):
-            out.append(_d("approval", "tbd-approved", c.get("id"), "TBD expected cannot be approved"))
+        if is_tbd(c.get("expected")):
+            if pattern.get("lifecycle") in ("reviewed", "approved"):
+                out.append(_d("approval", "tbd-approved", c.get("id"), "TBD expected cannot be approved"))
+            else:
+                out.append(_d("expectedRef", "tbd-expected", c.get("id"),
+                              "expected is undefined; retain as draft", "manual"))
     if evidence is not None:
         for c in cps:
             if c.get("id") not in evidence:
