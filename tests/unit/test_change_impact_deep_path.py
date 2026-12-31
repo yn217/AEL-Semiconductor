@@ -5,6 +5,16 @@ from sael.analysis.change_impact import compare, dependency_path_page, incoming_
 
 
 class DeepImpactPathTest(unittest.TestCase):
+    def test_added_and_removed_roots_do_not_exist_in_opposite_version(self):
+        def snapshot(name, key):
+            return SimpleNamespace(root='project', profile='p', snapshot_id=name,
+                records={key: dict(kind='Requirement')}, record_digests={key: key}, sources={}, resolved=set())
+        rows = compare(snapshot('old', 'A'), snapshot('new', 'B'))
+        self.assertFalse(version_dependency_path_page(rows, 'A', 'after')['found'])
+        self.assertFalse(version_dependency_path_page(rows, 'B', 'before')['found'])
+        self.assertTrue(version_dependency_path_page(rows, 'A', 'before')['found'])
+        self.assertTrue(version_dependency_path_page(rows, 'B', 'after')['found'])
+
     def test_version_paths_do_not_join_incompatible_edges(self):
         rows = SimpleNamespace(by_id={k: dict(change='source_changed' if k == 'A' else 'review_candidate')
                                       for k in 'ABCD'}, incoming={

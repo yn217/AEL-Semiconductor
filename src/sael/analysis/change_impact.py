@@ -132,6 +132,9 @@ def version_dependency_path_page(rows, target, version, offset=0, limit=50):
     root = None
     while queue:
         node = queue.popleft()
+        present = rows.by_id[node].get("presentBefore" if version == "before" else "present", True)
+        if not present:
+            continue
         if rows.by_id[node]["change"] != "review_candidate":
             root = node
             break
@@ -428,7 +431,7 @@ def compare(baseline, current):
         source_change = changed.get(key) == "source_changed"
         row = dict(id=key, kind=record.get("kind"), change=changed.get(key, "review_candidate"),
                          root=root, via=via, reason=reason,
-                         present=key in after,
+                         present=key in after, presentBefore=key in before,
                          beforeDigest=(getattr(old_source, "hash", None) if source_change else
                                        baseline.record_digests.get(key)) if key in changed and key in before else None,
                          afterDigest=(getattr(new_source, "hash", None) if source_change else
