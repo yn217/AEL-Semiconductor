@@ -13,6 +13,20 @@ OTHER = dict(SOURCE, id="B", triggerKind="edge")
 
 
 class InterruptInteractionPlanTests(unittest.TestCase):
+    def test_vector_slots_require_current_anchored_basis(self):
+        vid = event_interaction_vectors(SOURCE, profile="P1", snapshot="S1")[0]["id"]
+        entry = dict(vectorId=vid, slot="pending", value=0, snapshot="S1", profile="P1", sourceAnchorRefs=["A-1"])
+        plan = plan_interrupt_interactions("T", "P1", "S1", [SOURCE], vector_expectations=[entry], anchor_ids=["A-1"])
+        row = next(r for r in plan["rows"] if r["candidateId"] == vid)
+        self.assertEqual(row["expectations"]["pending"]["state"], "defined")
+        self.assertIn("event_mask:A", row["familyRefs"])
+        self.assertFalse(row["verified"])
+        stale = plan_interrupt_interactions("T", "P1", "S1", [SOURCE],
+                                          vector_expectations=[dict(entry, snapshot="old")], anchor_ids=["A-1"])
+        self.assertEqual(next(r for r in stale["rows"] if r["candidateId"] == vid)["expectations"]["pending"]["state"], "unknown")
+        with self.assertRaises(ValueError):
+            plan_interrupt_interactions("T", "P1", "S1", [SOURCE], vector_expectations=[dict(entry, vectorId="missing")])
+
     def test_families_vectors_and_separate_expectations_register(self):
         plan = plan_interrupt_interactions("T1", "P1", "S1", [SOURCE, OTHER], page_size=4)
         rows = plan["rows"]
