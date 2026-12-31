@@ -21,6 +21,36 @@ def lit(t, v):
 
 
 class FormalSolverTests(unittest.TestCase):
+    def test_bmc_preserves_unknown_reason_before_popping_query(self):
+        import z3
+        original = z3.Solver
+
+        class TimedQuerySolver:
+            def __init__(self):
+                self.solver = original()
+                self.checks = 0
+                self.popped = False
+
+            def __getattr__(self, name):
+                return getattr(self.solver, name)
+
+            def check(self):
+                self.checks += 1
+                return z3.unknown if self.checks == 2 else self.solver.check()
+
+            def reason_unknown(self):
+                return 'canceled' if self.popped else 'timeout'
+
+            def pop(self):
+                self.popped = True
+                self.solver.pop()
+
+        request = dict(kind='bmc', types={'x': BOOL}, state=['x'], bound=0,
+                       initial=lit(BOOL, True), transition=lit(BOOL, True), bad=lit(BOOL, True))
+        with patch('z3.Solver', TimedQuerySolver):
+            result = formal_solver._solve_query(request)
+        self.assertEqual((result['result'], result['reason'], result['unresolvedDepth']), ('TIMEOUT', 'timeout', 0))
+
     def test_bounded_search_uses_one_deadline_for_all_prefixes(self):
         request = dict(kind='bmc', types={'x': U8}, state=['x'], bound=3, timeoutMs=10,
                        initial=op('eq', var('x'), lit(U8, 0)),

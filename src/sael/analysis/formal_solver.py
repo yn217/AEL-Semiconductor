@@ -290,9 +290,12 @@ def _solve_query(request, deadline=None, started_at=None):
                                 witnessComplete=all(v is not None for frame in witness for v in frame.values()),
                                 solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
                                 smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
+                # Z3 may clear the last check's reason after pop().
+                reason = s.reason_unknown() if r != z3.unsat else None
                 s.pop()
                 if r != z3.unsat:
-                    return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
+                    return dict(result="TIMEOUT" if "timeout" in reason else "UNKNOWN", reason=reason,
+                                exploredThrough=i-1, unresolvedDepth=i, inputDigest=digest(request))
             if i < bound:
                 # next names refer to the following frame; other names use the current frame.
                 transition_env = dict(frames[i])
