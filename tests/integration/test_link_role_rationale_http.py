@@ -53,6 +53,11 @@ class RoleAndRationale(unittest.TestCase):
             page = get("trace-dock/" + REQ, start=0, state="all")
             self.assertEqual((page["total"], sorted((i["trace"]["id"], i["ref"]["role"], i["trace"]["rationale"]) for i in page["items"])),
                              (len(ROLES), everything))
+            impact = get("impact/" + REQ, start=0)
+            for target in impact["targets"]:
+                anchor = target["anchor"]["id"]
+                self.assertEqual(target["roleCounts"], {role: sum(1 for _, r, _ in self.expected(anchor) if r == role)
+                    for _, role, _ in self.expected(anchor)})
             for anchor in set(ROLES.values()):
                 with self.subTest(anchor=anchor):
                     data = get("impact-reasons/" + REQ, anchor=anchor, start=0)

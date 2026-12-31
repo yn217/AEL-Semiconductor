@@ -1940,10 +1940,10 @@ function linkBar(r,result=implementation(r),offset=0){
   const count=total?'<small>'+total+' 範囲 · 有効 '+(result.activeCount??active?.length??0)+
     ' · 直接 '+direct+' · 子要求経由 '+indirect+'</small>'+
     '<button type="button" data-impact-files>ファイル別の範囲</button>':''
-  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale,roleCounts},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
-    const roles=[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
+    const roles=roleCounts?Object.keys(roleCounts):[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+(ref.role||'役割未登録')+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
     const states=[[anyApproved,'承認済み'],[anyProposed,'候補'],[anyStale,'失効・要レビュー']]
@@ -1954,7 +1954,7 @@ function linkBar(r,result=implementation(r),offset=0){
     const direct=anyDirect??refs.some(x=>x.node.id===r.id)
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
     const label=position+' · '+states+' · '+origin+
-      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).join(' / ')+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).map(role=>role+(roleCounts?' ('+roleCounts[role]+')':'')).join(' / ')+
       (roles.length>4?' 他'+(roles.length-4)+'役割':'')+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
     return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
@@ -6287,12 +6287,13 @@ async function showLinkReasons(index){
   async function loadPage(start){
     panel.textContent='根拠を取得中…';prev.disabled=next.disabled=true
     try{
-      let rows
+      let rows,total=target.count
       if(snapshot.windowed){
         const query=new URLSearchParams({anchor:anchorId,start:String(start)})
         const response=await fetch(browse+'impact-reasons/'+owner+'?'+query,{signal:controller.signal})
         if(!response.ok)throw Error('根拠を取得できません。')
-        rows=(await response.json()).items
+        const page=await response.json()
+        rows=page.items;total=page.total
       }else rows=localPage(start)
       if(controller.signal.aborted)return
       panel.replaceChildren()
@@ -6311,8 +6312,8 @@ async function showLinkReasons(index){
         if(snapshot.session)article.append(review)
         panel.append(article)
       }
-      reasonsDialog.querySelector('[data-page]').textContent=(start+1)+'–'+(start+rows.length)+' / '+target.count
-      prev.disabled=start===0;next.disabled=start+20>=target.count
+      reasonsDialog.querySelector('[data-page]').textContent=(rows.length?start+1:0)+'–'+(start+rows.length)+' / '+total
+      prev.disabled=start===0;next.disabled=start+20>=total
       prev.onclick=()=>loadPage(Math.max(0,start-20));next.onclick=()=>loadPage(start+20)
     }catch(error){if(!controller.signal.aborted){panel.textContent=error.message;prev.disabled=start===0;next.disabled=false;next.onclick=()=>loadPage(start);prev.onclick=()=>loadPage(Math.max(0,start-20))}}
   }

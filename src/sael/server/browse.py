@@ -2515,9 +2515,11 @@ class BrowseIndex:
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
-                                                  allApproved=True, anyApproved=False, anyProposed=False,
+                                                  allApproved=True, anyApproved=False, anyProposed=False, roleCounts={},
                                                   anyDirect=False, anyIndirect=False, anyActive=False, anyStale=False)
                     group["count"] += 1
+                    role = ref.get("role") or "役割未登録"
+                    group["roleCounts"][role] = group["roleCounts"].get(role, 0) + 1
                     group["allApproved"] &= trace["reviewState"] == "approved"
                     group["anyApproved"] |= trace["reviewState"] == "approved"
                     group["anyProposed"] |= trace["reviewState"] == "proposed"
