@@ -58,21 +58,56 @@ def summary(values):
                 p95Ms=ordered[math.ceil(.95 * len(values)) - 1], maxMs=ordered[-1])
 
 
+def verify_rows(domains, rows, offset, size):
+    """Independent mixed-radix oracle for the fixed benchmark fixture."""
+    errors = []
+    names = [d['id'] for d in domains]
+    if len(rows) != size:
+        errors.append(dict(offset=offset, reason='row_count', actual=len(rows), expected=size))
+    for i, row in enumerate(rows):
+        ordinal = offset + i
+        n, assignments = ordinal, {}
+        for domain in reversed(domains):
+            n, digit = divmod(n, 10)
+            assignments[domain['id']] = digit
+        defined = assignments[names[0]] == 1 and assignments[names[1]] == 2
+        state = 'DEFINED' if defined else 'UNDEFINED_CANDIDATE'
+        expected = dict(index=ordinal, assignments=assignments, rowState=state,
+                        reachability='UNTESTED', reviewState='PENDING', excludedBy=[],
+                        outputs=[dict(target='out', matchedRequirementRefs=['R1'] if defined else [],
+                                      unresolvedReferences=[], definitionState=state, value=1 if defined else None)])
+        if row != expected:
+            errors.append(dict(offset=ordinal, reason='row_mismatch'))
+            if len(errors) >= 10:
+                break
+    return errors
+
+
 def core_measure(domains, requirements, count):
     start = perf_counter()
     defined = processed = 0
-    samples = []
+    samples, errors = [], []
+    oracle_ms = 0
+    initial_peak = rss_bytes()
     for offset in range(0, count, CHUNK):
         tick = perf_counter()
         rows = evaluate_window(domains, requirements, offset, min(CHUNK, count - offset))
         samples.append((perf_counter() - tick) * 1000)
+        oracle_start = perf_counter()
+        errors.extend(verify_rows(domains, rows, offset, min(CHUNK, count - offset)))
+        oracle_ms += (perf_counter() - oracle_start) * 1000
         processed += len(rows)
         defined += sum(r['rowState'] == 'DEFINED' for r in rows)
+        if errors:
+            errors = errors[:10]
+            break
     # Mixed-radix digits of the first two decimal variables, independently counted.
     expected = sum(max(0, min(count - prefix * 10000, 10000)) for prefix in (12,) if prefix * 10000 < count)
-    return dict(elapsedMs=(perf_counter() - start) * 1000, chunkMs=summary(samples), rawChunkMs=samples, processed=processed,
-                defined=defined, expectedDefined=expected, correct=processed == count and defined == expected,
-                peakCoreRssBytes=rss_bytes())
+    return dict(elapsedMs=(perf_counter() - start) * 1000, evaluationMs=sum(samples),
+                oracleMs=oracle_ms, oracleErrors=errors, chunkMs=summary(samples), rawChunkMs=samples, processed=processed,
+                defined=defined, expectedDefined=expected, correct=not errors and processed == count and defined == expected,
+                initialProcessPeakRssBytes=initial_peak, peakCoreRssBytes=rss_bytes(),
+                rssScope='OS process lifetime including imports and oracle')
 
 
 def make_handler(domains, requirements, count):
