@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createCommandRegistry} from '../viewer/state/command-registry.mjs'
-import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,diffPatterns,relatedObligations,validateEditorSession,setEditorTypedField}
+import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,diffPatterns,relatedObligations,validateEditorSession,setEditorTypedField,deletionImpact}
   from '../viewer/features/verification-plan/pattern-editor-commands.mjs'
 
 const pattern=JSON.parse(readFileSync(new URL('../examples/sync_fifo/.sael/patterns/VP-FIFO-003-01.json',import.meta.url),'utf8'))
@@ -134,4 +134,13 @@ console.log('pattern editor commands: PASS')
   setEditorTypedField(s,'domain',{typed:{clock:'clk'}})
   assert.equal(s.typedFields.reset.mode,'free');assert.equal(s.typedFields.domain.mode,'typed')
   assert.throws(()=>setEditorTypedField(s,'post',{freeText:'x',typed:{}}))
+}
+
+{
+  const {s}=setup()
+  const step=s.draft.stimulus[0].id
+  const impact=deletionImpact(s,{kind:'step',id:step},[['Trace','TR-1',step]])
+  assert.equal(impact.removable,false)
+  assert.ok(impact.references.some(([kind,id])=>kind==='Trace'&&id==='TR-1'))
+  assert.equal(deletionImpact(s,{kind:'checkpoint',id:'missing'}),null)
 }

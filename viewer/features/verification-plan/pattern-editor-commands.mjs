@@ -60,6 +60,16 @@ export function referencesOf(session,sel,external=[]){
   return [...refs,...external.filter(([,,target])=>target===sel.id).map(([k,i])=>[k,i])]
 }
 
+// Deletion never cascades into checkpoints, traces or obligations.
+export function deletionImpact(session,selection=session.selected,external=[]){
+  const at=locate(session,selection)
+  if(!at)return null
+  const row=at.rows[at.i]
+  const refs=referencesOf(session,selection,external)
+  return {selection:{...selection},references:refs,
+    obligations:[...(row.obligationRefs||[])],removable:refs.length===0}
+}
+
 // Unknown obligations stay unknown; nothing is inferred.
 export function relatedObligations(session,sel,obligations={}){
   const {draft}=session

@@ -1,5 +1,5 @@
 // 68章 6.1 PatternEditor layout. Only explicit fields and explicit references are used.
-import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,renderReview,validateEditorSession,setEditorTypedField} from './pattern-editor-commands.mjs'
+import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,renderReview,validateEditorSession,setEditorTypedField,deletionImpact} from './pattern-editor-commands.mjs'
 import {createCommandRegistry} from '../../state/command-registry.mjs'
 import {relatedPatternCandidates} from './pattern-comparison.mjs'
 import {request} from '../../services/connection.mjs'
@@ -199,7 +199,9 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   source.dataset.part='source-pane';split.dataset.part='editor-split'
   split.style.cssText='display:grid;grid-template-columns:minmax(180px,32%) minmax(0,1fr);gap:12px;align-items:start'
   source.style.cssText='position:sticky;top:0;max-height:65vh;overflow:auto;min-width:0;border:1px solid var(--border,#888);padding:8px'
-  work.style.minWidth='0';work.append(toolbar,body,edit,typed,review);split.append(source,work)
+  const deletePreview=el('section');deletePreview.hidden=true
+  deletePreview.setAttribute('aria-label','削除影響プレビュー')
+  work.style.minWidth='0';work.append(toolbar,deletePreview,body,edit,typed,review);split.append(source,work)
   const reviewButton=el('button','レビュー'),download=el('button','Draft を出力')
   const previewStored=el('button','サーバーで検査'),saveStored=el('button','Draft を保存'),reloadStored=el('button','保存版を再読込')
   const rebaseStored=el('button','手動確認後に再編集版を保存'),conflictPanel=el('section')
@@ -481,6 +483,33 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       const c=registry.get(id),b=el('button',c.label);b.disabled=!c.enabledPredicate({})
       b.onclick=async()=>{
         if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。';return}
+        if(id==='pattern.row.delete'){
+          const impact=deletionImpact(session,session.selected,external())
+          if(!impact)return
+          deletePreview.replaceChildren(el('strong','削除影響 · '+impact.selection.id))
+          deletePreview.hidden=false
+          deletePreview.append(el('p','参照 '+impact.references.length+' · 関連義務 '+(impact.obligations.join('、')||'なし')))
+          for(const [kind,ref,target] of impact.references)deletePreview.append(el('p',kind+' '+ref+' → '+target))
+          if(!impact.removable)deletePreview.append(el('p','参照を解消するまで削除できません。'))
+          const confirm=el('button','削除を確定'),cancel=el('button','取消')
+          confirm.disabled=!impact.removable
+          cancel.onclick=()=>{deletePreview.hidden=true;deletePreview.replaceChildren()}
+          confirm.onclick=async()=>{
+            if(!isCurrent()||JSON.stringify(session.selected)!==JSON.stringify(impact.selection)){
+              deletePreview.hidden=true;status.textContent='選択または版が変わりました。';return
+            }
+            const current=deletionImpact(session,session.selected,external())
+            if(!current?.removable||JSON.stringify(current)!==JSON.stringify(impact)){
+              deletePreview.hidden=true;status.textContent='削除影響が変わりました。再確認してください。';return
+            }
+            confirm.disabled=true
+            const result=await registry.run(id)
+            deletePreview.hidden=true;deletePreview.replaceChildren()
+            if(result.result?.ok===false)status.textContent=result.result.reason
+          }
+          deletePreview.append(confirm,cancel)
+          return
+        }
         const r=await registry.run(id)
         if(id==='pattern.row.obligations'&&r.result?.ok){
           edit.replaceChildren(el('strong','関連義務'))
