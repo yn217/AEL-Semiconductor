@@ -620,11 +620,13 @@ class RejectionLedgerTest(ReviewTests):
 class ReproposalContentTest(unittest.TestCase):
     def model(self, statement_b):
         records = {
-            "REV-1": dict(id="REV-1", kind="Review", decision="rejected", targetId="A", targetDigest="old"),
+            "REV-1": dict(id="REV-1", kind="Review", decision="rejected", targetId="A", targetDigest="old",
+                          extensions=dict(profileId="P", targetIdentity=reviews._target_identity(
+                              dict(kind="Requirement"), "P"))),
             "A": dict(id="A", kind="Requirement", statement="shared", acceptance=[]),
             "B": dict(id="B", kind="Requirement", statement=statement_b, acceptance=[]),
         }
-        return SimpleNamespace(records=records)
+        return SimpleNamespace(records=records, profile="P")
 
     def body(self):
         return dict(reproposalOf="REV-1", targetId="B", targetDigest="new")
@@ -635,6 +637,16 @@ class ReproposalContentTest(unittest.TestCase):
     def test_same_content_under_new_id_is_rejected_as_repeat(self):
         with self.assertRaises(ValueError):
             reviews._reproposal_origin(self.model("shared"), self.body(), None)
+
+    def test_reproposal_rejects_different_component_and_profile(self):
+        model = self.model("changed")
+        model.records["B"]["componentRef"] = "OTHER"
+        with self.assertRaisesRegex(ValueError, "scope"):
+            reviews._reproposal_origin(model, self.body(), None)
+        model.records["B"].pop("componentRef")
+        model.profile = "OTHER"
+        with self.assertRaisesRegex(ValueError, "profile"):
+            reviews._reproposal_origin(model, self.body(), None)
 
 
 if __name__ == "__main__":

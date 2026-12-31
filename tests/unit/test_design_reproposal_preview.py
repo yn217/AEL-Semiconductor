@@ -55,7 +55,7 @@ class ReproposalPreviewTest(unittest.TestCase):
 
     def test_existing_review_ledger_keeps_reason(self):
         from types import SimpleNamespace
-        review = dict(id="R1", kind="Review", targetId="T1", targetDigest="D1", decision="rejected",
+        review = dict(id="R1", kind="Review", targetId="T1", targetDigest="digest-T1", decision="rejected",
                       reason="Wrong endpoint", reviewer="human",
                       extensions=dict(profileId="P", traceReviewBasis=dict(fields={
                           "from": "A", "to": "B", "relation": "implements", "role": "main", "scope": "P"})))

@@ -281,6 +281,28 @@ def _same_content(old, new):
             == {k: v for k, v in new.items() if k not in _CONTENT_IGNORED})
 
 
+def _target_identity(item, profile):
+    """Scope of a reviewed target, retained independently of later edits."""
+    return dict(profileId=profile, kind=item.get("kind"),
+                scope={k: deepcopy(item.get(k)) for k in
+                       ("componentRef", "instancePath", "parent", "scope", "profiles")})
+
+
+def _check_reproposal_scope(model, rejected, target_id):
+    old_target = model.records.get(rejected["targetId"])
+    new_target = model.records.get(target_id)
+    ext = rejected.get("extensions", {})
+    identity = ext.get("targetIdentity")
+    if not old_target or not new_target or ext.get("profileId") != model.profile:
+        raise ValueError("Historical target or profile is unresolved")
+    if identity is None:
+        if model.target_digest(rejected["targetId"]) != rejected["targetDigest"]:
+            raise ValueError("Historical target identity is unavailable")
+        identity = _target_identity(old_target, model.profile)
+    if identity != _target_identity(new_target, model.profile):
+        raise ValueError("Reproposal target kind or scope differs from the origin")
+
+
 def _reproposal_origin(model, body, previous):
     origin = body.get("reproposalOf")
     if origin is None:
@@ -288,6 +310,7 @@ def _reproposal_origin(model, body, previous):
     rejected = model.records.get(origin)
     if not rejected or rejected["kind"] != "Review" or rejected["decision"] not in {"rejected", "deferred"}:
         raise ValueError("reproposalOf must name a rejected or deferred review")
+    _check_reproposal_scope(model, rejected, body["targetId"])
     if rejected["targetDigest"] == body["targetDigest"]:
         raise ValueError("A reproposal needs a changed candidate; the rejected digest is unchanged")
     if _same_content(model.records.get(rejected["targetId"]), model.records.get(body["targetId"])):
@@ -343,7 +366,8 @@ def _review(model, body):
                   reviewedAt=datetime.now(timezone.utc).isoformat(), targetId=key,
                   decision=body["decision"], reason=body["reason"].strip(), previousReviewId=previous,
                   targetDigest=body["targetDigest"], profileDigest=loader.digest(model.profiles[model.profile]),
-                  extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
+                  extensions={"snapshotId": model.snapshot_id, "profileId": model.profile,
+                              "targetIdentity": _target_identity(item, model.profile)})
     if item["kind"] == "Trace":
         record["extensions"]["traceReviewBasis"] = _trace_review_basis(model, item)
     else:

@@ -100,6 +100,10 @@ def review_history_preview(model, origin_review_id, target_id, reason=None, evid
     target = model.records.get(target_id, {})
     if not origin or not target or review.get("extensions", {}).get("profileId") != model.profile:
         return dict(status="unknown", reason="review_target_or_profile_unresolved", approvable=False)
+    try:
+        reviews._check_reproposal_scope(model, review, target_id)
+    except ValueError as exc:
+        return dict(status="unknown", reason=str(exc), approvable=False)
     old_target = model.records.get(origin["targetId"], {})
     if not old_target or old_target.get("kind") != target.get("kind"):
         return dict(status="unknown", reason="target_kind_unresolved", approvable=False)
