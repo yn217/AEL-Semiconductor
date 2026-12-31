@@ -7,7 +7,7 @@ import {formatWaveValue,waveValuePreview,createWaveValueFormatter,compareWaveSam
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
-import {declaredRange,parseWaveSlice,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals} from './wave-slices.mjs'
+import {declaredRange,parseWaveSlice,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals,waveSliceDescription} from './wave-slices.mjs'
 import {buildHierarchy} from './waveform-analysis.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
@@ -834,7 +834,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       return
     }
     const radix=$('radix').value,value=cursorValue(signal,cursor)
-    $('value-label').textContent=signal.name+' · '+signal.width+' bit · '+radix+' · tick '+cursor
+    $('value-label').textContent=signal.name+' · '+signal.width+' bit · '+radix+' · tick '+cursor+waveSliceDescription(signal,radix)
     const text=formatInspectorValue(value,signal.width,radix)
     if(inspectorText!==text){$('value-full').textContent=text;inspectorText=text}
   }

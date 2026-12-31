@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals} from '../viewer/features/waveform/wave-slices.mjs'
+import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices,projectWaveSlicesAsync,orderWaveSignals,waveSliceDescription} from '../viewer/features/waveform/wave-slices.mjs'
 
 const descending=declaredRange('top.data[7:4]',4)
 const ascending=declaredRange('top.data[0:3]',4)
@@ -20,6 +20,9 @@ assert.equal(parseWaveSlice('[2000:0]',{left:2000,right:0}),null)
 const wave={signals:[{id:1,name:'top.data[7:4]',width:4,initial:'0000',
   changes:[['1','0001'],['2','1001'],['3','1010']],validBefore:'9'}]}
 const projected=projectWaveSlices(wave,new Map([[1,high]]))
+assert.equal(waveSliceDescription(projected.signals[0],'signed'),
+  ' · 元バス 4 bit / 範囲 [7:6] · 符号は範囲の最上位ビット基準')
+assert.equal(waveSliceDescription(wave.signals[0],'signed'),'')
 assert.equal(projected.signals[0].name,'top.data[7:6]')
 assert.deepEqual(projected.signals[0].changes,[['2','10']])
 assert.equal(projected.signals[0].validBefore,'9')

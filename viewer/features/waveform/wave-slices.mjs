@@ -31,6 +31,16 @@ export function sliceWaveValue(value,width,slice){
     bits.slice(Math.max(0,slice.first-padding),Math.max(0,end-padding))
 }
 
+// A signed display of a slice uses the slice's own most significant bit.
+// Keep the declaration width and selected indices visible to avoid confusing
+// that interpretation with the signed value of the complete bus.
+export function waveSliceDescription(signal,radix){
+  if(!signal?.sliceInfo)return ''
+  const {label,sourceWidth}=signal.sliceInfo
+  return ' · 元バス '+sourceWidth+' bit / 範囲 '+label+
+    (radix==='signed'?' · 符号は範囲の最上位ビット基準':'')
+}
+
 // Signals are immutable within an API response. Reuse projections when the
 // display order or another lane changes, and release them with the response.
 const sliceProjections=new WeakMap()
@@ -86,7 +96,7 @@ function* projectionSteps(wave,slices){
       if(next!==previous){changes.push([tick,next]);previous=next}
     }
     const projected={...signal,name:signal.name.replace(/\[-?\d+(?::-?\d+)?\]$/,'')+slice.label,
-      width:slice.length,initial,changes}
+      width:slice.length,sliceInfo:{label:slice.label,sourceWidth:signal.width},initial,changes}
     rememberProjection(recent,{key,signal:projected})
     signals.push(projected)
   }
