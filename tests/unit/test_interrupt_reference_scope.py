@@ -10,6 +10,12 @@ from unit.test_interrupt_contract_model import source, route
 
 
 class InterruptReferenceScopeTests(unittest.TestCase):
+    def test_route_and_source_cannot_cross_instance(self):
+        findings = model.check_set([source(), dict(route(), instancePath=["other"])],
+                                   snapshot_id="S1", profile_id="P1", anchor_ids={"ANC-1"})
+        self.assertTrue({"ROUTE_INSTANCE_MISMATCH", "SOURCE_INSTANCE_MISMATCH"}
+                        <= {f["code"] for f in findings})
+
     def test_foreign_route_cannot_resolve_current_source(self):
         records = [source(), dict(route(), profileId="OTHER")]
         findings = model.check_set(records, snapshot_id="S1", profile_id="P1", anchor_ids={"ANC-1"})

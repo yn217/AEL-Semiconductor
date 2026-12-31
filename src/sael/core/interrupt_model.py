@@ -100,6 +100,8 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=froze
                 target = scoped.get(ref)
                 if target is None or target.get("kind") != "Route":
                     findings.append(dict(code="ROUTE_REF_UNRESOLVED", ref=ref, **label))
+                elif target["instancePath"] != record["instancePath"]:
+                    findings.append(dict(code="ROUTE_INSTANCE_MISMATCH", ref=ref, **label))
                 elif target.get("sourceRef") != record["id"]:
                     findings.append(dict(code="ROUTE_SOURCE_MISMATCH", ref=ref, **label))
             names = ("priorityRef", "domainRef")
@@ -107,6 +109,8 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=froze
             source = scoped.get(record.get("sourceRef"))
             if source is None or source.get("kind") != "InterruptSource":
                 findings.append(dict(code="SOURCE_REF_UNRESOLVED", ref=record.get("sourceRef"), **label))
+            elif source["instancePath"] != record["instancePath"]:
+                findings.append(dict(code="SOURCE_INSTANCE_MISMATCH", ref=record.get("sourceRef"), **label))
             elif _route_refs(source) is not None and record["id"] not in _route_refs(source):
                 findings.append(dict(code="ROUTE_NOT_LISTED_BY_SOURCE", ref=record["sourceRef"], **label))
             names = ("destinationRef", "domainCrossingRef")
