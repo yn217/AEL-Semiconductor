@@ -107,9 +107,16 @@ def save(model, *, snapshot, digest, revision, table, reason, rebase=False):
                    'PRIMARY KEY(profile,revision))')
         row = db.execute('SELECT revision,payload FROM revision WHERE profile=? ORDER BY revision DESC LIMIT 1',
                          (model.profile,)).fetchone()
-        if (row[0] if row else 0) != revision:
-            raise InteractionDraftConflict('Draft revision changed')
+        current = row[0] if row else 0
         old = json.loads(row[1]) if row else None
+        if current != revision:
+            # Recover only the immediately committed identical request.
+            if (current == revision + 1 and old and old['snapshotId'] == snapshot
+                    and old['baseDigest'] == digest and _encode(old['table']) == _encode(table)
+                    and old['reason'] == reason.strip()
+                    and old['rebasedFromRevision'] == (revision if rebase else None)):
+                return old
+            raise InteractionDraftConflict('Draft revision changed')
         changed = bool(old and (old['baseDigest'], old['snapshotId']) != (digest, snapshot))
         if changed != rebase:
             raise InteractionDraftConflict('Explicit rebase required')
