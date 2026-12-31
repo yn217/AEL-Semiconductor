@@ -89,7 +89,8 @@ def classify(e):
             st.add("PARTIAL")
         elif exp is not None:
             st.add("PROCESSED")
-    if parsed and approved and exp is not None and approved == exp:
+    if (parsed and approved and exp is not None and approved == exp
+            and e.get("denominatorState", FIXED) == FIXED and not e.get("stale")):
         st.add("APPROVED")
     elif done and e.get("reviewPending"):
         st.add("REVIEW_PENDING")

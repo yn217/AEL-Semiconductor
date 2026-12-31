@@ -45,6 +45,13 @@ class TransformTest(unittest.TestCase):
 
 
 class StateTest(unittest.TestCase):
+    def test_stale_or_provisional_approval_is_not_current_full_approval(self):
+        for flags in (dict(stale=True), dict(denominatorState='PROVISIONAL')):
+            states = m.classify(el(processedCount=30, approvedCount=30, **flags))
+            self.assertNotIn('APPROVED', states)
+        self.assertIn('UNCERTAIN', m.classify(el(processedCount=30, approvedCount=30,
+                                                denominatorState='PROVISIONAL')))
+
     def test_unprocessed_not_confused_with_no_requirement(self):
         self.assertEqual(m.classify(el()), {"UNPROCESSED"})
         s = m.classify(el(negative="NO_REQUIREMENT_PENDING"))
