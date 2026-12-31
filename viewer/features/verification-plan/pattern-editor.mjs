@@ -190,7 +190,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   const dialog=el('dialog');dialog.className='decision-preview';dialog.id='pattern-workbench'
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   const head=el('header');head.append(el('strong','検証パタン作成'),el('button','閉じる'))
-  head.lastChild.onclick=()=>dialog.close()
+
   const select=el('select'), status=el('p'), toolbar=el('div'), body=el('section'), edit=el('section'), review=el('section')
   const source=el('aside'), work=el('section'), split=el('div'), typed=el('details')
   const historyBar=el('nav'),back=el('button','戻る'),forward=el('button','進む')
@@ -224,6 +224,45 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
   dialog.append(head,select,reviewButton,previewStored,saveStored,reloadStored,rebaseStored,download,handoff,status,conflictPanel,originPanel,historyBar,split);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
+  // Drafts remain in this editor's snapshot/profile scope and never enter source files.
+  const retainedDrafts=new Map()
+  let draftPrompt=null
+  const draftKey=(id,origin)=>JSON.stringify([snapshotId,profileId,id,origin?.caseId??null,origin?.expectationId??null])
+  async function draftDisposition(){
+    if(!dirty)return 'discard'
+    if(draftPrompt)return 'cancel'
+    const prompt=draftPrompt=el('dialog')
+    prompt.className='decision-preview';prompt.setAttribute('aria-label','未保存の検証パタン')
+    prompt.append(el('h3','未保存の検証パタン'),el('p','入力をこの画面のセッション内に保持できます。再読み込みすると失われます。'))
+    const keep=el('button','保持して続行'),discard=el('button','破棄して続行'),cancel=el('button','取消')
+    keep.disabled=retainedDrafts.size>=20&&!retainedDrafts.has(draftKey(currentId,caseContext))
+    prompt.append(keep,discard,cancel);document.body.append(prompt)
+    const choice=await new Promise(resolve=>{
+      const finish=value=>{prompt.close();resolve(value)}
+      keep.onclick=()=>finish('keep');discard.onclick=()=>finish('discard');cancel.onclick=()=>finish('cancel')
+      prompt.addEventListener('cancel',event=>{event.preventDefault();finish('cancel')},{once:true})
+      prompt.showModal()
+    })
+    prompt.remove();draftPrompt=null
+    if(choice==='keep')retainedDrafts.set(draftKey(currentId,caseContext),structuredClone(session))
+    if(choice==='discard')retainedDrafts.delete(draftKey(currentId,caseContext))
+    return choice
+  }
+  async function closeEditor(){
+    const wasDirty=dirty,choice=await draftDisposition()
+    if(choice==='cancel')return false
+    if(wasDirty&&choice==='discard'){session=null;dirty=false}
+    dialog.close();return true
+  }
+  head.lastChild.onclick=closeEditor
+  dialog.addEventListener('cancel',event=>{event.preventDefault();void closeEditor()})
+  window.addEventListener('sael:permission-revoked',()=>{
+    retainedDrafts.clear()
+    if(draftPrompt)draftPrompt.dispatchEvent(new Event('cancel',{cancelable:true}))
+    session=null;dirty=false
+    if(dialog.open)dialog.close()
+    dialog.remove()
+  })
   let storeRevision=null,storeGeneration=0,storeBusy=false,candidate=false,storedPresent=false,storedLoaded=false,staleStored=false,rebasing=false
   const fingerprint=()=>JSON.stringify([session?.draft,session?.origin,session?.tbd,session?.typedFields])
   let generationTicket=0
@@ -515,10 +554,10 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       for(const link of links){
         const b=el('button',link.id+' · '+(link.path||'')+' · '+link.reviewState+
           (link.scope==='artifact'?' · ファイル関連':''))
-        b.type='button';b.onclick=()=>{
+        b.type='button';b.onclick=async()=>{
           const anchor=byId.get(link.id),artifact=anchor&&byId.get(anchor.artifact)
           if(anchor&&artifact){showSource({anchor,artifact});rememberNavigation()}
-          else{dialog.close();onAnchor(link.id)}
+          else if(await closeEditor())onAnchor(link.id)
         };status.append(b)
       }
     }})
@@ -537,12 +576,16 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     const sourceRefs=[...new Set((p.requirements||[]).flatMap(id=>byId.get(id)?.sourceAnchors||[]))]
     session=origin?createEditorFromCase(p,{revision:p.revision,...origin,context}):
       createEditorSession(p,{revision:p.revision,origin:{sourceRefs},context})
+    const savedKey=draftKey(p.id,origin),retained=retainedDrafts.get(savedKey)
+    if(retained){
+      session=structuredClone(retained);retainedDrafts.delete(savedKey);dirty=true
+    }
     originPanel.replaceChildren()
     if(origin){
       originPanel.append(el('strong','組合せからの Draft · '+origin.caseId+' / '+origin.expectationId),
         el('p','原文参照 · '+origin.sourceRefs.join(', ')))
       if(origin.observation)originPanel.append(el('p','組合せの期待候補 · '+origin.observation))
-      const back=el('button','組合せ case へ戻る');back.onclick=()=>{dialog.close();onCase(origin.caseId)};originPanel.append(back)
+      const back=el('button','組合せ case へ戻る');back.onclick=async()=>{if(await closeEditor())onCase(origin.caseId)};originPanel.append(back)
       originPanel.append(el('p','上の一覧で基準パタンを選択できます。刺激と期待の対応を確認してください。'))
     }
     registry=createCommandRegistry()
@@ -562,9 +605,12 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     status.textContent=origin?'組合せの参照を保持したローカル Draft を作成しました。':'原本は読み取り専用です。変更はローカル Draft に保持します。'
     draw();drawSource();drawTyped();rememberNavigation();storeAction('load')
   }
-  select.onchange=()=>{
-    if(dirty&&!window.confirm('現在のローカル Draft を破棄して切り替えますか？')){select.value=currentId;return}
-    load(caseContext)
+  select.onchange=async()=>{
+    const next=select.value
+    select.value=currentId
+    if(next===currentId||await draftDisposition()==='cancel')return
+    if(!isCurrent())return
+    select.value=next;load(caseContext)
   }
   reviewButton.onclick=()=>{
     if(!session)return
@@ -624,11 +670,11 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     finally{if(isCurrent()&&session===selected&&!dirty&&!candidate)handoff.disabled=false}
   }
   button.onclick=()=>{if(!session)load();dialog.showModal()}
-  return {openFromCase(origin){
+  return {async openFromCase(origin){
     if(!patterns.length)throw Error('基準にする検証パタンが未登録です。')
     // Validate before replacing any existing draft.
     createEditorFromCase(patterns[0],origin)
-    if(dirty&&!window.confirm('現在のローカル Draft を破棄して組合せから作成しますか？'))return false
+    if(await draftDisposition()==='cancel'||!isCurrent())return false
     load(origin);if(!dialog.open)dialog.showModal();return true
   }}
 }
