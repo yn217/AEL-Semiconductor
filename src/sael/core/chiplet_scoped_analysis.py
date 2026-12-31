@@ -38,7 +38,8 @@ def analyze_chiplet(records, *, snapshot, profile, endpoint_facts=None, runtime_
         result = chiplet_contract.evaluate_link(dict(
             endpoints=[{k: e.get(k) for k in ("width", "format", "creditUnit", "laneMap")} for e in ends],
             training=training_rules, recovery=run.get("recovery"),
-            linkActive=run.get("linkActive"), acceptAllowed=run.get("acceptAllowed")))
+            linkActive=run.get("linkActive"), acceptAllowed=run.get("acceptAllowed"),
+            trainingState=run.get("trainingState")))
         result.update(id=link["id"], instancePath=link["instancePath"],
                       sourceAnchorRefs=link["sourceAnchorRefs"],
                       physical=[chiplet_contract.physical_check(k) for k in chiplet_contract.EXTERNAL])

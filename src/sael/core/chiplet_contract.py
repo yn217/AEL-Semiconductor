@@ -82,6 +82,21 @@ def accept_decision(link_active, accept_allowed):
     return "unknown"
 
 
+def check_training_state(rules, state, accept_allowed):
+    """Compare an explicitly observed state with its declared acceptance rule."""
+    if not isinstance(state, str) or not state:
+        return [_finding("TRAINING_STATE_UNKNOWN", "unknown")]
+    matches = [r for r in rules or [] if isinstance(r, dict) and r.get("state") == state]
+    if len(matches) != 1 or not isinstance(matches[0].get("acceptAllowed"), bool):
+        return [_finding("TRAINING_STATE_RULE_UNKNOWN", "unknown", state=state)]
+    if not isinstance(accept_allowed, bool):
+        return [_finding("TRAINING_ACCEPT_OBSERVATION_UNKNOWN", "unknown", state=state)]
+    if matches[0]["acceptAllowed"] != accept_allowed:
+        return [_finding("TRAINING_ACCEPT_MISMATCH", "error", state=state,
+                         expected=matches[0]["acceptAllowed"], observed=accept_allowed)]
+    return []
+
+
 def check_recovery(recovery):
     """Per disturbance, in-flight handling and credit re-initialisation must be stated; retrain also an accept condition."""
     recovery = recovery if isinstance(recovery, dict) else {}
@@ -109,6 +124,8 @@ def physical_check(kind):
 
 def evaluate_link(link):
     findings = compare_endpoints(link) + check_training(link.get("training")) + check_recovery(link.get("recovery"))
+    if link.get("trainingState") is not None:
+        findings += check_training_state(link.get("training"), link["trainingState"], link.get("acceptAllowed"))
     if any(f["severity"] == "error" for f in findings):
         status = "fail"
     elif findings:

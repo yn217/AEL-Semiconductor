@@ -25,6 +25,13 @@ def analyze(records, ends, runtime):
 
 
 class ScopedChipletTest(unittest.TestCase):
+    def test_training_state_rejects_conflicting_accept_observation(self):
+        records, ends, runtime = fixture()
+        runtime["LINK-1"].update(trainingState=records[2]["state"], acceptAllowed=True)
+        link = analyze(records, ends, runtime)["links"][0]
+        self.assertEqual(link["status"], "fail")
+        self.assertIn("TRAINING_ACCEPT_MISMATCH", [f["code"] for f in link["findings"]])
+
     def test_explicit_facts_and_accept_are_independent(self):
         result = analyze(*fixture())
         link = result["links"][0]
