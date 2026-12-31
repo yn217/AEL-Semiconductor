@@ -48,7 +48,39 @@ def execute_for_task(root, snapshot, profile_id, task_id, provider, policy, mani
     journal = SubscriptionJournal(path)
     journal.register(package, provider, policy, manifest, retry_of=retry_of,
                      authorized=authorized, reason=reason)
-    return journal.run(package, provider, policy, manifest, launcher, lease_current=current, **limits)
+    result = journal.run(package, provider, policy, manifest, launcher, lease_current=current, **limits)
+    if result['state'] == 'cancelled':
+        dg, shard = workbench.load(root, snapshot, profile_id, task_id)
+        ledger = workbench.open_shard(root, dg, shard)
+        if ledger is not None:
+            try:
+                row = ledger.db.execute('SELECT state,attempt_id,lease_gen FROM tasks WHERE task_id=?',
+                                        (task_id,)).fetchone()
+                if row and tuple(row) == ('CANCEL_REQUESTED', package['attempt'], package['generation']):
+                    ledger.confirm_cancel(task_id, package['attempt'], package['generation'], time.time(),
+                                          actor='subscription-host', reason='Worker stop confirmed')
+            finally:
+                ledger.close()
+    return result
+
+
+def request_task_cancel(root, snapshot, profile_id, task_id, generation, *, actor, reason):
+    """Forward a fenced task cancellation to its registered local worker, if any."""
+    path = check_relative_path(root, '.sael/verification/subscription-execution.sqlite3')
+    if not path.is_file():
+        return False
+    dg, shard = workbench.load(root, snapshot, profile_id, task_id)
+    ledger = workbench.open_shard(root, dg, shard, readonly=True)
+    if ledger is None:
+        return False
+    try:
+        row = ledger.db.execute('SELECT state,attempt_id,lease_gen FROM tasks WHERE task_id=?', (task_id,)).fetchone()
+        if not row or row['state'] != 'CANCEL_REQUESTED' or row['lease_gen'] != generation:
+            return False
+    finally:
+        ledger.close()
+    package = workbench.package(root, snapshot, profile_id, task_id)
+    return SubscriptionJournal(path).request_cancel(package, actor=actor, reason=reason)
 
 
 def inspect_staged(root, snapshot, profile_id, task_id, attempt, *, actor, reason, submit=False):

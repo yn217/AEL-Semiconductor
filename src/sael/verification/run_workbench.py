@@ -501,6 +501,14 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
                 raise ValueError('current task state, generation and impact preview required')
             ledger.request_cancel(task_id, now, expected_state=payload['state'], generation=payload['generation'],
                                   actor=actor, reason=reason, impact_digest=payload['impactDigest'])
+            if payload['state'] in ('RUNNING', 'LEASED', 'PAUSE_REQUESTED'):
+                from sael.ai.subscription_workbench_bridge import request_task_cancel
+                try:
+                    request_task_cancel(root, snapshot, profile, task_id, payload['generation'], actor=actor, reason=reason)
+                except (ValueError, OSError, sqlite3.Error) as exc:
+                    # The task lease is already fenced. Stop remains unconfirmed
+                    # and must be checked by the operator if forwarding fails.
+                    raise ValueError('Task cancellation fenced; worker stop could not be forwarded. Refresh and confirm stop.') from exc
         elif operation == 'confirm-cancel':
             if (not isinstance(payload, dict) or set(payload) != {'attempt', 'generation', 'stopped'}
                     or payload['stopped'] is not True or type(payload['generation']) is not int):

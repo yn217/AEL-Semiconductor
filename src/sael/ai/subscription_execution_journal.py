@@ -86,6 +86,9 @@ class SubscriptionJournal:
                     sequence INTEGER PRIMARY KEY, attempt TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
                 CREATE TABLE IF NOT EXISTS submissions (
                     attempt TEXT PRIMARY KEY, context TEXT NOT NULL, receipt TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS cancel_requests (
+                    attempt TEXT PRIMARY KEY, package_digest TEXT NOT NULL, generation INTEGER NOT NULL,
+                    actor TEXT NOT NULL, reason TEXT NOT NULL);
             ''')
 
     def _connect(self):
@@ -188,7 +191,37 @@ class SubscriptionJournal:
                 raise ValueError('attempt is not running')
             self._event(db, attempt, 'recovery_fenced', digest(reason.strip()))
 
+    def request_cancel(self, package, *, actor, reason):
+        """Request a stop for this exact running package. This is not stop confirmation."""
+        body = dict(package)
+        package_digest = body.pop('packageDigest', None)
+        if (not package_digest or digest(body) != package_digest or not isinstance(actor, str) or not actor.strip()
+                or not isinstance(reason, str) or not reason.strip()):
+            raise ValueError('valid package, actor and reason required')
+        attempt, generation = body.get('attempt'), body.get('generation')
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT identity,state FROM attempts WHERE id=?', (attempt,)).fetchone()
+            if not row:
+                return False
+            identity = json.loads(row[0])
+            if (identity['packageDigest'], identity['generation']) != (package_digest, generation):
+                raise ValueError('cancellation package changed')
+            if row[1] != 'running':
+                return False
+            changed = db.execute('INSERT OR IGNORE INTO cancel_requests VALUES (?,?,?,?,?)',
+                                 (attempt, package_digest, generation, actor.strip(), reason.strip())).rowcount
+            if changed:
+                self._event(db, attempt, 'cancel_requested', digest([actor.strip(), reason.strip()]))
+        return True
+
+    def cancellation_requested(self, attempt, package_digest, generation):
+        with closing(self._connect()) as db:
+            return bool(db.execute('SELECT 1 FROM cancel_requests WHERE attempt=? AND package_digest=? AND generation=?',
+                                   (attempt, package_digest, generation)).fetchone())
+
     def run(self, package, profile, policy, manifest, launcher, *, lease_current, **limits):
+        import time
         identity = _identity(package, profile, policy, manifest)
         attempt = identity['attempt']
         token = uuid.uuid4().hex
@@ -205,10 +238,28 @@ class SubscriptionJournal:
         def current(_):
             with closing(self._connect()) as db:
                 row = self._row(db, identity)
-                return row[1:3] == ('running', token) and lease_current(package)
+                if row[1:3] != ('running', token):
+                    return False
+                if lease_current(package):
+                    return True
+                # A task cancellation fences the host lease immediately.
+                # Refresh the stop request before the harness handles that fence.
+                nonlocal requested
+                requested = self.cancellation_requested(attempt, identity['packageDigest'], identity['generation'])
+                return False
+
+        external_cancel = limits.pop('cancelled', lambda: False)
+        last_check, requested = 0.0, False
+        def cancelled():
+            nonlocal last_check, requested
+            now = time.monotonic()
+            if not requested and now - last_check >= .1:
+                requested = self.cancellation_requested(attempt, identity['packageDigest'], identity['generation'])
+                last_check = now
+            return requested or external_cancel()
 
         try:
-            result = harness.execute(package, profile, policy, manifest, launcher, current, **limits)
+            result = harness.execute(package, profile, policy, manifest, launcher, current, cancelled=cancelled, **limits)
             raw = result['raw']
             if (not isinstance(raw, bytes) or result.get('attempt') != attempt
                     or result.get('generation') != identity['generation']
@@ -220,8 +271,15 @@ class SubscriptionJournal:
                      or result['exitCode'] != 0 else 'pending_validation')
             with closing(self._connect()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
-                if self._row(db, identity)[1:3] != ('running', token) or not lease_current(package):
+                stop_requested = db.execute('SELECT 1 FROM cancel_requests WHERE attempt=? AND package_digest=? AND generation=?',
+                                            (attempt, identity['packageDigest'], identity['generation'])).fetchone()
+                stopped = result.get('failureReason') == 'USER_CANCELLED'
+                if self._row(db, identity)[1:3] != ('running', token) or (not lease_current(package) and not (stopped and stop_requested)):
                     raise ValueError('stale worker result')
+                if stop_requested or stopped:
+                    db.execute("UPDATE attempts SET state='cancelled',raw=NULL,metadata=NULL WHERE id=?", (attempt,))
+                    self._event(db, attempt, 'cancel_confirmed' if stopped else 'cancel_after_exit')
+                    return dict(state='cancelled', metadata=None)
                 db.execute('UPDATE attempts SET state=?,raw=?,metadata=? WHERE id=?',
                            (state, raw, json.dumps(metadata, sort_keys=True), attempt))
                 self._event(db, attempt, 'output_staged', metadata['rawDigest'])

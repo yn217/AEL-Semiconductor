@@ -82,7 +82,7 @@ class JournalTests(unittest.TestCase):
     def test_recovery_fences_inflight_result(self):
         p = package()
         self.register(p)
-        def interrupted(*args):
+        def interrupted(*args, **kwargs):
             self.assertTrue(args[-1](p))
             self.journal.mark_uncertain('A', authorized=True, reason='worker lost')
             self.assertFalse(args[-1](p))
@@ -91,6 +91,23 @@ class JournalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'stale'):
                 self.run_attempt(p)
         self.assertEqual(self.journal.status('A')['state'], 'uncertain')
+        with self.assertRaises(ValueError):
+            self.journal.raw_result('A')
+
+    def test_requested_cancel_fences_output_and_records_stop(self):
+        p = package()
+        self.register(p)
+        live = [True]
+        def stop_worker(*args, **kwargs):
+            self.assertTrue(self.journal.request_cancel(p, actor='operator', reason='stop'))
+            live[0] = False
+            self.assertTrue(kwargs['cancelled']())
+            self.assertFalse(args[-1](p))
+            return result(p, 'USER_CANCELLED')
+        with patch('sael.ai.subscription_execution_journal.harness.execute', side_effect=stop_worker):
+            state = self.journal.run(p, self.profile, self.policy, self.manifest, None,
+                                     lease_current=lambda _: live[0])
+        self.assertEqual(state['state'], 'cancelled')
         with self.assertRaises(ValueError):
             self.journal.raw_result('A')
 

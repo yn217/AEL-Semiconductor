@@ -143,7 +143,10 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
                         # A revoked lease must stop the external worker promptly,
                         # even if it is still producing output or waiting for input.
                         if not lease_current(package):
-                            raise ValueError("stale attempt during execution")
+                            if cancelled():
+                                failure = "USER_CANCELLED"
+                            else:
+                                raise ValueError("stale attempt during execution")
                         next_lease_check = now + 0.25
                     if not failure and now - start >= timeout:
                         failure = "TIMEOUT"
@@ -163,7 +166,11 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
             error = stderr.read(min(max_output, 65536))
             if len(raw) > max_output:
                 raw, failure = raw[:max_output], "OUTPUT_TRUNCATED"
-            if not lease_current(package):
+            # A confirmed stop may outlive the host lease. Discard all output
+            # in that case; it can never be submitted for validation.
+            if failure == "USER_CANCELLED":
+                raw = b""
+            elif not lease_current(package):
                 raise ValueError("stale attempt output rejected")
             failure = failure or failure_reason(error, process.returncode)
             return dict(attempt=package["attempt"], generation=package["generation"],
