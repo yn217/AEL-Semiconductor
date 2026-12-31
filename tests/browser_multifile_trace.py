@@ -57,7 +57,9 @@ def main():
                 ids = links.evaluate_all('els => els.map(e => e.dataset.id)')
                 roles = {'ANC-RTL-WR-GUARD': 'state_update', 'ANC-RTL-WR-MEM': 'output',
                          'ANC-RTL-WR-ACCEPT': 'acceptance', 'ANC-RTL-AUX-PTR': 'prohibition'}
-                assert set(ids) == set(roles), ids
+                # Trace IDs sort the auxiliary trace first; anchor order is explicit within each trace.
+                assert ids == ['ANC-RTL-AUX-PTR', 'ANC-RTL-WR-GUARD',
+                               'ANC-RTL-WR-MEM', 'ANC-RTL-WR-ACCEPT'], ids
                 labels = links.evaluate_all('els => els.map(e => e.textContent)')
                 for index, label in enumerate(labels):
                     assert f'{index + 1}/4' in label and roles[ids[index]] in label, label
@@ -76,8 +78,14 @@ def main():
                     expect(dialog.locator('article p')).to_have_text(
                         '理由は未登録です。' if anchor_id == 'ANC-RTL-AUX-PTR' else 'fixture: write control and memory update')
                     dialog.get_by_role('button', name='閉じる').click()
+                # Switching the comparison kind must preserve the selected requirement
+                # and allow the same auxiliary source range to be reopened.
                 page.locator('#right-kind').select_option('sva')
                 expect(page.locator('#jump')).to_have_value('REQ-FIFO-003-C')
+                page.locator('#right-kind').select_option('rtl')
+                page.locator('#links button[data-id="ANC-RTL-AUX-PTR"]').click()
+                expect(page.locator('#right-file')).to_contain_text('fifo_aux.sv')
+                expect(page.locator('#rtl mark').filter(has_text=expected['ANC-RTL-AUX-PTR']).first).to_be_visible()
             finally:
                 browser.close()
 
