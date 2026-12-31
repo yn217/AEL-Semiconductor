@@ -17,6 +17,16 @@ loader = importlib.import_module('sael.source.model_loader')
 
 
 class CliRepeatabilityTests(unittest.TestCase):
+    def test_rule_filter_cannot_hide_rebuild_difference(self):
+        diagnostic = dict(ruleId='REF-001', severity='error', entityId='R', message='missing', blocking=True)
+        first = SimpleNamespace(profile='p', snapshot_id='s', complete=True, diagnostics=[], fatal=False)
+        second = SimpleNamespace(profile='p', snapshot_id='s', complete=True, diagnostics=[diagnostic], fatal=False)
+        with patch.object(cli, 'project_dir', return_value=ROOT), patch.object(loader, 'load', side_effect=[first, second]):
+            result, code = cli.execute(cli.parse(['check', '--rule', 'HIER-001', '--verify-repeatability']))
+        self.assertEqual(result['diagnostics'], [])
+        self.assertFalse(result['repeatability']['matched'])
+        self.assertEqual(code, 2)
+
     def test_full_rebuild_matches_and_preserves_check_exit(self):
         with tempfile.TemporaryDirectory() as folder:
             project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(folder) / 'fifo')

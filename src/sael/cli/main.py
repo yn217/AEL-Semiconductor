@@ -490,7 +490,9 @@ def execute(args):
     if args.command == "check" and args.verify_repeatability:
         rebuilt = loader.load(project, args.profile, args.strict, full=True,
                               baseline=args.baseline, verify=True)
-        comparison = repeatability_report(result, report(rebuilt, args.rule))
+        # Rule selection controls presentation. CI repeatability must cover
+        # the entire diagnostic set, including rules omitted from the view.
+        comparison = repeatability_report(report(m), report(rebuilt))
         result["repeatability"] = comparison
         if not comparison["matched"] or rebuilt.fatal:
             return result, 2
