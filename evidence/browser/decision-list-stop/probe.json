@@ -1,0 +1,19 @@
+{
+  "issue": 111,
+  "baseCommit": "f98610d92e9b31429f0f48cb0acda050fd286802",
+  "viewerSha256": "a10a465e366583492c17d77c790f71e23246840ab0ee909de35a6640f12fbb51",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "browser": "Playwright msedge headless",
+  "fixture": "sync_fifo + 9 scenario partitions",
+  "total": 216,
+  "checks": [
+    "initial range",
+    "stop after 100 rows",
+    "late response ignored",
+    "resume to completion",
+    "browse evaluated page"
+  ],
+  "result": "pass",
+  "independentReview": "pending"
+}

@@ -651,6 +651,95 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
   let controller=null, exportController=null, cancelled=null, matrixController=null, matrixData=null, matrixStop=null
   const matrixRun=createEvaluationRun()
   let offset=0n, following=null, digest=null, reviewDigest=null, lastData=null
+  const scanRun=createEvaluationRun(), scanPanel=document.createElement('section')
+  scanPanel.setAttribute('aria-label','決定表の範囲評価')
+  scanPanel.innerHTML='<button type="button" data-scan-start>全範囲を評価</button> '+
+    '<button type="button" data-scan-stop disabled>評価を中断</button> '+
+    '<span data-scan-status role="status"></span><details hidden><summary>評価済みページ</summary>'+
+    '<nav><button type="button" data-scan-prev>前の評価ページ</button> '+
+    '<button type="button" data-scan-next>次の評価ページ</button></nav><pre data-scan-rows></pre></details>'
+  dialog.querySelector('[data-search-form]').after(scanPanel)
+  const scanStart=scanPanel.querySelector('[data-scan-start]'), scanStop=scanPanel.querySelector('[data-scan-stop]')
+  const scanStatus=scanPanel.querySelector('[data-scan-status]'), scanDetails=scanPanel.querySelector('details')
+  const scanPrev=scanPanel.querySelector('[data-scan-prev]'), scanNext=scanPanel.querySelector('[data-scan-next]')
+  let scanController=null, scanId=null, scanCursor=0n, scanPages=[], scanIndex=-1, scanLast=null
+  function resetScan(){
+    scanController?.abort();scanController=null;scanId=null;scanCursor=0n;scanPages=[];scanIndex=-1;scanLast=null;scanContext=null
+    scanStart.textContent='全範囲を評価';scanStart.disabled=!lastData;scanStop.disabled=true
+    scanStatus.textContent='';scanDetails.hidden=true;scanDetails.open=false
+  }
+  function showScanPage(data,index){
+    scanIndex=index;scanDetails.hidden=false
+    scanPanel.querySelector('[data-scan-rows]').textContent=data.rows.map(row=>
+      row.id+' · '+Object.entries(row.selections).map(([k,v])=>k+'='+v).join(' · ')+'\n'+
+      row.cells.map(cell=>cell.outputId+': '+(cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')+
+        ' · '+(stateLabels[cell.specificationState]||cell.specificationState)).join('\n')).join('\n\n')
+    scanPrev.disabled=index<=0||!scanStop.disabled;scanNext.disabled=index>=scanPages.length-1||!scanStop.disabled
+  }
+  async function scanFetch(cursor,signal,context){
+    const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
+    if(context.tableId)query.set('table',context.tableId)
+    if(context.draft)query.set('draft',String(context.draft))
+    if(context.filters.size)query.set('filter',JSON.stringify(Object.fromEntries(context.filters)))
+    if(context.gaps)query.set('gaps','1')
+    if(context.search)query.set('q',context.search)
+    const response=await request('/api/v1/decision-preview?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(!response.ok)throw Error('評価ページを取得できません。')
+    const data=await response.json()
+    if(evidenceJumpBlock(data,snapshot)||data.previewDigest!==context.digest||data.reviewDigest!==context.review||
+      BigInt(data.total)!==context.total)throw Error('評価対象の版が変わりました。再表示してください。')
+    return data
+  }
+  let scanContext=null
+  scanStart.onclick=async()=>{
+    if(!lastData||scanController)return
+    if(!scanContext||scanCursor>=scanContext.total){
+      resetScan()
+      scanContext={tableId:canonicalTable,draft:draftView.checked?draftRevision:null,filters:new Map(filters),
+        gaps:gapsOnly.checked,search,digest:lastData.previewDigest,review:lastData.reviewDigest,total:BigInt(lastData.total)}
+    }
+    if(scanPages.length>=10000){scanPages=[];scanIndex=-1;scanLast=null}
+    const context=scanContext, active=scanController=new AbortController()
+    const id=scanId=scanRun.begin(context.total)
+    if(scanCursor>0n)scanRun.record(id,scanCursor)
+    scanStart.disabled=true;scanStop.disabled=false;scanPrev.disabled=scanNext.disabled=true
+    scanStatus.textContent=describeEvaluation(scanRun.snapshot())
+    let failed=false
+    try{
+      while(scanCursor<context.total){
+        const data=await scanFetch(scanCursor,active.signal,context)
+        if(active.signal.aborted||scanId!==id)return
+        const next=data.next===null?context.total:BigInt(data.next)
+        if(next<=scanCursor||next>context.total)throw Error('評価ページの位置が無効です。')
+        scanPages.push(scanCursor);scanCursor=next;scanLast=data
+        scanRun.record(id,scanCursor);showScanPage(data,scanPages.length-1)
+        scanStatus.textContent=describeEvaluation(scanRun.snapshot())
+        if(scanPages.length>=10000&&scanCursor<context.total){scanRun.finish(id);break}
+      }
+    }catch(error){if(!active.signal.aborted&&scanId===id){failed=true;scanRun.finish(id);scanStatus.textContent=error.message+' · '+describeEvaluation(scanRun.snapshot())}}
+    finally{
+      if(scanController===active){scanController=null;scanStop.disabled=true;scanStart.disabled=false
+        scanStart.textContent=scanCursor<context.total?'評価を再開':'全範囲を再評価'
+        if(scanLast)showScanPage(scanLast,scanPages.length-1)
+        if(!failed&&scanRun.snapshot()?.status==='capped'&&!active.signal.aborted)scanStatus.textContent=describeEvaluation(scanRun.snapshot())}
+    }
+  }
+  scanStop.onclick=()=>{
+    if(!scanRun.stop(scanId))return
+    scanController?.abort();scanController=null;scanStop.disabled=true;scanStart.disabled=false
+    scanStart.textContent='評価を再開';scanStatus.textContent=describeEvaluation(scanRun.snapshot())
+    if(scanLast)showScanPage(scanLast,scanPages.length-1)
+  }
+  async function browseScan(index){
+    if(scanController||!scanContext||index<0||index>=scanPages.length)return
+    const active=scanController=new AbortController()
+    try{
+      const data=await scanFetch(scanPages[index],active.signal,scanContext)
+      if(!active.signal.aborted&&scanController===active)showScanPage(data,index)
+    }catch(error){if(!active.signal.aborted)scanStatus.textContent=error.message}
+    finally{if(scanController===active)scanController=null}
+  }
+  scanPrev.onclick=()=>browseScan(scanIndex-1);scanNext.onclick=()=>browseScan(scanIndex+1)
   const ruleDialog=document.createElement('dialog')
   ruleDialog.className='decision-preview'
   ruleDialog.setAttribute('aria-label','決定規則の候補レビュー')
@@ -1306,6 +1395,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     const saved=matrixReturn;matrixToggle.checked=true;matrixReturn=null;matrixRestoreFocus=true;filterLabels();page(0n,saved)
   }
   async function page(start,restoreMatrix=null){
+    resetScan();scanStart.disabled=true
     transpose.disabled=true
     returnMatrix.hidden=!matrixReturn||matrixToggle.checked
     if(start===0n)history.length=0
@@ -1346,6 +1436,8 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       dialog.querySelector('[data-edit]').disabled=dialog.querySelector('[data-diff]').disabled=draftView.disabled
       partitions=data.partitions
       lastData=data
+      scanStart.disabled=false
+      scanStatus.textContent='対象 '+data.total+' 件 · 評価済み なし · 未評価 '+(data.total==='0'?'なし':'1–'+data.total)
       updateSharedButton()
       const signature=JSON.stringify([data.axes,data.outputs])
       if(axisSignature!==signature){
@@ -1547,7 +1639,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     }
   })
-  dialog.addEventListener('close',()=>{draftLookup.cancel();controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
+  dialog.addEventListener('close',()=>{resetScan();draftLookup.cancel();controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
   prev.onclick=()=>{if(history.length)page(history.pop())}
   next.onclick=()=>{if(following!==null){history.push(offset);page(BigInt(following))}}
 }
