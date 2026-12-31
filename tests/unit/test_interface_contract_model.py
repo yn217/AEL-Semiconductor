@@ -52,6 +52,14 @@ def wired_rows(width_b=8, version_a="1.0", version_b="1.0"):
 
 
 class InterfaceContractModelTest(unittest.TestCase):
+    def test_protocol_metadata_must_match_version_and_scope(self):
+        protocols = {r: {} for r in ('PROTO-RV', 'PAY-1', 'PRED-1')}
+        protocols['PROTO-RV'] = dict(kind='Protocol', version='1', profileId='default', baseSnapshotId='SNAP-1')
+        self.assertEqual(model_loader.check_interface_contracts(bundle(), external_ids=protocols), [])
+        protocols['PROTO-RV']['version'] = '2'
+        self.assertTrue(any('protocol version or scope differs' in msg for _, msg in
+                            model_loader.check_interface_contracts(bundle(), external_ids=protocols)))
+
     def test_valid_bundle(self):
         self.assertEqual(model_loader.check_interface_contracts(bundle()), [])
 

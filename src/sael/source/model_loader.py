@@ -443,6 +443,14 @@ def check_interface_contracts(records, instance_ids=None, anchor_ids=None, exter
             if expected is None:
                 if external_ids is not None and target is None and ref not in external_ids:
                     problems.append((None, f"{rid}.{field}: {ref} does not resolve"))
+                if field == "protocolRef" and isinstance(external_ids, dict) and ref in external_ids:
+                    protocol = external_ids[ref]
+                    if not isinstance(protocol, dict) or protocol.get("kind") != "Protocol":
+                        problems.append((None, f"{rid}.{field}: {ref} is not an evidenced Protocol"))
+                    elif (protocol.get("version") != record["version"] or
+                          protocol.get("profileId") != record["profileId"] or
+                          protocol.get("baseSnapshotId") != record["baseSnapshotId"]):
+                        problems.append((None, f"{rid}.{field}: protocol version or scope differs"))
                 continue
             if target is None or target["kind"] != expected:
                 problems.append((None, f"{rid}.{field}: {ref} is not a {expected} in this bundle"))
