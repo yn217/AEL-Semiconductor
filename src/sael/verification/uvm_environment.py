@@ -576,6 +576,24 @@ def link_pattern(pattern, checkpoints):
     return dict(status="unverified" if any(s != "unknown" for s in states.values()) else "unknown", checkpoints=states)
 
 
+def pattern_trace(pattern, checkpoints, profile):
+    """Map canonical expected checkpoints to explicit run bindings, without inferring PASS."""
+    if profile not in pattern.get("profiles", ()):
+        return dict(patternId=pattern.get("id"), status="not_applicable", checkpoints=[])
+    bindings = {}
+    for row in checkpoints:
+        if row.get("patternId") == pattern.get("id") and row.get("checkpointId"):
+            bindings.setdefault(row["checkpointId"], []).append(row)
+    rows = []
+    for expected in pattern.get("expected", ()):
+        matches = bindings.get(expected["id"], [])
+        rows.append(dict(checkpointId=expected["id"], stimulusRef=expected["stimulusRef"],
+                         timing=expected["timing"], observables=expected["observables"],
+                         bindings=matches, status="linked" if len(matches) == 1 else "unknown"))
+    return dict(patternId=pattern.get("id"), status="linked" if rows and all(
+        row["status"] == "linked" for row in rows) else "unknown", checkpoints=rows)
+
+
 def build_static(items):
     """Static class/construction/connection candidates from uvm_adapter rows. Never runtime facts."""
     classes = {}

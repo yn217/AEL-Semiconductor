@@ -101,17 +101,24 @@ def read_view(snapshot_id, profile_id, source_id, items, run_id=None, manifest=N
     classes = list(static["classes"].values())
     evidence = _static_evidence(items, profile_id)
     runtime = _runtime(static, snapshot_id, profile_id, run_id, manifest)
+    pattern_traces = []
     if runtime["status"] == "ok":
         facts = dict(manifest, profile=profile_id)
         evidence = dict(roleTraces=env.build_traces(items or [], profile_id, facts, snapshot_id)["traces"],
                         staticCheckpoints=env.build_checkpoints(items or [], profile_id, facts, snapshot_id)["checkpoints"])
+        if model:
+            by_pattern = {}
+            for c in runtime["checkpoints"]:
+                by_pattern.setdefault(c.get("patternId"), []).append(c)
+            pattern_traces = [env.pattern_trace(p, by_pattern[p["id"]], profile_id)
+                              for p in model.by_kind.get("VerificationPattern", ()) if p["id"] in by_pattern]
     if not classes:
         return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="unknown",
                     reason="no UVM class in this source", static=dict(tree=[], classes=[], connections=[], constructions=[]),
                     registeredRun=registered_run(model, run_id),
-                    runtime=runtime, **evidence)
+                    runtime=runtime, patternTraces=pattern_traces, **evidence)
     return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="ok", reason=None,
                 static=dict(tree=env.static_tree(static), classes=classes, connections=static["connections"],
                             constructions=static["constructions"]),
                 registeredRun=registered_run(model, run_id),
-                runtime=runtime, **evidence)
+                runtime=runtime, patternTraces=pattern_traces, **evidence)

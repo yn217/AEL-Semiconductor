@@ -22,6 +22,15 @@ def kinds(result, kind):
 
 
 class UvmEnvironmentTests(unittest.TestCase):
+    def test_pattern_trace_requires_explicit_checkpoint_binding(self):
+        pattern = dict(id="VP-1", profiles=["A"], expected=[dict(id="CP-1", stimulusRef="ST-1",
+                                                                  timing="next cycle", observables=["data"])])
+        binding = dict(patternId="VP-1", checkpointId="CP-1", path="p.mon", role="observe")
+        self.assertEqual(env.pattern_trace(pattern, [binding], "A")["status"], "linked")
+        self.assertEqual(env.pattern_trace(pattern, [dict(binding, patternId="VP-2")], "A")["status"], "unknown")
+        self.assertEqual(env.pattern_trace(pattern, [binding, binding], "A")["status"], "unknown")
+        self.assertEqual(env.pattern_trace(pattern, [binding], "B")["status"], "not_applicable")
+
     def test_comment_markers_in_config_strings_preserve_source_spans(self):
         source = 'string url = "http://host/*path*/"; // comment\nint x; /* block\ncomment */ int y;'
         cleaned = env._strip_comments(source)

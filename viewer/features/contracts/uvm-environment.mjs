@@ -162,6 +162,14 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
     if (rt.status !== 'ok') {
       add(doc, pane, 'p', `${UNDECIDED}: ${rt.reason}`, { runtimeStatus: rt.status })
     } else {
+      for (const pattern of (view.patternTraces || []).slice(0, 100)) {
+        const section = add(doc, pane, 'section', '', { patternTrace: pattern.patternId })
+        add(doc, section, 'strong', `${pattern.patternId} · ${pattern.status}（対応情報）`)
+        for (const cp of pattern.checkpoints || []) {
+          add(doc, section, 'div', `${cp.checkpointId} ← ${cp.stimulusRef} · ${cp.timing} · ${cp.status}` +
+            (cp.bindings?.length ? ' · ' + cp.bindings.map(b => [b.path, b.role].filter(Boolean).join(' / ')).join(', ') : ''))
+        }
+      }
       for (const c of rt.components) {
         const el = add(doc, pane, 'div', `${c.path} : ${shown(c.declaredClass)}${c.overridden ? ' → ' + shown(c.actualClass) : ''}`,
           { node: c.path, selected: String(state.selected?.id === c.path) })
