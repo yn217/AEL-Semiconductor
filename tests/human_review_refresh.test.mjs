@@ -2,6 +2,15 @@ import {requiresReviewReopen} from '../viewer/services/human-review.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {refreshedReviewIndex,reviewFollowupText} from '../viewer/services/human-review.mjs'
+import {reviewConflict} from '../viewer/services/human-review.mjs'
+
+test('conflict detection checks target, version, freshness and policy',()=>{
+  const row={target:'A',version:2},page={fresh:true,policy:'p',items:[row]}
+  assert.equal(reviewConflict(row,page,'p'),false)
+  for(const changed of [{...page,fresh:false},{...page,policy:'q'},
+    {...page,items:[{target:'A',version:3}]},{...page,items:[{target:'B',version:2}]}])
+    assert.equal(reviewConflict(row,changed,'p'),true)
+})
 
 test('queue refresh follows the same versioned target after reordering',()=>{
   const rows=[{target:'B',version:'1'},{target:'A',version:'2'}]

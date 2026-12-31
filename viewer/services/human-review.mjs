@@ -60,6 +60,11 @@ export function refreshedReviewIndex(items,previous){
   return items.findIndex(row=>row.target===previous.target&&row.version===previous.version)
 }
 
+export function reviewConflict(row,page,policy){
+  const latest=page?.items?.find(item=>item.target===row?.target)
+  return !page?.fresh||page.policy!==policy||!latest||latest.version!==row.version
+}
+
 export function reviewFollowupText(followup){
   if(!followup||typeof followup.due!=='string'||typeof followup.owner!=='string')return ''
   return (followup.overdue?'期限超過 · ':'保留 · ')+followup.due+' · 担当 '+followup.owner
@@ -93,6 +98,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<section><h3 data-target-heading>対象未選択</h3><div data-target-warnings role="status"></div>'+
     '<nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<p data-followup role="status"></p><details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
+    '<details data-conflict hidden open><summary>他の判断との競合</summary><p>入力中の下書きは保持されます。最新の対象と比較してください。</p>'+
+    '<pre data-conflict-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre><button data-conflict-reload>一覧を再取得</button></details>'+
     '<details data-history><summary>判断履歴（現行ポリシー）</summary><button data-history-load>履歴を取得</button> '+
     '<button data-history-older disabled>古い判断</button><pre data-history-result style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details>'+
     '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
@@ -372,6 +379,27 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
   })
   let historyBefore=null,historySeq=0
+  let conflictSeq=0
+  function resetConflict(){
+    conflictSeq++;$('[data-conflict]').hidden=true;$('[data-conflict-detail]').textContent=''
+  }
+  async function inspectConflict(row){
+    const ticket=++conflictSeq,scope=sc.value,m=metric.value
+    try{
+      const page=await post('page',{metric:m,target:row.target})
+      if(ticket!==conflictSeq||chosen!==row||scope!==sc.value||m!==metric.value)return
+      const latest=page.items?.[0]
+      if(reviewConflict(row,page,queuePage?.policy)){
+        clear();needsRefresh=true;$('[data-conflict]').hidden=false
+        $('[data-conflict-detail]').textContent=JSON.stringify({target:row.target,
+          displayed:{version:row.version,state:row.state,refs:row.refs},
+          current:latest?{version:latest.version,state:latest.state,refs:latest.refs,policy:page.policy}:null,
+          fresh:page.fresh},null,2)
+        status.textContent='対象が変更されました。下書きを保持しています。一覧を再取得してください。'
+      }
+    }catch{}
+  }
+  $('[data-conflict-reload]').onclick=()=>{if(remember()){resetConflict();void load()}}
   function resetDecisionHistory(){
     historySeq++;historyBefore=null;$('[data-history-result]').textContent='';$('[data-history-older]').disabled=true
   }
@@ -391,7 +419,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-history-older]').onclick=()=>{if(historyBefore!=null)readDecisionHistory(historyBefore)}
   function selectRow(row,button){
     if(!remember())return
-    resetDecisionHistory();chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
+    resetConflict();resetDecisionHistory();chosen=row;updateReopen();chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     $('[data-target-heading]').textContent=row.target+' · 版 '+row.version+' · '+row.state
     const warnings=$('[data-target-warnings]');warnings.replaceChildren()
     function note(text){
@@ -538,7 +566,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       token={...payload,previewDigest:r.previewDigest}
       status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false
       $('[data-commit-next]').disabled=!(nextReviewTarget(queuePage,chosen.target)||next!=null)
-    }catch(e){if(ticket===previewSeq)status.textContent=e.message}
+    }catch(e){if(ticket===previewSeq){status.textContent=e.message;void inspectConflict(chosen)}}
   }
   async function commitReview(advance=false){
     if(needsRefresh||!token||!chosen||!queuePage)return
@@ -595,6 +623,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         $('[data-commit-next]').disabled=!(nextReviewTarget(page,target)||next!=null)
       }
       status.textContent=e.message+' · 判断内容は保持しています。'
+      if(!committed&&chosen)void inspectConflict(chosen)
     }
     finally{
       d.inert=false
