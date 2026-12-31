@@ -7,7 +7,7 @@ const spanFields=['startLine','startColumn','endLine','endColumn']
 const located=f=>!!f?.artifactId&&spanFields.every(k=>Number.isSafeInteger(f.span?.[k])&&f.span[k]>0)
 const locationKey=f=>located(f)?JSON.stringify([f.artifactId,...spanFields.map(k=>f.span[k])]):null
 const verdictLabel={supported:'現入力で支持',contradicted:'反証候補',insufficient:'判断材料不足'}
-const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要求',targetId:'対象',inputDigest:'回答版',sourceScopeDigest:'原文範囲',instanceId:'instance',questionId:'質問'}
+const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要求',targetId:'対象',inputDigest:'入力版',sourceScopeDigest:'原文範囲',instanceId:'instance',questionId:'質問'}
 
 // The conflict-review adapter returns findings rather than claims. Keep their
 // source locations and the answer summary distinct when presenting them.

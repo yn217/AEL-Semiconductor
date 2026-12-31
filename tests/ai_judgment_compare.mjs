@@ -54,3 +54,10 @@ assert.equal(r.groups[0].unlocated,2);assert.deepEqual(r.groups[0].evidence,[])
 assert.equal(compareJudgments([mk('A','supported',[],{targetId:'a/b',inputDigest:'c'}),
   mk('B','supported',[],{targetId:'a',inputDigest:'b/c'})]).groups.length,2)
 console.log('ok')
+
+{
+  const missing=compareJudgments([mk('A','supported',[],{inputDigest:''}),
+    mk('B','contradicted',[],{inputDigest:42})])
+  assert.equal(missing.groups.length,2)
+  assert.ok(missing.groups.every(group=>group.conclusion==='unknown'))
+}
