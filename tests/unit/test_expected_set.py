@@ -46,6 +46,17 @@ class IdSetTests(unittest.TestCase):
         self.assertEqual(dups, [2, 1])
         self.assertEqual(s.runs, ((1, 4),))
 
+    def test_sorted_stream_matches_unsorted_and_rejects_invalid_order(self):
+        ids = [0, 0, 1, 2, 9, 10, 10, 40]
+        streamed, duplicates = IdSet.from_sorted_ids(iter(ids))
+        reference, expected_duplicates = IdSet.from_ids(ids)
+        self.assertEqual(streamed.runs, reference.runs)
+        self.assertEqual(streamed.digest(), reference.digest())
+        self.assertEqual(duplicates, expected_duplicates)
+        for invalid in ([1, 0], [True], [-1], [1, '2']):
+            with self.assertRaises(ValueError):
+                IdSet.from_sorted_ids(iter(invalid))
+
     def test_page_cursor_resumes_without_loss(self):
         s = IdSet([(0, 3), (10, 14)])
         got, cur = [], 0

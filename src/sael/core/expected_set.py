@@ -1,14 +1,18 @@
 """Exact compressed id sets (sorted half-open intervals) for large expected/remaining obligation sets (SEC-036 section 5)."""
 import hashlib
 from bisect import bisect_right
+from heapq import merge
 
 
 class IdSet:
-    __slots__ = ("runs",)
+    __slots__ = ("runs", "_count")
 
     def __init__(self, runs=()):
+        self._set_sorted(sorted(runs))
+
+    def _set_sorted(self, runs):
         merged = []
-        for lo, hi in sorted(runs):
+        for lo, hi in runs:
             if type(lo) is not int or type(hi) is not int or lo < 0 or hi < lo:
                 raise ValueError("invalid range")
             if lo == hi:
@@ -18,6 +22,32 @@ class IdSet:
             else:
                 merged.append([lo, hi])
         self.runs = tuple((lo, hi) for lo, hi in merged)
+        self._count = sum(hi - lo for lo, hi in self.runs)
+
+    @classmethod
+    def _from_sorted_runs(cls, runs):
+        result = cls.__new__(cls)
+        result._set_sorted(runs)
+        return result
+
+    @classmethod
+    def from_sorted_ids(cls, ids):
+        """Consume ordered IDs in one pass without retaining a per-ID set.
+
+        Duplicate IDs are returned in encounter order before collapsing.
+        """
+        runs, duplicates, previous = [], [], None
+        for item in ids:
+            if type(item) is not int or item < 0 or (previous is not None and item < previous):
+                raise ValueError("IDs must be nonnegative sorted integers")
+            if item == previous:
+                duplicates.append(item)
+            elif runs and item == runs[-1][1]:
+                runs[-1][1] = item + 1
+            else:
+                runs.append([item, item + 1])
+            previous = item
+        return cls._from_sorted_runs(runs), duplicates
 
     @classmethod
     def from_ids(cls, ids):
@@ -30,14 +60,14 @@ class IdSet:
         return cls((i, i + 1) for i in seen), dups
 
     def __len__(self):
-        return sum(hi - lo for lo, hi in self.runs)
+        return self._count
 
     def __contains__(self, item):
         k = bisect_right(self.runs, (item, float("inf"))) - 1
         return k >= 0 and self.runs[k][0] <= item < self.runs[k][1]
 
     def union(self, other):
-        return IdSet(self.runs + other.runs)
+        return IdSet._from_sorted_runs(merge(self.runs, other.runs))
 
     def intersection(self, other):
         out, a, b = [], self.runs, other.runs
@@ -50,7 +80,7 @@ class IdSet:
                 i += 1
             else:
                 j += 1
-        return IdSet(out)
+        return IdSet._from_sorted_runs(out)
 
     def difference(self, other):
         out, j = [], 0
@@ -70,7 +100,7 @@ class IdSet:
                 j += 1
             if lo < hi:
                 out.append((lo, hi))
-        return IdSet(out)
+        return IdSet._from_sorted_runs(out)
 
     def page(self, cursor=0, limit=100):
         """Ids >= cursor, at most limit; second value is the resume cursor or None."""
@@ -89,7 +119,12 @@ class IdSet:
         return ids, None
 
     def digest(self):
-        return hashlib.sha256(";".join(f"{lo}-{hi}" for lo, hi in self.runs).encode()).hexdigest()
+        digest = hashlib.sha256()
+        for index, (lo, hi) in enumerate(self.runs):
+            if index:
+                digest.update(b";")
+            digest.update(f"{lo}-{hi}".encode())
+        return digest.hexdigest()
 
 
 def plain_bitmap_bytes(universe):
