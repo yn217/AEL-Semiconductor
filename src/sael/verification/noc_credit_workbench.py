@@ -4,10 +4,29 @@ Source inspection is separate from simulation. A registered receipt can be
 imported as inconclusive checkpoint evidence through the standard importer.
 """
 import hashlib
+import re
 
 import evidence
 from sael.server.api_read import View
 from sael.verification.async_fifo_workbench import _source, _span, receipt_bytes
+
+SMOKE_COUNTS = {"01": "reset_mid", "02": "exhaust", "03": "zero_return", "04": "same_vc",
+                "05": "cross_vc", "06": "hold_contest", "07": "owner_wait", "08": "tail_stall",
+                "09": "next_after_tail", "10": "single_contest", "11": "violations"}
+
+
+def smoke_checks(output, returncode):
+    """Extract only complete, successful directed smoke observations."""
+    summaries = re.findall(r'^SUMMARY (.+)$', output, re.M)
+    if returncode != 0 or len(summaries) != 1 or 'PASS' not in output.splitlines():
+        raise ValueError('No successful NoC smoke execution')
+    pairs = re.findall(r'(\w+)=(\d+)', summaries[0])
+    counts = {key: int(value) for key, value in pairs}
+    if len(counts) != len(pairs) or counts.get('errors') != 0 or counts.get('violations') != 1:
+        raise ValueError('Invalid NoC smoke summary')
+    if any(counts.get(name, 0) < 1 for name in SMOKE_COUNTS.values()):
+        raise ValueError('Incomplete NoC smoke coverage')
+    return [('VP-NOC-' + number, 'CP-01', 'PASS') for number in SMOKE_COUNTS]
 
 
 def inspect_noc(model):

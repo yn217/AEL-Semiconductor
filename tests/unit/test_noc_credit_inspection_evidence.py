@@ -14,6 +14,15 @@ from sael.verification.noc_credit_workbench import inspect_noc, receipt_bytes, e
 
 
 class NocInspectionEvidenceTests(unittest.TestCase):
+    def test_directed_summary_requires_complete_successful_execution(self):
+        from sael.verification.noc_credit_workbench import SMOKE_COUNTS, smoke_checks
+        summary = 'SUMMARY ' + ' '.join(name + '=1' for name in SMOKE_COUNTS.values()) + ' errors=0\nPASS\n'
+        self.assertEqual(len(smoke_checks(summary, 0)), 11)
+        for output, code in ((summary, 1), (summary.replace('tail_stall=1', 'tail_stall=0'), 0),
+                             (summary.replace('errors=0', 'errors=1'), 0), ('PASS\n', 0)):
+            with self.assertRaises(ValueError):
+                smoke_checks(output, code)
+
     def test_checked_in_receipt_is_current_and_excludes_noncurrent_runs(self):
         model = model_loader.load(ROOT / "examples/noc_credit")
         evidence.evaluate(model)
