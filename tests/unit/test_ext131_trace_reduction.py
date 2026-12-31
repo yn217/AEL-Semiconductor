@@ -2,7 +2,7 @@
 import unittest
 
 from sael.analysis.counterexample_minimization import replay as fifo_replay
-from sael.analysis.trace_reduction import reduce_trace
+from sael.analysis.trace_reduction import reduce_trace, replay_input_digest
 
 
 SIGNATURE = dict(obligationRef='O', checkpointRef='C', checkerRef='K', instanceRef='I',
@@ -14,15 +14,34 @@ SCOPE = dict(snapshotId='S1', profileId='P', originalTraceRef='T', initializatio
 def result(binding, status='reproduced', **extra):
     return dict(scopeDigest=binding, initializationRef='reset', status=status,
         environmentValid=True, stimulusValid=True, observationsComplete=True, checkerValid=True,
-        terminated=True, signatures=[SIGNATURE], rootCauseVerified=True, rootCauseRefs=['root'], **extra)
+        terminated=True, signatures=[SIGNATURE], rootCauseVerified=True, rootCauseRefs=['root'],
+        rootCauseEvidenceRef='fixture-root-proof', **extra)
+
+
+def bound_adapter(replay):
+    def bound(ids, binding):
+        record = replay(ids, binding)
+        record['candidateDigest'] = replay_input_digest(ids, binding)
+        return record
+    return bound
 
 
 def reduce(steps, replay, **kwargs):
     return reduce_trace(steps, scope=SCOPE, signatures=[SIGNATURE], root_cause_refs=['root'],
-                        replay=replay, **kwargs)
+                        replay=bound_adapter(replay), **kwargs)
 
 
 class TraceReductionTest(unittest.TestCase):
+    def test_replay_identity_and_total_budget_accounting(self):
+        def replay(ids, binding):
+            return result(binding)
+        out = reduce(['A'], replay, budget=0, repetitions=2)
+        self.assertEqual((out['attempts'], out['totalReplayCalls']), (0, 4))
+        self.assertEqual(out['minimum'], 'best_found')
+        out = reduce_trace(['A'], scope=SCOPE, signatures=[SIGNATURE], root_cause_refs=['root'],
+                           replay=lambda ids, binding: result(binding))
+        self.assertEqual((out['minimum'], out['totalReplayCalls']), ('unknown', 1))
+
     def test_fifo_removes_idle_but_retains_reset_reachable_fill(self):
         stimulus = 'IWWWWWWWWIBI'
         steps = [str(i) for i in range(len(stimulus))]
@@ -33,7 +52,7 @@ class TraceReductionTest(unittest.TestCase):
             return r
         out = reduce_trace(steps, scope=dict(SCOPE, comparisonPolicy='transaction_relative'),
             signatures=[dict(SIGNATURE, transactionRef='write', relativeCycle=0)],
-            root_cause_refs=['root'], replay=replay, budget=100)
+            root_cause_refs=['root'], replay=bound_adapter(replay), budget=100)
         self.assertEqual(out['minimum'], 'local_minimal')
         self.assertEqual(''.join(stimulus[i] for i in out['originalEventMapping']), 'WWWWWWWWB')
         self.assertEqual(out['finalReplay'], 'reproduced')

@@ -18,12 +18,18 @@ def _digest(value):
                              ensure_ascii=True, allow_nan=False).encode()).hexdigest()
 
 
+def replay_input_digest(candidate, binding):
+    """Identity the replay adapter must return for the exact ordered input."""
+    return _digest([binding, list(candidate)])
+
+
 def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependencies=None,
                  budget=100, repetitions=1, global_search=False):
     """Reduce ordered step IDs while preserving all target signatures and roots.
 
     replay(tuple_of_ids, scope_digest) returns a result with scopeDigest, initializationRef,
-    status, gate booleans, signatures, rootCauseRefs and rootCauseVerified.
+    candidateDigest, status, gate booleans, signatures, rootCauseRefs,
+    rootCauseEvidenceRef and rootCauseVerified.
     The budget counts candidate adapter calls, excluding baseline/final replay.
     Global search covers only dependency-closed subsequences of the input.
     """
@@ -59,9 +65,11 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
     binding = _digest([scope, original, signatures, sorted(set(root_cause_refs)),
                        {k: sorted(v) for k, v in parents.items()}, repetitions])
     wanted_roots = set(root_cause_refs)
-    attempts, history, cache = 0, [], {}
+    attempts, total_calls, history, cache = 0, 0, [], {}
 
     def run(candidate):
+        nonlocal total_calls
+        total_calls += 1
         try:
             result = replay(candidate, binding)
         except TimeoutError:
@@ -71,7 +79,8 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
         if not isinstance(result, dict):
             return 'unknown'
         status = result.get('status', 'unknown')
-        if result.get('scopeDigest') != binding or result.get('initializationRef') != scope['initializationRef']:
+        if (result.get('scopeDigest') != binding or result.get('initializationRef') != scope['initializationRef']
+                or result.get('candidateDigest') != replay_input_digest(candidate, binding)):
             return 'unknown'
         if status == 'invalid':
             return 'invalid' if result.get('invalidVerified') is True else 'unknown'
@@ -95,7 +104,7 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
             if not matches:
                 return 'unknown' if any(outcome == 'unknown' for _, outcome in comparisons) else 'different_failure'
             used.add(matches[0])
-        if (result.get('rootCauseVerified') is not True or
+        if (result.get('rootCauseVerified') is not True or not result.get('rootCauseEvidenceRef') or
                 not isinstance(result.get('rootCauseRefs'), list) or
                 any(not isinstance(r, str) for r in result['rootCauseRefs']) or
                 not wanted_roots <= set(result['rootCauseRefs'])):
@@ -108,7 +117,7 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
 
     baseline = repeated(original)
     if baseline != 'reproduced':
-        return dict(scopeDigest=binding, minimum=baseline, best=None, attempts=0, history=[],
+        return dict(scopeDigest=binding, minimum=baseline, best=None, attempts=0, totalReplayCalls=total_calls, history=[],
                     baselineReplay=baseline, finalReplay=None)
     cache[original] = baseline
 
@@ -121,7 +130,7 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
         attempts += repetitions
         outcome = repeated(candidate)
         cache[candidate] = outcome
-        history.append(dict(steps=list(candidate), outcome=outcome))
+        history.append(dict(steps=list(candidate), inputDigest=replay_input_digest(candidate, binding), outcome=outcome))
         return outcome
 
     def remove(candidate, removed):
@@ -140,7 +149,10 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
         improved = False
         for start in range(0, len(best), size):
             trial = remove(best, best[start:start + size])
-            if len(trial) < len(best) and query(trial) == 'reproduced':
+            outcome = query(trial) if len(trial) < len(best) else 'invalid'
+            if outcome == 'budget':
+                break
+            if outcome == 'reproduced':
                 best, granularity, improved = trial, 2, True
                 break
         if improved:
@@ -163,18 +175,23 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
     if global_search and len(original) <= 16:
         local_best = best
         complete = True
+        exhausted = False
         for n in range(len(best)):
             for candidate in combinations(original, n):
                 chosen = set(candidate)
                 if any(not parents[s] <= chosen for s in candidate):
                     continue
                 outcome = query(candidate)
+                if outcome == 'budget':
+                    complete = False
+                    exhausted = True
+                    break
                 if outcome == 'reproduced':
                     best = candidate
                     break
                 if outcome not in _RESOLVED:
                     complete = False
-            if len(best) == n:
+            if exhausted or len(best) == n:
                 break
         if complete:
             minimum = 'global_minimum_scoped'
@@ -183,7 +200,8 @@ def reduce_trace(steps, *, scope, signatures, root_cause_refs, replay, dependenc
     final = repeated(best)
     if final != 'reproduced':
         minimum = 'unconfirmed'
-    return dict(scopeDigest=binding, minimum=minimum, best=list(best), attempts=attempts,
+    return dict(scopeDigest=binding, minimum=minimum, best=list(best), attempts=attempts, totalReplayCalls=total_calls,
+        finalInputDigest=replay_input_digest(best, binding),
         history=history, baselineReplay=baseline, finalReplay=final,
         originalEventMapping=[original.index(s) for s in best],
         rootCauseRefs=sorted(wanted_roots), optimalityScope='dependency_closed_input_subsequences')
