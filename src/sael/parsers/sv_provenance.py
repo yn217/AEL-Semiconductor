@@ -2,6 +2,7 @@
 from bisect import bisect_right
 from array import array
 import os
+import re
 
 
 def macro_tokens(tree, manager, sources, file_ids=None, *, limit=20000, visit_limit=2_000_000):
@@ -76,6 +77,19 @@ def macro_tokens(tree, manager, sources, file_ids=None, *, limit=20000, visit_li
                                    endLine=line, endColumn=end_col)
         call_span = span(invocation.start, invocation.end)
         name = manager.getMacroName(loc)
+        if call_span is None:
+            # Nested expansions have a macro-buffer expansion range. Resolve
+            # the outer invocation to its file location without guessing its
+            # position from the definition's text.
+            expanded = manager.getFullyExpandedLoc(loc)
+            call = position(expanded)
+            if call:
+                aid, line, col = call
+                match = re.match(rb"`([A-Za-z_][A-Za-z0-9_$]*)", files[aid][expanded.offset:])
+                if match:
+                    name = match[1].decode("ascii")
+                    call_span = dict(artifactId=aid, startLine=line, startColumn=col,
+                                     endLine=line, endColumn=col + len(match[0]))
         key = (name, repr(call_span), repr(origin_span))
         if key in seen:
             return

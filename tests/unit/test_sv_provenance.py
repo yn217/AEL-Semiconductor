@@ -12,6 +12,22 @@ import sv_macros
 
 
 class MacroProvenanceTest(unittest.TestCase):
+    def test_nested_repeated_calls_keep_distinct_file_invocations(self):
+        top = '`include "defs.svh"\nmodule top; wire [`OUTER-1:0] a; wire [`OUTER-1:0] b; endmodule\n'
+        header = '`define INNER 8\n`define OUTER `INNER\n'
+        result = elaboration.compile_profile(dict(
+            sources=[dict(id="TOP", path="top.sv", text=top)],
+            includes=[dict(id="HEADER", path="defs.svh", text=header)],
+            hasIncludes=True, includeDirs=[], tops=["top"], defines={}, parameters={}))
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        tokens = result["macroProvenance"]["tokens"]
+        calls = [t for t in tokens if t["name"] == "OUTER"]
+        self.assertEqual([t["invocation"]["startColumn"] for t in calls], [19, 40])
+        for token in calls:
+            self.assertEqual(token["invocation"]["artifactId"], "TOP")
+            self.assertEqual(token["origin"], dict(artifactId="HEADER", startLine=1,
+                startColumn=15, endLine=1, endColumn=16))
+
     def test_registered_include_keeps_invocation_and_definition_separate(self):
         data = dict(
             sources=[dict(id="TOP", path="rtl/top.sv",
