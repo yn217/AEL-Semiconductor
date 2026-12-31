@@ -32,6 +32,20 @@ def _exited(pid):
 
 
 class PluginHostFakeRecord(unittest.TestCase):
+    def test_strict_response_rejects_ambiguous_json(self):
+        import plugin_host as host
+        self.assertEqual(host._strict_response('{"result":{"a":1}}')['result'], {'a': 1})
+        for text in ('{"result":1,"result":2}', '{"result":{"a":1,"a":2}}', '{"result":NaN}'):
+            with self.assertRaises(ValueError):
+                host._strict_response(text)
+
+    def test_invalid_request_fields_do_not_start_fixture(self):
+        import plugin_host as host
+        root = ROOT / 'tests/fixtures/fake_plugin'
+        manifest = host.fixture_manifest(root / 'fake_plugin.py')
+        self.assertEqual(host.run_plugin(dict(manifest, capabilities=None), root, 'fake.echo')['status'], 'rejected')
+        self.assertEqual(host.run_plugin(manifest, root, 'fake.echo', params=[])['status'], 'rejected')
+
     def test_host_rejects_unlisted_roots_and_unbounded_limits(self):
         import plugin_host as host
         root = ROOT / 'tests/fixtures/fake_plugin'

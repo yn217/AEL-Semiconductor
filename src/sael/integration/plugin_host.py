@@ -163,6 +163,21 @@ def _member_span(text, name):
         i += 1
 
 
+def _strict_response(text):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('duplicate JSON member')
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise ValueError('non-finite JSON number')
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid_constant)
+
+
 def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_response_bytes=None):
     """Run one request. Only status 'ok' carries a result."""
     if not isinstance(manifest, dict):
@@ -170,6 +185,11 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     for key in ("id", "version", "entry", "digest", "capabilities"):
         if key not in manifest:
             return _reject("manifest missing " + key)
+    if (not all(isinstance(manifest[k], str) and manifest[k] for k in ('id', 'version', 'entry', 'digest'))
+            or not isinstance(manifest['capabilities'], list)
+            or not all(isinstance(c, str) and c for c in manifest['capabilities'])
+            or not isinstance(method, str) or (params is not None and not isinstance(params, dict))):
+        return _reject('invalid manifest or request fields')
     if method not in manifest["capabilities"]:
         return _reject("capability not declared: " + str(method))
     root = Path(trusted_root).resolve()
@@ -190,7 +210,10 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
         return _reject("invalid fixture execution limits")
     deadline = time.monotonic() + timeout_s
     request = {"jsonrpc": "2.0", "id": "req-1", "method": method, "params": params or {}}
-    payload = (json.dumps(request) + "\n").encode()
+    try:
+        payload = (json.dumps(request, allow_nan=False) + "\n").encode()
+    except (TypeError, ValueError, RecursionError):
+        return _reject('request is not valid JSON')
     env = {k: os.environ[k] for k in ("SystemRoot", "PATH") if k in os.environ}
     out, err = bytearray(), bytearray()
     over_out = threading.Event()
@@ -200,9 +223,14 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     work = tempfile.mkdtemp(prefix="plugin-host-")
     child_alive = False
     try:
-        proc = subprocess.Popen([sys.executable, "-I", str(entry)], stdin=subprocess.PIPE,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, env=env, shell=False,
-                                start_new_session=os.name != "nt")
+        try:
+            proc = subprocess.Popen([sys.executable, "-I", str(entry)], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, env=env, shell=False,
+                                    start_new_session=os.name != "nt")
+        except OSError:
+            if os.name == 'nt':
+                _k32.CloseHandle(job)
+            return _record('start_failed', detail='fixture process could not start')
         if os.name == "nt" and not _k32.AssignProcessToJobObject(job, proc._handle):
             child_alive = not _stop_and_wait(proc, job)
             if child_alive:
@@ -249,11 +277,13 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
             return _record("invalid_response", detail="expected exactly one newline-terminated response",
                            exitCode=code, stderr=stderr)
         try:
-            resp = json.loads(lines[0])
+            resp = _strict_response(lines[0])
         except (ValueError, RecursionError):
             return _record("invalid_response", detail="not JSON", exitCode=code, stderr=stderr)
         if not isinstance(resp, dict) or resp.get("jsonrpc") != "2.0" or resp.get("id") != request["id"]:
             return _record("invalid_response", detail="not a matching JSON-RPC 2.0 response", exitCode=code, stderr=stderr)
+        if 'result' in resp and 'error' in resp:
+            return _record('invalid_response', detail='ambiguous JSON-RPC response', exitCode=code, stderr=stderr)
         if "error" in resp:
             return _record("plugin_error", detail=json.dumps(resp["error"]), exitCode=code, stderr=stderr)
         if "result" not in resp:
