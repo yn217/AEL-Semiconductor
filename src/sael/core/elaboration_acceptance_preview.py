@@ -42,6 +42,24 @@ def make_record():
                 reproduction="python tools/elab92_acceptance_evidence.py --output <new-file>")
 
 
+def compare_platform_records(left, right):
+    """ELAB-D10 requires two actual OS runs of the same fixture and parser version."""
+    import elaboration
+    if {r.get("os") for r in (left, right)} != {"Windows", "Linux"}:
+        return "not_run"
+    for record in (left, right):
+        if record.get("fixture") != FIXTURE or record.get("oracle") != ORACLE:
+            return "invalid_evidence"
+        if verdict(record["fixture"], record.get("result"), record["oracle"]) != "pass":
+            return "invalid_evidence"
+        if not (record.get("result") or {}).get("parserVersion"):
+            return "not_run"
+    a, b = left["result"], right["result"]
+    if a["parserVersion"] != b["parserVersion"]:
+        return "incomparable_parser_versions"
+    return "pass" if elaboration.normalized_digest(a) == elaboration.normalized_digest(b) else "fail"
+
+
 def save_record(path, record):
     with Path(path).open("x", encoding="utf-8") as stream:
         json.dump(record, stream, ensure_ascii=False, indent=2)

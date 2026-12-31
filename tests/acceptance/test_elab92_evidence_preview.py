@@ -11,6 +11,15 @@ spec.loader.exec_module(preview)
 
 
 class ElaborationEvidencePreviewTest(unittest.TestCase):
+    def test_platform_comparison_requires_two_os_records(self):
+        record = preview.make_record()
+        windows = dict(record, os="Windows")
+        self.assertEqual(preview.compare_platform_records(windows, windows), "not_run")
+        linux = dict(record, os="Linux")
+        self.assertEqual(preview.compare_platform_records(windows, linux), "pass")
+        broken = dict(linux, result=dict(record["result"], status="error"))
+        self.assertEqual(preview.compare_platform_records(windows, broken), "invalid_evidence")
+
     def test_independent_oracle_and_reproduction_are_saved(self):
         record = preview.make_record()
         self.assertEqual(record["verdict"], "pass")
