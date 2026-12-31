@@ -1,5 +1,28 @@
 import {createInteractionEditor as createLegacyEditor} from './interaction-legacy-editor.mjs'
 
+// Renaming a local identifier keeps its references in this candidate coherent.
+// Operation/phase IDs and source anchors belong to other records and are untouched.
+export function renameInteractionItem(candidate,group,oldId,newId){
+  if(oldId===newId)return
+  const key=group==='resourceBindings'?'label':'id',items=candidate[group]||[]
+  const item=items.find(x=>x[key]===oldId)
+  if(!item||typeof newId!=='string'||!newId||items.some(x=>x!==item&&x[key]===newId))
+    throw Error('ID は空欄や重複にできません。')
+  item[key]=newId
+  const replace=(row,field)=>{if(row[field]===oldId)row[field]=newId}
+  if(group==='steps'){
+    for(const row of [...(candidate.occurrences||[]),...(candidate.expectations||[])])replace(row,'stepRef')
+  }else if(group==='occurrences'){
+    for(const row of candidate.relations||[])for(const field of ['from','to','fromEnd','toEnd'])replace(row,field)
+  }else if(group==='resourceBindings'){
+    for(const row of candidate.occurrences||[]){
+      replace(row,'resourceLabel')
+      if(row.resourceLabels)row.resourceLabels=row.resourceLabels.map(x=>x===oldId?newId:x)
+    }
+    for(const row of candidate.resourceRelations||[])for(const field of ['leftLabel','rightLabel'])replace(row,field)
+  }
+}
+
 // Canonical records and legacy preview tables have different contracts.
 export function createInteractionEditor(root,raw){
   let active=null,canonical=null
@@ -133,6 +156,9 @@ function createCanonicalEditor(root,raw){
     flush=()=>{
       const values=Object.fromEntries(Object.entries(readers).map(([key,read])=>[key,read()]))
       if(item){
+        const identity=group==='resourceBindings'?'label':'id'
+        if(Object.hasOwn(values,identity)&&values[identity]!==item[identity])
+          renameInteractionItem(candidate,group,item[identity],values[identity])
         for(const [key,value] of Object.entries(values)){
           if(value===undefined||value==='')delete item[key]
           else item[key]=value

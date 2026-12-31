@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createInteractionEditor} from '../viewer/features/operation-combination/interaction-editor.mjs'
+import {createInteractionEditor,renameInteractionItem} from '../viewer/features/operation-combination/interaction-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}
@@ -44,3 +44,16 @@ assert.deepEqual(phase.children.map(n=>n.value),['','complete'])
 assert.equal(phase.value,'')
 phase.value='complete'
 assert.equal(editor.read().occurrences[0].phaseId,'complete')
+
+const refs={steps:[{id:'S'},{id:'T'}],occurrences:[{id:'A',stepRef:'S',resourceLabels:['R'],resourceLabel:'R'}],
+  relations:[{from:'A',to:'B',fromEnd:'A'}],resourceBindings:[{label:'R'}],
+  resourceRelations:[{leftLabel:'R',rightLabel:'X'}],expectations:[{stepRef:'S'}]}
+renameInteractionItem(refs,'steps','S','S2')
+assert.equal(refs.occurrences[0].stepRef,'S2');assert.equal(refs.expectations[0].stepRef,'S2')
+renameInteractionItem(refs,'occurrences','A','A2')
+assert.deepEqual(refs.relations[0],{from:'A2',to:'B',fromEnd:'A2'})
+renameInteractionItem(refs,'resourceBindings','R','R2')
+assert.deepEqual(refs.occurrences[0].resourceLabels,['R2'])
+assert.equal(refs.occurrences[0].resourceLabel,'R2');assert.equal(refs.resourceRelations[0].leftLabel,'R2')
+assert.throws(()=>renameInteractionItem(refs,'steps','S2','T'),/重複/)
+assert.equal(refs.steps[0].id,'S2')
