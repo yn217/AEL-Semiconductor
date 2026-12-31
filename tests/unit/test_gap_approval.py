@@ -17,7 +17,15 @@ from model_loader import digest as record_digest
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
-from unit.test_gap_record import ACTION, DIGEST, GAP, model
+from unit.test_gap_record import ACTION, DIGEST, GAP, model as base_model
+
+SPAN = dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
+
+
+def model():
+    m = base_model()
+    m.anchor_spans = {"ANC-1": dict(SPAN)}
+    return m
 
 ALLOW = lambda actor, action: actor == "reviewer"  # noqa: E731
 KW = dict(actor_id="reviewer", limited_scope_acknowledged=True, authorize=ALLOW, references={},
@@ -225,6 +233,7 @@ class GapApprovalTest(unittest.TestCase):
         m.records["ART-O"] = {"kind": "Artifact", "artifactKind": "spec", "profiles": ["other"]}
         m.records["ANC-O"] = {"kind": "Anchor", "artifact": "ART-O"}
         m.resolved.add("ANC-O")
+        m.anchor_spans.update({"ANC-R": dict(SPAN), "ANC-O": dict(SPAN)})
         for ref, reason in (("ANC-R", "rtl_only"), ("ANC-O", "specification_unit_not_fetched")):
             journal = GapJournal(self.path.with_name(ref + ".sqlite"))
             record = dict(GAP, sourceAnchorRefs=[ref])
