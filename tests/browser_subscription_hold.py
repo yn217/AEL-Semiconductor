@@ -1,0 +1,61 @@
+"""Exercise provider hold controls with isolated API responses."""
+import json
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from browser_compare_scroll import local_server
+
+
+def main():
+    with local_server() as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='msedge', headless=True)
+        try:
+            page = browser.new_page(viewport=dict(width=1600, height=1000))
+            released = []
+
+            def handle(route):
+                path = route.request.url
+                if '/planner-workbench?' in path:
+                    data = dict(available=True, meta=dict(planId='P', expected=1, shardCount=1), storedShards=1,
+                        stats=dict(tasks=1, blocked=0, primaryTokens=0, supplementaryTokens=0, outputTokens=0),
+                        items=[dict(id='T', status='PLANNED', shard='S')], total=1, nextOffset=None)
+                elif '/run-workbench?' in path:
+                    data = dict(shardDigest='S', initialized=True, state='RETRY_WAIT',
+                        subscriptionHistory=[dict(attempt='A', generation=1, state='failed')],
+                        subscriptionHolds=[] if released else [dict(providerId='fixture', token='hold', reason='QUOTA_EXHAUSTED')])
+                else:
+                    released.append(json.loads(route.request.post_data))
+                    data = dict(released=True)
+                route.fulfill(json=dict(data=data))
+
+            for pattern in ('**/api/v1/planner-workbench?*', '**/api/v1/run-workbench?*', '**/api/v1/run-action'):
+                page.route(pattern, handle)
+            page.goto(url, wait_until='domcontentloaded', timeout=120000)
+            page.locator('details:has(#ai-planner-open) > summary').click()
+            page.locator('#ai-planner-open').click()
+            planner = page.get_by_role('dialog', name='AIタスク計画')
+            planner.locator('tbody tr').first.click()
+            planner.get_by_text('永続実行台帳・再開', exact=True).evaluate('(el) => { el.parentElement.open = true }')
+            planner.locator('[data-run-load]').click()
+            planner.get_by_text('外部 AI の実行履歴', exact=False).click()
+            button = planner.get_by_role('button', name='提供元の停止を解除')
+            expect(button).to_be_visible()
+            if output := os.environ.get('SAEL_UI_EVIDENCE'):
+                directory = Path(output)
+                directory.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(directory / 'dark.png'))
+                page.locator('body').evaluate("body => body.classList.add('light')")
+                page.screenshot(path=str(directory / 'light.png'))
+            planner.locator('[data-run-actor]').fill('reviewer')
+            planner.locator('[data-run-reason]').fill('quota restored')
+            page.once('dialog', lambda dialog: dialog.accept())
+            button.click()
+            expect(button).to_have_count(0)
+            assert released[0]['payload'] == dict(token='hold')
+        finally:
+            browser.close()
+
+
+if __name__ == '__main__':
+    main()

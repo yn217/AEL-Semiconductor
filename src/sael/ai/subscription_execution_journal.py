@@ -35,6 +35,21 @@ def _identity(package, profile, policy, manifest):
 
 class SubscriptionJournal:
     """Persist dispatch boundaries and results in a caller-selected local database."""
+
+    @staticmethod
+    def work_holds(path, work_digest):
+        """Read holds caused by this work without creating or migrating a journal."""
+        from pathlib import Path
+        path = Path(path)
+        if not path.is_file():
+            return []
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='provider_holds'").fetchone():
+                return []
+            rows = db.execute('''SELECT h.provider_id,h.token,h.reason,h.attempt FROM provider_holds h
+                JOIN attempts a ON a.id=h.attempt WHERE a.work_digest=? ORDER BY h.provider_id''',
+                              (work_digest,)).fetchall()
+        return [dict(providerId=p, token=t, reason=r, attempt=a) for p, t, r, a in rows]
     @staticmethod
     def work_history(path, work_digest, limit=20):
         """Read bounded attempt metadata without opening or creating a journal."""

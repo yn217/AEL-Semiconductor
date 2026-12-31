@@ -1751,6 +1751,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           }
           history.append(line)
         }
+        for(const hold of d.subscriptionHolds||[]){
+          const row=document.createElement('p'),button=document.createElement('button')
+          row.textContent='提供元 '+hold.providerId+' · '+hold.reason+' · 解除時刻未確認 '
+          button.textContent='提供元の停止を解除'
+          button.onclick=async()=>{
+            if(!window.confirm('提供元の利用制限が解除されたことを確認しましたか？'))return
+            button.disabled=true
+            try{
+              await runControlAction('subscription-release',{token:hold.token})
+              if(task===selected)await runRead()
+            }catch(error){row.append(document.createTextNode(' · '+error.message));button.disabled=false}
+          }
+          row.append(button);history.append(row)
+        }
         summary.append(history)
       }
       runImpact()

@@ -185,8 +185,10 @@ def page(root, snapshot, profile, task_id):
             shardDigest=dg, passId=task['passId'], scopeDigest=shard['plan']['scopeDigest']))
         try:
             subscription_history = SubscriptionJournal.work_history(journal_path, work_digest)
+            subscription_holds = SubscriptionJournal.work_holds(journal_path, work_digest)
         except (sqlite3.Error, ValueError, KeyError):
             subscription_history = None
+            subscription_holds = None
         if has_contract:
             for c in ledger.db.execute('SELECT s.attempt,s.result FROM structured_checks s JOIN attempts a '
                                       'ON a.attempt_id=s.attempt WHERE a.task_id=? ORDER BY a.generation DESC LIMIT 20',
@@ -200,6 +202,7 @@ def page(root, snapshot, profile, task_id):
             activeAttemptCount=ledger.db.execute("SELECT COUNT(*) FROM attempts WHERE task_id=? "
                 "AND state IN ('CREATED','RUNNING','RESULT_STAGED')", (task_id,)).fetchone()[0],
             subscriptionHistory=subscription_history,
+            subscriptionHolds=subscription_holds,
             plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
             remaining=details['remaining']['items'], committed=details['committed']['items'],
@@ -304,6 +307,20 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation == 'subscription-release':
+        if (not isinstance(payload, dict) or set(payload) != {'token'}
+                or not isinstance(payload['token'], str) or not payload['token']):
+            raise ValueError('hold token required')
+        from sael.ai.subscription_execution_journal import SubscriptionJournal
+        path = check_relative_path(root, '.sael/verification/subscription-execution.sqlite3')
+        work_digest = planner.digest(dict(taskId=task_id, inputDigest=task['inputDigest'],
+            shardDigest=dg, passId=task['passId'], scopeDigest=shard['plan']['scopeDigest']))
+        holds = SubscriptionJournal.work_holds(path, work_digest)
+        hold = next((h for h in holds if h['token'] == payload['token']), None)
+        if not hold:
+            raise ValueError('provider hold changed or belongs to another task')
+        SubscriptionJournal(path).release_provider(hold['providerId'], hold['token'], actor=actor, reason=reason)
+        return dict(released=True, providerId=hold['providerId'])
     if operation in ('subscription-preview', 'subscription-submit'):
         if (not isinstance(payload, dict) or set(payload) != {'attempt'}
                 or not isinstance(payload['attempt'], str) or not payload['attempt']):

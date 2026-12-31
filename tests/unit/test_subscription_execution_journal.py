@@ -73,6 +73,10 @@ class JournalTests(unittest.TestCase):
         self.journal = SubscriptionJournal(self.path)
         hold = self.journal.provider_hold('fixture')
         self.assertEqual(hold['reason'], 'QUOTA_EXHAUSTED')
+        identity = self.register(first)
+        scoped = SubscriptionJournal.work_holds(self.path, identity['workDigest'])
+        self.assertEqual(scoped[0]['token'], hold['token'])
+        self.assertEqual(SubscriptionJournal.work_holds(self.path, 'unrelated'), [])
         self.register(second)
         with patch('sael.ai.subscription_execution_journal.harness.execute') as execute:
             self.assertEqual(self.run_attempt(second)['state'], 'provider_hold')
