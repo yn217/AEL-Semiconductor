@@ -142,6 +142,19 @@ class AdapterTests(unittest.TestCase):
         for runs in ({}, {'R': [dict(run, state='stale')]}, {'R': [run, run]}):
             self.assertFalse(result(report, runs)['record']['countable'])
 
+    def test_uvm_counting_requires_current_artifact_binding(self):
+        digest = 'a' * 64
+        report = dict(kind='uvm', snapshotId='S', profileId='default', runId='R', runState='completed',
+                      log='', provenance='imported', tool='sim', toolVersion='1',
+                      sourceArtifactId='LOG', sourceDigest=digest)
+        run = dict(state='current', profileId='default', tool=dict(name='sim', version='1'),
+                   provenance='imported', artifactHashes={'LOG': digest})
+        def record(runs):
+            return register_reports([report], 'S', 'default', runs=runs)['registered']['uvm'][0]['record']
+        self.assertFalse(record(None)['countable'])
+        self.assertFalse(record({'R': [dict(run, state='stale')]})['countable'])
+        self.assertTrue(record({'R': [run]})['countable'])
+
     def test_uvm_demo_provenance_is_not_counted_in_common_record(self):
         uvm = dict(kind='uvm', snapshotId='S', profileId='default', runId='R', runState='completed', log='',
                    provenance='demo')

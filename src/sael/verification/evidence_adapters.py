@@ -119,8 +119,7 @@ def _record(kind, report, digest, run_id, runs):
     if kind == 'formal' and report.get('sourceFormat') == SMTBMC_FORMAT:
         unsupported = [x for x in unsupported if x != 'tool_native_formats'] + ['other_native_formats', 'induction', 'cover']
     countable = _countable(report.get('provenance'))
-    if kind in ('coverage', 'formal'):
-        countable = countable and _binding(report, runs)
+    countable = countable and _binding(report, runs)
     if kind == 'uvm' and report.get('runState') not in TERMINAL_STATES:
         countable = False
     return dict(kind=kind, runRef=run_id, tool=report.get('tool'), toolVersion=report.get('toolVersion'),
@@ -154,7 +153,7 @@ def register_reports(reports, snapshot_id, profile_id, runs=None):
                 rejected.append(dict(index=index, kind=kind, reason='conflicting_content_for_run'))
             continue
         try:
-            bound = kind not in ('coverage', 'formal') or _binding(report, runs)
+            bound = _binding(report, runs)
             effective = report if bound else dict(report, provenance='synthetic')
             if kind == 'formal' and isinstance(effective.get('results'), list):
                 effective = dict(effective, results=[
