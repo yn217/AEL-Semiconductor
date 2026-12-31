@@ -3671,7 +3671,7 @@ def check_soc_evaluation_fixture(obj, root=None):
             errors.append(f"connection {ends} endpoint is not an instance")
         elif "u_arb" in ends and any(e in ("u_noc", "u_l2") for e in ends) and not via:
             errors.append(f"direct connection {ends[0]}->{ends[1]} requires an explicit bridge")
-        if via is not None and (via not in bridges or {bridges[via]["from"], bridges[via]["to"]} != set(ends)):
+        if via is not None and (via not in bridges or (bridges[via]["from"], bridges[via]["to"]) != ends):
             errors.append(f"connection {ends} bridge {via} does not match endpoints")
     for bridge in obj["bridges"]:
         if bridge["from"] == bridge["to"]:

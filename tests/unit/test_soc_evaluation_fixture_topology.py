@@ -36,6 +36,11 @@ class TopologyContract(unittest.TestCase):
         self.assertTrue(any("explicit bridge" in e for e in errors))
         self.assertTrue(any("has no connection" in e for e in errors))
 
+    def test_bridge_cannot_be_used_in_reverse_direction(self):
+        self.candidate['connections'][0] = {'from': 'u_noc', 'to': 'u_arb', 'viaBridge': 'br_arb_noc'}
+        self.assertTrue(any('does not match endpoints' in e
+                            for e in check_soc_evaluation_fixture(self.candidate)))
+
 
 if __name__ == "__main__":
     unittest.main()
