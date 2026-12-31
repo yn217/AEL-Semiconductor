@@ -19,7 +19,10 @@ class InteractionRebaseTests(unittest.TestCase):
                     return drafts.save(model, snapshot=model.snapshot_id, base_digest='D',
                                        revision=revision, case={'id': case}, reason='edit',
                                        rebase=rebase, reviewed=reviewed)
-                save('A', 0)
+                first = save('A', 0)
+                self.assertEqual(save('A', 0), first)
+                with self.assertRaises(drafts.DecisionDraftConflict):
+                    save('B', 0)
                 saved = save('B', 1)
                 self.assertEqual(set(saved['sourceBases']), {'A', 'B'})
                 model.snapshot_id = 'S2'

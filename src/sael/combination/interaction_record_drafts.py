@@ -78,6 +78,7 @@ def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False, 
             or not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 2000):
         raise ValueError("Invalid revision or reason")
     validate(model, case, originals, operations)
+    request_digest = model_loader.digest([snapshot, base_digest, revision, case, reason.strip(), rebase, reviewed])
     path = _path(model.root)
     path.parent.mkdir(exist_ok=True)
     _path(model.root)
@@ -89,6 +90,10 @@ def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False, 
                          "ORDER BY revision DESC LIMIT 1", (model.profile,)).fetchone()
         current, previous = (row[0], json.loads(row[1])) if row else (0, None)
         if current != revision:
+            # A response may have been lost after commit. Only the exact
+            # immediately preceding request can recover its existing receipt.
+            if current == revision + 1 and previous and previous.get("requestDigest") == request_digest:
+                return previous
             raise DecisionDraftConflict("Draft revision changed")
         changed = bool(previous and (previous["baseDigest"], previous["snapshotId"]) != (digest, snapshot))
         if changed != rebase:
@@ -109,7 +114,7 @@ def save(model, *, snapshot, base_digest, revision, case, reason, rebase=False, 
                 validate(model, item, originals, operations)
         bases = {key: dict(originals[key], lifecycle="draft", baseSnapshotId=snapshot) for key in overrides}
         payload = dict(revision=current + 1, baseDigest=digest, snapshotId=snapshot, records=overrides,
-                       sourceBases=bases,
+                       sourceBases=bases, requestDigest=request_digest,
                        reason=reason.strip(), status="draft", createdAt=datetime.now(timezone.utc).isoformat())
         db.execute("INSERT INTO interaction_record_revision VALUES (?,?,?)", (model.profile, current + 1, _json(payload)))
         return payload
