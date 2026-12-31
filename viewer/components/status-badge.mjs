@@ -7,7 +7,12 @@ const styles={
   PERMISSION_DENIED:['⊘','warning'],AI_CANDIDATE:['◇','candidate'],REGISTERED:['●','pending'],
   ON_HOLD:['◷','warning'],REVISION_REQUESTED:['!','warning'],PROPOSED:['◇','candidate'],
   REPROPOSED:['◇','candidate'],CANDIDATE:['◇','candidate'],UNREVIEWED:['○','pending'],
-  RUNNING:['◷','pending'],CANCELLED:['⊘','pending'],ERROR:['✗','failed']
+  RUNNING:['◷','pending'],CANCELLED:['⊘','pending'],ERROR:['✗','failed'],
+  BLOCKED:['⊘','warning'],UNSUPPORTED:['⊘','pending'],UNANALYZED:['–','pending'],
+  EXPIRED:['!','warning'],PARTIALLY_VERIFIED:['◐','warning'],AUTO_VERIFIED:['◇','pending'],
+  REANALYSIS_REQUIRED:['!','warning'],SPEC_CHANGE_REQUIRED:['!','warning'],ESCALATED:['!','warning'],
+  REOPENED:['○','pending'],IN_REVIEW:['◷','pending'],REVIEW_PENDING:['○','pending'],
+  CONFLICT:['✗','failed'],AMBIGUOUS:['?','warning'],TIMEOUT:['◷','warning']
 }
 const labels={
   APPROVED:'承認済み',PASS:'合格',REJECTED:'却下',FAIL:'不合格',STALE:'失効',
@@ -15,7 +20,11 @@ const labels={
   NOT_RUN:'未実行',NOT_APPLICABLE:'対象外',PARTIAL:'一部取得',LOADING:'取得中',
   PERMISSION_DENIED:'権限なし',AI_CANDIDATE:'AI候補',REGISTERED:'登録済み',
   ON_HOLD:'保留',REVISION_REQUESTED:'修正依頼',PROPOSED:'提案',REPROPOSED:'再提案',
-  CANDIDATE:'候補',UNREVIEWED:'未レビュー',RUNNING:'実行中',CANCELLED:'取消',ERROR:'エラー'
+  CANDIDATE:'候補',UNREVIEWED:'未レビュー',RUNNING:'実行中',CANCELLED:'取消',ERROR:'エラー',
+  BLOCKED:'阻止',UNSUPPORTED:'未対応',UNANALYZED:'未解析',EXPIRED:'期限切れ',
+  PARTIALLY_VERIFIED:'一部検証済み',AUTO_VERIFIED:'自動検査済み',REANALYSIS_REQUIRED:'再分析が必要',
+  SPEC_CHANGE_REQUIRED:'仕様修正が必要',ESCALATED:'上位判断待ち',REOPENED:'再開',IN_REVIEW:'レビュー中',
+  REVIEW_PENDING:'レビュー待ち',CONFLICT:'矛盾',AMBIGUOUS:'曖昧',TIMEOUT:'時間超過'
 }
 export const statusAxes=Object.freeze([
   ['spec_definition','仕様定義'],['rtl_mapping','RTL対応'],['semantic_match','意味一致'],

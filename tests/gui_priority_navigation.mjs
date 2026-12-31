@@ -59,6 +59,13 @@ test('review API states receive the same visual encoding as uppercase states',()
   assert.equal(statusBadge(doc,'unrecognized').textContent,'? UNRECOGNIZED')
 })
 
+test('automatic verification and unresolved review states retain distinct labels',()=>{
+  assert.equal(statusBadge(doc,'auto_verified').textContent,'◇ 自動検査済み (AUTO_VERIFIED)')
+  assert.equal(statusBadge(doc,'auto_verified').className,'status-badge status-pending')
+  assert.equal(statusBadge(doc,'spec_change_required').className,'status-badge status-warning')
+  assert.equal(statusBadge(doc,'conflict').className,'status-badge status-failed')
+})
+
 test('requirement trace approval never implies semantic or verification approval',()=>{
   const axes=requirementStatusAxes({statement:'Read is inhibited'},{followAnchor:{id:'A'}})
   assert.equal(axes.spec_definition,'REGISTERED')
