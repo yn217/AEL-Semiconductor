@@ -34,6 +34,13 @@ def run(t, **kw):
 
 
 class ContractTests(unittest.TestCase):
+    def test_task_query_arity_and_bound_are_checked_before_resolution(self):
+        self.assertFalse(validate_task(task('gap', [])))
+        self.assertFalse(validate_task(task('equivalence', ['q1', 'q2'])))
+        self.assertTrue(validate_task(task('satisfiability', ['q1', 'q2'])))
+        self.assertTrue(validate_task(task('overlap', ['q1'])))
+        self.assertTrue(validate_task(task('reachability', ['q1'], transitionModelRef='M', bound=65)))
+
     def test_worker_input_error_and_partial_invalidation(self):
         result = sr.run_cancellable('solve', dict(id='bad', kind='invalid'))
         self.assertEqual((result['status'], result['diagnostics'][0]['code']), ('error', 'WORKER_INPUT_ERROR'))

@@ -43,6 +43,14 @@ def validate_task(task):
         problems.append('queryExprRef must contain non-empty references')
     if task.get('kind') is not None and task['kind'] not in KINDS:
         problems.append('unknown kind')
+    count = len(refs) if isinstance(refs, list) else 1 if isinstance(refs, str) and refs.strip() else 0
+    kind = task.get('kind')
+    exact = {'satisfiability': 1, 'equivalence': 2, 'inclusion': 2,
+             'reachability': 1, 'invariant_bounded': 1}
+    if isinstance(kind, str) and kind in exact and count != exact[kind]:
+        problems.append(f'{kind} requires exactly {exact[kind]} query references')
+    if kind in ('overlap', 'expectation_conflict') and count < 2:
+        problems.append(f'{kind} requires at least two query references')
     if task.get('kind') == 'expectation_conflict':
         expectations = task.get('expectations')
         count = len(refs) if isinstance(refs, list) else 1
@@ -77,6 +85,8 @@ def validate_task(task):
         problems.append('transitionModelRef must be a non-empty string')
     if 'bound' in task and (type(task['bound']) is not int or task['bound'] < 0):
         problems.append('bound must be a non-negative integer')
+    elif 'bound' in task and task['bound'] > 64:
+        problems.append('bound exceeds the bounded engine limit of 64')
     if task.get('kind') in ('reachability', 'invariant_bounded'):
         if not ref:
             problems.append('transitionModelRef required')
