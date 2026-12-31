@@ -18,6 +18,7 @@ class McpTests(unittest.TestCase):
 
     def test_diagram_selection_resolves_only_current_registered_element(self):
         from sael.source import model_loader
+        from sael.source import diagram
         from sael.integration.mcp import Server
         model = model_loader.load(ROOT / 'examples/sync_fifo')
         server = Server(model)
@@ -25,12 +26,16 @@ class McpTests(unittest.TestCase):
         args = dict(messageId='m1', correlationToken='t1', snapshotId=model.snapshot_id,
                     profileId=model.profile, selectionKind='diagram_element',
                     artifactRef=dict(artifactId=aid, revisionDigest=model.sources[aid].hash),
-                    selectionPayload=dict(viewId='fifo-functional', elementId='write_gate'))
+                    selectionPayload=diagram.target(model, aid, 'write_gate'))
         result = server.call('verify_selection', args)
         self.assertEqual(result['state'], 'resolved')
         self.assertEqual(result['selection']['target']['elementId'], 'write_gate')
         self.assertEqual((result['correlationToken'], result['cause']), ('t1', 'programmatic'))
         self.assertEqual(server.call('verify_selection', args)['state'], 'ignored')
+        unpinned = dict(args, correlationToken='unpinned',
+                        selectionPayload=dict(viewId='fifo-functional', elementId='write_gate'))
+        self.assertEqual(server.call('verify_selection', unpinned)['state'], 'unsupported')
+        self.assertEqual(server.call('verify_selection', unpinned)['state'], 'ignored')
         old_target = dict(args, correlationToken='old-target',
                           selectionPayload=dict(args['selectionPayload'], revision=0))
         self.assertEqual(server.call('verify_selection', old_target)['state'], 'stale')

@@ -144,7 +144,11 @@ class Server:
                 if isinstance(eid, str) and eid and payload.get("viewId") == view.get("viewId"):
                     target = diagram.target(m, aid, eid)
                     pins = ('revision', 'contentHash', 'snapshotId', 'profileId', 'contractVersion')
-                    target.update({k: payload[k] for k in pins if k in payload})
+                    if not all(k in payload for k in pins):
+                        state, reason = 'unsupported', 'version verified; complete diagram target pins required'
+                        self.seen_tokens.add(args['correlationToken'])
+                        return self._selection_result(args, state, reason)
+                    target.update({k: payload[k] for k in pins})
                     result = diagram.resolve_targets(m, aid, [target])
                     if result["resolved"]:
                         state, reason = "resolved", "version verified; registered SVG element resolved read-only"
@@ -155,6 +159,10 @@ class Server:
                         state, reason = "stale", "diagram target version differs"
         if state != "ignored" and args.get("cause", "user") == "user":
             self.seen_tokens.add(args["correlationToken"])
+        return self._selection_result(args, state, reason, selection if state == 'resolved' else None)
+
+    @staticmethod
+    def _selection_result(args, state, reason, selection=None):
         result = dict(messageId=args["messageId"], correlationToken=args['correlationToken'],
                       cause='programmatic', state=state, reason=reason,
                       versionVerified=reason.startswith("version verified"))
