@@ -56,9 +56,15 @@ def power_reduction(base, new):
     try:
         before = _convert(base["value"], base["unit"], "W")
         after = _convert(new["value"], new["unit"], "W")
-        if before <= 0 or after < 0:
+        before_error = _convert(base.get("uncertainty", 0), base["unit"], "W")
+        after_error = _convert(new.get("uncertainty", 0), new["unit"], "W")
+        if before_error < 0 or after_error < 0 or before - before_error <= 0 or after - after_error < 0:
             raise ValueError("positive baseline and nonnegative new power required")
     except (KeyError, ValueError) as exc:
         return dict(status="unknown", reasons=[str(exc)])
-    return dict(status="comparable_scoped", reduction=str((before - after) / before),
-                baselineW=str(before), newW=str(after), reasons=[])
+    result = dict(status="comparable_scoped", reduction=str((before - after) / before),
+                  baselineW=str(before), newW=str(after), reasons=[])
+    if before_error or after_error:
+        result["reductionInterval"] = [str(1 - (after + after_error) / (before - before_error)),
+                                       str(1 - (after - after_error) / (before + before_error))]
+    return result

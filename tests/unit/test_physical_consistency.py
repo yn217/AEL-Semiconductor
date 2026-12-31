@@ -42,3 +42,13 @@ class PhysicalConsistencyTest(unittest.TestCase):
         self.assertEqual(float(power_reduction(base, new)["reduction"]), 0.4)
         self.assertEqual(power_reduction(base, dict(new, activityRef="other"))["status"], "incomparable")
         self.assertEqual(power_reduction(dict(base, value=0), new)["status"], "unknown")
+
+    def test_power_reduction_propagates_measurement_bounds(self):
+        scope = {k: "same" for k in POWER_CONTEXT}
+        base = dict(scope, kind="dynamic", value=10, unit="mW", uncertainty=1)
+        new = dict(base, value=6, uncertainty=1)
+        result = power_reduction(base, new)
+        low, high = map(float, result["reductionInterval"])
+        self.assertAlmostEqual(low, 1 - 7 / 9)
+        self.assertAlmostEqual(high, 1 - 5 / 11)
+        self.assertEqual(power_reduction(dict(base, uncertainty=10), new)["status"], "unknown")
