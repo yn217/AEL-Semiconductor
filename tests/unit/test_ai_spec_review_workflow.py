@@ -61,6 +61,20 @@ class IndependentWorkflowTest(unittest.TestCase):
         self.assertEqual({a["role"] for a in detail["attempts"]}, {"A", "B"})
         self.assertTrue(all(a["outputRef"] for a in detail["attempts"]))
 
+    def test_target_pages_keep_independent_passes_together(self):
+        keys = [self.key, next(k for k in review.issue_target_keys(
+            self.plan, applicability={("U1", "SR-04"): "applicable"})
+            if k["keyId"] != self.key["keyId"])]
+        self.workflow.run(self.plan, keys, self.units, {}, {"A": lambda p: []}, self.versions, 1)
+        first = self.workflow.page(self.plan["id"], size=1, state="pending", target_page=True)
+        self.assertEqual((first["totalTargets"], first["filteredTargets"], first["filtered"]), (2, 2, 4))
+        self.assertEqual([r["role"] for r in first["items"]], ["A", "B"])
+        self.assertEqual(first["next"], 1)
+        second = self.workflow.page(self.plan["id"], offset=1, size=1, state="pending", target_page=True)
+        self.assertEqual(len({r["targetKey"] for r in second["items"]}), 1)
+        self.assertNotEqual(first["items"][0]["targetKey"], second["items"][0]["targetKey"])
+        self.assertIsNone(second["next"])
+
     def test_invalid_evidence_retry_and_version_mismatch(self):
         bad = lambda p: [self.finding(p, sourceAnchorRefs=["ghost"])]
         result = self.run_review({"A": bad}, 1)

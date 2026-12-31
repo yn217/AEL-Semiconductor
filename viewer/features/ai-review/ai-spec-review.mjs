@@ -68,7 +68,7 @@ export function setupAiSpecReview(button, {request, snapshot}) {
   function controls(){
     el('before').disabled=reading||selected<0||(selected===0&&offset===0)
     el('after').disabled=reading||selected<0||(selected===targets.length-1&&next===null)
-    el('position').textContent=selected<0?'':(Math.floor(offset/2)+selected+1)+' 件目 · '+targets[selected].key.ruleId
+    el('position').textContent=selected<0?'':(offset+selected+1)+' 対象目 · '+targets[selected].key.ruleId
     for(const [i,target] of targets.entries())target.button.setAttribute('aria-current',String(i===selected))
   }
   async function step(delta,focusRow=false){
@@ -94,7 +94,8 @@ export function setupAiSpecReview(button, {request, snapshot}) {
         return
       }
       const queue = data.queue
-      queueStatus = statusOf(queue.state) + ' · A/B 合計 '+queue.total+' 件 · 表示対象 '+(queue.filtered??queue.total)+' 件 · ' +
+      queueStatus = statusOf(queue.state) + ' · 全 '+queue.totalTargets+' 対象 · 表示 '+queue.filteredTargets+
+        ' 対象 · A/B 合計 '+queue.total+' pass · 対象の pass '+(queue.filtered??queue.total)+' · ' +
         Object.entries(queue.counts).map(([s, n]) => statusOf(s) + ' ' + n).join(' · ')
       el('status').textContent=queueStatus
       const page = new Map()
