@@ -113,6 +113,18 @@ function createCanonicalEditor(root,raw){
     const symbol=field('信号名',value?.symbol||'')
     return ()=>interactionLocation(path(),component(),symbol())
   }
+  function resourceLabelsField(value){
+    const selected=new Set(value||[]),box=node('fieldset')
+    box.append(node('legend','資源ラベル'))
+    const options=[...new Set([...(candidate.resourceBindings||[]).map(r=>r.label),...selected])].filter(Boolean)
+    const checks=options.map(label=>{
+      const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=selected.has(label)
+      wrap.append(check,document.createTextNode(label));box.append(wrap);return [label,check]
+    })
+    if(!options.length)box.append(node('small','先に資源割当を登録してください。'))
+    form.append(box)
+    return ()=>checks.filter(([,check])=>check.checked).map(([label])=>label)
+  }
   function button(label,fn){
     const b=node('button',label);b.type='button';b.onclick=fn;form.append(b);return b
   }
@@ -149,7 +161,7 @@ function createCanonicalEditor(root,raw){
           phase.value=choices.includes(previous)?previous:''
         }
         add('stepRef','ステップ','select',ids('steps'))
-        add('transactionLabel','Transaction');add('resourceLabels','資源ラベル','list')
+        add('transactionLabel','Transaction');readers.resourceLabels=resourceLabelsField(item.resourceLabels)
       }else if(group==='relations'){
         add('kind','関係','select',['same_edge','before','during','overlap','interrupted_by'])
         add('domainRef','Clock domain');add('from','開始動作','select',ids('occurrences'))
@@ -160,7 +172,8 @@ function createCanonicalEditor(root,raw){
       }else if(group==='resourceBindings'){
         add('label','ラベル');add('resourceRef','資源 ID');add('coordinates','座標（JSON）','json')
       }else if(group==='resourceRelations'){
-        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
+        const labels=[...(candidate.resourceBindings||[]).map(r=>r.label),item.leftLabel,item.rightLabel].filter(Boolean)
+        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源','select',labels);add('rightLabel','右の資源','select',labels)
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
         add('phase','Phase','select',['pre','sample','post']);readers.observable=locationField(item.observable)

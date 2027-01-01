@@ -79,7 +79,8 @@ export function createInteractionEditor(root,raw){
           phase.value=choices.includes(previous)?previous:''
         }
         add('stepRef','ステップ','select',ids('steps'))
-        add('transactionRef','Transaction');add('resourceLabel','資源ラベル')
+        add('transactionRef','Transaction')
+        add('resourceLabel','資源ラベル','select',[...(candidate.resourceBindings||[]).map(r=>r.label),item.resourceLabel].filter(Boolean))
       }else if(group==='relations'){
         add('kind','関係','select',['same_edge','before','during','overlap','interrupted_by'])
         add('domainRef','Clock domain');add('from','開始動作','select',ids('occurrences'))
@@ -89,7 +90,8 @@ export function createInteractionEditor(root,raw){
       }else if(group==='resourceBindings'){
         add('label','ラベル');add('resourceRef','資源 ID');add('coordinates','座標（JSON）','json')
       }else if(group==='resourceRelations'){
-        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
+        const labels=[...(candidate.resourceBindings||[]).map(r=>r.label),item.leftLabel,item.rightLabel].filter(Boolean)
+        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源','select',labels);add('rightLabel','右の資源','select',labels)
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
         add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象')
