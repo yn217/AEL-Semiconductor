@@ -24,6 +24,13 @@ export function reviewQueueExport(snapshotId,profileId,records){
   return JSON.stringify({expectedSnapshotId:snapshotId,profileId,records},null,2)
 }
 
+// Never jump using a previous version's coordinates or an unresolved anchor.
+export function reviewSourceDestination(current,anchor,file){
+  if(!current?.resolved||!current.artifactId||!current.hash||!anchor||anchor.valid===false||
+    anchor.artifact!==current.artifactId||!anchor.snapshot?.span||file?.id!==current.artifactId||file.hash!==current.hash)return null
+  return {artifact:file.id,hash:file.hash,span:anchor.snapshot.span,search:true}
+}
+
 function add(parent, tag, text) {
   const el = document.createElement(tag)
   el.textContent = text
@@ -675,9 +682,36 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         add(details, 'strong', labels[section] + ' · ' + key)
         add(details, 'pre', 'レビュー時\n' + JSON.stringify(change.previous, null, 2) +
           '\n現在\n' + JSON.stringify(change.current, null, 2))
+        if(section==='sources'&&change.current?.resolved&&change.current?.artifactId&&change.current?.hash){
+          const button=add(details,'button','現行版の原文範囲を確認')
+          button.type='button'
+          const message=add(details,'small','')
+          button.onclick=async()=>{
+            const ticket=generation, signal=readController.signal
+            button.disabled=true
+            try{
+              let anchor=db.get(key)
+              if(!anchor&&snapshot.lazyAnchors){
+                const res=await fetch('/api/browse/'+snapshotId+'/anchor/'+key,{signal})
+                if(!res.ok)throw Error('原文範囲を取得できません。')
+                anchor=await res.json()
+              }
+              if(ticket!==generation||signal.aborted)return
+              const file=db.get(change.current.artifactId)
+              const destination=reviewSourceDestination(change.current,anchor,file)
+              if(!destination)
+                throw Error('現行版の範囲を確認できません。最新版を読み込んでください。')
+              window.dispatchEvent(new CustomEvent('sael:source-jump',{
+                detail:destination
+              }))
+            }catch(error){if(!signal.aborted)message.textContent=error.message}
+            finally{button.disabled=false}
+          }
+        }else if(section==='sources')add(details,'small','現行の解決済み範囲がないため直接移動できません。')
       }
     }
     if (!count) add(details, 'p', '記録された項目に差分はありません。プロファイルと範囲を確認してください。')
+    if(trace.reviewState==='stale')add(details,'p','現行の仕様根拠を確認し、必要な範囲を更新してから再レビューしてください。承認可否は保存時にも確認されます。')
   }
 
   async function loadTracePreview(id,offset=0) {
@@ -1022,6 +1056,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       add(panel,'p',item.id+' · '+item.timing+' · '+item.expected)
       add(panel,'small','観測 '+item.observables.join(', ')+' · 義務 '+item.obligationRefs.join(', '))
     }
+    showReviewChanges(panel,record)
     if(ticket!==generation)return
     if(!record.canApprove)add(panel,'p','このパタンは承認できません。参照先と版を確認してください。')
     showHistory(record)
