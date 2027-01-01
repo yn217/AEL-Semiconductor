@@ -530,6 +530,9 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       }
       const note=document.createElement('p')
       note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
+      if(diff.tableApprovalImpact?.requiresReview){
+        note.textContent+=' · 変更項目: '+diff.tableApprovalImpact.changedFields.join(', ')+'。基準版の承認は再レビュー対象です。'
+      }
       content.append(note)
       if(diff.approvalImpact){
         for(const text of approvalImpactLines(diff.approvalImpact)){

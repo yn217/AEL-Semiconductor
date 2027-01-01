@@ -154,8 +154,16 @@ def diff(model, table_id, revision):
     result = comparison(original, draft["table"])
     review = model.reviews.get(table_id, {})
     approved = original["lifecycle"] == "approved" and review.get("decision") == "approved"
+    changed_fields = [field for field, changes in result["changes"].items()
+                      if any(changes[state]["count"] for state in ("added", "removed", "changed"))]
+    changed_fields.extend(key for key in result["recordFields"]
+                          if key not in {"lifecycle", "baseSnapshotId", "revision"})
+    if result["titleChange"] is not None:
+        changed_fields.append("title")
     result.update(revision=revision, baseDigest=base_digest,
                   baseApprovals=dict(count=int(approved), ids=[table_id] if approved else []),
+                  tableApprovalImpact=dict(requiresReview=bool(approved and changed_fields),
+                                           changedFields=sorted(set(changed_fields))),
                   approvalNote="正規レコード全体の承認は候補に継承されません。候補版の再レビューが必要です。")
     if revision > 1:
         path = _path(model.root)
