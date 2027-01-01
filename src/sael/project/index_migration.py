@@ -106,6 +106,11 @@ def _copy_v1(src, dst, cancel, interrupt):
 
 
 def _fingerprints(db, cancel=None):
+    with _cancellable_sql(db, cancel):
+        return _fingerprint_rows(db, cancel)
+
+
+def _fingerprint_rows(db, cancel):
     result = {}
     for table, cols in _v1_tables().items():
         order = ",".join(str(i + 1) for i in range(len(cols)))
@@ -144,11 +149,11 @@ def _preserve_m2_projections(src, dst, cancel):
             dst.executemany(f"INSERT INTO {table}({columns}) VALUES({marks})", rows)
 
     for rows in batches("SELECT snapshot_id,gap_id,review_state,disposition,head_action_id,json FROM comb_gap"):
-        for sid, gap, state, disposition, action, raw in rows:
-            changed = dst.execute("""UPDATE comb_gap SET review_state=?,disposition=?,head_action_id=?,json=?
-                WHERE snapshot_id=? AND gap_id=?""", (state, disposition, action, raw, sid, gap)).rowcount
-            if changed != 1:
-                raise MigrationRejected("projection_mismatch")
+        changed = dst.executemany("""UPDATE comb_gap SET review_state=?,disposition=?,head_action_id=?,json=?
+            WHERE snapshot_id=? AND gap_id=?""", ((state, disposition, action, raw, sid, gap)
+            for sid, gap, state, disposition, action, raw in rows)).rowcount
+        if changed != len(rows):
+            raise MigrationRejected("projection_mismatch")
 
     # Compare only common fields. In particular, semantic keys can change
     # with the canonicalization version without changing the occurrence links.
@@ -160,14 +165,31 @@ def _preserve_m2_projections(src, dst, cancel):
         ("comb_occurrence", "snapshot_id,case_id,occurrence_id,operation_id,phase_id"),
         ("comb_pair", "snapshot_id,case_id,relation_kind,operation_a,operation_b"),
     ):
-        predicate = " AND ".join(f"{column} IS ?" for column in columns.split(","))
-        for rows in batches(f"SELECT {columns} FROM {table}"):
-            for row in rows:
-                if not dst.execute(f"SELECT 1 FROM {table} WHERE {predicate}", row).fetchone():
-                    raise MigrationRejected("projection_mismatch")
+        # Compare sets in SQLite rather than issuing a query per old row.
+        # The temporary table can spill to disk for large historical indexes.
+        dst.execute(f"CREATE TEMP TABLE migration_compare AS SELECT {columns} FROM {table} WHERE 0")
+        try:
+            marks = ",".join("?" for _ in columns.split(","))
+            for rows in batches(f"SELECT {columns} FROM {table}"):
+                dst.executemany(f"INSERT INTO migration_compare VALUES({marks})", rows)
+            dst.set_progress_handler(lambda: int(bool(cancel())), 10000)
+            try:
+                missing = dst.execute(f"SELECT {columns} FROM migration_compare EXCEPT "
+                                      f"SELECT {columns} FROM {table} LIMIT 1").fetchone()
+            except sqlite3.OperationalError:
+                if cancel():
+                    raise Cancelled() from None
+                raise
+            finally:
+                dst.set_progress_handler(None, 0)
+            if missing:
+                raise MigrationRejected("projection_mismatch")
+        finally:
+            dst.execute("DROP TABLE migration_compare")
 
 
-def _check(db, cancel=None):
+@contextmanager
+def _cancellable_sql(db, cancel=None):
     stopped = False
 
     def progress():
@@ -180,10 +202,7 @@ def _check(db, cancel=None):
     if cancel:
         db.set_progress_handler(progress, 10000)
     try:
-        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-            raise MigrationRejected("integrity")
-        if db.execute("PRAGMA foreign_key_check").fetchall():
-            raise MigrationRejected("foreign_key")
+        yield
     except sqlite3.OperationalError as exc:
         if stopped:
             raise Cancelled() from exc
@@ -191,6 +210,14 @@ def _check(db, cancel=None):
     finally:
         if cancel:
             db.set_progress_handler(None, 0)
+
+
+def _check(db, cancel=None):
+    with _cancellable_sql(db, cancel):
+        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise MigrationRejected("integrity")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise MigrationRejected("foreign_key")
 
 
 def _prev(live):
@@ -486,7 +513,7 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
             dst.execute("PRAGMA defer_foreign_keys=ON")
             original = _copy_v1(src, dst, cancel, _interrupt_after)
             from combination_index import populate
-            for (sid,) in dst.execute("SELECT snapshot_id FROM snapshot").fetchall():
+            for (sid,) in dst.execute("SELECT snapshot_id FROM snapshot"):
                 try:
                     populate(dst, sid, cancel)
                 except InterruptedError:

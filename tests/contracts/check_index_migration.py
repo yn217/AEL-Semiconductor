@@ -30,6 +30,16 @@ def build(path, with_m2, rows=True, bad_rev=None):
 
 
 class IndexMigration(unittest.TestCase):
+    def test_sql_sort_can_cancel(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE data(value INTEGER)")
+            db.executemany("INSERT INTO data VALUES(?)", ((n,) for n in range(20000)))
+            checks = iter((False, True))
+            with self.assertRaises(im.Cancelled):
+                with im._cancellable_sql(db, lambda: next(checks)):
+                    db.execute("SELECT value FROM data ORDER BY value DESC").fetchall()
+            self.assertEqual(db.execute("SELECT count(*) FROM data").fetchone()[0], 20000)
+
     def test_integrity_scan_can_cancel_without_leaving_handler(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.execute("CREATE TABLE data(value INTEGER)")
