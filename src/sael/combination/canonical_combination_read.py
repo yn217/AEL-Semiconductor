@@ -33,10 +33,16 @@ def table(model, table_id):
     # one output must not invalidate a separately grounded output in the rule.
     verified = sorted((r["id"], output) for r in record["rules"]
                       if approved and r["sourceAnchorRefs"]
-                      and all(a in spec_anchors for a in r["sourceAnchorRefs"] + r["priorityAnchorRefs"])
+                      and all(a in spec_anchors for a in r["sourceAnchorRefs"])
                       for output, value in r["expectations"].items()
                       if value["sourceAnchorRefs"] and all(a in spec_anchors for a in value["sourceAnchorRefs"]))
-    return record, DecisionTablePreview(record, verified_rule_outputs=verified), digest([record, verified, review])
+    # An unconfirmed priority basis cannot resolve a conflict. It does not
+    # invalidate an independently grounded rule expectation.
+    rules = [dict(rule, priorityAnchorRefs=rule['priorityAnchorRefs']
+                  if all(a in spec_anchors for a in rule['priorityAnchorRefs']) else [])
+             for rule in record['rules']]
+    evaluation = dict(record, rules=rules)
+    return record, DecisionTablePreview(evaluation, verified_rule_outputs=verified), digest([record, verified, review, rules])
 
 
 def interactions(model):

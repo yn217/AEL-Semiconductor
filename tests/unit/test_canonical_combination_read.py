@@ -13,6 +13,28 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_missing_conflicting_and_unverified_priority_are_distinct(self):
+        value = lambda n: dict(kind='literal', value=dict(type='integer', value=str(n)), sourceAnchorRefs=['A'])
+        rules = [dict(id='R1', selector={'X': ['P1']}, expectations={'Y': value(0)},
+                      sourceAnchorRefs=['A'], priority=1, priorityAnchorRefs=['A']),
+                 dict(id='R2', selector={'X': ['P1']}, expectations={'Y': value(1)},
+                      sourceAnchorRefs=['A'], priority=2, priorityAnchorRefs=['UNRESOLVED'])]
+        table = dict(id='DT-1', profileId='P', lifecycle='approved',
+                     axes=[dict(id='X', partitions=[dict(id='P0'), dict(id='P1')])],
+                     outputs=[dict(id='Y')], rules=rules)
+        model = SimpleNamespace(profile='P', by_kind={'DecisionTable': [table]},
+            reviews={'DT-1': dict(decision='approved')}, resolved={'A'},
+            records={'A': dict(kind='Anchor', artifact='S'), 'S': dict(kind='Artifact', artifactKind='spec')})
+        _, preview, before = canonical.table(model, 'DT-1')
+        self.assertEqual(preview.cell_at({'X': 'P0'}, 'Y')['specificationState'], 'unknown')
+        conflict = preview.cell_at({'X': 'P1'}, 'Y')
+        self.assertEqual(conflict['gapKind'], 'conflict')
+        self.assertEqual(conflict['unverifiedRuleIds'], [])
+        rules[1]['priorityAnchorRefs'] = ['A']
+        _, preview, after = canonical.table(model, 'DT-1')
+        self.assertNotEqual(before, after)
+        self.assertEqual(preview.cell_at({'X': 'P1'}, 'Y')['expectationCandidates'][0]['value']['value'], '1')
+
     def test_gap_review_uses_registered_records_and_keeps_unknown_separate(self):
         from sael.combination import interaction_preview as preview, interaction_view
         model = SimpleNamespace(profile='default', snapshot_id='S', resolved={'A-SPEC', 'A-RTL'},
