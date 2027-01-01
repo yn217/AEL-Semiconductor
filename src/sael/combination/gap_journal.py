@@ -292,7 +292,15 @@ class GapJournal:
                                (action['id'],)).fetchone()
             if prior:
                 if prior[0] != payload:
-                    raise GapConflict('Action ID reused with different content')
+                    # The action itself is immutable. A pending confirmation can
+                    # be resubmitted by the same reviewer after acknowledging
+                    # its limited scope. Record both attempts in the log.
+                    old = json.loads(prior[0])
+                    updated_ack = (not prior[1] and old.get('limitedScopeAcknowledged') is False
+                                   and action.get('limitedScopeAcknowledged') is True
+                                   and dict(old, limitedScopeAcknowledged=True) == action)
+                    if not updated_ack:
+                        raise GapConflict('Action ID reused with different content')
                 if prior[1]:
                     current = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (action['gapRef'],)).fetchone()
                     state = _state(current[0]) if current else None
@@ -314,8 +322,8 @@ class GapJournal:
                 self._remember_basis(db, state, gap_basis)
             raw = _encode(asdict(result))
             if prior:
-                db.execute('UPDATE gap_action SET applied=?,result=? WHERE action_id=?',
-                           (int(applied), raw, action['id']))
+                db.execute('UPDATE gap_action SET payload=?,applied=?,result=? WHERE action_id=?',
+                           (payload, int(applied), raw, action['id']))
             else:
                 db.execute('INSERT INTO gap_action VALUES (?,?,?,?,?)',
                            (action['id'], state.gap_id, payload, int(applied), raw))

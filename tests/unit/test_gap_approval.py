@@ -68,6 +68,28 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(journal.read_version(GAP['id'], 1).head, ACTION['id'])
         self.assertEqual(len(journal.history(GAP['id'])), 2)
 
+    def test_pending_limited_scope_can_be_acknowledged_on_retry(self):
+        from unittest.mock import patch
+        from gap_policy_fixture import install_gap_policy
+        from sael.review.gap_approval import approve_registered
+        m = model()
+        m.root, m.fatal = self.path.parent, False
+        install_gap_policy(m.root)
+        gap = dict(GAP, searchScope=dict(GAP['searchScope'], missingUnitRefs=['U2']))
+        digest = record_digest(gap)
+        action = dict(ACTION, gapDigest=digest)
+        m.records.update({gap['id']: gap, action['id']: action})
+        with patch('sael.review.gap_approval.anchor_basis', return_value=dict(approvable=True)):
+            pending, applied = approve_registered(m, action['id'], digest, 'S', 'reviewer', False)
+            self.assertFalse(applied)
+            self.assertIsNone(pending.head)
+            state, applied = approve_registered(m, action['id'], digest, 'S', 'reviewer', True)
+            self.assertTrue(applied)
+            self.assertEqual(state.head, action['id'])
+            self.assertEqual(approve_registered(m, action['id'], digest, 'S', 'reviewer', True), (state, True))
+        journal = GapJournal(m.root / '.sael-workbench/canonical-gap-actions.sqlite')
+        self.assertEqual([entry['applied'] for entry in journal.history(gap['id'])], [False, True])
+
     def test_authorised_approval_is_stored_with_history(self):
         state, applied = self.approve()
         self.assertTrue(applied)
