@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import json
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -18,6 +19,17 @@ def model_for(root):
 
 
 class PhaseRecordTest(unittest.TestCase):
+    def test_canonical_phase_record_preserves_typed_expectation_and_basis(self):
+        from sael.combination import interaction_record
+        spec = dict(kind='literal', value=dict(type='integer', value='1'), sourceAnchorRefs=['A'])
+        case = dict(id='I', kind='InteractionCase', steps=[dict(id='s', edge=2)],
+                    expectations=[dict(id='E', stepRef='s', phase='post', observable=dict(symbol='q'), expectation=spec)])
+        with patch.object(interaction_record, 'load_gap_interaction', return_value=(None, {'I': case}, {}, 'D')):
+            record = interaction_record.build_phase_record(model_for(ROOT))
+        cell = record['cases'][0]['cells'][0]
+        self.assertEqual((cell['edge'], cell['sourceAnchorRefs'], cell['expectation']), (2, ['A'], spec))
+        self.assertEqual((record['rtlExecution'], record['browserExecution']), ('not_run', 'not_run'))
+
     def test_saved_record_matches_the_registered_table(self):
         record = build_phase_record(model_for(ROOT / 'examples/sync_fifo'))
         self.assertEqual(record, json.loads(SAVED.read_text(encoding='utf8')))

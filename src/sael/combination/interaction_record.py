@@ -6,20 +6,26 @@ browser execution result, so rtlExecution and browserExecution stay not_run.
 import json
 import os
 from tempfile import NamedTemporaryFile
-from interaction_preview import load_interaction
+from interaction_preview import load_gap_interaction, _expectation_basis
 
 PHASES = ('pre', 'sample', 'post')
 
 
 def build_phase_record(model):
-    _, cases, _, digest = load_interaction(model)
+    _, cases, _, digest = load_gap_interaction(model)
     records = []
     for case_id in sorted(cases):
         case = cases[case_id]
         edges = {s['id']: s['edge'] for s in case['steps']}
-        cells = sorted(({'expectationId': e['id'], 'stepRef': e['stepRef'], 'edge': edges[e['stepRef']],
-                         'phase': e['phase'], 'observable': e['observable'], 'value': e.get('value'),
-                         'sourceAnchorRefs': list(e['sourceAnchorRefs'])} for e in case['expectations']),
+        def cell(e):
+            spec = e['expectation'] if case.get('kind') == 'InteractionCase' else e
+            result = {'expectationId': e['id'], 'stepRef': e['stepRef'], 'edge': edges[e['stepRef']],
+                      'phase': e['phase'], 'observable': e['observable'], 'value': spec.get('value'),
+                      'sourceAnchorRefs': list(_expectation_basis(e))}
+            if case.get('kind') == 'InteractionCase':
+                result['expectation'] = spec
+            return result
+        cells = sorted((cell(e) for e in case['expectations']),
                        key=lambda c: (c['edge'], PHASES.index(c['phase']), c['expectationId']))
         records.append(dict(caseId=case_id, cells=cells))
     return dict(schemaVersion=1, scope='registered pre/sample/post table cells; nothing executed',
