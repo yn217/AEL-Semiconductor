@@ -25,6 +25,8 @@ class InteractionRebaseTests(unittest.TestCase):
             gaps = interaction_preview.gap_candidates(model)
         self.assertEqual(gaps[0]['sourceAnchorRefs'], ['A'])
         self.assertEqual(gaps[0]['expectationRefs'], ['E0', 'E1'])
+        case['expectations'][1]['observable']['symbol'] = 'other'
+        self.assertEqual(interaction_findings(model, case), [])
 
     def test_draft_rejects_invalid_resource_and_obligation_references(self):
         model = SimpleNamespace(profile='P', snapshot_id='S', resolved=set(), records={

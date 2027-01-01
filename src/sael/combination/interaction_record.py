@@ -24,6 +24,7 @@ def build_phase_record(model):
                       'sourceAnchorRefs': list(_expectation_basis(e))}
             if case.get('kind') == 'InteractionCase':
                 result['expectation'] = spec
+                result['observableRef'] = e.get('observableRef', e['observable'])
             return result
         cells = sorted((cell(e) for e in case['expectations']),
                        key=lambda c: (c['edge'], PHASES.index(c['phase']), c['expectationId']))

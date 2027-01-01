@@ -23,11 +23,13 @@ class PhaseRecordTest(unittest.TestCase):
         from sael.combination import interaction_record
         spec = dict(kind='literal', value=dict(type='integer', value='1'), sourceAnchorRefs=['A'])
         case = dict(id='I', kind='InteractionCase', steps=[dict(id='s', edge=2)],
-                    expectations=[dict(id='E', stepRef='s', phase='post', observable=dict(symbol='q'), expectation=spec)])
+                    expectations=[dict(id='E', stepRef='s', phase='post', observable='C.q',
+                                       observableRef=dict(componentRef='C', instancePath=[], symbol='q'), expectation=spec)])
         with patch.object(interaction_record, 'load_gap_interaction', return_value=(None, {'I': case}, {}, 'D')):
             record = interaction_record.build_phase_record(model_for(ROOT))
         cell = record['cases'][0]['cells'][0]
         self.assertEqual((cell['edge'], cell['sourceAnchorRefs'], cell['expectation']), (2, ['A'], spec))
+        self.assertEqual(cell['observableRef'], dict(componentRef='C', instancePath=[], symbol='q'))
         self.assertEqual((record['rtlExecution'], record['browserExecution']), ('not_run', 'not_run'))
 
     def test_saved_record_matches_the_registered_table(self):

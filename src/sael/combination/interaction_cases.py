@@ -3,6 +3,7 @@
 Checks do not establish behavioral correctness or approve a scenario.
 """
 from decision_table import _unique
+import json
 import re
 
 
@@ -27,6 +28,23 @@ def resource_pair_state(left, right, root, distinct):
             states.add("same" if a_root == b_root else
                        "distinct" if frozenset((a_root, b_root)) in distinct else "unknown")
     return next(iter(states)) if len(states) == 1 else "unknown"
+
+
+def resource_pair_details(left, right, root, distinct):
+    """Retain shared resources even when other bindings make the aggregate unknown."""
+    a, b = {root(x) for x in left}, {root(x) for x in right}
+    shared = a & b
+    has_distinct = has_unknown = False
+    for x in a:
+        for y in b:
+            if x == y:
+                continue
+            if frozenset((x, y)) in distinct:
+                has_distinct = True
+            else:
+                has_unknown = True
+    return dict(shared=sorted(shared), distinct=has_distinct, unknown=has_unknown,
+                unbound=not a or not b)
 
 
 def _ref(value, label):
@@ -163,8 +181,7 @@ def validate_interaction(case, operations):
                     raise ValueError("Missing interval end occurrence")
                 begin_occurrence = occurrences[a if field == "fromEnd" else b]
                 if (end["operationId"] != begin_occurrence["operationId"]
-                        or end.get("transactionLabel", end.get("transactionRef")) !=
-                        begin_occurrence.get("transactionLabel", begin_occurrence.get("transactionRef"))):
+                        or transaction_label(end) != transaction_label(begin_occurrence)):
                     raise ValueError("Interval endpoints belong to different operations or transactions")
                 end_step = steps[end["stepRef"]]
                 if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
@@ -216,7 +233,7 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
             same_domain = left['domainRef'] == right['domainRef']
             edge_relation = ('unknown' if not same_domain else 'same_edge' if left['edge'] == right['edge']
                              else 'before' if left['edge'] < right['edge'] else 'after')
-            ta, tb = (o.get('transactionLabel', o.get('transactionRef')) for o in (a, b))
+            ta, tb = (transaction_label(o) for o in (a, b))
             transaction = 'unknown' if ta is None or tb is None else 'same' if ta == tb else 'distinct'
             resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
             phases = [next((p.get('samplingPhase') for p in operations[o['operationId']]['phases']
@@ -233,7 +250,8 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
                               edgeRelation=edge_relation, sampleOrder=sample_order,
-                              transaction=transaction, resource=resource))
+                              transaction=transaction, resource=resource,
+                              resourceDetails=resource_pair_details(occurrence_labels(a), occurrence_labels(b), root, distinct)))
         offset = 0
         if len(pairs) == size:
             break
@@ -828,7 +846,7 @@ def interaction_diagnostics(expectations, resolved_anchors):
 
 
 def transaction_label(occurrence):
-    return occurrence.get("transactionLabel", occurrence.get("transactionRef"))
+    return occurrence.get("transactionLabel") or occurrence.get("transactionRef")
 
 
 OPC_NOT_DERIVED = ("OPC-02", "OPC-08", "OPC-10")
@@ -920,7 +938,10 @@ def sequence_diagnostics(steps, expectations):
                 or not re.fullmatch(r'[+-]?[0-9]{1,64}', value.strip())):
             continue
         domain, edge = by_step[item['stepRef']]
-        key = domain, edge, item['observable']
+        observable = item.get('observableRef', item['observable'])
+        if isinstance(observable, dict):
+            observable = ('location', json.dumps(observable, sort_keys=True))
+        key = domain, edge, observable
         samples.setdefault(key, {}).setdefault(item['phase'], []).append((item['id'], int(value)))
     findings = []
     for (domain, edge, observable), phases in samples.items():

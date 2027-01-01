@@ -297,7 +297,7 @@ def interaction_findings(model, case):
             findings.append(dict(code='missing_basis' if not refs else 'unresolved_basis', expectationIds=[key]))
         if kind == 'literal':
             value = spec['value']
-            identity = json.dumps(item['observable'], sort_keys=True, separators=(',', ':'))
+            identity = json.dumps(item.get('observableRef', item['observable']), sort_keys=True, separators=(',', ':'))
             point = (item['stepRef'], item['phase'], identity)
             literals[point].append((key, json.dumps(value, sort_keys=True)))
             if value['type'] == 'integer':
