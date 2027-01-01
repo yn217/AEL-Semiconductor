@@ -69,6 +69,8 @@ def completion(total, registered, exhausted, statuses, reviewed_required=None, b
 
 def completion_counts(total, registered, exhausted, counts, reviewed_required=None, budget_stopped=False):
     """Compute completion from bounded status counts, without materializing target IDs."""
+    if type(exhausted) is not bool or type(budget_stopped) is not bool:
+        raise ValueError('exhausted and budget_stopped must be booleans')
     if total is not None and (type(total) is not int or total < 0):
         raise ValueError('total must be a non-negative integer or None')
     if type(registered) is not int or registered < 0 or (total is not None and registered > total):
@@ -83,7 +85,8 @@ def completion_counts(total, registered, exhausted, counts, reviewed_required=No
     evaluated = sum(counts.get(s, 0) for s in EVALUATED)
     unresolved = sum(counts.get(s, 0) for s in UNRESOLVED)
     enumerated = bool(exhausted) and total is not None and registered == total and not budget_stopped
-    evaluation = enumerated and evaluated == total and not unresolved
+    # An empty scope can be enumerated, but has no evaluated or reviewed evidence.
+    evaluation = enumerated and total > 0 and evaluated == total and not unresolved
     required = evaluated if reviewed_required is None else reviewed_required
     review = evaluation and counts.get('reviewed', 0) >= required
     if budget_stopped or not exhausted:

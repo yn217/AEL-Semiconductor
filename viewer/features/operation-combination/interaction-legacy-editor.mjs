@@ -1,3 +1,27 @@
+// Identify local references before deleting a step, occurrence or resource.
+export function interactionDependents(candidate,group,id){
+  if(!id)return []
+  const refs=[]
+  const add=(kind,row,index)=>refs.push(kind+' '+(row.id||row.label||'#'+(index+1)))
+  if(group==='steps'){
+    for(const [kind,rows] of [['動作',candidate.occurrences],['期待値',candidate.expectations]])
+      (rows||[]).forEach((row,i)=>{if(row.stepRef===id)add(kind,row,i)})
+  }else if(group==='occurrences'){
+    (candidate.relations||[]).forEach((row,i)=>{
+      if(['from','to','fromEnd','toEnd'].some(key=>row[key]===id))add('時間関係',row,i)
+    })
+  }else if(group==='resourceBindings'){
+    (candidate.occurrences||[]).forEach((row,i)=>{
+      if(row.resourceLabel===id||row.resourceLabels?.includes(id))add('動作',row,i)
+    })
+    const resourceRelations=candidate.resourceRelations||[]
+    resourceRelations.forEach((row,i)=>{
+      if(row.leftLabel===id||row.rightLabel===id)add('資源関係',row,i)
+    })
+  }
+  return refs
+}
+
 // Edit one detached interaction case. Core validates references on save.
 export function createInteractionEditor(root,raw){
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
@@ -108,10 +132,20 @@ export function createInteractionEditor(root,raw){
       }catch(error){alert(error.message)}
     })
     const remove=button('項目を削除',()=>{
-      if(!item||!confirm('項目を候補から削除しますか。'))return
-      try{flush();items.splice(index,1);index=Math.max(0,index-1);draw()}catch(error){alert(error.message)}
+      if(!item)return
+      try{
+        flush()
+        const refs=interactionDependents(candidate,group,item[group==='resourceBindings'?'label':'id'])
+        if(refs.length){alert('先に参照を変更してください。\n'+refs.join('\n'));return}
+        if(!confirm('項目を候補から削除しますか。'))return
+        items.splice(index,1);index=Math.max(0,index-1);draw()
+      }catch(error){alert(error.message)}
     })
     remove.disabled=!item
+    if(item){
+      const refs=interactionDependents(candidate,group,item[group==='resourceBindings'?'label':'id'])
+      if(refs.length)form.append(node('small','参照元 · '+refs.join(' / ')))
+    }
   }
   toggle.onclick=()=>{
     try{

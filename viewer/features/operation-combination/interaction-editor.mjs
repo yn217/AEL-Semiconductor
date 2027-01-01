@@ -1,4 +1,4 @@
-import {createInteractionEditor as createLegacyEditor,stimulusField} from './interaction-legacy-editor.mjs'
+import {createInteractionEditor as createLegacyEditor,stimulusField,interactionDependents} from './interaction-legacy-editor.mjs'
 
 export function interactionLocation(path,componentRef,symbol){
   const instancePath=path.split('/').map(s=>s.trim()).filter(Boolean)
@@ -206,10 +206,20 @@ function createCanonicalEditor(root,raw){
       }catch(error){alert(error.message)}
     })
     const remove=button('項目を削除',()=>{
-      if(!item||!confirm('項目を候補から削除しますか。'))return
-      try{flush();items.splice(index,1);index=Math.max(0,index-1);draw()}catch(error){alert(error.message)}
+      if(!item)return
+      try{
+        flush()
+        const refs=interactionDependents(candidate,group,item[group==='resourceBindings'?'label':'id'])
+        if(refs.length){alert('先に参照を変更してください。\n'+refs.join('\n'));return}
+        if(!confirm('項目を候補から削除しますか。'))return
+        items.splice(index,1);index=Math.max(0,index-1);draw()
+      }catch(error){alert(error.message)}
     })
     remove.disabled=!item
+    if(item){
+      const refs=interactionDependents(candidate,group,item[group==='resourceBindings'?'label':'id'])
+      if(refs.length)form.append(node('small','参照元 · '+refs.join(' / ')))
+    }
   }
   toggle.onclick=()=>{
     try{

@@ -48,6 +48,14 @@ class DiffTests(unittest.TestCase):
 
 
 class CompletionTests(unittest.TestCase):
+    def test_empty_scope_has_no_evaluation_or_review_evidence(self):
+        result = completion(0, 0, True, {})
+        self.assertTrue(result['enumerationComplete'])
+        self.assertFalse(result['evaluationComplete'])
+        self.assertFalse(result['reviewComplete'])
+        with self.assertRaises(ValueError):
+            completion(1, 1, 'false', {'a': 'reviewed'})
+
     def test_exp_at_10_three_stages_are_separate(self):
         done = {str(i): 'proposed' for i in range(4)}
         got = completion(4, 4, True, done)
