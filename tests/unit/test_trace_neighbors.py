@@ -75,7 +75,7 @@ class TraceNeighborTest(unittest.TestCase):
         self.assertEqual(cursor, SCAN_LIMIT)
         self.assertTrue(page["partial"])
         source, cursor = neighbors(v, dict(entity="REQ", mode="sources"))
-        self.assertIsNone(cursor)
+        self.assertIsNotNone(cursor)  # distinct trace relations retain their own ranges
         self.assertEqual(source["sources"][0]["anchor"]["id"], "ANC")
         v.denied.add("ANC")
         self.assertEqual(neighbors(v, dict(entity="REQ", mode="sources"))[0]["sources"], [])
@@ -101,6 +101,22 @@ class TraceNeighborTest(unittest.TestCase):
         for field in ("A", "B"):
             result, _ = neighbors(v, dict(entity="REQ", field=field))
             self.assertEqual([e["traceId"] for e in result["edges"]], ["TR-LOOP"])
+
+    def test_source_ranges_keep_trace_order_roles_and_unresolved_state(self):
+        v = fixture(1)
+        trace = v.records['TR-0000']
+        trace.update(rationale='受付条件', anchors=[dict(anchorId='ANC2', role='effect', order=1),
+                                                  dict(anchorId='ANC', role='condition', order=0)])
+        trace['from']['fieldId'] = 'CP-1'
+        v.records['ANC2'] = dict(id='ANC2', kind='Anchor', artifact='DOC2', snapshot=dict(span=dict(startLine=8)))
+        v.model.ambiguous_anchors = {'ANC2'}
+        page, _ = neighbors(v, dict(entity='REQ', field='CP-1', mode='sources'))
+        self.assertEqual([(s['traceId'], s['role'], s['order']) for s in page['sources']],
+                         [('TR-0000', 'condition', 0), ('TR-0000', 'effect', 1)])
+        self.assertEqual(page['sources'][1]['resolutionState'], 'ambiguous')
+        self.assertFalse(page['sources'][1]['anchor']['valid'])
+        self.assertNotIn('span', page['sources'][1]['anchor']['snapshot'])
+        self.assertEqual(page['sources'][0]['rationale'], '受付条件')
 
     def test_source_uses_resolved_span_without_mutating_record(self):
         v = fixture(0)

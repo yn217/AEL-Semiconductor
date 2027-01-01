@@ -13,15 +13,15 @@ def _source_index(view):
         cached = getattr(view, "_trace_source_index", None)
         if cached is not None:
             return cached
-        owners = defaultdict(dict)
+        owners = defaultdict(list)
         for rid, record in view.records.items():
             if record.get("kind") == "Anchor":
                 if record.get("artifact"):
-                    owners[record["artifact"]][rid] = "entity"
-                owners[rid][rid] = "entity"
+                    owners[record["artifact"]].append((rid, "entity", None, None, None, "", None))
+                owners[rid].append((rid, "entity", None, None, None, "", None))
             if record.get("kind") == "Requirement":
                 for aid in record.get("sourceAnchors", []):
-                    owners[rid][aid] = "entity"
+                    owners[rid].append((aid, "entity", None, None, None, "", None))
         for trace in view.model.by_kind.get("Trace", []):
             if trace["id"] not in view.records or trace["id"] in view.denied:
                 continue
@@ -30,8 +30,10 @@ def _source_index(view):
                 for link in trace.get("anchors", []):
                     aid = link.get("anchorId")
                     if aid:
-                        owners[rid].setdefault(aid, "trace")
-        cached = {rid: sorted(anchors.items()) for rid, anchors in owners.items()}
+                        owners[rid].append((aid, "trace", trace["id"], link.get("role"), link.get("order"),
+                                            trace.get("rationale") or "", trace[endpoint].get("fieldId")))
+        cached = {rid: sorted(anchors, key=lambda a: (a[1], a[2] or "", a[4] if a[4] is not None else -1, a[0]))
+                  for rid, anchors in owners.items()}
         view._trace_source_index = cached
         return cached
 
@@ -76,16 +78,25 @@ def neighbors(view, params, offset=0, limit=100):
     if mode == "sources":
         ids = _source_index(view).get(rid, [])
         end = min(len(ids), offset + min(limit, EDGE_LIMIT))
-        for aid, scope in ids[offset:end]:
+        if offset > len(ids):
+            raise ValueError("Invalid trace cursor")
+        for aid, scope, trace_id, role, order, reason, endpoint_field in ids[offset:end]:
+            if field and endpoint_field != field:
+                continue
             anchor = view.records.get(aid, {})
-            if (aid not in view.model.resolved or aid in view.denied or anchor.get("artifact") in view.denied):
+            if aid in view.denied or anchor.get("artifact") in view.denied:
                 continue
             snapshot = dict(anchor.get("snapshot") or {})
             span = view.model.anchor_spans.get(aid)
-            if span is not None:
+            valid = aid in view.model.resolved and span is not None
+            if valid:
                 snapshot["span"] = span
-            result["sources"].append(dict(ownerId=rid, scope=scope, anchor=dict(id=aid, artifact=anchor.get("artifact"),
-                valid=True, snapshot=snapshot)))
+            else:
+                snapshot.pop("span", None)
+            result["sources"].append(dict(ownerId=rid, scope=scope, traceId=trace_id, role=role, order=order,
+                rationale=reason, fieldId=endpoint_field, resolutionState="resolved" if valid else
+                "ambiguous" if aid in getattr(view.model, "ambiguous_anchors", ()) else "unknown",
+                anchor=dict(id=aid, artifact=anchor.get("artifact"), valid=valid, snapshot=snapshot)))
         result["remainingCandidates"] = max(0, len(ids) - end)
         result["partial"] = end < len(ids)
         return result, end if end < len(ids) else None
