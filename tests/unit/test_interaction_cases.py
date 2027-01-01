@@ -1,14 +1,64 @@
 from copy import deepcopy
+import json
 from pathlib import Path
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
-                               classify_interaction_pairs, event_order, expectation_events)
+                               classify_interaction_pairs, event_order, expectation_events, evaluate_sync_fifo_pair)
 
 
 class InteractionTest(unittest.TestCase):
+    def test_fifo_pair_cli_uses_explicit_bindings_without_writing(self):
+        from sael.cli.main import execute, parse
+        ops, case = deepcopy(self.ops), deepcopy(self.case)
+        for op in ops.values():
+            op['phases'][0]['kind'] = 'request'
+        for occurrence in case['occurrences']:
+            occurrence['resourceLabel'] = 'a'
+        data = dict(case=case, operations=ops, operationKinds={'READ': 'read_request', 'WRITE': 'write_request'},
+                    initialOccupancies={'a': 8}, depth=8)
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / 'project'
+            shutil.copytree(Path(__file__).resolve().parents[2] / 'examples/sync_fifo', project,
+                            ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench'))
+            path = project / 'fifo-pair.json'
+            path.write_text(json.dumps(data), encoding='utf8')
+            before = path.read_bytes()
+            result, status = execute(parse(['--project', str(project), 'fifo-pair-preview', '--input', path.name]))
+            self.assertEqual(status, 0)
+            self.assertTrue(result['candidateOnly'])
+            self.assertEqual([(r['pre'], r['post']) for r in result['data']['rows']], [(8, 7), (7, 8)])
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_fifo_pair_same_edge_next_edge_and_distinct_resources(self):
+        ops, case = deepcopy(self.ops), deepcopy(self.case)
+        for op in ops.values():
+            op['phases'][0]['kind'] = 'request'
+        for occurrence, resource, transaction in zip(case['occurrences'], ('a', 'a'), ('R', 'W')):
+            occurrence.update(resourceLabel=resource, transactionLabel=transaction)
+        case['occurrences'][1]['stepRef'] = 'S0'
+        case['relations'] = []
+        evaluate = lambda c, initial: evaluate_sync_fifo_pair(c, ops, operation_kinds={'READ': 'read_request',
+            'WRITE': 'write_request'}, initial_occupancies=initial, depth=8)
+        simultaneous = evaluate(case, {'a': 8})
+        self.assertEqual(simultaneous['transaction'], 'distinct')
+        self.assertEqual([(r['pre'], r['post'], r['writeAccept'], r['readAccept']) for r in simultaneous['rows']],
+                         [(8, 7, False, True)])
+        case['occurrences'][1]['stepRef'] = 'S1'
+        sequential = evaluate(case, {'a': 8})
+        self.assertEqual([(r['pre'], r['post']) for r in sequential['rows']], [(8, 7), (7, 8)])
+        case['occurrences'][1]['resourceLabel'] = 'b'
+        case['resourceRelations'] = [dict(leftLabel='a', rightLabel='b', kind='distinct')]
+        separate = evaluate(case, {'a': 8, 'b': 0})
+        self.assertEqual(separate['resource'], 'distinct')
+        self.assertEqual([(r['pre'], r['post']) for r in separate['rows']], [(8, 7), (0, 1)])
+        case['resourceRelations'] = []
+        self.assertEqual(evaluate(case, {'a': 8, 'b': 0})['status'], 'unknown')
+
     def test_pair_distinguishes_sampling_phases_on_the_same_edge(self):
         case = deepcopy(self.case)
         case['occurrences'][1]['stepRef'] = 'S0'

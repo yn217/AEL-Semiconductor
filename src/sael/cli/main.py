@@ -120,6 +120,8 @@ def parse(argv):
     combinations.add_argument("--table-page", metavar="TABLE_ID", help="include an unapproved decision-table page")
     combinations.add_argument("--start", help="decimal ordinal for --table-page")
     combinations.add_argument("--size", type=int, help="rows for --table-page (1–100)")
+    fifo_pair = commands.add_parser('fifo-pair-preview', help='evaluate an explicitly bound sync FIFO pair as a candidate')
+    fifo_pair.add_argument('--input', required=True, help='project-relative JSON with case, operations, operationKinds, initialOccupancies and depth')
     decision_run = commands.add_parser("decision-enumerate", help="register or inspect a finite canonical table in an opt-in local queue")
     decision_run.add_argument("--table", required=True, help="canonical DecisionTable ID")
     decision_run.add_argument("--run-id", required=True, help="create or resume this run")
@@ -730,6 +732,17 @@ def execute(args):
             data = explore(m, entries, args.kind, operations, cursor, args.size)
         result["data"] = dict(data, inputDigest=input_digest)
         return result, 0
+    if args.command == 'fifo-pair-preview':
+        from sael.source.preview_file import read_preview
+        from sael.combination.interaction_cases import evaluate_sync_fifo_pair
+        raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
+        data = json.loads(raw)
+        fields = {'case', 'operations', 'operationKinds', 'initialOccupancies', 'depth'}
+        if not isinstance(data, dict) or set(data) != fields:
+            raise ValueError('FIFO pair input requires case, operations, operationKinds, initialOccupancies and depth')
+        candidate = evaluate_sync_fifo_pair(data['case'], data['operations'], operation_kinds=data['operationKinds'],
+                                            initial_occupancies=data['initialOccupancies'], depth=data['depth'])
+        return dict(candidateOnly=True, inputDigest=input_digest, data=candidate), 0 if candidate['status'] == 'candidate' else 1
     if args.command == "combination-check":
         from sael.core.combination_catalog import check_bundle
         from sael.source.preview_file import read_preview

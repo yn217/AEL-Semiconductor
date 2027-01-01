@@ -19,14 +19,12 @@ def occurrence_labels(occurrence):
 
 
 def resource_pair_state(left, right, root, distinct):
-    if not left or not right:
+    detail = resource_pair_details(left, right, root, distinct)
+    if detail['unbound']:
         return "unbound"
-    states = set()
-    for a in left:
-        for b in right:
-            a_root, b_root = root(a), root(b)
-            states.add("same" if a_root == b_root else
-                       "distinct" if frozenset((a_root, b_root)) in distinct else "unknown")
+    states = ({'same'} if detail['shared'] else set()) | ({'distinct'} if detail['distinct'] else set())
+    if detail['unknown']:
+        states.add('unknown')
     return next(iter(states)) if len(states) == 1 else "unknown"
 
 
@@ -34,16 +32,15 @@ def resource_pair_details(left, right, root, distinct):
     """Retain shared resources even when other bindings make the aggregate unknown."""
     a, b = {root(x) for x in left}, {root(x) for x in right}
     shared = a & b
-    has_distinct = has_unknown = False
-    for x in a:
-        for y in b:
-            if x == y:
-                continue
-            if frozenset((x, y)) in distinct:
-                has_distinct = True
-            else:
-                has_unknown = True
-    return dict(shared=sorted(shared), distinct=has_distinct, unknown=has_unknown,
+    total = len(a) * len(b) - len(shared)
+    if total <= len(distinct):
+        known = sum(frozenset((x, y)) in distinct for x in a for y in b if x != y)
+    else:
+        known = 0
+        for pair in distinct:
+            x, y = tuple(pair)
+            known += int(x in a and y in b) + int(y in a and x in b)
+    return dict(shared=sorted(shared), distinct=known > 0, unknown=known < total,
                 unbound=not a or not b)
 
 
@@ -235,7 +232,11 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
                              else 'before' if left['edge'] < right['edge'] else 'after')
             ta, tb = (transaction_label(o) for o in (a, b))
             transaction = 'unknown' if ta is None or tb is None else 'same' if ta == tb else 'distinct'
-            resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
+            details = resource_pair_details(occurrence_labels(a), occurrence_labels(b), root, distinct)
+            states = ({'same'} if details['shared'] else set()) | ({'distinct'} if details['distinct'] else set())
+            if details['unknown']:
+                states.add('unknown')
+            resource = 'unbound' if details['unbound'] else next(iter(states)) if len(states) == 1 else 'unknown'
             phases = [next((p.get('samplingPhase') for p in operations[o['operationId']]['phases']
                             if p['id'] == o['phaseId']), None) for o in (a, b)]
             if not same_domain:
@@ -251,7 +252,7 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
                               edgeRelation=edge_relation, sampleOrder=sample_order,
                               transaction=transaction, resource=resource,
-                              resourceDetails=resource_pair_details(occurrence_labels(a), occurrence_labels(b), root, distinct)))
+                              resourceDetails=details))
         offset = 0
         if len(pairs) == size:
             break
@@ -259,6 +260,68 @@ def classify_interaction_pairs(case, operations, *, start=0, size=100):
                 totalPairs=total, next=start + len(pairs) if start + len(pairs) < total else None,
                 expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
                 behaviorVerified=False)
+
+
+def evaluate_sync_fifo_pair(case, operations, *, operation_kinds, initial_occupancies, depth):
+    """Candidate expectations for the sync FIFO contract (REQ-FIFO-004/007).
+
+    The caller explicitly binds operation IDs to read/write requests and supplies
+    initial occupancy per resource. No other traffic or reset is assumed between
+    adjacent edges. Unknown resource identity or clock order prevents evaluation.
+    Transaction identity is reported independently of physical FIFO identity.
+    """
+    validate_interaction(case, operations)
+    if type(depth) is not int or depth < 1 or len(case['occurrences']) != 2:
+        raise ValueError('A positive depth and exactly two occurrences are required')
+    root, distinct = resolve_resource_relations(case)
+    steps = {s['id']: s for s in case['steps']}
+    events = sorted(case['occurrences'], key=lambda o: (steps[o['stepRef']]['edge'], o['id']))
+    kinds = [operation_kinds.get(o['operationId']) for o in events]
+    if sorted(k for k in kinds if k is not None) != ['read_request', 'write_request']:
+        raise ValueError('Explicit read_request and write_request bindings are required')
+    for occurrence in events:
+        phase = next(p for p in operations[occurrence['operationId']]['phases'] if p['id'] == occurrence['phaseId'])
+        if phase.get('kind') != 'request':
+            raise ValueError('FIFO pair evaluation requires request phases')
+    labels = [occurrence_labels(o) for o in events]
+    transaction = [transaction_label(o) for o in events]
+    tx_relation = ('unknown' if None in transaction else 'same' if transaction[0] == transaction[1] else 'distinct')
+    if any(len(label) != 1 for label in labels):
+        return dict(status='unknown', reason='resource_binding', transaction=tx_relation, behaviorVerified=False)
+    resource = resource_pair_state(labels[0], labels[1], root, distinct)
+    timing = [steps[o['stepRef']] for o in events]
+    if resource == 'unknown' or timing[0]['domainRef'] != timing[1]['domainRef']:
+        return dict(status='unknown', reason='resource_or_clock_relation', transaction=tx_relation, behaviorVerified=False)
+    if timing[1]['edge'] - timing[0]['edge'] > 1:
+        return dict(status='unknown', reason='intervening_edges', transaction=tx_relation, behaviorVerified=False)
+    state = {}
+    for label, occupancy in initial_occupancies.items():
+        if type(occupancy) is not int or not 0 <= occupancy <= depth:
+            raise ValueError('Invalid initial FIFO occupancy')
+        key = root(label)
+        if key in state and state[key] != occupancy:
+            raise ValueError('Conflicting initial FIFO occupancy')
+        state[key] = occupancy
+    keys = [root(label[0]) for label in labels]
+    if any(key not in state for key in keys):
+        return dict(status='unknown', reason='initial_occupancy', transaction=tx_relation, behaviorVerified=False)
+    from sael.verification.verification_pattern_detail import sync_fifo_expected_accept
+    rows = []
+    for edge in sorted({s['edge'] for s in timing}):
+        for key in sorted(set(keys)):
+            active = [i for i in range(2) if keys[i] == key and timing[i]['edge'] == edge]
+            if not active:
+                continue
+            pre = state[key]
+            accepts = sync_fifo_expected_accept(pre, depth, any(kinds[i] == 'write_request' for i in active),
+                                                any(kinds[i] == 'read_request' for i in active))
+            post = pre + int(accepts['wr']) - int(accepts['rd'])
+            state[key] = post
+            rows.append(dict(edge=edge, resource=key, pre=pre, post=post,
+                             writeAccept=accepts['wr'], readAccept=accepts['rd'],
+                             occurrenceIds=[events[i]['id'] for i in active]))
+    return dict(status='candidate', resource=resource, transaction=tx_relation, rows=rows,
+                requirementRefs=['REQ-FIFO-004', 'REQ-FIFO-007'], behaviorVerified=False)
 
 
 def register_numeric_candidates(candidates, profile_id, spec_version=None):

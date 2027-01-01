@@ -201,3 +201,13 @@ OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2t
 `/api/v1/interaction-record-preview`。前者の GET は snapshot と任意の case、
 POST は snapshotId、baseDigest、revision、case、reason、rebase を受け取る。
 後者は既存プレビューと同じページ指定で保存版を取得する。
+
+### 同期FIFOの明示バインドによる候補評価
+
+`sael --project PROJECT --format json fifo-pair-preview --input pair.json` は
+ローカルJSONを読み、候補だけを返す。入力の `case` と `operations` は動作組合せの
+構造を使用する。`operationKinds` は操作IDから `read_request` / `write_request` への
+明示対応、`initialOccupancies` は資源ラベルごとの初期占有数、`depth` は正の整数とする。
+各 occurrence は request phase と資源ラベルを持つ。異なる資源の関係は
+`resourceRelations` に明示する。隣接edge間に他の要求やresetがない場合を評価する。
+資源・クロック・初期状態が不明なら未確定を返す。入力や正本は変更しない。
