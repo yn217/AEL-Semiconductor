@@ -76,6 +76,24 @@ export function relationOptions(registered){
   })
 }
 export function matrixCellLabel(count){return count?String(count):'未登録'}
+// Move within the visible matrix, skipping cells without registered cases.
+export function matrixKeyboardDestination(cells,current,key,control=false){
+  const enabled=cells.filter(c=>!c.disabled)
+  if(!enabled.length)return null
+  const here=enabled.find(c=>c.row===current?.row&&c.col===current?.col)
+  const ordered=[...enabled].sort((a,b)=>a.row-b.row||a.col-b.col)
+  if(key==='Home'||key==='End'){
+    const range=control||!here?ordered:ordered.filter(c=>c.row===here.row)
+    return key==='Home'?range[0]:range.at(-1)
+  }
+  if(!here)return null
+  const direction={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[key]
+  if(!direction)return null
+  const [dr,dc]=direction
+  return enabled.filter(c=>dr?c.col===here.col&&(c.row-here.row)*dr>0:
+    c.row===here.row&&(c.col-here.col)*dc>0)
+    .sort((a,b)=>Math.abs(a.row-here.row)+Math.abs(a.col-here.col)-Math.abs(b.row-here.row)-Math.abs(b.col-here.col))[0]||null
+}
 export function cellBreakdownLabel(b){
   return '未定義 '+b.undefined+' · 根拠未確認 '+b.basisUnconfirmed+' · 競合 '+b.conflict+' · 未割当 '+b.unassigned
 }
@@ -519,12 +537,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
       const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
       const breakdowns=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.breakdown]))
-      const table=node('table',''), head=node('tr','');head.append(node('th','A / B'))
+      const table=node('table',''), head=node('tr',''), keyboardCells=[];head.append(node('th','A / B'))
+      table.setAttribute('aria-label','動作組合せ。矢印キーで登録セル間を移動できます。')
       for(const right of data.columns)head.append(node('th',right))
       table.append(head)
-      for(const left of data.rows){
+      for(const [rowIndex,left] of data.rows.entries()){
         const tr=node('tr','');tr.append(node('th',left))
-        for(const right of data.columns){
+        for(const [colIndex,right] of data.columns.entries()){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
           td.append(action(matrixCellLabel(count),()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
@@ -536,8 +555,22 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(directed)td.firstChild.title=left+' → '+right
           td.firstChild.setAttribute('aria-pressed',String(isSelectedRelationPair(selectedPair,left,right,kind)))
           td.firstChild.disabled=!count;tr.append(td)
+          keyboardCells.push({row:rowIndex,col:colIndex,el:td.firstChild,disabled:!count})
         }
         table.append(tr)
+      }
+      let focusCell=keyboardCells.find(c=>!c.disabled&&isSelectedRelationPair(selectedPair,
+        data.rows[c.row],data.columns[c.col],kind))||keyboardCells.find(c=>!c.disabled)
+      for(const cell of keyboardCells)cell.el.tabIndex=cell===focusCell?0:-1
+      table.onfocusin=event=>{
+        const cell=keyboardCells.find(c=>c.el===event.target)
+        if(cell&&!cell.disabled&&cell!==focusCell){if(focusCell)focusCell.el.tabIndex=-1;focusCell=cell;cell.el.tabIndex=0}
+      }
+      table.onkeydown=event=>{
+        if(event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.shiftKey)return
+        const current=keyboardCells.find(c=>c.el===event.target)
+        const next=matrixKeyboardDestination(keyboardCells,current,event.key,event.ctrlKey)
+        if(next){event.preventDefault();next.el.focus()}
       }
       el('matrix').append(table)
       if(selectedPair&&!data.cells.some(c=>isSelectedRelationPair(selectedPair,c.left,c.right,kind)))selectedPair=null
