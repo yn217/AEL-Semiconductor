@@ -2,28 +2,32 @@
 
 [日本語](README.md) | English
 
-Python implementations live in `src/sael/`. Historical import aliases live
-in [compat/python](compat/README.md); root launchers remain available.
-The root `setup.py` handles distribution resources. Add implementations under
-`src/sael/` and legacy aliases under `compat/python/`. Package build outputs
-such as `build/`, `dist/` and `*.egg-info/` are ignored.
+A local web tool for comparing semiconductor specifications, RTL (hardware source code), and verification patterns side by side.
 
-### Python file layout
+For example, select a requirement that a FIFO must reject reads when empty. Inspect the corresponding SystemVerilog condition and verification pattern in their original sources. Follow links and review candidates to investigate mismatches and verification gaps.
 
-| Location | Purpose |
-| --- | --- |
-| `sael.py` | Legacy CLI launcher for `src/sael/cli/main.py` |
-| `serve.py` | Legacy viewer launcher for `src/sael/server/` and `src/sael/cli/` |
-| `tools/launchers/sael_mcp.py` | Legacy MCP launcher for `src/sael/integration/mcp.py` |
-| `setup.py` | Distribution hook using `src/sael/build_resources.py` |
-| `compat/python/` | Historical import aliases |
-| `src/sael/`, `tools/`, `tests/` | Product code, development tools, and tests |
+## What you can do
 
-Installed entry points are `sael`, `sael-serve`, and `sael-mcp`.
+- Compare specifications, RTL, verification patterns, and SVA assertions.
+- Navigate from requirements to code and back.
+- Review proposed links against their evidence and distinguish them from approved links.
 
-A local-first traceability workbench for semiconductor design and verification. Connect design intent and specifications to SystemVerilog RTL, UVM test patterns, SVA properties, and verification evidence.
+Source files remain read-only. A proposed link does not mean a test passed, and starting the viewer does not run a simulator.
 
-The primary workflow is a browser-based comparison view. Navigate from a requirement to its source, inspect corresponding RTL and verification artifacts, and review proposed links with their evidence. The local Core serves the Web UI; a dedicated desktop application is not required.
+## Quick start
+
+Install Python 3.10 or newer and use Chrome or Edge. From the repository root, run
+
+```powershell
+python -m pip install -r requirements.txt
+python serve.py
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in your browser. Press Ctrl+C in the terminal to stop the server. Installing dependencies initially requires network access.
+
+In the synchronous FIFO demo, select REQ-FIFO-003-A and enable candidate following to inspect the RTL and verification pattern. Pin the RTL pane to keep its comparison target while selecting another requirement.
+
+Use `python serve.py --project <project-root> --profile <profile-id>` for another project, or `python serve.py --port 9000` to change the port. See `python serve.py --help` and the [operations guide](docs/32-installation-and-operations.md) for details.
 
 ## Workbench screenshots
 
@@ -48,26 +52,6 @@ These views use the synchronous FIFO demo fixture. Candidate links and executed 
 [Light theme](evidence/browser/three-pane/three-pane-1920-light.png) · [Pinned RTL comparison](evidence/browser/workspace-pinned/pinned-comparison-light.png) · [Specification review](docs/screenshots/spec-review/spec-review-light.png)
 
 The [UI redesign mockups](docs/mockups/workbench-ui/README.md) are design concepts. The [browser capture manifest](evidence/browser/mvp-review/capture.json) records the corresponding demo screenshots and hashes.
-
-## Quick start
-
-Use Python 3.10 or newer. From the repository root, install dependencies and start the local server.
-
-```powershell
-python -m pip install -r requirements.txt
-python serve.py
-```
-
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) in Chrome or Edge. Stop the server with Ctrl+C. To select a project, profile, or port, use:
-
-```powershell
-python serve.py --port 9000 --project <project-root> --profile <profile-id>
-python serve.py --help
-```
-
-For the [synchronous FIFO demo](examples/sync_fifo/), select REQ-FIFO-003-A and enable candidate following. Inspect the `wr_accept` assignment and the pattern's stimulus and expected values. Open the source or SVA link to jump to the original text. Pin the RTL pane and select another requirement to keep the comparison target fixed. Select an RTL expression to preview a manual link; saving requires a reason and confirmation.
-
-Original specifications and RTL remain read-only. Proposals and reviews are recorded under the project's `.sael` directory. The demo data includes unapproved drafts. Starting the viewer does not run a simulator.
 
 ## Project and integration
 
@@ -96,3 +80,7 @@ Most detailed specifications are currently in Japanese.
 | Interoperability | [AEL compatibility investigation](specifications/integration/ael-interoperability.md) |
 
 The [Japanese README](README.md) also contains the historical specification and implementation index. Consult the linked acceptance documents for current limitations and outstanding work.
+
+## For developers
+
+Python code lives in `src/sael/`, compatibility modules in `compat/python/`, development tools in `tools/`, and tests in `tests/`. See the [architecture](specifications/architecture/04-architecture.md) and [specification index](specifications/INDEX.md).

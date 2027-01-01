@@ -2,22 +2,32 @@
 
 日本語 | [English](README.en.md)
 
-Python の実装は `src/sael/`、旧モジュール名の互換ファイルは
-[`compat/python/`](compat/README.md) に配置しています。
-ルートの `sael.py`、`serve.py` は既存の起動・import 互換のために残しています。MCP 起動用は `tools/launchers/sael_mcp.py` に配置しています。
-`setup.py` は配布の入口で、リソース収集は `src/sael/build_resources.py` にあります。開発用スクリプトは `tools/`、テストは `tests/` に配置します。実装や互換モジュールの追加先は
-それぞれ `src/sael/` と `compat/python/` です。`build/`、`dist/`、
-`*.egg-info/` は生成物として管理対象から除外しています。
+半導体の仕様書、RTL（回路の記述コード）、検証パタンを並べて確認するためのローカル Web ツールです。
 
-半導体チップ設計向けの設計意図・仕様・RTL・検証パタン・検証結果を結び付ける、ローカルファーストのトレーサビリティ基盤。
+たとえば「FIFO が空のとき読み出しを受け付けない」という要求を選ぶと、対応する SystemVerilog の条件式や検証パタンを原文で確認できます。関連付けをたどり、候補をレビューして、仕様と実装の食い違いや検証の抜けを調べる作業を支援します。
 
-**最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。
+## できること
 
-**ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
+- 仕様と RTL、検証パタン、SVA（アサーション）を左右に並べて比較する
+- 要求から関連するコードへ、コードから要求へ移動する
+- 関連付け候補と承認済みリンクを区別し、根拠を確認してレビューする
 
-[AEL 互換性の調査](specifications/integration/ael-interoperability.md)に、型の対応候補と未実装の互換範囲を整理しています。
+原文は読み取り専用です。候補リンクは検証の PASS を意味しません。起動だけでシミュレーターが実行されることもありません。
 
-[機能別仕様索引](docs/specification-by-function.md)から既存の仕様書を参照できます。
+## すぐに試す
+
+Python 3.10 以上と Chrome または Edge を用意します。リポジトリのルートで次を実行してください。
+
+```powershell
+python -m pip install -r requirements.txt
+python serve.py
+```
+
+ブラウザで [http://127.0.0.1:8765/](http://127.0.0.1:8765/) を開きます。停止は起動した端末で Ctrl+C を押します。初回の依存取得にはネットワーク接続が必要です。
+
+同期 FIFO のデモで REQ-FIFO-003-A を選び、候補への追従を有効にして RTL と検証パタンを確認してください。RTL ペインを固定すると、別の要求を選んでも比較対象を維持できます。
+
+別のプロジェクトを開く場合は `python serve.py --project <project-root> --profile <profile-id>`、ポートを変える場合は `python serve.py --port 9000` を使用します。詳しくは `python serve.py --help` と [導入・運用ガイド](docs/32-installation-and-operations.md) を参照してください。
 
 ## Workbench スクリーンショット
 
@@ -491,3 +501,7 @@ loopback ポートとセッションで動作する。追加プロジェクト�
 AIによる仕様要求抽出、RTLリンク・検証パタン候補生成、checkpointと検証コードのTrace候補、RTLリンク独立反証、snapshot差分の影響レビューは任意機能。`provider-config.example.json` を複製してモデル設定を行い、APIキーは設定ファイルへ書かず環境変数に入れる。設定例では大規模RTLなどの文脈量が1 MiBを超えるタスクをAstraへ割り当てる。独立した検証パタン候補と通常サイズのタスクは、slice単位で入力上限に収まる仕事を別モデルへ優先委譲する。大きいsliceだけAstraに残し、全タスクを一方のモデルへ寄せない。すべてbounded sliceの引用をsnapshotの原文と照合する。候補保存やレビュー操作はWorkbenchで人が確認した場合に限り未承認draftとして保存する。独立レビューと変更影響レビューは助言のみで、承認や検証実行へ変換しない。外部モデルへ設計データを送る場合は、CLIで `--allow-external-send` とタスク単位の送信許可が必要。ルーターの容量上限はバイト単位で、実モデルのtoken上限に合わせて調整する。詳細は [AIハーネス仕様](specifications/ai-harness/14-ai-harness.md)。
 
 標準依存にはSystemVerilogのAST解析用pyslangを含む。RTLを8 MiB超のファイルで使う場合も、module等の単位ごとに分割して解析する。
+
+## 開発者向け
+
+Python 実装は `src/sael/`、互換モジュールは `compat/python/`、開発ツールは `tools/`、テストは `tests/` にあります。[アーキテクチャ](specifications/architecture/04-architecture.md)と[機能別仕様索引](specifications/INDEX.md)を参照してください。
