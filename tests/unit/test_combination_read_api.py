@@ -259,6 +259,13 @@ class CombinationReadApiTest(unittest.TestCase):
         body = self.get("interaction-cases", operationA="READ", operationB="READ", relationKind="before")
         self.assertEqual((body["data"], body["nextCursor"]), ([], None))
 
+    def test_pair_filter_distinguishes_unknown_and_non_operation_ids(self):
+        _, _, _, _, _ = api._interaction(self.view)
+        non_operation = next(key for key, record in self.view.model.records.items()
+                             if record.get('kind') == 'Artifact')
+        self.get('interaction-cases', 422, operationA=non_operation, operationB='READ', relationKind='before')
+        self.get('interaction-cases', 404, operationA='NO-SUCH-OP', operationB='READ', relationKind='before')
+
     def test_scan_budget_returns_partial_page_with_resumable_cursor(self):
         path = "decision-tables/DT-FIFO-PREVIEW/cases"
         head = self.get(path, limit="2")["data"]["items"]

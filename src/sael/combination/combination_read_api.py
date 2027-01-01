@@ -391,6 +391,11 @@ def _interactions(view, params):
     if a is not None:
         if kind is None or not ID.fullmatch(a) or not ID.fullmatch(b):
             raise Error(400, "Pair filters need valid operation IDs and relationKind")
+        for operation in (a, b):
+            if operation not in data['operations']:
+                if operation in view.model.records:
+                    raise Error(422, "Pair reference is not an active operation")
+                raise Error(404, "Unknown operation")
         if kind == "same_edge":
             a, b = sorted((a, b))
     query = _Query(view, "interactions", dict(a=a, b=b, kind=kind), params, digest)
