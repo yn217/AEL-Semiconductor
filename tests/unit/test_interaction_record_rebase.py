@@ -7,6 +7,25 @@ from sael.combination import interaction_record_drafts as drafts
 
 
 class InteractionRebaseTests(unittest.TestCase):
+    def test_canonical_expectations_use_nested_basis_and_values(self):
+        from sael.combination.interaction_preview import interaction_findings
+        model = SimpleNamespace(snapshot_id='S1', profile='P', records={'A': dict(kind='Anchor', artifact='S'),
+                                         'S': dict(kind='Artifact', artifactKind='spec')},
+                                resolved={'A'}, anchor_spans={'A': True})
+        def expectation(ident, step, phase, value):
+            return dict(id=ident, stepRef=step, phase=phase, observable=dict(componentRef='C', symbol='q'),
+                        expectation=dict(kind='literal', value=dict(type='integer', value=value), sourceAnchorRefs=['A']))
+        case = dict(id='I', kind='InteractionCase', steps=[dict(id='s0', domainRef='D', edge=0),
+                                                   dict(id='s1', domainRef='D', edge=1)],
+                    expectations=[expectation('E0', 's0', 'post', '1'), expectation('E1', 's1', 'pre', '2')])
+        findings = interaction_findings(model, case)
+        self.assertEqual([f['code'] for f in findings], ['discontinuous_literals'])
+        from sael.combination import interaction_preview
+        with patch.object(interaction_preview, 'load_gap_interaction', return_value=(None, {'I': case}, {}, 'D')):
+            gaps = interaction_preview.gap_candidates(model)
+        self.assertEqual(gaps[0]['sourceAnchorRefs'], ['A'])
+        self.assertEqual(gaps[0]['expectationRefs'], ['E0', 'E1'])
+
     def test_draft_rejects_invalid_resource_and_obligation_references(self):
         model = SimpleNamespace(profile='P', snapshot_id='S', resolved=set(), records={
             'D': dict(kind='DomainDefinition', profileId='P'),

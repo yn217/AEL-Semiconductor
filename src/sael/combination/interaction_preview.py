@@ -233,10 +233,15 @@ def interaction_observation(model, case_id, expectation_id):
     return matches[0], digest
 
 
+def _expectation_basis(item):
+    """Read the canonical nested expectation or the legacy preview's basis."""
+    return item.get('sourceAnchorRefs', item.get('expectation', {}).get('sourceAnchorRefs', ()))
+
+
 def _spec_anchors(model, case):
     """Resolve the same specification basis for list filters and gap records."""
     anchors = {}
-    for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
+    for key in {a for e in case['expectations'] for a in _expectation_basis(e)}:
         record = model.records.get(key)
         if (record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans
                 and model.records.get(record['artifact'], {}).get('artifactKind') == 'spec'):
@@ -283,7 +288,7 @@ def interaction_findings(model, case):
                 sequence_diagnostics(case['steps'], case['expectations']))
     findings, literals, numeric = [], defaultdict(list), []
     for item in case['expectations']:
-        spec, key = item['typedExpectation'], item['id']
+        spec, key = item['expectation'], item['id']
         kind = spec['kind']
         if kind in ('undefined', 'unknown'):
             findings.append(dict(code='missing_value' if kind == 'undefined' else 'unknown_expected', expectationIds=[key]))
@@ -292,11 +297,11 @@ def interaction_findings(model, case):
             findings.append(dict(code='missing_basis' if not refs else 'unresolved_basis', expectationIds=[key]))
         if kind == 'literal':
             value = spec['value']
-            identity = json.dumps(item['observableRef'], sort_keys=True, separators=(',', ':'))
+            identity = json.dumps(item['observable'], sort_keys=True, separators=(',', ':'))
             point = (item['stepRef'], item['phase'], identity)
             literals[point].append((key, json.dumps(value, sort_keys=True)))
             if value['type'] == 'integer':
-                numeric.append(dict(item, observable=identity))
+                numeric.append(dict(item, observable=identity, value=value['value']))
     for entries in literals.values():
         if len({value for _, value in entries}) > 1:
             findings.append(dict(code='conflicting_literals', expectationIds=sorted(key for key, _ in entries)))
@@ -328,7 +333,9 @@ def gap_candidates(model, group=None, *, case_id=None):
                 continue
             refs = sorted(finding['expectationIds'])
             selected = [e for _, e in sorted(by_id[key] for key in refs)]
-            basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
+            def evidence(e):
+                return e['expectation'] if case.get('kind') == 'InteractionCase' else e
+            basis = sorted({a for e in selected for a in _expectation_basis(e)})
             ident = candidate_id(case_id, finding['code'], refs, basis)
             if ident in seen_ids:
                 raise GapConflict('Ambiguous gap identity')
@@ -337,9 +344,9 @@ def gap_candidates(model, group=None, *, case_id=None):
                 id=ident, group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
-                                   value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'],
-                                   **({'typedExpectation': e['typedExpectation'], 'observableRef': e['observableRef']}
-                                      if 'typedExpectation' in e else {}))
+                                   value=evidence(e).get('value'), sourceAnchorRefs=_expectation_basis(e),
+                                   **({'typedExpectation': e['expectation'], 'observableRef': e['observable']}
+                                      if case.get('kind') == 'InteractionCase' else {}))
                               for e in selected],
                 priorityBasis=None,
                 snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
@@ -356,7 +363,7 @@ def _case_opc(model, cases, operations, digest, case_id):
     if key not in cache:
         case = cases[case_id]
         findings = opc_diagnostics(case, operations)
-        anchored = [e['id'] for e in case['expectations'] if e['sourceAnchorRefs']]
+        anchored = [e['id'] for e in case['expectations'] if _expectation_basis(e)]
         if anchored and case_status(model, case)['plan']['state'] != 'planned':
             findings.append(dict(code='OPC-09', caseId=case_id, reviewState='candidate', occurrenceIds=[],
                                  phaseIds=[], stepRef=None, expectationIds=anchored))
@@ -546,11 +553,11 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if _cross_domain(steps):
         cross_domain = dict(domains=sorted({s['domainRef'] for s in steps}), expansion='cross_domain_unexpanded',
                             classification=classify_interaction_pairs(case, data['operations']))
-    visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
+    visible = dict(id=case['id'], title=case['title'], initial=case.get('initial', case.get('initialConditions', [])), steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources,
                    resourceIdentity=identities, distinctResourcePairs=distinct_pairs)
-    refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
+    refs = {a for e in observations + related_observations for a in _expectation_basis(e)}
     refs.update(a for relation in relations for a in relation.get('sourceAnchorRefs', []))
     if case.get('kind') == 'InteractionCase':
         visible.update(initialConditions=case['initialConditions'], resourceBindings=case['resourceBindings'])
