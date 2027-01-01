@@ -16,6 +16,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationIndexBuildTest(unittest.TestCase):
+    def test_migration_preserves_and_checks_old_projection_rows(self):
+        with closing(sqlite3.connect(':memory:')) as old, closing(sqlite3.connect(':memory:')) as new:
+            for db, ddl in ((old, migration.OLD_M2), (new, migration.TYPED)):
+                db.executescript(migration.V1.read_text('utf8'))
+                db.executescript(ddl.read_text('utf8'))
+                db.execute('PRAGMA foreign_keys=OFF')
+            old.execute("INSERT INTO comb_case VALUES('S','T','C','0','digest','{}')")
+            old.execute("INSERT INTO comb_case_cell VALUES('S','T','C','O','defined','{}')")
+            migration._preserve_m2_projections(old, new, lambda: False)
+            self.assertEqual(new.execute('SELECT case_id FROM comb_case').fetchone(), ('C',))
+            old.execute('DELETE FROM comb_case_cell')
+            old.execute('DELETE FROM comb_case')
+            old.execute("INSERT INTO comb_operation VALUES('S','MISSING')")
+            with self.assertRaisesRegex(migration.MigrationRejected, 'projection_mismatch'):
+                migration._preserve_m2_projections(old, new, lambda: False)
+
     def test_invalid_phase_is_not_indexed_as_an_operation_pair(self):
         cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
         records = [c["record"] for c in cases if c["valid"] and c["record"]["kind"] in
