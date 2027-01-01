@@ -557,6 +557,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources,
                    resourceIdentity=identities, distinctResourcePairs=distinct_pairs)
+    visible['status'] = case_status(model, case)
     refs = {a for e in observations + related_observations for a in _expectation_basis(e)}
     refs.update(a for relation in relations for a in relation.get('sourceAnchorRefs', []))
     if case.get('kind') == 'InteractionCase':

@@ -63,6 +63,25 @@ export function caseStatusText(status){
   const plan=status.plan?' · 計画: '+(planLabels[status.plan]||status.plan):''
   return plan+' · 実行: '+(executionLabels[status.execution]||status.execution)
 }
+// Collect only links returned for this case's specification anchors.
+export function caseEvidenceNavigation(c,data){
+  const refs=[...new Set((c.expectations||[]).flatMap(e=>e.sourceAnchorRefs||[]))]
+  const sources=[],links=[],patterns=[],runs=[]
+  const seen=new Set()
+  function add(list,key,value){
+    if(!seen.has(key)){seen.add(key);list.push(value)}
+  }
+  for(const ref of refs){
+    if(data.anchors?.[ref])add(sources,'source:'+ref,{ref,anchor:data.anchors[ref]})
+    for(const link of data.relatedLinks?.[ref]?.items||[])
+      add(links,'link:'+link.requirementId+':'+link.artifact+':'+JSON.stringify(link.span),link)
+    for(const link of data.relatedPatterns?.[ref]||[])
+      add(patterns,'pattern:'+link.patternId+':'+(link.checkpointId||'')+':'+link.requirementId,link)
+    for(const run of data.relatedEvidence?.[ref]||[])
+      add(runs,'run:'+run.runId+':'+run.patternId+':'+run.checkpointId+':'+run.requirementId,run)
+  }
+  return {sources,links,patterns,runs}
+}
 export function isSelectedRelationPair(pair,left,right,kind){
   return !!pair&&((pair[0]===left&&pair[1]===right)||
     (kind==='same_edge'&&pair[0]===right&&pair[1]===left))
@@ -1701,6 +1720,33 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       const topNavigation=caseNavigation()
       if(topNavigation)out.append(topNavigation)
+      if(c.status){
+        const evidence=node('details',''), spec=c.status.specification||{}, plan=c.status.plan||{}, run=c.status.execution||{}
+        evidence.append(node('summary','仕様・計画・実行の根拠'),
+          node('p','仕様 · '+(spec.state==='gap'?'不足候補: '+(spec.codes||[]).join(', '):'記載あり')),
+          node('p','計画 · '+(planLabels[plan.state]||plan.state||'未確認')+
+            ' · 要求: '+((plan.requirementIds||[]).join(', ')||'なし')),
+          node('p','実行 · '+(executionLabels[run.state]||run.state||'未確認')+
+            ' · 旧版パタン: '+((run.stalePatternIds||[]).join(', ')||'なし')),
+          node('small','仕様の不足、計画の承認、実行結果はそれぞれ独立しています。'))
+        const nav=caseEvidenceNavigation(c,data)
+        for(const {ref,anchor} of nav.sources)sourceExcerpt(evidence,ref,anchor,signal)
+        for(const link of nav.links){
+          if(link.span&&link.artifact)evidence.append(action(link.requirementId+' · '+link.artifactKind+
+            ' · '+linkReviewLabel(link.reviewState)+' · '+link.artifact+' L'+link.span.startLine,
+            ()=>jump(link.artifact,link.span,[link.requirementId])))
+        }
+        for(const link of nav.patterns)evidence.append(action(link.patternId+
+          (link.checkpointId?' / '+link.checkpointId:'')+' · '+linkReviewLabel(link.reviewState)+' · 検証パタンへ',
+          ()=>{offerCaseReturn();dialog.close();openPattern(link.patternId,link.requirementId)}))
+        for(const run of nav.runs){
+          const label=run.runId+' · '+run.patternId+' / '+run.checkpointId+' · '+run.freshness+' · '+run.status
+          evidence.append(run.jump?action(label+' · 証跡へ',()=>jump(run.jump.artifact,run.jump.span,[run.requirementId])):node('p',label+' · 移動先なし'))
+        }
+        if(!nav.sources.length&&!nav.links.length&&!nav.patterns.length&&!nav.runs.length)
+          evidence.append(node('p','対応する根拠は未登録です。'))
+        out.append(evidence)
+      }
       if(recordSource(sourceKind)){
         const context=node('details','')
         context.append(node('summary','登録された初期条件・資源'))
