@@ -92,6 +92,15 @@ def gap_action_issues(model, action, record, digest, *, registered=False):
         issues.append("snapshot_or_profile")
     if _invalid_recheck_binding(action):
         issues.append('recheck_evidence_required')
+    if registered and any(ref not in model.records for ref in action['relatedRefs']):
+        issues.append('unresolved_related_reference')
+    previous = action['previousActionId']
+    if registered and previous is not None:
+        prior = model.records.get(previous, {})
+        binding = ('gapRef', 'gapRevision', 'gapDigest', 'profileId')
+        if (previous == action['id'] or prior.get('kind') != 'GapAction'
+                or any(prior.get(key) != action[key] for key in binding)):
+            issues.append('invalid_previous_action')
     return issues
 
 
@@ -196,6 +205,8 @@ def check_canonical(model, record):
     else:
         if _invalid_recheck_binding(record):
             model.report('REV-002', rid, 'Current recheck evidence required')
+        for ref in record['relatedRefs']:
+            model.ref(rid, ref)
         gap = model.ref(rid, record["gapRef"], "GapRecord")
         if gap and (gap["revision"] != record["gapRevision"] or digest(gap) != record["gapDigest"]
                     or gap["profileId"] != record["profileId"]):

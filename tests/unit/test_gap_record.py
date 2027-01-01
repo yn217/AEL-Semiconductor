@@ -147,6 +147,21 @@ class GapRecordTest(unittest.TestCase):
         self.assertEqual(gap_action_issues(m, dict(ACTION, kind="GapRecord"), GAP, DIGEST), ["invalid_schema"])
         self.assertEqual(gap_action_issues(m, dict(ACTION, action="approve"), GAP, DIGEST), ["invalid_schema"])
 
+    def test_registered_action_cannot_approve_unresolved_related_reference(self):
+        m = model()
+        action = dict(ACTION, relatedRefs=['MISSING-1'])
+        m.records.update({GAP['id']: GAP, action['id']: action})
+        self.assertEqual(gap_action_issues(m, action, GAP, DIGEST, registered=True),
+                         ['unresolved_related_reference'])
+
+    def test_registered_action_cannot_use_another_gaps_head(self):
+        m = model()
+        action = dict(ACTION, previousActionId='GA-OLD')
+        m.records.update({GAP['id']: GAP, action['id']: action,
+                          'GA-OLD': dict(ACTION, id='GA-OLD', gapRef='GAP-OTHER')})
+        self.assertEqual(gap_action_issues(m, action, GAP, DIGEST, registered=True),
+                         ['invalid_previous_action'])
+
     def test_action_applies_only_with_review(self):
         state = gap_state(model(), GAP, DIGEST)
         kwargs = dict(references={}, snapshot_id="S", rechecks={}, basis=dict(approvable=True))
