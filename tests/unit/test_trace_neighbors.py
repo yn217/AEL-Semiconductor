@@ -32,6 +32,14 @@ def fixture(count=1200):
 
 
 class TraceNeighborTest(unittest.TestCase):
+    def test_source_field_filter_precedes_paging(self):
+        v = fixture(3)
+        v.records['TR-0002']['from']['fieldId'] = 'AC-2'
+        page, cursor = neighbors(v, dict(entity='REQ', field='AC-2', mode='sources'), limit=1)
+        self.assertEqual([s['traceId'] for s in page['sources']], ['TR-0002'])
+        self.assertIsNone(cursor)
+        self.assertEqual(page['remainingCandidates'], 0)
+
     def test_ambiguous_anchor_is_visible_even_when_another_span_resolves(self):
         v = fixture(1)
         trace = v.records['TR-0000']

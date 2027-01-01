@@ -34,6 +34,12 @@ def _source_index(view):
                                             trace.get("rationale") or "", trace[endpoint].get("fieldId")))
         cached = {rid: sorted(anchors, key=lambda a: (a[1], a[2] or "", a[4] if a[4] is not None else -1, a[0]))
                   for rid, anchors in owners.items()}
+        fields = defaultdict(list)
+        for rid, anchors in cached.items():
+            for anchor in anchors:
+                if anchor[6] is not None:
+                    fields[rid, anchor[6]].append(anchor)
+        view._trace_source_field_index = fields
         view._trace_source_index = cached
         return cached
 
@@ -76,13 +82,12 @@ def neighbors(view, params, offset=0, limit=100):
     result = dict(snapshotId=view.snapshot, profileId=view.model.profile, nodes=[_node(view, root)],
                   edges=[], sources=[], partial=False, remainingCandidates=0)
     if mode == "sources":
-        ids = _source_index(view).get(rid, [])
+        source_index = _source_index(view)
+        ids = (view._trace_source_field_index.get((rid, field), []) if field else source_index.get(rid, []))
         end = min(len(ids), offset + min(limit, EDGE_LIMIT))
         if offset > len(ids):
             raise ValueError("Invalid trace cursor")
         for aid, scope, trace_id, role, order, reason, endpoint_field in ids[offset:end]:
-            if field and endpoint_field != field:
-                continue
             anchor = view.records.get(aid, {})
             if aid in view.denied or anchor.get("artifact") in view.denied:
                 continue
