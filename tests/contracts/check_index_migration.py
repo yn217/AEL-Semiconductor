@@ -30,6 +30,15 @@ def build(path, with_m2, rows=True, bad_rev=None):
 
 
 class IndexMigration(unittest.TestCase):
+    def test_integrity_scan_can_cancel_without_leaving_handler(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE data(value INTEGER)")
+            db.executemany("INSERT INTO data VALUES(?)", ((n,) for n in range(20000)))
+            checks = iter((False, True))
+            with self.assertRaises(im.Cancelled):
+                im._check(db, lambda: next(checks))
+            self.assertEqual(db.execute("SELECT count(*) FROM data").fetchone()[0], 20000)
+
     def test_fingerprint_scan_can_cancel(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript(im.V1.read_text(encoding="utf-8"))

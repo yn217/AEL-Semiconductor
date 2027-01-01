@@ -167,11 +167,30 @@ def _preserve_m2_projections(src, dst, cancel):
                     raise MigrationRejected("projection_mismatch")
 
 
-def _check(db):
-    if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-        raise MigrationRejected("integrity")
-    if db.execute("PRAGMA foreign_key_check").fetchall():
-        raise MigrationRejected("foreign_key")
+def _check(db, cancel=None):
+    stopped = False
+
+    def progress():
+        nonlocal stopped
+        stopped = bool(cancel and cancel())
+        return int(stopped)
+
+    if cancel and cancel():
+        raise Cancelled()
+    if cancel:
+        db.set_progress_handler(progress, 10000)
+    try:
+        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise MigrationRejected("integrity")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise MigrationRejected("foreign_key")
+    except sqlite3.OperationalError as exc:
+        if stopped:
+            raise Cancelled() from exc
+        raise
+    finally:
+        if cancel:
+            db.set_progress_handler(None, 0)
 
 
 def _prev(live):
@@ -460,7 +479,7 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
     try:
         with closing(_open(source, True)) as src, closing(_open(stage)) as dst:
             src.execute("BEGIN")
-            _check(src)
+            _check(src, cancel)
             dst.executescript(V1.read_text(encoding="utf-8"))
             dst.executescript(TYPED.read_text(encoding="utf-8"))
             dst.execute("BEGIN IMMEDIATE")
@@ -479,12 +498,12 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
                     raise MigrationRejected("projection_mismatch") from None
             if cancel():
                 raise Cancelled()
-            _check(dst)
+            _check(dst, cancel)
             if _fingerprints(dst, cancel) != original:
                 raise MigrationRejected("row_mismatch")
             dst.commit()
         with closing(_open(stage, True)) as dst:
-            _check(dst)
+            _check(dst, cancel)
         if classify(stage) != "m2_typed":
             raise MigrationRejected("postcheck")
         if _sha(source, cancel) != before:
