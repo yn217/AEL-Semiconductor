@@ -214,8 +214,12 @@ export function timelineGrid(interaction){
     }else for(const [signal,value] of Object.entries(step.stimuli||{}))
       put('input',signal,step.id,'input',{value})
   }
-  for(const occurrence of interaction.occurrences||[])
-    put('operation','動作',occurrence.stepRef,'sample',{value:[occurrence.operationId,occurrence.phaseId,occurrence.transactionLabel??occurrence.transactionRef,...occurrenceResourceLabels(occurrence)].filter(Boolean).join(' · ')})
+  const unplacedOccurrences=[]
+  for(const occurrence of interaction.occurrences||[]){
+    const phase=Object.hasOwn(occurrence,'samplingPhase')?occurrence.samplingPhase:'sample'
+    if(!columns.includes(phase)){unplacedOccurrences.push(occurrence);continue}
+    put('operation','動作',occurrence.stepRef,phase,{value:[occurrence.operationId,occurrence.phaseId,occurrence.transactionLabel??occurrence.transactionRef,...occurrenceResourceLabels(occurrence)].filter(Boolean).join(' · ')})
+  }
   for(const expectation of interaction.expectations||[])
     put('expectation',expectation.observable,expectation.stepRef,expectation.phase,{value:expectation.value,expectation})
   const gaps=new Map(), boundaries=new Map()
@@ -225,7 +229,7 @@ export function timelineGrid(interaction){
     if(previous.domainRef===current.domainRef&&current.edge>previous.edge+1)
       gaps.set(i,{first:previous.edge+1,last:current.edge-1})
   }
-  return {steps,columns,gaps,boundaries,domains,rows:[...rows.values()]}
+  return {steps,columns,gaps,boundaries,domains,unplacedOccurrences,rows:[...rows.values()]}
 }
 
 // Only literal binary samples become wave lanes. Missing or conflicting
@@ -1820,6 +1824,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
             +' · sampling '+(labels[pair.sampleOrder]||'不明')+' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
           if(!pair)return
+          const a=steps.get(occurrences.get(left.value).stepRef),b=steps.get(occurrences.get(right.value).stepRef)
+          if(a?.domainRef&&a.domainRef===b?.domainRef&&Number.isSafeInteger(a.edge)&&Number.isSafeInteger(b.edge))
+            result.append(' · edge 差 '+(b.edge-a.edge)+'（E'+a.edge+' → E'+b.edge+'）')
           const registered=c.relations.filter(r=>(r.from===left.value&&r.to===right.value)||(r.from===right.value&&r.to===left.value))
           if(!registered.length){result.append(' · 登録された時間関係なし');return}
           for(const relation of registered){
@@ -1843,6 +1850,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
+      if(grid.unplacedOccurrences.length)out.append(node('p','観測時点未登録の動作 · '+grid.unplacedOccurrences.map(o=>o.operationId+' / '+o.phaseId+' @ '+o.stepRef).join('、')))
       const observationGroups=new Map()
       const observationKey=e=>JSON.stringify([e.stepRef,e.phase,e.observable])
       for(const e of c.expectations){

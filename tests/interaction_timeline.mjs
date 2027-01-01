@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import {timelineGrid,timelineWaves} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
+// Full read/write at one edge and a write at the following edge remain
+// separate from the recorded pre/sample/post observations.
+{
+  const steps=[{id:'S0',edge:0,domainRef:'CLK'},{id:'S1',edge:1,domainRef:'CLK'}]
+  const occurrences=[{operationId:'R',phaseId:'accept',stepRef:'S0',samplingPhase:'sample'},
+    {operationId:'W',phaseId:'accept',stepRef:'S0',samplingPhase:'sample'},
+    {operationId:'W',phaseId:'accept',stepRef:'S1',samplingPhase:'pre'},
+    {operationId:'X',phaseId:'request',stepRef:'S1',samplingPhase:null}]
+  const expectations=[{observable:'occupancy',stepRef:'S0',phase:'pre',value:'8'},
+    {observable:'occupancy',stepRef:'S0',phase:'post',value:'7'},
+    {observable:'occupancy',stepRef:'S1',phase:'post',value:'8'}]
+  const grid=timelineGrid({steps,occurrences,expectations})
+  const ops=grid.rows.find(r=>r.kind==='operation').cells
+  assert.equal(ops.get(2).length,2)
+  assert.equal(ops.get(5).length,1)
+  assert.deepEqual(grid.unplacedOccurrences,[occurrences[3]])
+  const occupancy=grid.rows.find(r=>r.label==='occupancy').cells
+  assert.deepEqual([occupancy.get(1)[0].value,occupancy.get(3)[0].value,occupancy.get(7)[0].value],['8','7','8'])
+}
+
 const grid=timelineGrid({
   steps:[{id:'S2',edge:9,domainRef:'CLK',stimuli:{rd:'0'}},
     {id:'S1',edge:3,domainRef:'CLK',stimuli:{rd:'1'}}],
