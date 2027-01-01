@@ -102,7 +102,7 @@ class GapJournal:
                 f'SELECT 1 FROM {other} WHERE action_id=?', (request_id,)).fetchone():
             raise GapConflict('Request ID reused for a different operation')
 
-    def _initialize(self, db, state):
+    def _initialize(self, db, state, *, allow_new_version=False):
         if (state.review, state.disposition, state.head, state.history) != ('candidate', 'open', None, ()):
             raise ValueError('Initial candidate required')
         raw = _encode(asdict(state))
@@ -110,7 +110,15 @@ class GapJournal:
         if old:
             existing = _state(old[0])
             if (existing.revision, existing.digest, existing.profile) != (state.revision, state.digest, state.profile):
-                raise GapConflict('Gap identity already registered with a different version')
+                if (not allow_new_version or state.profile != existing.profile
+                        or state.revision <= existing.revision or state.digest == existing.digest):
+                    raise GapConflict('Gap identity already registered with a different version')
+                # A reviewed action against the new canonical revision starts a
+                # fresh chain. Preserve the old head in the same transaction.
+                db.execute('INSERT INTO gap_version VALUES (?,?,?)',
+                           (existing.gap_id, existing.revision, old[0]))
+                db.execute('UPDATE gap_state SET state=? WHERE gap_id=?', (raw, state.gap_id))
+                return state
             return existing
         db.execute('INSERT INTO gap_state VALUES (?,?)', (state.gap_id, raw))
         return state
@@ -264,7 +272,7 @@ class GapJournal:
         return _state(row[0])
 
     def submit(self, action, *, verify_review, references, snapshot_id, rechecks, basis=None, initial=None,
-               gap_basis=None):
+               gap_basis=None, allow_new_version=False):
         """Retry identical actions safely. Pending actions can later be reviewed."""
         payload = _encode(action)
         with closing(self._connect()) as db, db:
@@ -273,10 +281,13 @@ class GapJournal:
             db.execute('BEGIN IMMEDIATE')
             self._ensure_log(db)
             self._check_request_kind(db, action['id'], 'action')
+            advanced = False
             if initial is not None:
                 if initial.gap_id != action['gapRef']:
                     raise GapConflict('Initial gap identity differs')
-                self._initialize(db, initial)
+                row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (initial.gap_id,)).fetchone()
+                advanced = bool(row and _state(row[0]).revision != initial.revision)
+                self._initialize(db, initial, allow_new_version=allow_new_version)
             prior = db.execute('SELECT payload,applied,result FROM gap_action WHERE action_id=?',
                                (action['id'],)).fetchone()
             if prior:
@@ -297,6 +308,8 @@ class GapJournal:
             state = _state(row[0])
             result, applied = apply_action(state, action, verify_review=verify_review,
                 references=references, snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)
+            if advanced and not applied:
+                raise GapConflict('New gap version requires an approved action')
             if gap_basis is not None:
                 self._remember_basis(db, state, gap_basis)
             raw = _encode(asdict(result))

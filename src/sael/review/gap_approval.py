@@ -103,4 +103,4 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
 
     return journal.submit(stored, verify_review=verify, references=references,
                           snapshot_id=snapshot_id, rechecks=rechecks, basis=basis, initial=initial,
-                          gap_basis=record)
+                          gap_basis=record, allow_new_version=registered)

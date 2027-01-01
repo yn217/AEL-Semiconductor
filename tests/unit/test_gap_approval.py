@@ -42,6 +42,32 @@ class GapApprovalTest(unittest.TestCase):
     def approve(self, action=ACTION, record=GAP, digest=DIGEST, **over):
         return approve(self.journal, model(), record, digest, action, **dict(KW, **over))
 
+    def test_registered_new_revision_preserves_previous_approval(self):
+        from unittest.mock import patch
+        from gap_policy_fixture import install_gap_policy
+        from sael.review.gap_approval import approve_registered
+        m = model()
+        m.root, m.fatal = self.path.parent, False
+        install_gap_policy(m.root)
+        m.records.update({GAP['id']: GAP, ACTION['id']: ACTION})
+        with patch('sael.review.gap_approval.anchor_basis', return_value=dict(approvable=True)):
+            approve_registered(m, ACTION['id'], DIGEST, 'S', 'reviewer', True)
+            newer = dict(GAP, revision=2, reason='Updated basis',
+                         searchScope=dict(GAP['searchScope'], missingUnitRefs=['U2']))
+            new_digest = record_digest(newer)
+            action = dict(ACTION, id='GACT-2', gapRevision=2, gapDigest=new_digest)
+            m.records.update({newer['id']: newer, action['id']: action})
+            with self.assertRaisesRegex(GapConflict, 'approved action'):
+                approve_registered(m, action['id'], new_digest, 'S', 'reviewer', False)
+            journal = GapJournal(m.root / '.sael-workbench/canonical-gap-actions.sqlite')
+            self.assertEqual(journal.read(GAP['id']).head, ACTION['id'])
+            state, applied = approve_registered(m, action['id'], new_digest, 'S', 'reviewer', True)
+        self.assertTrue(applied)
+        self.assertEqual((state.revision, state.head), (2, 'GACT-2'))
+        journal = GapJournal(m.root / '.sael-workbench/canonical-gap-actions.sqlite')
+        self.assertEqual(journal.read_version(GAP['id'], 1).head, ACTION['id'])
+        self.assertEqual(len(journal.history(GAP['id'])), 2)
+
     def test_authorised_approval_is_stored_with_history(self):
         state, applied = self.approve()
         self.assertTrue(applied)
