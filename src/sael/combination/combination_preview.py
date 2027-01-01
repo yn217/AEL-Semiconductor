@@ -190,11 +190,20 @@ def related_execution_evidence(model, anchor_ids):
     anchor_ids = set(anchor_ids)
     if not anchor_ids:
         return {}
+    with model.preview_link_lock:
+        index = getattr(model, 'preview_execution_index', None)
+        if index is None:
+            index = model.preview_execution_index = _execution_evidence_index(model)
+    return {anchor: index[anchor] for anchor in anchor_ids if anchor in index}
+
+
+def _execution_evidence_index(model):
+    """Build the bounded per-anchor projection once for an immutable snapshot."""
     owners = {}
     for req in model.by_kind.get('Requirement', ()):
         if model.profile not in profiles(req) or req['lifecycle'] == 'deprecated':
             continue
-        for anchor in set(req.get('sourceAnchors', ())) & anchor_ids:
+        for anchor in set(req.get('sourceAnchors', ())):
             owners.setdefault(req['id'], []).append(anchor)
     patterns = {}
     for trace in model.by_kind.get('Trace', ()):
@@ -215,7 +224,8 @@ def related_execution_evidence(model, anchor_ids):
                 if checkpoint and checkpoint != result['checkpointId']:
                     continue
                 artifact, span = result.get('artifactId'), result.get('span')
-                jump = (dict(artifact=artifact, span=span) if freshness in ('current', 'demo') and span
+                jump = (dict(artifact=artifact, span=span, hash=getattr(model.sources.get(artifact), 'hash', None))
+                        if freshness in ('current', 'demo') and span
                         and artifact in run['artifacts'] and artifact in model.sources else None)
                 item = dict(runId=run['runId'], patternId=result['patternId'], checkpointId=result['checkpointId'],
                             requirementId=req, status=result['status'], freshness=freshness, jump=jump)

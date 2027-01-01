@@ -727,8 +727,28 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(restoreExcerpts.has(id))details.open=true
     parent.append(details)
   }
-  async function gapEvidence(gap,panel,section,targets=null){
-    const signal=begin()
+  function relatedSourceLinks(panel,ref,data){
+    for(const link of data.relatedPatterns?.[ref]||[]){
+      const state=linkReviewLabel(link.reviewState)
+      panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
+        ()=>{offerCaseReturn();dialog.close();openPattern(link.patternId,link.requirementId)}))
+    }
+    for(const link of data.relatedLinks?.[ref]?.items||[]){
+      const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
+      const location=' · '+link.artifact+' L'+link.span.startLine+':'+link.span.startColumn
+      panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via+location,
+        ()=>jump(link.artifact,link.span,[link.requirementId],link.hash)))
+    }
+    for(const evidence of data.relatedEvidence?.[ref]||[]){
+      const label='関連要求の証跡 · '+evidence.runId+' · '+evidence.patternId+' / '+evidence.checkpointId+
+        ' · '+evidence.freshness+' · '+evidence.status
+      if(evidence.jump)panel.append(action(label+' · 証跡へ',
+        ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId],evidence.jump.hash)))
+      else panel.append(node('p',label+' · 移動先なし'))
+    }
+  }
+  async function gapEvidence(gap,panel,section,targets=null,existingSignal=null){
+    const signal=existingSignal||begin()
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,gap:gap.id})
       const response=await request('/api/v1/gap-review?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -742,7 +762,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!expectation.sourceAnchorRefs.length)row.append(node('span','根拠未確認'))
         for(const ref of expectation.sourceAnchorRefs){
           const anchor=data.anchors[ref]
-          if(anchor)sourceExcerpt(row,ref,anchor,signal)
+          if(anchor){sourceExcerpt(row,ref,anchor,signal);relatedSourceLinks(row,ref,data)}
           else row.append(node('span',ref+' · 根拠未解決'))
         }
         const target=targets?.get(expectation.id)||section
@@ -751,7 +771,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(!gap.expectations?.length){
         for(const ref of gap.sourceAnchorRefs||[]){
           const anchor=data.anchors[ref]
-          if(anchor)sourceExcerpt(section,ref,anchor,signal)
+          if(anchor){sourceExcerpt(section,ref,anchor,signal);relatedSourceLinks(section,ref,data)}
         else section.append(node('span',ref+' · 根拠未解決'))
         }
       }
@@ -822,11 +842,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     panel.append(node('p','確認済み範囲: '+(gap.searchScope.inspectedUnitRefs.join(', ')||'なし')+
       ' · 未取得範囲: '+(gap.searchScope.missingUnitRefs.join(', ')||'なし')))
     const sources=node('section','');panel.append(sources)
-    for(const ref of gap.sourceAnchorRefs){
-      const anchor=gap.anchors[ref]
-      if(anchor)sourceExcerpt(sources,ref,anchor,signal)
-      else sources.append(node('span',ref+' · 根拠未解決'))
-    }
+    gapEvidence(gap,panel,sources,null,signal)
     for(const target of gap.targets){
       if(target.kind==='decision_cell'){
         panel.append(node('p',target.tableRef+' · '+target.outputId+' · '+JSON.stringify(target.selections)))
@@ -1940,24 +1956,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&expectationId&&!recordSource(sourceKind)&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
-          for(const link of data.relatedPatterns?.[ref]||[]){
-            const state=linkReviewLabel(link.reviewState)
-            panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
-              ()=>{offerCaseReturn();dialog.close();openPattern(link.patternId,link.requirementId)}))
-          }
-          for(const link of data.relatedLinks[ref]?.items||[]){
-            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
-            const location=' · '+link.artifact+' L'+link.span.startLine+':'+link.span.startColumn
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via+location,
-              ()=>jump(link.artifact,link.span,[link.requirementId])))
-          }
-          for(const evidence of data.relatedEvidence?.[ref]||[]){
-            const label='関連要求の証跡 · '+evidence.runId+' · '+evidence.patternId+' / '+evidence.checkpointId+
-              ' · '+evidence.freshness+' · '+evidence.status
-            if(evidence.jump)panel.append(action(label+' · 証跡へ',
-              ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId])))
-            else panel.append(node('p',label+' · 移動先なし'))
-          }
+          relatedSourceLinks(panel,ref,data)
         }
       }
       function inspectCell(row,label){

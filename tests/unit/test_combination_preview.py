@@ -13,6 +13,23 @@ from combination_preview import _compile_preview, decision_page, related_links, 
 
 
 class CombinationPreviewTest(unittest.TestCase):
+    def test_execution_evidence_reuses_snapshot_index_and_pins_source_hash(self):
+        from sael.combination.combination_preview import related_execution_evidence
+        req = dict(id='REQ', kind='Requirement', lifecycle='draft', sourceAnchors=['SPEC'], applicability=dict(profiles=['p']))
+        trace = dict(id='T', relation='verified_by', lifecycle='draft', scope=['p'],
+                     **{'from': dict(id='REQ'), 'to': dict(id='VP', fieldId='CP')})
+        run = dict(id='RUN', runId='RUN', profileId='p', lifecycle='draft', artifacts=['LOG'],
+                   results=[dict(patternId='VP', checkpointId='CP', status='fail', artifactId='LOG', span={'startLine': 1})])
+        model = SimpleNamespace(profile='p', by_kind={'Requirement': [req], 'Trace': [trace], 'EvidenceRun': [run]},
+            valid_traces={'T'}, reviews={'T': dict(decision='approved')}, records={'VP': dict(kind='VerificationPattern')},
+            runs={'RUN': 'current'}, sources={'LOG': SimpleNamespace(hash='hash')}, preview_link_lock=Lock())
+        first = related_execution_evidence(model, ['SPEC'])
+        self.assertEqual(first['SPEC'][0]['jump']['hash'], 'hash')
+        self.assertEqual(first['SPEC'][0]['status'], 'fail')
+        index = model.preview_execution_index
+        self.assertEqual(related_execution_evidence(model, ['OTHER']), {})
+        self.assertIs(model.preview_execution_index, index)
+
     def test_pattern_links_without_code_preserve_owner_checkpoint_and_review(self):
         req = dict(id='REQ', kind='Requirement', lifecycle='draft', sourceAnchors=['SPEC'],
                    applicability=dict(profiles=['default']))

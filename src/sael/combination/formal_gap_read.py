@@ -134,6 +134,17 @@ def registered_gap_detail(model, gap_id, after=0):
     path = safe_path(model.root, '.sael-workbench/canonical-gap-actions.sqlite')
     entries, next_seq = GapJournal(path).history_page(gap_id, after)
     state = heads.get(gap_id, dict(review='candidate', disposition='open', head=None))
+    anchors = {}
+    if not after:
+        for key in record['sourceAnchorRefs']:
+            anchor = model.records.get(key, {})
+            if key in model.resolved and key in model.anchor_spans and anchor.get('kind') == 'Anchor':
+                artifact = anchor['artifact']
+                anchors[key] = dict(artifact=artifact, span=model.anchor_spans[key],
+                                    hash=getattr(model.sources.get(artifact), 'hash', None))
+    from sael.combination.combination_preview import related_links, related_patterns, related_execution_evidence
+    related = dict(relatedLinks=related_links(model, anchors), relatedPatterns=related_patterns(model, anchors),
+                   relatedEvidence=related_execution_evidence(model, anchors))
     evaluation = None
     if not after:
         from sael.review.gap_recheck import evaluate_registered
@@ -146,7 +157,7 @@ def registered_gap_detail(model, gap_id, after=0):
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, gapId=gap_id,
                 revision=record['revision'], digest=digest(record),
                 state=state, actions=registered_gap_actions(model, gap_id, state['head']) if not after else [],
-                history=entries, next=next_seq, formal=True, evaluation=evaluation)
+                history=entries, next=next_seq, formal=True, evaluation=evaluation, anchors=anchors, **related)
 
 
 def registered_gap_actions(model, gap_id, head):

@@ -36,6 +36,12 @@ def _source_anchor(model, key):
     return dict(artifact=artifact, span=model.anchor_spans[key], hash=getattr(source, 'hash', None))
 
 
+def _related_evidence(model, anchors):
+    from sael.combination.combination_preview import related_links, related_patterns, related_execution_evidence
+    return dict(relatedLinks=related_links(model, anchors), relatedPatterns=related_patterns(model, anchors),
+                relatedEvidence=related_execution_evidence(model, anchors))
+
+
 def _candidate(model, gap_id):
     if not re.fullmatch(r'GAP-[A-F0-9]{16}', gap_id):
         raise ValueError('Invalid gap ID')
@@ -377,7 +383,7 @@ def view(model, gap_id):
                    if (anchor := _source_anchor(model, key)) is not None}
         return dict(gap=dict(gap, archived=True), state=asdict(displayed), currentDigest=stored.digest,
                     actions=actions, snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors,
-                    recheck=recheck, downstream=downstream(model, gap))
+                    recheck=recheck, downstream=downstream(model, gap), **_related_evidence(model, anchors))
     try:
         stored = journal.read(gap_id) if journal.path.exists() else candidate
     except KeyError:
@@ -396,7 +402,7 @@ def view(model, gap_id):
                 snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts,
                 questions=[question_for_manual_gap(gap)],
                 basis=basis,
-                downstream=downstream(model, gap))
+                downstream=downstream(model, gap), **_related_evidence(model, anchors))
 
 
 def impact_page(model, gap_id, collection, offset=0, limit=50):
