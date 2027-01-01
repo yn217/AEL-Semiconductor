@@ -424,7 +424,7 @@ def performance_candidate_rows(table_id, profile_id, registered):
 
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
-    def __init__(self, table, *, verified_rule_ids=(), verified_rule_outputs=(), output_links=None):
+    def __init__(self, table, *, verified_rule_ids=(), verified_rule_outputs=(), output_links=None, source_basis=None):
         self.table = table
         self.axes = _unique(table["axes"], "axis")
         self.outputs = _unique(table["outputs"], "output")
@@ -442,6 +442,7 @@ class DecisionTablePreview:
         if not self.verified <= self.rules.keys():
             raise ValueError("Unknown verified rule")
         self.verified_outputs = frozenset(verified_rule_outputs)
+        self.source_basis = source_basis or {}
         if any(rule not in self.rules or output not in self.rules[rule]["expectations"]
                for rule, output in self.verified_outputs):
             raise ValueError("Unknown verified rule output")
@@ -529,6 +530,10 @@ class DecisionTablePreview:
             state, values = _resolve(approved)
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
+                if self.source_basis and not any(
+                        self.source_basis.get((rule['id'], output), {}).get('specification')
+                        for rule, _ in candidates):
+                    state = 'unknown'
             # Conflicting proposals are useful for review, but cannot change
             # the specification state until their rules are approved.
             candidate_conflict = len(candidates) > 1 and state != "conflict" and _resolve(candidates)[0] == "conflict"
@@ -539,7 +544,9 @@ class DecisionTablePreview:
                               specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
                               candidateConflict=candidate_conflict,
                               unverifiedRuleIds=[rule["id"] for rule, _ in candidates if not verified(rule)],
-                              candidateBasis=[dict(ruleId=rule["id"], value=value, reviewed=verified(rule))
+                              candidateBasis=[dict(ruleId=rule["id"], value=value, reviewed=verified(rule),
+                                  **({'sourceBasis': self.source_basis[rule['id'], output]}
+                                     if (rule['id'], output) in self.source_basis else {}))
                                               for rule, value in candidates],
                               **refs, verificationState=verification_state(refs)))
         return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",

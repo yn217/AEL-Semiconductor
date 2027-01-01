@@ -8,6 +8,23 @@ from sael.combination.canonical_combination_read import table
 
 
 class DecisionOutputEvidenceTest(unittest.TestCase):
+    def test_rtl_and_missing_sources_do_not_become_specification(self):
+        outputs = [dict(id=k) for k in ('RTL', 'MISSING', 'SPEC')]
+        rule = dict(id='R', selector={}, sourceAnchorRefs=['C'], priorityAnchorRefs=[], expectations={
+            key: dict(kind='literal', value=dict(type='bool', value=True), sourceAnchorRefs=[anchor])
+            for key, anchor in [('RTL', 'A'), ('MISSING', 'B'), ('SPEC', 'C')]})
+        record = dict(id='DT', profileId='p', lifecycle='draft', rules=[rule], outputs=outputs,
+                      axes=[dict(id='X', partitions=[dict(id='P')])])
+        model = SimpleNamespace(profile='p', resolved={'A', 'C'}, reviews={}, by_kind={'DecisionTable': [record]},
+            records={'A': dict(kind='Anchor', artifact='RTLFILE'), 'RTLFILE': dict(artifactKind='rtl'),
+                     'C': dict(kind='Anchor', artifact='SPECFILE'), 'SPECFILE': dict(artifactKind='spec')})
+        _, preview, _ = table(model, 'DT')
+        cells = preview.page(0, 1)['rows'][0]['cells']
+        self.assertEqual([c['specificationState'] for c in cells], ['unknown', 'unknown', 'needs_review'])
+        self.assertEqual(cells[0]['candidateBasis'][0]['sourceBasis']['rtl'], ['A'])
+        self.assertEqual(cells[0]['candidateBasis'][0]['sourceBasis']['ruleSpecification'], ['C'])
+        self.assertEqual(cells[1]['candidateBasis'][0]['sourceBasis']['unresolved'], ['B'])
+
     def test_typed_values_and_checkpoint_evidence_are_scoped_to_output(self):
         values = [dict(kind='literal', value=dict(type='integer', value='0'), sourceAnchorRefs=['A']),
                   dict(kind='literal', value=dict(type='bool', value=False), sourceAnchorRefs=['B']),

@@ -18,6 +18,26 @@ def specification_anchors(model, candidates=None):
             and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"}
 
 
+def decision_source_basis(model, record):
+    """Keep retrieved specification, RTL context and missing anchors distinct."""
+    result = {}
+    for rule in record['rules']:
+        for output, value in rule['expectations'].items():
+            groups = dict(specification=[], ruleSpecification=[], rtl=[], unresolved=[], other=[])
+            for key in sorted(set(rule['sourceAnchorRefs']) | set(value['sourceAnchorRefs'])):
+                anchor = model.records.get(key, {})
+                artifact = model.records.get(anchor.get('artifact'), {})
+                if key not in model.resolved or anchor.get('kind') != 'Anchor':
+                    group = 'unresolved'
+                else:
+                    group = {'spec': 'specification', 'rtl': 'rtl'}.get(artifact.get('artifactKind'), 'other')
+                    if group == 'specification' and key not in value['sourceAnchorRefs']:
+                        group = 'ruleSpecification'
+                groups[group].append(key)
+            result[rule['id'], output] = groups
+    return result
+
+
 def decision_output_links(model, record, verified):
     """Follow explicit output anchors through requirements and checkpoints.
 
@@ -113,8 +133,11 @@ def table(model, table_id):
              for rule in record['rules']]
     evaluation = dict(record, rules=rules)
     links = decision_output_links(model, record, verified)
-    return record, DecisionTablePreview(evaluation, verified_rule_outputs=verified, output_links=links), digest(
-        [record, verified, review, rules, sorted((list(key), refs) for key, refs in links.items())])
+    basis = decision_source_basis(model, record)
+    return record, DecisionTablePreview(evaluation, verified_rule_outputs=verified, output_links=links,
+                                        source_basis=basis), digest(
+        [record, verified, review, rules, sorted((list(key), refs) for key, refs in links.items()),
+         sorted((list(key), refs) for key, refs in basis.items())])
 
 
 def interactions(model):

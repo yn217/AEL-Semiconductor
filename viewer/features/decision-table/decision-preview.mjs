@@ -1168,6 +1168,13 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
       note.textContent='未承認の規則を含む候補間で期待値が競合しています。規則と優先順位の根拠を確認してください。'
       detail.append(note)
     }
+    for(const basis of cell.candidateBasis||[]){
+      if(!basis.sourceBasis||basis.reviewed)continue
+      const source=basis.sourceBasis, note=document.createElement('p')
+      note.textContent=basis.ruleId+' · '+(source.specification?.length?'仕様根拠はレビュー待ち':'出力の仕様根拠は未確認')+
+        (source.rtl?.length?' · RTLは参考情報':'')+(source.unresolved?.length?' · 未取得・未解決の根拠あり':'')
+      detail.append(note)
+    }
     const blocked=evidenceJumpBlock(lastData,snapshot)
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
@@ -1256,9 +1263,11 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
           const card=document.createElement('section'), title=document.createElement('strong'), value=document.createElement('p')
           title.textContent=basis.ruleId+' · '+(basis.reviewed?'承認済み':'未承認')
           value.textContent=valueLabel(basis.value);card.append(title,value)
-          for(const id of basis.value.sourceAnchorRefs||[]){
+          const sourceGroups=basis.sourceBasis?Object.entries(basis.sourceBasis):[['',basis.value.sourceAnchorRefs||[]]]
+          const sourceLabels={specification:'取得済み出力仕様',ruleSpecification:'規則の仕様',rtl:'RTL参考（仕様未確定）',unresolved:'未取得・未解決',other:'その他の根拠'}
+          for(const [group,ids] of sourceGroups)for(const id of ids){
             const anchor=lastData.anchors[id], link=document.createElement('button')
-            link.textContent=id+' · 原文へ';link.disabled=!anchor
+            link.textContent=(sourceLabels[group]?sourceLabels[group]+' · ':'')+id+' · 原文へ';link.disabled=!anchor
             link.onclick=()=>jumpFromRule(anchor);card.append(link)
           }
           cards.append(card)
@@ -1274,7 +1283,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
     }
     for(const value of cell.expectationCandidates){
       const p=document.createElement('p')
-      p.textContent=valueLabel(value)
+      p.textContent=(cell.specificationState==='unknown'&&cell.matchedRuleIds?.length?'参考候補（仕様未判定） · ':'')+valueLabel(value)
       detail.append(p)
       for(const id of value.sourceAnchorRefs){
         const link=document.createElement('button'), anchor=anchors[id]
