@@ -76,6 +76,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         <option value="stale">要再確認</option><option value="invalid">欠損</option>
         <option value="approved">承認済み</option><option value="rejected">却下</option>
         <option value="all">すべて</option></select></label>
+      <label>対象種別 <select id="review-global-kind"><option value="Trace">関連付け</option>
+        <option value="all">要求・検証義務・免除</option><option value="Requirement">要求</option>
+        <option value="VerificationObligation">検証義務</option><option value="Waiver">免除</option></select></label>
       <button id="review-global-refresh">候補一覧を更新</button>
       <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
       <button id="review-global-target-prev">一覧内の前の対象を確認</button>
@@ -175,7 +178,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
     const index=rows.findIndex(b=>b.dataset.traceId===pending?.id)
     const next=index>=0?rows[index+1]:null
-    return next?{id:next.dataset.traceId,sourceId:next.dataset.sourceId}:null
+    return next?{id:next.dataset.traceId,sourceId:next.dataset.sourceId,kind:next.dataset.kind||'Trace'}:null
   }
   function moveQueueTarget(delta){
     if(writing||frozen)return
@@ -420,7 +423,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     try{if(sourceId)await navigateRequirement(sourceId,selectionController.signal)}
     catch(error){if(ticket===selectionTicket&&error.name!=='AbortError')status.textContent=error.message;return}
     if(ticket!==selectionTicket||!dialog.open)return
-    if(snapshot.windowed&&!db.has(id))db.set(id,{id,kind})
+    if(!db.has(id))db.set(id,{id,kind})
     if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
     target.value=id
     reason.value=''
@@ -439,7 +442,13 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('global-count').textContent='候補を取得中…'
     try{
       let page
-      if(snapshot.windowed){
+      const kind=el('global-kind').value
+      if(kind!=='Trace'){
+        const params=new URLSearchParams({q:query,state,kind,start:String(start),size:'20'})
+        const response=await fetch('/api/browse/'+snapshotId+'/review-targets?'+params,{signal:readController.signal})
+        if(!response.ok)throw Error('レビュー対象を取得できません。版を確認してください。')
+        page=await response.json()
+      }else if(snapshot.windowed){
         const params=new URLSearchParams({q:query,state,start:String(start),size:'20'})
         const response=await fetch('/api/browse/'+snapshotId+'/review-traces?'+params,{signal:readController.signal})
         if(ticket!==globalTicket)return
@@ -467,11 +476,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         const button=old.get(row.id)||document.createElement('button')
         old.delete(row.id)
         button.dataset.traceId=row.id
-        button.dataset.sourceId=row.from.id
-        const caption=[row.id,states[row.reviewState]||row.reviewState,row.from.id+' → '+row.to.id,row.relation,
+        button.dataset.sourceId=row.from?.id||''
+        button.dataset.kind=row.kind||'Trace'
+        const caption=[row.id,states[row.reviewState]||row.reviewState,row.from?row.from.id+' → '+row.to.id:row.title,row.relation||row.kind,
           row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
         if(button.textContent!==caption)button.textContent=caption
-        button.onclick=()=>selectTrace(row.id,row.id+' → '+endpoint(row.to),row.from.id)
+        button.onclick=()=>selectTrace(row.id,row.from?row.id+' → '+endpoint(row.to):row.id+' · '+row.title,row.from?.id||null,row.kind||'Trace')
         if(button!==cursor)list.insertBefore(button,cursor)
         cursor=button.nextElementSibling
       }
@@ -493,6 +503,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('global-query').oninput=()=>{globalTicket++;clearTimeout(globalTimer);globalTimer=setTimeout(()=>loadGlobal(),250)}
   el('global-state').onchange=()=>loadGlobal()
   el('global-refresh').onclick=()=>loadGlobal(globalOffset)
+  el('global-kind').onchange=()=>loadGlobal(0)
   el('global-prev').onclick=()=>loadGlobal(Math.max(0,globalOffset-20))
   el('global-next').onclick=()=>loadGlobal(globalOffset+20)
   const filterTarget=()=>{
@@ -1065,6 +1076,45 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     update()
   }
 
+  function showSourceRecord(record,ticket){
+    const panel=document.createDocumentFragment()
+    add(panel,'strong',record.id+' · '+record.title+' · '+record.kind)
+    add(panel,'p',(states[record.reviewState]||record.reviewState)+' · v'+record.revision+' · '+record.targetDigest.slice(0,12))
+    for(const key of ['statement','condition','applicability','reason','rationale','impact','mitigation','expiresAt'])
+      if(record[key])add(panel,'p',key+' · '+record[key])
+    if(record.reviewReason)add(panel,'p','直近の判断理由 · '+record.reviewReason)
+    if(record.requirementId){
+      const button=add(panel,'button',record.requirementId+' · 要求をレビュー')
+      button.onclick=()=>selectTrace(record.requirementId,record.requirementId,null,'Requirement')
+    }
+    for(const id of record.sourceAnchors||[]){
+      const button=add(panel,'button',id+' · 現行原文を確認')
+      const message=add(panel,'small','')
+      button.onclick=async()=>{
+        const signal=readController.signal
+        button.disabled=true
+        try{
+          let anchor=db.get(id)
+          if(!anchor&&snapshot.lazyAnchors){
+            const response=await fetch('/api/browse/'+snapshotId+'/anchor/'+id,{signal})
+            if(response.ok)anchor=await response.json()
+          }
+          if(signal.aborted||ticket!==generation)return
+          const file=db.get(anchor?.artifact)
+          const destination=reviewSourceDestination({resolved:anchor?.valid===true,artifactId:anchor?.artifact,hash:file?.hash},anchor,file)
+          if(!destination)throw Error('現行の原文範囲を確認できません。')
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:destination}))
+        }catch(error){if(!signal.aborted)message.textContent=error.message}
+        finally{button.disabled=false}
+      }
+    }
+    showReviewChanges(panel,record)
+    if(!record.canApprove)add(panel,'p','この対象は承認できません。参照先と版を確認してください。')
+    if(ticket!==generation)return
+    showHistory(record)
+    preview.replaceChildren(panel);pending=record;update()
+  }
+
   async function inspect() {
     syncQueueSelection()
     reset()
@@ -1073,6 +1123,13 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       if (!proposal()) {
         if (!target.value) throw Error('この要求の関連付けはありません。')
         let item=db.get(target.value)
+        if(['Requirement','VerificationObligation','Waiver'].includes(item?.kind)){
+          const response=await fetch('/api/browse/'+snapshotId+'/review-target/'+item.id,{signal:readController.signal})
+          if(!response.ok)throw Error('レビュー対象を取得できません。版を確認してください。')
+          item=await response.json()
+          if(ticket===generation)showSourceRecord(item,ticket)
+          return
+        }
         if(item?.kind==='Trace' && snapshot.windowed && !proposal()){
           const result=await loadTracePreview(item.id)
           if(ticket!==generation)return
@@ -1293,11 +1350,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
           try{
             sessionStorage.setItem('sael:review-next:v1',JSON.stringify({
               projectId:snapshot.projectId,profileId,snapshotId:result.snapshotId,
-              id:advance.id,sourceId:advance.sourceId
+              id:advance.id,sourceId:advance.sourceId||advance.id,kind:advance.kind
             }))
             const url=new URL(location.href), state=new URLSearchParams(url.hash.slice(1))
             state.set('rev',result.snapshotId)
-            if(advance.sourceId.startsWith('REQ-'))state.set('req',advance.sourceId);else state.delete('req')
+            if(advance.sourceId?.startsWith('REQ-'))state.set('req',advance.sourceId);else state.delete('req')
             url.hash=state.toString();window.history.replaceState(window.history.state,'',url)
             location.reload()
             return
@@ -1317,7 +1374,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         catch{add(status,'p','保存は拒否されました。最新版を取得できないため、再読み込みしてください。');return}
         let item = latest.records.find(r => r.id === pending.id), detailUnavailable=false
         if(!item&&latest.windowed&&!draft){
-          const kind=pending.kind==='VerificationPattern'?'pattern':'trace'
+          const kind=pending.kind==='VerificationPattern'?'pattern':
+            ['Requirement','VerificationObligation','Waiver'].includes(pending.kind)?'review-target':'trace'
           try{
             const detail=await fetch('/api/browse/'+latest.snapshotId+'/'+kind+'/'+pending.id)
             if(detail.ok)item=await detail.json()
@@ -1480,13 +1538,14 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     if (ticket === generation) showDock()
   }
-  function showTrace(id) {
+  function showTrace(id,kind='Trace') {
     if (frozen || writing || dialog.open) return
     current = getCurrent()
-    if (!current) return
+    if (!current&&kind==='Trace') return
     related = new Set()
     resetVerifiedPages()
     target.replaceChildren(new Option(id, id))
+    if(kind!=='Trace'&&!db.has(id))db.set(id,{id,kind})
     // inspect resolves the snapshot-pinned trace even when it is outside the window.
     reset()
     const ticket = generation
@@ -1503,6 +1562,13 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     ;(async()=>{
       try {
         let trace,preview=null
+        if(['Requirement','VerificationObligation','Waiver'].includes(kind)){
+          const response=await fetch('/api/browse/'+snapshotId+'/review-target/'+id,{signal:readController.signal})
+          if(!response.ok)throw Error('レビュー対象を取得できません。')
+          const record=await response.json()
+          if(ticket===generation)showSourceRecord(record,ticket)
+          return
+        }
         if(snapshot.windowed){
           ;({trace,preview}=await loadTracePreview(id))
         }else{

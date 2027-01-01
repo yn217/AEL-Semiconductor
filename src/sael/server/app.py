@@ -5406,14 +5406,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid impact overview")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|impact-files|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-target|forward-target|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|impact-files|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|review-target|review-targets|reverse|reverse-target|forward-target|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
             # Eager snapshots have the same trace index, but no windowed catalog.
             shared_index = action in {"trace-dock", "trace-dock-sources", "impact-files", "source-files", "source-locations",
                                       "question-targets", "anchor-catalog", "pattern-catalog", "pattern-field",
-                                      "reverse-target", "forward-target", "review-traces", "anchor-traces"}
+                                      "reverse-target", "forward-target", "review-traces", "review-target", "review-targets", "anchor-traces"}
             if not model or (not model.browse and not shared_index and action not in {"relocate-anchor", "relocate-anchors"}):
                 return self.error(409,"Reload the snapshot")
             index = (model.browse or model.trace_dock_index) if shared_index else model.browse
@@ -5935,6 +5935,27 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Matrix search canceled")
                 except ValueError:
                     return self.error(400, "Invalid matrix filter")
+            if action == "review-target" and key:
+                from sael.review.target_queue import review_target
+                try:
+                    return self.send(encode(review_target(model, key)))
+                except KeyError:
+                    return self.error(404, "Unknown review target")
+            if action == "review-targets" and key is None:
+                from sael.review.target_queue import review_target_page
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
+                    params = dict(pairs)
+                    if len(params) != len(pairs) or set(params) - {"q", "state", "kind", "start", "size"}:
+                        raise ValueError()
+                    values = [params.get("start", "0"), params.get("size", "20")]
+                    if any(not value.isdecimal() or len(value) > 10 for value in values):
+                        raise ValueError()
+                    page = review_target_page(model, params.get("q", ""), params.get("state", "proposed"),
+                                              params.get("kind", "all"), *map(int, values))
+                    return self.send(encode(page))
+                except ValueError:
+                    return self.error(400, "Invalid review target page")
             if action == "pattern" and key in index.patterns:
                 return self.send(encode(review_wire_records(model, [index.patterns[key]])[0]))
             if action == "reverse" and key:

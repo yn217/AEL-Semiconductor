@@ -8628,6 +8628,11 @@ if(snapshot.session){
         const intent=navigation
         ;(async()=>{
           try{
+            if(['Requirement','VerificationObligation','Waiver'].includes(handoff.kind)){
+              const controller=await ensureReview()
+              if(navigation===intent&&!accessRevoked)controller.showTrace(handoff.id,handoff.kind)
+              return
+            }
             let source=known.get(handoff.sourceId)||db.get(handoff.sourceId)
             if(!source&&snapshot.windowed){
               const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern/'+encodeURIComponent(handoff.sourceId))
