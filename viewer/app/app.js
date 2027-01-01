@@ -6311,6 +6311,13 @@ document.body.append(reasonsDialog)
 let reasonsRequest=null
 reasonsDialog.querySelector('button').onclick=()=>reasonsDialog.close()
 reasonsDialog.addEventListener('close',()=>reasonsRequest?.abort())
+async function openLinkReasonOwner(id){
+  if(!id)return false
+  reasonsDialog.close()
+  reasonsRequest?.abort()
+  raw=true;preserveRTLScroll=true
+  return openCatalogItem(id,null,'Requirement')
+}
 async function showLinkReasons(index){
   const target=linksImpact?.targets[Number(index)]
   if(!target)return
@@ -6356,7 +6363,10 @@ async function showLinkReasons(index){
           controller.abort()
           document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:t.id}))
         }
-        article.append(heading,reason)
+        const ownerLink=document.createElement('button')
+        ownerLink.textContent='要求の仕様を開く · '+node.id
+        ownerLink.onclick=()=>openLinkReasonOwner(node.id)
+        article.append(heading,reason,ownerLink)
         if(snapshot.session)article.append(review)
         panel.append(article)
       }
@@ -7137,13 +7147,17 @@ quickOpen.addEventListener('close',()=>{
   }
   quickOpener=null
 })
-async function openCatalogItem(id,impact=null){
+async function openCatalogItem(id,impact=null,knownKind=null){
       const controller=quickIntents.begin()
-      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
+      let item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:knownKind?{id,kind:knownKind}:null)
       if(!item)return false
       // Hydration belongs to the navigation intent, including opens from other workbenches.
       try{
-        if(snapshot.windowed&&item.kind==='Requirement'&&!loaded.has(id))await fetchWindow(id,controller.signal)
+        if(snapshot.windowed&&item.kind==='Requirement'&&!loaded.has(id)){
+          await fetchWindow(id,controller.signal)
+          item=db.get(id)||known.get(id)
+          if(item?.kind!=='Requirement')throw Error('要求の仕様を取得できません。')
+        }
       }catch(error){
         quickIntents.reportError(controller,error,e=>{$('notice').textContent=e.message})
         return false

@@ -126,6 +126,16 @@ class TraceNeighborTest(unittest.TestCase):
         self.assertNotIn('span', page['sources'][1]['anchor']['snapshot'])
         self.assertEqual(page['sources'][0]['rationale'], '受付条件')
 
+    def test_selected_trace_sources_do_not_mix_other_incident_traces(self):
+        v = fixture(2)
+        v.records['ANC2'] = dict(id='ANC2', kind='Anchor', artifact='DOC2', snapshot={})
+        v.model.resolved.add('ANC2')
+        v.model.anchor_spans['ANC2'] = dict(startLine=12, startColumn=1, endLine=12, endColumn=4)
+        v.records['TR-0001']['anchors'] = [dict(anchorId='ANC2', role='output', order=0)]
+        page, cursor = neighbors(v, dict(entity='TR-0001', mode='sources'))
+        self.assertIsNone(cursor)
+        self.assertEqual([(s['traceId'], s['anchor']['artifact']) for s in page['sources']], [('TR-0001', 'DOC2')])
+
     def test_source_uses_resolved_span_without_mutating_record(self):
         v = fixture(0)
         v.model.anchor_spans["ANC"] = dict(startLine=42, endLine=43, startColumn=1, endColumn=9)

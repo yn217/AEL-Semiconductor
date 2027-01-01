@@ -25,13 +25,22 @@ def _source_index(view):
         for trace in view.model.by_kind.get("Trace", []):
             if trace["id"] not in view.records or trace["id"] in view.denied:
                 continue
-            for endpoint in ("from", "to"):
-                rid = trace[endpoint]["id"]
-                for link in trace.get("anchors", []):
-                    aid = link.get("anchorId")
-                    if aid:
-                        owners[rid].append((aid, "trace", trace["id"], link.get("role"), link.get("order"),
-                                            trace.get("rationale") or "", trace[endpoint].get("fieldId")))
+            for link in trace.get("anchors", []):
+                aid = link.get("anchorId")
+                if not aid:
+                    continue
+                # A selected edge can request its own ranges without mixing
+                # ranges from other traces incident to either endpoint.
+                entry = (aid, "trace", trace["id"], link.get("role"), link.get("order"),
+                         trace.get("rationale") or "", None)
+                owners[trace["id"]].append(entry)
+                seen_endpoints = set()
+                for endpoint in ("from", "to"):
+                    rid = trace[endpoint]["id"]
+                    field = trace[endpoint].get("fieldId")
+                    if rid != trace["id"] and (rid, field) not in seen_endpoints:
+                        owners[rid].append(entry if field is None else entry[:-1] + (field,))
+                        seen_endpoints.add((rid, field))
         cached = {rid: sorted(anchors, key=lambda a: (a[1], a[2] or "", a[4] if a[4] is not None else -1, a[0]))
                   for rid, anchors in owners.items()}
         fields = defaultdict(list)
