@@ -240,6 +240,25 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
   return {rowValues,colValues,cells}
 }
 
+// Coordinates describe actionable cells only. Skip empty intersections while
+// preserving the requested row or column direction.
+export function decisionMatrixDestination(cells,current,key,control=false){
+  const ordered=[...cells].sort((a,b)=>a.row-b.row||a.col-b.col)
+  if(!ordered.length)return null
+  if(key==='Home'||key==='End'){
+    const scope=control?ordered:ordered.filter(c=>c.row===current.row)
+    return (key==='Home'?scope[0]:scope.at(-1))||null
+  }
+  const direction={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[key]
+  if(!direction)return null
+  const [dy,dx]=direction
+  const candidates=ordered.filter(c=>dy?c.col===current.col&&(c.row-current.row)*dy>0:
+    c.row===current.row&&(c.col-current.col)*dx>0)
+  candidates.sort((a,b)=>Math.abs(a.row-current.row)+Math.abs(a.col-current.col)-
+    Math.abs(b.row-current.row)-Math.abs(b.col-current.col))
+  return candidates[0]||null
+}
+
 // Transposition changes presentation only. Keep the scanned range and evidence
 // buckets intact so a partial scan can be inspected without starting it again.
 export function transposeDecisionMatrix(matrix){
@@ -286,9 +305,10 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
       if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null,relatedPatterns:null})
       const bucket=cells.get(key),cell=row.cells.find(item=>item.outputId===outputId)
       const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
+      const firstGap=state!=='defined'&&state!=='excluded'&&bucket.gapCount===0
       bucket.count++;bucket.gapCount+=state==='defined'||state==='excluded'?0:1
       bucket.states[state]=(bucket.states[state]||0)+1
-      if(cell&&(!bucket.first||(bucket.row?.applicability==='excluded'&&row.applicability!=='excluded'))){
+      if(cell&&(!bucket.first||firstGap||(bucket.row?.applicability==='excluded'&&row.applicability!=='excluded'))){
         bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
         bucket.relatedPatterns=data.relatedPatterns
       }
@@ -1334,6 +1354,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
           const td=document.createElement('td')
           const bucket=cells.get(rVal+'\0'+cVal)
           if(!bucket){td.textContent='—';tr.append(td);continue}
+          if(gapsOnly.checked&&!bucket.gapCount){td.textContent='不足なし';tr.append(td);continue}
           const btn=document.createElement('button')
           btn.type='button'
           btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
@@ -1347,6 +1368,7 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
             matrixSelection=btn.dataset.key
             detail.replaceChildren()
             const heading=document.createElement('strong')
+            heading.tabIndex=-1
             heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
             detail.append(heading)
             const summary=document.createElement('p')
@@ -1370,20 +1392,19 @@ export function setupDecisionPreview(button,{request,snapshot,openPattern=()=>fa
         }
         body.append(tr)
       }
+      const matrixButtons=[]
       for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
         if(c===0)continue
         const btn=td.querySelector('button')
         if(!btn)continue
+        matrixButtons.push({row:r,col:c,button:btn})
         btn.onkeydown=event=>{
-          const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
-          if(!move)return
-          event.preventDefault()
-          let y=r+move[0],x=c+move[1]
-          while(y>=0&&y<body.rows.length&&x>0&&x<body.rows[y].cells.length){
-            const target=body.rows[y].cells[x].querySelector('button')
-            if(target){event.preventDefault();target.focus();return}
-            y+=move[0];x+=move[1]
+          if(event.key==='Enter'||event.key===' '){
+            event.preventDefault();btn.click();detail.querySelector('strong')?.focus();return
           }
+          if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return
+          event.preventDefault()
+          decisionMatrixDestination(matrixButtons,{row:r,col:c},event.key,event.ctrlKey||event.metaKey)?.button.focus()
         }
       }
       rovingFocus(body,'td > button')
