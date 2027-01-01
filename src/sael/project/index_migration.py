@@ -105,15 +105,19 @@ def _copy_v1(src, dst, cancel, interrupt):
     return fingerprints
 
 
-def _fingerprints(db):
+def _fingerprints(db, cancel=None):
     result = {}
     for table, cols in _v1_tables().items():
         order = ",".join(str(i + 1) for i in range(len(cols)))
         h = hashlib.sha256()
-        for row in db.execute(f"SELECT {','.join(cols)} FROM {table} ORDER BY {order}"):
-            raw = repr(row).encode("utf8")
-            h.update(len(raw).to_bytes(8, "big"))
-            h.update(raw)
+        cursor = db.execute(f"SELECT {','.join(cols)} FROM {table} ORDER BY {order}")
+        while rows := cursor.fetchmany(1000):
+            if cancel and cancel():
+                raise Cancelled()
+            for row in rows:
+                raw = repr(row).encode("utf8")
+                h.update(len(raw).to_bytes(8, "big"))
+                h.update(raw)
         result[table] = h.hexdigest()
     return result
 
@@ -476,7 +480,7 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
             if cancel():
                 raise Cancelled()
             _check(dst)
-            if _fingerprints(dst) != original:
+            if _fingerprints(dst, cancel) != original:
                 raise MigrationRejected("row_mismatch")
             dst.commit()
         with closing(_open(stage, True)) as dst:
