@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+from functools import lru_cache
 from itertools import zip_longest
 import os
 import shutil
@@ -50,8 +51,23 @@ def _snapshot_prev(db_path):
 
 
 def _legacy_migration_backup(db_path):
-    from sael.project.index_migration import _prev as migration_prev
-    return Path(str(db_path) + ".migration.json").exists() and migration_prev(db_path) == _prev(db_path)
+    from sael.project.index_migration import _read_receipt
+    receipt = Path(str(db_path) + ".migration.json")
+    backup = Path(str(db_path) + ".migration-prev")
+    legacy = _prev(db_path)
+    if not receipt.exists() or backup.exists() or backup.is_symlink() or not legacy.is_file() or legacy.is_symlink():
+        return False
+    stat = legacy.stat()
+    return _retained_image_sha(legacy, stat.st_dev, stat.st_ino, stat.st_size,
+                               stat.st_mtime_ns, stat.st_ctime_ns) == _read_receipt(db_path)["sourceSha256"]
+
+
+@lru_cache(maxsize=32)
+def _retained_image_sha(path, device, inode, size, modified, changed):
+    # Legacy migration receipts require hashing the backup. Reuse the digest
+    # until the file identity or metadata changes, including on read API calls.
+    from sael.project.index_migration import _sha
+    return _sha(path)
 
 
 def _retained(db_path):

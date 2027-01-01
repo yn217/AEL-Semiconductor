@@ -1,4 +1,6 @@
 import sqlite3
+import hashlib
+import json
 import sys
 import tempfile
 import threading
@@ -37,6 +39,24 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_legacy_backup_digest_reused_until_image_changes(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'index.db'
+            previous = si._prev(path)
+            previous.write_bytes(b'legacy image')
+            Path(str(path) + '.migration.json').write_text(json.dumps({
+                'sourceSha256': hashlib.sha256(b'legacy image').hexdigest(),
+                'stageSha256': 'unused'}), encoding='utf8')
+            from sael.project import index_migration
+            si._retained_image_sha.cache_clear()
+            with patch.object(index_migration, '_sha', wraps=index_migration._sha) as digest:
+                self.assertTrue(si._legacy_migration_backup(path))
+                self.assertTrue(si._legacy_migration_backup(path))
+                self.assertEqual(digest.call_count, 1)
+                previous.write_bytes(b'changed legacy image')
+                self.assertFalse(si._legacy_migration_backup(path))
+                self.assertEqual(digest.call_count, 2)
+
     def test_damaged_live_does_not_hide_retained_snapshot(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "index.db"
