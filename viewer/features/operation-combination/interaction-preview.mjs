@@ -422,7 +422,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, evidenceContext=null, sourceKind='candidate', gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
-  let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set()
+  let returnToGap=null, returnToCase=null, caseResume=null, restoreExcerpts=new Set(), restoreSourceFocus=null
   let reviewCapture=null, reviewResume=null
   let draftRevision=null, exportController=null, recordMode=false
   const recordSource=kind=>kind==='canonical'||kind==='record-draft'
@@ -714,7 +714,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const details=node('details',''), summary=node('summary',id+' · 原文を表示'), pre=node('pre','')
     details.dataset.sourceAnchor=id
     pre.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
-    details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span,[],sourceHash)))
+    details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span,[],sourceHash,id)))
     let loaded=false, loading=false
     details.ontoggle=async()=>{
       if(!details.open||loaded||loading||signal.aborted)return
@@ -733,24 +733,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     if(restoreExcerpts.has(id))details.open=true
     parent.append(details)
+    if(restoreSourceFocus===id){
+      restoreSourceFocus=null
+      requestAnimationFrame(()=>{if(details.isConnected)summary.focus()})
+    }
   }
   function relatedSourceLinks(panel,ref,data){
     for(const link of data.relatedPatterns?.[ref]||[]){
       const state=linkReviewLabel(link.reviewState)
       panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
-        ()=>{offerCaseReturn();dialog.close();openPattern(link.patternId,link.requirementId)}))
+        ()=>{if(gapPos.id&&gapPos.view)rememberGapReturn(ref);else offerCaseReturn()
+          dialog.close();openPattern(link.patternId,link.requirementId)}))
     }
     for(const link of data.relatedLinks?.[ref]?.items||[]){
       const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
       const location=' · '+link.artifact+' L'+link.span.startLine+':'+link.span.startColumn
       panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via+location,
-        ()=>jump(link.artifact,link.span,[link.requirementId],link.hash)))
+        ()=>jump(link.artifact,link.span,[link.requirementId],link.hash,ref)))
     }
     for(const evidence of data.relatedEvidence?.[ref]||[]){
       const label='関連要求の証跡 · '+evidence.runId+' · '+evidence.patternId+' / '+evidence.checkpointId+
         ' · '+evidence.freshness+' · '+evidence.status
       if(evidence.jump)panel.append(action(label+' · 証跡へ',
-        ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId],evidence.jump.hash)))
+        ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId],evidence.jump.hash,ref)))
       else panel.append(node('p',label+' · 移動先なし'))
     }
   }
@@ -1373,7 +1378,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()
   function offerCaseReturn(){
-    if(!caseResume||gapPos.group!==null)return
+    if(!caseResume||gapPos.group!==null||gapPos.id&&gapPos.view)return
     const saved={...caseResume,...caseResume.capture?.(),context:{...evidenceContext,previewDigest:digest},digest}
     returnToCase?.remove()
     returnToCase=action('動作組合の観測点へ戻る',()=>{
@@ -1388,7 +1393,21 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(notice)notice.after(returnToCase)
     else document.body.prepend(returnToCase)
   }
-  function jump(artifact,span,relatedIds=[],hash=artifactCatalog.get(artifact)?.hash){
+  function rememberGapReturn(focusId){
+    gapPos.resume=true
+    const captured=gapPos.view==='review'&&reviewCapture?reviewCapture():null
+    reviewResume=captured?.id===gapPos.id?captured:null
+    restoreSourceFocus=focusId||null
+    restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
+      .map(item=>item.dataset.sourceAnchor))
+    returnToGap?.remove()
+    returnToGap=action('仕様不足レビューへ戻る',()=>{returnToGap.remove();returnToGap=null;button.click()})
+    returnToGap.type='button'
+    const notice=document.getElementById('notice')
+    if(notice)notice.after(returnToGap)
+    else document.body.prepend(returnToGap)
+  }
+  function jump(artifact,span,relatedIds=[],hash=artifactCatalog.get(artifact)?.hash,focusId=null){
     if(!hash||artifactCatalog.get(artifact)?.hash!==hash){
       status.textContent='原文の版が変わりました。候補を開き直してください。'
       return
@@ -1397,20 +1416,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       status.textContent='根拠のプロジェクトまたは版を確認できません。候補を開き直してください。'
       return
     }
-    gapPos.resume=gapPos.group!==null
-    if(!gapPos.resume)offerCaseReturn()
-    if(gapPos.resume){
-      const captured=gapPos.view==='review'&&reviewCapture?reviewCapture():null
-      reviewResume=captured?.id===gapPos.id?captured:null
-      restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
-        .map(item=>item.dataset.sourceAnchor))
-      returnToGap?.remove()
-      returnToGap=action('仕様不足レビューへ戻る',()=>{returnToGap.remove();returnToGap=null;button.click()})
-      returnToGap.type='button'
-      const notice=document.getElementById('notice')
-      if(notice)notice.after(returnToGap)
-      else document.body.prepend(returnToGap)
-    }
+    if(gapPos.id&&gapPos.view)rememberGapReturn(focusId)
+    else offerCaseReturn()
     dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,hash,relatedIds,search:true,focusSource:true,
       sourceContext:{...evidenceContext}}}))
@@ -2196,7 +2203,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       gapPos.resume=false;dialog.showModal()
       matrix().then(()=>gapList(gapPos.group,gapPos.start,gapPos.id));return
     }
-    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
+    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear();restoreSourceFocus=null
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;evidenceContext=null;sourceKind='candidate';recordMode=false;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
