@@ -56,7 +56,9 @@ class TraceReviewSourceVersionTest(unittest.TestCase):
             spec = project / approved.records[aid]["path"]
             spec.write_text(spec.read_text(encoding="utf8").replace("pre[n]でfullの場合", "pre[n]でfullの場合（変更）", 1), encoding="utf8")
             changed = model_loader.load(project)
-            self.assertEqual(reviews.describe(changed, changed.records[target])["reviewState"], "stale")
+            state = reviews.describe(changed, changed.records[target])
+            self.assertEqual(state["reviewState"], "stale")
+            self.assertTrue(state["reviewChanges"]["sources"])
             # Older records without review-time fingerprints fall back to the
             # anchor snapshot instead of retaining approval after an edit.
             path = project / ".sael/reviews" / (rid + ".json")

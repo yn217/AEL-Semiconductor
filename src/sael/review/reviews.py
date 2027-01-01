@@ -206,6 +206,18 @@ def _trace_review_changes(model, trace, review):
             for section in ("fields", "dependencies", "sources")}
 
 
+def _source_review_changes(model, key, review):
+    """Expose the source versions behind a stale non-trace approval."""
+    old = review.get("extensions", {}).get("reviewSourceBasis")
+    if not isinstance(old, dict):
+        return None
+    current = _review_sources(model, key)
+    changes = {anchor: dict(previous=old.get(anchor), current=current.get(anchor))
+               for anchor in sorted(set(old) | set(current))
+               if old.get(anchor) != current.get(anchor)}
+    return dict(sources=changes)
+
+
 def _unrefreshed_spec_basis(model, target):
     """Require refreshed source evidence before re-approving a stale review."""
     for key in model.review_dependencies(target):
@@ -253,6 +265,8 @@ def describe(model, trace, *, include_digest=True):
         result["reviewDecision"] = head["decision"]
         if trace.get("kind") == "Trace" and (state == "stale" or head.get("targetDigest") != model.target_digest(key)):
             result["reviewChanges"] = _trace_review_changes(model, trace, head)
+        elif trace.get("kind") != "Trace" and state == "stale":
+            result["reviewChanges"] = _source_review_changes(model, key, head)
     if head and head.get("reproposalOf"):
         result["reproposalOf"] = head["reproposalOf"]
         origin = model.records.get(head["reproposalOf"])
