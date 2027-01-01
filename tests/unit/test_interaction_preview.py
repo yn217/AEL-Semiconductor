@@ -14,6 +14,22 @@ from interaction_preview import interaction_page, gap_candidates, load_interacti
 
 
 class InteractionPreviewTest(unittest.TestCase):
+    def test_specification_filter_is_independent_of_execution(self):
+        import interaction_preview as preview
+        def status(model, case):
+            selected = case['id'] == 'OPC-FIFO-01'
+            return dict(specification=dict(state='gap' if selected else 'stated',
+                                           groups=['undefined', 'conflict'] if selected else []),
+                        plan=dict(state='unplanned'), execution=dict(state='fail' if selected else 'not_run'))
+        with patch.object(preview, 'case_status', side_effect=status):
+            for group in ('undefined', 'conflict'):
+                page = interaction_page(self.model, specification=group, execution='fail')
+                self.assertEqual([c['id'] for c in page['cases']], ['OPC-FIFO-01'])
+                self.assertEqual(page['cases'][0]['status']['specificationGroups'], ['undefined', 'conflict'])
+                self.assertEqual(interaction_page(self.model, specification=group, execution='pass')['total'], 0)
+            with self.assertRaises(ValueError):
+                interaction_page(self.model, specification='invalid')
+
     def setUp(self):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})

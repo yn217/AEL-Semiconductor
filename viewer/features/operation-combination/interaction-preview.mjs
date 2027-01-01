@@ -52,6 +52,11 @@ export function expectationValueLabel(value){
 }
 // Execution state is separate from specification gaps. Only approved verified_by links plus current runs count.
 export const executionLabels={not_run:'未実施',stale:'旧版',fail:'FAIL',pass:'PASS',partial:'一部のみ',inconclusive:'判定不能'}
+export const specificationLabels={stated:'記載あり',undefined:'未定義候補',basis_unconfirmed:'根拠未確認',conflict:'競合',unknown:'不明'}
+export function specificationOptions(){
+  return '<option value="all" selected>全て</option>'+Object.entries(specificationLabels)
+    .map(([key,label])=>'<option value="'+key+'">'+label+'のみ</option>').join('')
+}
 export function executionOptions(){
   return '<option value="">全て（実行状態を表示しない）</option><option value="all" selected>全て（実行状態を表示）</option>'+
     ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
@@ -132,7 +137,7 @@ function interactionExportRow(c,includeStatus){
 function interactionCsvRow(row,includeStatus){
   const status=row.status||{},state=value=>typeof value==='string'?value:value?.state??''
   return [row.id,row.title,row.specificationGaps.join(' '),
-    ...(includeStatus?[state(status.specification),state(status.plan),state(status.execution),
+    ...(includeStatus?[state(status.specification),(status.specificationGroups||[]).join(' '),state(status.plan),state(status.execution),
       (status.plan?.requirementIds||[]).join(' '),(status.plan?.patternIds||[]).join(' '),
       (status.plan?.candidatePatternIds||[]).join(' '),(status.execution?.stalePatternIds||[]).join(' ')]:[])]
     .map(formatDecisionCsvCell).join(',')
@@ -147,10 +152,10 @@ export function interactionExportScope({pair,kind,multiOps=null}){
 export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false,scope=null){
   const rows=cases.map(c=>interactionExportRow(c,includeStatus))
   if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,...(scope?{scope}:{}),count:rows.length,cases:rows},null,2)+'\n'
-  const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','plan_state','execution_state',
+  const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','specification_groups','plan_state','execution_state',
     'requirement_ids','pattern_ids','candidate_pattern_ids','stale_pattern_ids']:[])].map(formatDecisionCsvCell).join(',')]
   for(const r of rows)lines.push(interactionCsvRow(r,includeStatus))
-  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?Array(7).fill(''):[])].map(formatDecisionCsvCell).join(','))
+  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?Array(8).fill(''):[])].map(formatDecisionCsvCell).join(','))
   return lines.join('\r\n')+'\r\n'
 }
 
@@ -339,6 +344,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
     <div data-kind-tabs role="group" aria-label="時間関係"></div>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
+    <label>仕様状態 <select data-specification>${specificationOptions()}</select></label>
     <label>実行状態 <select data-execution>${executionOptions()}</select></label>
     <span data-export-scope></span><button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
     <button data-export-cancel hidden>出力を中止</button>
@@ -521,7 +527,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){message.textContent=error.message}
     finally{bundleBusy=false;renderBundle()}
   }
-  const executionQuery=()=>el('execution').value?{execution:el('execution').value}:{}
+  const executionQuery=()=>({...((el('execution').value)?{execution:el('execution').value}:{}),
+    specification:el('specification').value||'all'})
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
   async function get(params,signal){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
@@ -1298,9 +1305,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   async function exportAll(type){
     exportController?.abort()
     const active=exportController=new AbortController(), signal=active.signal
-    const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null, execution=el('execution').value
+    const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null, execution=el('execution').value,
+      specification=el('specification').value
     const scope=interactionExportScope({pair:selectedPair,kind,multiOps:multiMode?multiSelection:null})
-    const exportScope={...scope.params,execution:execution||'all',...(gaps?{gaps:'1'}:{}),
+    const exportScope={...scope.params,execution:execution||'all',specification:specification||'all',...(gaps?{gaps:'1'}:{}),
       snapshot:snapshot.snapshotId,...(draft?{draft:String(draft)}:{})}
     let expectedDigest=digest, writable=null
     el('export-csv').disabled=el('export-json').disabled=true
@@ -1309,7 +1317,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const fetchPage=async(start,size)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
-          ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),execution:execution||'all'})
+          ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),execution:execution||'all',specification:specification||'all'})
         const response=await requestInteractionPage(query,{signal,
           headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('出力ページを取得できません。')
@@ -1360,6 +1368,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   el('gaps').onchange=e=>{gapsOnly=e.target.checked;matrix()}
   el('execution').onchange=()=>matrix()
+  el('specification').onchange=()=>matrix()
   el('export-csv').onclick=()=>exportAll('csv')
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()

@@ -394,10 +394,12 @@ def _cell_breakdown(assess, keys):
 
 
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
-                     draft_revision=None, execution=None, record_revision=None):
+                     draft_revision=None, execution=None, specification=None, record_revision=None):
     execution_states = ('all', 'not_run', 'stale', 'fail', 'pass', 'partial', 'inconclusive')
     if execution is not None and execution not in execution_states:
         raise ValueError('Invalid execution filter')
+    if specification not in (None, 'all', 'stated', 'undefined', 'basis_unconfirmed', 'conflict', 'unknown'):
+        raise ValueError('Invalid specification filter')
     if record_revision is not None:
         if draft_revision is not None:
             raise ValueError("Conflicting draft contexts")
@@ -432,16 +434,24 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if key not in statuses:
             full = case_status(model, cases[key])
             statuses[key] = dict(execution=full['execution']['state'], plan=full['plan']['state'],
-                                 specification=full['specification']['state'])
+                                 specification=full['specification']['state'],
+                                 specificationGroups=full['specification'].get('groups', []))
         return statuses[key]
 
     def select(ids):
-        if execution in (None, 'all'):
+        if execution in (None, 'all') and specification in (None, 'all'):
             return ids
-        return type(ids)(key for key in ids if state_of(key)['execution'] == execution)
+        def matches(key):
+            status = state_of(key)
+            if execution not in (None, 'all') and status['execution'] != execution:
+                return False
+            if specification in (None, 'all'):
+                return True
+            return (status['specification'] == specification or specification in status['specificationGroups'])
+        return type(ids)(key for key in ids if matches(key))
 
     def with_state(entry):
-        if execution is not None:
+        if execution is not None or specification is not None:
             entry['status'] = state_of(entry['id'])
         return entry
     if multi_ops is not None:

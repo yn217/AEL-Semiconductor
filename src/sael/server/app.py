@@ -6486,7 +6486,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))
             if url.path in ("/api/v1/interaction-preview", "/api/v1/interaction-record-preview"):
-                keys = set(params) - {"gaps", "draft", "execution"}
+                keys = set(params) - {"gaps", "draft", "execution", "specification"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
                                 {"snapshot", "left", "right", "relation", "start", "size"},
@@ -6509,6 +6509,9 @@ class Handler(BaseHTTPRequestHandler):
                 if "execution" in params and ("case" in keys or params["execution"] not in (
                         "all", "not_run", "stale", "fail", "pass", "partial", "inconclusive")):
                     return self.error(400, "Invalid interaction arguments")
+                if "specification" in params and ("case" in keys or params["specification"] not in (
+                        "all", "stated", "undefined", "basis_unconfirmed", "conflict", "unknown")):
+                    return self.error(400, "Invalid interaction specification filter")
                 if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
                        for k in keys & {"case", "left", "right"}):
                     return self.error(400, "Invalid interaction case")
@@ -6528,6 +6531,7 @@ class Handler(BaseHTTPRequestHandler):
                         pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
                         multi_ops=tuple(params["ops"].split(",")) if "ops" in params else () if "multi" in keys else None,
                         gaps_only=params.get("gaps") == "1", execution=params.get("execution"),
+                        specification=params.get("specification"),
                         draft_revision=int(params["draft"]) if "draft" in params and url.path == "/api/v1/interaction-preview" else None,
                         record_revision=int(params["draft"]) if "draft" in params and url.path == "/api/v1/interaction-record-preview" else None)
                 except FileNotFoundError:

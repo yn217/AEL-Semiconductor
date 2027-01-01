@@ -7,8 +7,8 @@ test('CSV exports independent state axes and evidence IDs',()=>{
   const rows=interactionExport([{id:'C',title:'case',gaps:['missing_value'],status:{
     specification:{state:'gap'},plan:{state:'planned',requirementIds:['R'],patternIds:['P'],candidatePatternIds:['Q']},
     execution:{state:'stale',stalePatternIds:['OLD']}}}],'csv',false,false,true).split('\r\n')
-  assert.match(rows[0],/specification_state,plan_state,execution_state,requirement_ids/)
-  assert.equal(rows[1],'C,case,missing_value,gap,planned,stale,R,P,Q,OLD')
+  assert.match(rows[0],/specification_state,specification_groups,plan_state,execution_state,requirement_ids/)
+  assert.equal(rows[1],'C,case,missing_value,gap,,planned,stale,R,P,Q,OLD')
 })
 test('CSV neutralises formulas and quotes, keeps gap codes in their own column',()=>{
   const csv=interactionExport(cases,'csv',true).split('\r\n')

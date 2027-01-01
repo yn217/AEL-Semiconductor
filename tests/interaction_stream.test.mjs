@@ -12,9 +12,9 @@ test('export keeps specification, plan and execution states separate',async()=>{
     'json',true,new AbortController().signal,()=>{},true)
   assert.deepEqual(JSON.parse(chunks.join('')).cases,expected.cases)
   const csv=interactionExport(rows,'csv',true,false,true)
-  assert.match(csv,/specification_state,plan_state,execution_state/)
-  assert.match(csv,/undefined,unplanned,stale/)
-  assert.equal(interactionExport(rows,'csv',true,true,true).trim().split('\r\n').at(-1).split(',').length,6)
+  assert.match(csv,/specification_state,specification_groups,plan_state,execution_state/)
+  assert.match(csv,/undefined,,unplanned,stale/)
+  assert.equal(interactionExport(rows,'csv',true,true,true).trim().split('\r\n').at(-1).split(',').length,11)
   assert.equal(JSON.parse(interactionExport(rows,'json',true)).cases[0].status,undefined)
 })
 
