@@ -18,6 +18,76 @@ def specification_anchors(model, candidates=None):
             and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"}
 
 
+def decision_output_links(model, record, verified):
+    """Follow explicit output anchors through requirements and checkpoints.
+
+    A shared specification anchor scopes the requirement association. Only an
+    approved, valid verification trace and its matching checkpoint can supply
+    obligation or execution references. No RTL value supplies an expectation.
+    """
+    from model_loader import profiles
+    wanted = set(verified)
+    anchors = {(rule['id'], output): set(value['sourceAnchorRefs'])
+               for rule in record['rules'] for output, value in rule['expectations'].items()
+               if (rule['id'], output) in wanted}
+    if not anchors:
+        return {}
+    needed = set().union(*anchors.values())
+    owners = defaultdict(set)
+    for req in model.by_kind.get('Requirement', ()):
+        if req.get('lifecycle') == 'deprecated' or model.profile not in profiles(req):
+            continue
+        for anchor in needed.intersection(req.get('sourceAnchors', ())):
+            owners[anchor].add(req['id'])
+    requirements = set().union(*owners.values()) if owners else set()
+    keys_by_requirement = defaultdict(set)
+    for key, refs in anchors.items():
+        for anchor in refs:
+            for req in owners[anchor]:
+                keys_by_requirement[req].add(key)
+    obligations = {}
+    for ob in model.by_kind.get('VerificationObligation', ()):
+        if (ob.get('requirementId') in requirements and ob.get('profileId') == model.profile
+                and ob.get('lifecycle') != 'deprecated' and ob.get('applicability') == 'applicable'):
+            obligations[ob['id']] = ob['requirementId']
+    patterns = {}
+    for pattern in model.by_kind.get('VerificationPattern', ()):
+        if pattern.get('lifecycle') == 'deprecated' or model.profile not in profiles(pattern):
+            continue
+        patterns[pattern['id']] = pattern
+    results = defaultdict(set)
+    for run in model.by_kind.get('EvidenceRun', ()):
+        if (run.get('profileId') != model.profile or run.get('lifecycle') == 'deprecated'
+                or run.get('provenance') == 'synthetic' or model.runs.get(run['id']) != 'current'):
+            continue
+        for result in run['results']:
+            if result['status'] in ('pass', 'fail', 'inconclusive'):
+                results[result['patternId'], result['checkpointId']].add(run['id'])
+    links = defaultdict(lambda: dict(obligationRefs=set(), traceRefs=set(), evidenceRefs=set()))
+    for trace in model.by_kind.get('Trace', ()):
+        req, target = trace['from']['id'], trace['to']
+        if (req not in requirements or trace['relation'] != 'verified_by'
+                or trace['id'] not in model.valid_traces or trace.get('lifecycle') == 'deprecated'
+                or model.profile not in trace['scope']
+                or model.reviews.get(trace['id'], {}).get('decision') != 'approved'):
+            continue
+        pattern = patterns.get(target['id'])
+        if not pattern or req not in pattern.get('requirements', ()):
+            continue
+        for checkpoint in pattern['expected']:
+            if target.get('fieldId') and target['fieldId'] != checkpoint['id']:
+                continue
+            obs = {oid for oid in checkpoint['obligationRefs'] if obligations.get(oid) == req}
+            if not obs:
+                continue
+            for key in keys_by_requirement[req]:
+                link = links[key]
+                link['obligationRefs'].update(obs)
+                link['traceRefs'].add(trace['id'])
+                link['evidenceRefs'].update(results[pattern['id'], checkpoint['id']])
+    return {key: {kind: sorted(ids) for kind, ids in refs.items()} for key, refs in links.items()}
+
+
 def table(model, table_id):
     record = records(model, "DecisionTable").get(table_id)
     if record is None:
@@ -42,7 +112,9 @@ def table(model, table_id):
                   if all(a in spec_anchors for a in rule['priorityAnchorRefs']) else [])
              for rule in record['rules']]
     evaluation = dict(record, rules=rules)
-    return record, DecisionTablePreview(evaluation, verified_rule_outputs=verified), digest([record, verified, review, rules])
+    links = decision_output_links(model, record, verified)
+    return record, DecisionTablePreview(evaluation, verified_rule_outputs=verified, output_links=links), digest(
+        [record, verified, review, rules, sorted((list(key), refs) for key, refs in links.items())])
 
 
 def interactions(model):
